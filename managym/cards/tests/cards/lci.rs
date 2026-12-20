@@ -8,7 +8,7 @@ use crate::support::{
 use crate::support::{
     game::{force_new_card_in_hand, plant_in_graveyard, Scenario},
     inspect::{counters_of, now, permanent_of, tapped},
-    play::choose,
+    play::{choose, hand_gain_after_attack},
 };
 use managym::state::{
     card::{CardType, Keyword},
@@ -1874,17 +1874,6 @@ fn souls_of_the_lost_can_be_cast_by_discarding_a_card() {
     );
 }
 
-fn kutzil_hand_after_attack(s: &mut Scenario, attackers: &[PermanentId]) -> usize {
-    use crate::support::play::attack_with_group;
-    use managym::{flow::turn::StepKind, state::zone::ZoneType};
-
-    let before = s.zone_size(0, ZoneType::Hand);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with_group(s, attackers);
-    s.advance_to_active_step(0, StepKind::PostcombatMain);
-    s.zone_size(0, ZoneType::Hand) - before
-}
-
 fn kutzil_board() -> (Scenario, PermanentId, PermanentId) {
     use crate::support::game::clear_summoning_sickness;
     let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Gray Ogre"]);
@@ -1903,17 +1892,17 @@ fn kutzil_draws_once_when_creatures_with_power_above_base_power_hit_a_player() {
     use crate::support::game::set_counters;
 
     let (mut s, kutzil, ogre) = kutzil_board();
-    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 0);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 0);
 
     let (mut s, kutzil, ogre) = kutzil_board();
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
-    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 1);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 1);
 
     let (mut s, kutzil, ogre) = kutzil_board();
     set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
     set_counters(&mut s, kutzil, CounterKind::PlusOnePlusOne, 1);
     assert_eq!(
-        kutzil_hand_after_attack(&mut s, &[kutzil, ogre]),
+        hand_gain_after_attack(&mut s, &[kutzil, ogre]),
         1,
         "one batched trigger"
     );
@@ -1933,7 +1922,7 @@ fn kutzil_reads_base_power_after_layer_7b_but_before_layer_7c() {
     let (mut s, kutzil, ogre) = kutzil_board();
     until_end_of_turn(&mut s, ogre, set_base(5));
     assert_eq!(s.game().characteristics(ogre).power, 5);
-    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 0);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 0);
 
     let (mut s, kutzil, ogre) = kutzil_board();
     until_end_of_turn(&mut s, ogre, set_base(1));
@@ -1946,7 +1935,7 @@ fn kutzil_reads_base_power_after_layer_7b_but_before_layer_7c() {
         },
     );
     assert_eq!(s.game().characteristics(ogre).power, 2);
-    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 1);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 1);
 }
 
 /// CR 604.3, 208.4: a characteristic-defining power is part of base power,
@@ -1961,7 +1950,7 @@ fn kutzil_treats_a_characteristic_defining_power_as_base_power() {
     clear_summoning_sickness(&mut s, kutzil);
     clear_summoning_sickness(&mut s, goyf);
     assert_eq!(s.game().characteristics(goyf).power, 1);
-    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, goyf]), 0);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, goyf]), 0);
 }
 
 /// A base 0/0 creature whose bonus raises its power has power greater than
@@ -1989,7 +1978,7 @@ fn kutzil_counts_a_zero_base_creature_whose_bonus_raises_its_power() {
         },
     );
     assert_eq!(s.game().characteristics(ogre).power, 2);
-    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 1);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 1);
 }
 
 /// Layer 7e switching a 2/4 gives 4/2: its power now exceeds its base power
@@ -2004,7 +1993,7 @@ fn kutzil_counts_a_creature_whose_power_and_toughness_were_switched() {
     let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
     clear_summoning_sickness(&mut s, kutzil);
     clear_summoning_sickness(&mut s, spider);
-    assert_eq!(kutzil_hand_after_attack(&mut s, &[spider]), 0);
+    assert_eq!(hand_gain_after_attack(&mut s, &[spider]), 0);
 
     let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Giant Spider"]);
     let kutzil = s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
@@ -2013,7 +2002,7 @@ fn kutzil_counts_a_creature_whose_power_and_toughness_were_switched() {
     clear_summoning_sickness(&mut s, spider);
     until_end_of_turn(&mut s, spider, Modification::SwitchPt);
     assert_eq!(s.game().characteristics(spider).power, 4);
-    assert_eq!(kutzil_hand_after_attack(&mut s, &[spider]), 1);
+    assert_eq!(hand_gain_after_attack(&mut s, &[spider]), 1);
 }
 
 /// "Your opponents can't cast spells during your turn": an instant is

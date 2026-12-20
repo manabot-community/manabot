@@ -6216,65 +6216,10 @@ mod eladamri_korvecdal {
         assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
     }
 
-    /// Taps Eladamri and two other creatures, then reveals the pinned top
-    /// card (the hand is empty, so only the library mode is choosable) and reports where it ended up.
-    fn reveal_top(top_card: &str) -> Option<ZoneType> {
-        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear", top_card]);
-        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
-        clear_summoning_sickness(&mut s, eladamri);
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-        let top = pin_top(&mut s, &[top_card]);
-        s.set_player_mana_pool(0, "G");
-        activate(&mut s, eladamri, 0);
-        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
-            s.step_action(0);
-        }
-        settle(&mut s);
-        assert_eq!(s.untapped_permanents_named(0, ELADAMRI), 0);
-        zone_of(&s, now(&s, top[0]))
-    }
-
-    #[test]
-    fn revealing_a_creature_from_the_top_puts_it_onto_the_battlefield() {
-        assert_eq!(reveal_top("Hill Giant"), Some(ZoneType::Battlefield));
-    }
-
-    /// CR 608.2d: with no card in hand the first mode can't be chosen, so the
-    /// reveal from the library happens without a modal choice.
-    #[test]
-    fn an_empty_hand_skips_the_modal_choice_and_reveals_the_top_card() {
-        use crate::support::{game::move_card, inspect::hand};
-        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear", "Hill Giant"]);
-        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
-        clear_summoning_sickness(&mut s, eladamri);
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
-        for card in hand(&s, 0) {
-            move_card(&mut s, card, ZoneType::Graveyard);
-        }
-        let top = pin_top(&mut s, &["Hill Giant"]);
-        s.set_player_mana_pool(0, "G");
-        activate(&mut s, eladamri, 0);
-        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
-            s.step_action(0);
-        }
-        settle(&mut s);
-        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
-    }
-
-    #[test]
-    fn revealing_a_noncreature_from_the_top_leaves_it_there() {
-        assert_eq!(reveal_top("Forest"), Some(ZoneType::Library));
-    }
-
-    /// Option 0 of the modal choice: reveal a card from hand. With both hand
-    /// and library nonempty the mode is offered; a creature enters, a
-    /// noncreature stays in hand.
-    fn reveal_from_hand(card: &str) -> Option<ZoneType> {
+    fn reveal(card: &str, from: ZoneType) -> Option<ZoneType> {
         use crate::support::{
             game::move_card,
-            play::{choose_mode, pass_until, select_card},
+            play::{choose_mode, resolve_top, select_card},
         };
         let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear", card]);
         let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
@@ -6282,27 +6227,51 @@ mod eladamri_korvecdal {
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.force_permanent_on_battlefield(0, "Runeclaw Bear");
         let revealed = pin_top(&mut s, &[card])[0];
-        move_card(&mut s, revealed, ZoneType::Hand);
+        if from == ZoneType::Hand {
+            move_card(&mut s, revealed, from);
+        }
         s.set_player_mana_pool(0, "G");
         activate(&mut s, eladamri, 0);
         while s.action_space().kind == ActionSpaceKind::LookAndSelect {
             s.step_action(0);
         }
-        pass_until(&mut s, ActionSpaceKind::Modal);
+        resolve_top(&mut s);
+        // CR 608.2d: only the library option survives with an empty hand.
+        let choices = if from == ZoneType::Hand { 2 } else { 1 };
+        assert_eq!(s.action_space().actions.len(), choices);
         choose_mode(&mut s, 0);
-        select_card(&mut s, revealed);
+        if from == ZoneType::Hand {
+            select_card(&mut s, revealed);
+        }
         settle(&mut s);
+        assert_eq!(s.untapped_permanents_named(0, ELADAMRI), 0);
         zone_of(&s, now(&s, revealed))
     }
 
     #[test]
+    fn an_empty_hand_leaves_only_the_library_reveal() {
+        assert_eq!(
+            reveal("Hill Giant", ZoneType::Library),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    #[test]
+    fn revealing_a_noncreature_from_the_top_leaves_it_there() {
+        assert_eq!(reveal("Forest", ZoneType::Library), Some(ZoneType::Library));
+    }
+
+    #[test]
     fn revealing_a_creature_from_hand_puts_it_onto_the_battlefield() {
-        assert_eq!(reveal_from_hand("Hill Giant"), Some(ZoneType::Battlefield));
+        assert_eq!(
+            reveal("Hill Giant", ZoneType::Hand),
+            Some(ZoneType::Battlefield)
+        );
     }
 
     #[test]
     fn revealing_a_noncreature_from_hand_leaves_it_there() {
-        assert_eq!(reveal_from_hand("Forest"), Some(ZoneType::Hand));
+        assert_eq!(reveal("Forest", ZoneType::Hand), Some(ZoneType::Hand));
     }
 
     /// "Activate only during your turn": the ability is not offered on the

@@ -2,21 +2,19 @@
 use crate::support::{
     game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand, Scenario},
     inspect::counters_of,
-    play::{attack_with_group, cast_card, resolve_everything, spend_colorless},
+    play::{
+        attack_with_group, cast_card, hand_gain_after_attack, resolve_everything, spend_colorless,
+    },
 };
 use managym::{
     flow::turn::StepKind,
     state::{
-        game_object::{PermanentId, Target},
+        game_object::{AttachmentTarget, PermanentId, Target},
         zone::ZoneType,
     },
 };
 
-fn ellivere_board() -> (Scenario, PermanentId, PermanentId) {
-    ellivere_board_with(&[])
-}
-
-fn ellivere_board_with(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+fn ellivere_board(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
     let mut names = vec!["Ellivere of the Wild Court", "Gray Ogre"];
     names.extend_from_slice(extra);
     let mut s = five_color_setup(&names);
@@ -52,7 +50,7 @@ fn ellivere_enters_and_attaches_a_virtuous_role_to_another_creature() {
 /// it connects; Ellivere itself is not enchanted and draws nothing.
 #[test]
 fn ellivere_draws_for_an_enchanted_attacker_that_connects() {
-    let (mut s, ellivere, ogre) = ellivere_board();
+    let (mut s, ellivere, ogre) = ellivere_board(&[]);
     let before = s.zone_size(0, ZoneType::Hand);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &[ellivere, ogre]);
@@ -76,20 +74,8 @@ fn attach(s: &mut Scenario, attachment: PermanentId, creature: PermanentId) {
     s.game_mut().state.permanents[attachment]
         .as_mut()
         .unwrap()
-        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
-        object,
-    ));
+        .attached_to = Some(AttachmentTarget::Permanent(object));
     s.game_mut().scenario_refresh_priority().unwrap();
-}
-
-/// Attack with `attackers` and return the cards player 0 drew by the second
-/// main phase.
-fn ellivere_draws_after_attacking(s: &mut Scenario, attackers: &[PermanentId]) -> usize {
-    let before = s.zone_size(0, ZoneType::Hand);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with_group(s, attackers);
-    s.advance_to_active_step(0, StepKind::PostcombatMain);
-    s.zone_size(0, ZoneType::Hand) - before
 }
 
 /// "Enchanted" is any Aura attached (CR 303.4), whoever controls it: an
@@ -97,24 +83,24 @@ fn ellivere_draws_after_attacking(s: &mut Scenario, attackers: &[PermanentId]) -
 /// (not "enchanted") does not.
 #[test]
 fn ellivere_counts_an_opponents_aura_but_not_an_equipment() {
-    let (mut s, _ellivere, ogre) = ellivere_board_with(&["Rancor", "Bonesplitter"]);
+    let (mut s, _ellivere, ogre) = ellivere_board(&["Rancor", "Bonesplitter"]);
     let rancor = s.force_permanent_on_battlefield(1, "Rancor");
     attach(&mut s, rancor, ogre);
-    assert_eq!(ellivere_draws_after_attacking(&mut s, &[ogre]), 1);
+    assert_eq!(hand_gain_after_attack(&mut s, &[ogre]), 1);
 
-    let (mut s, _ellivere, ogre) = ellivere_board_with(&["Rancor", "Bonesplitter"]);
+    let (mut s, _ellivere, ogre) = ellivere_board(&["Rancor", "Bonesplitter"]);
     let splitter = s.force_permanent_on_battlefield(0, "Bonesplitter");
     attach(&mut s, splitter, ogre);
-    assert_eq!(ellivere_draws_after_attacking(&mut s, &[ogre]), 0);
+    assert_eq!(hand_gain_after_attack(&mut s, &[ogre]), 0);
 }
 
 /// Two enchanted creatures dealing combat damage together draw a card each.
 #[test]
 fn ellivere_draws_for_each_enchanted_creature_that_connects() {
-    let (mut s, ellivere, ogre) = ellivere_board_with(&["Rancor"]);
+    let (mut s, ellivere, ogre) = ellivere_board(&["Rancor"]);
     let rancor = s.force_permanent_on_battlefield(0, "Rancor");
     let second = s.force_permanent_on_battlefield(0, "Rancor");
     attach(&mut s, rancor, ogre);
     attach(&mut s, second, ellivere);
-    assert_eq!(ellivere_draws_after_attacking(&mut s, &[ogre, ellivere]), 2);
+    assert_eq!(hand_gain_after_attack(&mut s, &[ogre, ellivere]), 2);
 }
