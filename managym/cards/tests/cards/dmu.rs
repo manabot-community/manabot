@@ -1712,3 +1712,50 @@ fn evolved_sleeper_effects_persist_across_turns() {
     s.advance_to_active_step(0, StepKind::Main);
     assert_eq!(s.game().characteristics(sleeper).pt(), (2, 2));
 }
+
+mod anointed_peacekeeper {
+    //! The chosen name taxes activated abilities of either player's sources, but
+    //! never mana abilities (CR 602.2b, 605.1a).
+    use crate::support::{
+        game::{five_color_setup, Scenario},
+        play::{cast, choose_entry_value, offers_ability, resolve_top, spend_colorless},
+    };
+    use managym::state::{game_object::PlayerId, mana::Mana};
+
+    fn name_with_peacekeeper(s: &mut Scenario, name: &str) {
+        cast(s, "Anointed Peacekeeper");
+        spend_colorless(s);
+        resolve_top(s);
+        choose_entry_value(s, name);
+    }
+
+    #[test]
+    fn taxes_activated_abilities_of_either_player_by_two() {
+        let mut s = five_color_setup(&["Anointed Peacekeeper", "Scrap Compactor"]);
+        let compactor = s.force_permanent_on_battlefield(0, "Scrap Compactor");
+        crate::support::game::clear_summoning_sickness(&mut s, compactor);
+        name_with_peacekeeper(&mut s, "Scrap Compactor");
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "3");
+        assert!(!offers_ability(&mut s, compactor, 0), "taxed to {{5}}");
+        s.set_player_mana_pool(0, "5");
+        assert!(offers_ability(&mut s, compactor, 0));
+    }
+
+    #[test]
+    fn leaves_mana_abilities_untaxed() {
+        for player in [0, 1] {
+            let mut s = five_color_setup(&["Anointed Peacekeeper", "Llanowar Elves"]);
+            let elves = s.force_permanent_on_battlefield(player, "Llanowar Elves");
+            crate::support::game::clear_summoning_sickness(&mut s, elves);
+            name_with_peacekeeper(&mut s, "Llanowar Elves");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert_eq!(
+                s.game().producible_mana(PlayerId(player)),
+                Mana::parse("G"),
+                "Elves of player {player} still tap for G"
+            );
+        }
+    }
+}
