@@ -1206,6 +1206,29 @@ mod woodfall_primus {
     }
 }
 
+/// CR 605.3c: a Sunken Ruins's fee may be paid with another Ruins's output, so
+/// Swamp + two Ruins pay {1}{B}{B}, while two Ruins alone cannot start the chain.
+#[test]
+fn sunken_ruins_chain_through_a_second_ruins() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    use managym::state::player::ManaPayment;
+
+    for (extra, expected) in [(Some("Swamp"), true), (Some("Mountain"), false), (None, false)] {
+        let mut s = five_color_unfunded_setup(&["Sunken Ruins", "Sunken Ruins", "Phyrexian Arena"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Sunken Ruins");
+        s.force_permanent_on_battlefield(0, "Sunken Ruins");
+        if let Some(land) = extra {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        let arena = move_to_hand(&mut s, "Phyrexian Arena");
+        assert_eq!(castable(&mut s, arena), expected, "{extra:?} + two Ruins");
+    }
+}
+
 /// CR 605.3c: Sunken Ruins's {U/B} filter must be paid by another source, and
 /// its two mana then pay a {B}{B} cost whichever color paid the fee.
 #[test]

@@ -263,6 +263,32 @@ fn gemstone_mine_enters_with_three_counters_and_sacrifices_on_the_last() {
         .is_empty());
 }
 
+/// CR 614.1 + CR 122.6: Doubling Season doubles Gemstone Mine's mining
+/// counters as it enters, so it survives six activations, not three.
+#[test]
+fn gemstone_mine_with_doubling_season_enters_with_six_counters() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::counters_of,
+        play::{activate, choose_mode, play_land},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Gemstone Mine", "Doubling Season"]);
+    s.allow_priority_floats();
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let mine = play_land(&mut s, "Gemstone Mine");
+    assert_eq!(counters_of(&s, mine, CounterKind::Mining), 6);
+    for left in (1..6).rev() {
+        s.set_player_mana_pool(0, "");
+        activate(&mut s, mine, 0);
+        choose_mode(&mut s, 0);
+        assert_eq!(counters_of(&s, mine, CounterKind::Mining), left);
+        untap(&mut s, mine);
+    }
+    assert!(s.game().state.permanents[mine].is_some(), "still on the battlefield");
+}
+
 /// Ruling 2004-10-04: counters removed by another effect do not sacrifice
 /// Gemstone Mine, and with none left it can no longer be activated.
 #[test]
