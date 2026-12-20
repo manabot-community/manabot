@@ -4037,11 +4037,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         };
         // A characteristic-defining ability is its own source in every zone
         // (CR 604.3), though off the battlefield it has no permanent.
-        let source = NodeSource {
-            object,
-            permanent: None,
-        };
-        let read = |value| self.layer_value(value, card.owner, Some(source), Some(object));
+        let source = self
+            .input
+            .game()
+            .state
+            .zones
+            .zone_of(object)
+            .map(|zone| NodeSource::in_zone(object, zone));
+        let read = |value| self.layer_value(value, card.owner, source, Some(object));
         (
             power.map_or(printed.0, read),
             toughness.map_or(printed.1, read),
