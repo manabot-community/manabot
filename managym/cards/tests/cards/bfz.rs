@@ -859,3 +859,41 @@ fn gideon_ally_of_zendikar_becomes_human_soldier_ally_planeswalker_gideon() {
         );
     }
 }
+
+#[test]
+fn gideon_ally_of_zendikar_becoming_a_creature_is_not_a_creature_entering() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{activate, settle},
+    };
+
+    let mut s = five_color_setup(&["Gideon, Ally of Zendikar", "Impact Tremors"]);
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let gideon = enter_battlefield(&mut s, "Gideon, Ally of Zendikar");
+    let life = s.life(1);
+    activate(&mut s, gideon, 0);
+    settle(&mut s);
+    assert!(s.game().characteristics(gideon).types.is_creature());
+    assert_eq!(s.life(1), life, "no enters trigger for a type change");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, gideon, 1);
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 1, "the Knight Ally token does enter");
+}
+
+#[test]
+fn gideon_ally_of_zendikar_cannot_attack_the_turn_it_entered() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{activate, offers_attack, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Gideon, Ally of Zendikar"]);
+    let gideon = enter_battlefield(&mut s, "Gideon, Ally of Zendikar");
+    activate(&mut s, gideon, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!offers_attack(&mut s, gideon));
+}

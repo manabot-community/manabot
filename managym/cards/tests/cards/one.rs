@@ -1425,3 +1425,93 @@ fn the_eternal_wanderer_abilities() {
     let theirs = s.battlefield_permanents_named(1, "Gray Ogre").len();
     assert_eq!((mine, theirs), (1, 1));
 }
+
+#[test]
+fn vraska_betrayals_sting_is_mana_value_six_despite_phyrexian_mana() {
+    use crate::support::{game::five_color_setup, inspect::find_owned_card};
+
+    let s = five_color_setup(&["Vraska, Betrayal's Sting"]);
+    let card = find_owned_card(&s, 0, "Vraska, Betrayal's Sting");
+    assert_eq!(s.game().state[card].mana_value_with_x(0), 6);
+}
+
+#[test]
+fn vraska_betrayals_sting_treasure_keeps_supertypes_and_drops_other_types() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Vraska, Betrayal's Sting", "Thalia, Guardian of Thraben"]);
+    let vraska = enter_battlefield(&mut s, "Vraska, Betrayal's Sting");
+    let thalia = s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    assert!(s.game().characteristics(thalia).is_legendary);
+    activate(&mut s, vraska, 1);
+    assert!(s.choose_target(Target::Permanent(thalia)));
+    settle(&mut s);
+    let c = s.game().characteristics(thalia);
+    assert!(c.types.is_artifact() && !c.types.is_creature());
+    assert!(c.is_legendary, "supertypes survive the type change");
+    assert_eq!(c.subtypes, ["Treasure"]);
+}
+
+#[test]
+fn the_eternal_wanderer_exiled_creature_returns_at_its_owners_end_step_without_her() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_card},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    activate(&mut s, wanderer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    let object = s.game().permanent_object(wanderer).unwrap();
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, ogre_card),
+        Some(ZoneType::Exile),
+        "not your end step"
+    );
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn the_eternal_wanderer_minus_four_has_no_target_with_a_hexproof_creature_present() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre", "Slippery Bogle"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, wanderer, CounterKind::Loyalty, 4);
+    activate(&mut s, wanderer, 2);
+    assert!(
+        offered_targets(&s).is_empty(),
+        "the ability itself is untargeted"
+    );
+    settle(&mut s);
+    let kept = s.battlefield_permanents_named(1, "Slippery Bogle");
+    assert_eq!(
+        kept.len() + s.battlefield_permanents_named(1, "Gray Ogre").len(),
+        1
+    );
+    let _ = bogle;
+}

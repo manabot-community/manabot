@@ -2311,3 +2311,27 @@ fn kaito_shizuki_phases_out_at_your_end_step_when_it_entered_this_turn() {
     settle(&mut s);
     assert!(crate::support::inspect::permanent(&s, kaito).is_phased_out());
 }
+
+#[test]
+fn kaito_shizuki_phases_back_in_with_the_same_loyalty_and_does_not_phase_out_again() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Kaito Shizuki"]);
+    enter_and_settle(&mut s, "Kaito Shizuki");
+    let kaito = permanent_named(&s, "Kaito Shizuki");
+    let loyalty = counters_of(&s, kaito, CounterKind::Loyalty);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s.game().is_phased_out(kaito));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().is_phased_out(kaito), "phases in during untap");
+    assert_eq!(counters_of(&s, kaito, CounterKind::Loyalty), loyalty);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(
+        !s.game().is_phased_out(kaito),
+        "no second phase-out trigger"
+    );
+}

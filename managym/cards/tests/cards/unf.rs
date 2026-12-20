@@ -165,6 +165,33 @@ mod comet {
     }
 
     #[test]
+    fn three_without_a_cheap_card_still_removes_one_loyalty() {
+        let (mut s, walker) = rolling(3, &["Serra Angel"]);
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        assert_eq!(loyalty(&s, walker), 4);
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Graveyard));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+    }
+
+    #[test]
+    fn four_or_five_at_one_loyalty_deals_one_then_comet_leaves() {
+        use crate::support::{game::set_counters, inspect::card_of};
+        for face in [4, 5] {
+            let (mut s, walker) = rolling(face, &[]);
+            set_counters(&mut s, walker, CounterKind::Loyalty, 1);
+            let card = card_of(&s, walker);
+            let before = s.life(1);
+            roll(&mut s, walker);
+            choose_mode(&mut s, 1);
+            settle(&mut s);
+            assert_eq!(s.life(1), before - 1, "damage reads the lone counter");
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+    }
+
+    #[test]
     fn six_adds_one_loyalty_and_allows_two_more_activations_this_turn() {
         let (mut s, walker) = rolling(6, &[]);
         activate(&mut s, walker, 0);
