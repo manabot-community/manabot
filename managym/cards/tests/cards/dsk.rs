@@ -3324,6 +3324,127 @@ fn clockwork_percussionist_dying_on_the_opponents_turn_is_playable_on_your_next_
     assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
 }
 
+/// Delirium — Balustrade Wurm returns with a finality counter only with four
+/// card types in its owner's graveyard, and only as a sorcery.
+#[test]
+fn balustrade_wurm_delirium_returns_with_a_finality_counter() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{can_activate_card, zone_of};
+    use crate::support::play::{activate_card, pay_rest, resolve_top, settle};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Balustrade Wurm", "Island", "Lightning Bolt", "Mind Stone"]);
+    let wurm = plant_in_graveyard(&mut s, 0, "Balustrade Wurm");
+    plant_in_graveyard(&mut s, 0, "Island");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !can_activate_card(&s, wurm),
+        "three types: creature, land, instant"
+    );
+    plant_in_graveyard(&mut s, 0, "Mind Stone");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, wurm), "artifact makes four");
+    activate_card(&mut s, wurm, 0);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wurm), Some(ZoneType::Battlefield));
+    let back = s.battlefield_permanents_named(0, "Balustrade Wurm")[0];
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, back, CounterKind::Finality),
+        1
+    );
+}
+
+/// Unstoppable Slasher dying with no counters returns tapped with two stun
+/// counters; any counter on it (CR 603.10a last known information) stops that.
+#[test]
+fn unstoppable_slasher_returns_stunned_only_if_it_died_without_counters() {
+    use crate::support::game::set_counters;
+    use crate::support::inspect::{counters_of, tapped};
+    use crate::support::play::{bolt, settle};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Unstoppable Slasher", "Lightning Bolt"]);
+    let slasher = s.force_permanent_on_battlefield(0, "Unstoppable Slasher");
+    bolt(&mut s, slasher);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Unstoppable Slasher");
+    assert_eq!(back.len(), 1, "returns with no counters");
+    assert!(tapped(&s, back[0]));
+    assert_eq!(counters_of(&s, back[0], CounterKind::Stun), 2);
+
+    // The returned Slasher carries counters now, so a second death is final.
+    bolt(&mut s, back[0]);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Unstoppable Slasher")
+        .is_empty());
+
+    let mut s = five_color_setup(&["Unstoppable Slasher", "Lightning Bolt"]);
+    let slasher = s.force_permanent_on_battlefield(0, "Unstoppable Slasher");
+    set_counters(&mut s, slasher, CounterKind::Stun, 1);
+    bolt(&mut s, slasher);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Unstoppable Slasher")
+        .is_empty());
+}
+
+/// CR 603.10a + Oracle: a stolen Slasher that dies without counters returns
+/// under its owner's control, not the thief's.
+#[test]
+fn unstoppable_slasher_returns_under_its_owners_control_after_being_stolen() {
+    use crate::support::play::{bolt, settle};
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+
+    let mut s = five_color_setup(&["Unstoppable Slasher", "Lightning Bolt"]);
+    let slasher = s.force_permanent_on_battlefield(0, "Unstoppable Slasher");
+    let card = crate::support::inspect::card_of(&s, slasher);
+    s.game_mut().apply_continuous(
+        None,
+        managym::state::game_object::PlayerId(1),
+        [Affected::Object(card)],
+        Modification::Control,
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Unstoppable Slasher")
+            .len(),
+        1
+    );
+    bolt(&mut s, slasher);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Unstoppable Slasher")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Unstoppable Slasher")
+            .len(),
+        1
+    );
+}
+
+/// Combat damage to a player makes them lose half their life, rounded up.
+#[test]
+fn unstoppable_slasher_combat_damage_takes_half_life_rounded_up() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::attack_with;
+
+    // The 2 combat damage lands first, then half of the remainder is lost.
+    for (before, expected) in [(19, 8), (20, 9)] {
+        let mut s = five_color_setup(&["Unstoppable Slasher"]);
+        let slasher = s.force_permanent_on_battlefield(0, "Unstoppable Slasher");
+        clear_summoning_sickness(&mut s, slasher);
+        s.game_mut().state.players[1].life = before;
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, slasher);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, expected);
+    }
+}
+
 #[test]
 fn dissection_tools_attach_to_the_manifested_card_not_the_milled_one() {
     use crate::support::{

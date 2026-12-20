@@ -10663,6 +10663,75 @@ fn detectives_phoenix_projects_bestow_price_and_evidence_progress() {
     }
 }
 
+/// Ward—Collect evidence 4 resolves as a payment: the payer sees the evidence
+/// still owed fall 4 -> 2 -> 0 in both frames, and the waiting seat sees none.
+#[test]
+fn axebane_ferox_ward_projects_collect_evidence_progress() {
+    use crate::flow::payment::CostComponent;
+    let [payer, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&[
+        "Axebane Ferox",
+        "Lightning Strike",
+        "Bear Cub",
+        "Hill Giant",
+    ]);
+    let ferox = game
+        .scenario_force_battlefield(owner, "Axebane Ferox", true)
+        .unwrap();
+    let strike = hand_card(&mut game, payer, "Lightning Strike");
+    let cubs = ["Bear Cub", "Hill Giant"].map(|name| {
+        let card = hand_card(&mut game, payer, name);
+        game.move_object(card, ZoneType::Graveyard)
+    });
+    *game.state.mana_pool_mut(payer) = Mana::parse("1R").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == strike),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ferox),
+    );
+    while !matches!(
+        game.action_space().unwrap().actions.first(),
+        Some(Action::SelectCard { .. })
+    ) {
+        step_offer(&mut game, pass_priority);
+    }
+    let evidence = program(&CostComponent::CollectEvidence {
+        min_value: 4,
+        value: 0,
+    })
+    .unwrap();
+    for (remaining, pick) in [(4, cubs[0]), (2, cubs[1])] {
+        let actions = &game.action_space().unwrap().actions;
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert_eq!(input.ask.remaining, Some(remaining));
+            assert!(ask_text(&input)
+                .windows(evidence.len())
+                .any(|part| part == evidence));
+            assert_eq!(offers(&input).count(), actions.len());
+            let waiting = project_for_player(&game, owner, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&waiting).count(), 0);
+            assert_eq!(waiting.ask.remaining, None);
+        }
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == pick),
+        );
+    }
+    // The threshold is met and only the finish remains, so the lone offer is taken.
+    assert!(matches!(
+        game.action_space().unwrap().actions[..],
+        [Action::PassPriority { .. }]
+    ));
+}
+
 /// CR 101.4: Exhume's second chooser sees the first chooser's public
 /// graveyard pick as a `Chosen` edge, whichever card it was, in both frames.
 #[test]

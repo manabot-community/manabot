@@ -68,6 +68,51 @@
     "text_box": "Flying\nWhenever you cast a noncreature spell, incubate X, where X is that spell's mana value. (Create an Incubator token with X +1/+1 counters on it and \"{2}: Transform this token.\" It transforms into a 0/0 Phyrexian artifact creature.)"
   },
   {
+    "key": "mom.deeproot_wayfinder",
+    "scryfall_id": "b4066d41-0eb5-4dfd-93ec-2f242c3a27a4",
+    "name": "Deeproot Wayfinder",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "DealsDamage",
+                "kind": "Combat",
+                "source": "This",
+                "to": {"Player": "AnyPlayer"}
+              },
+              {
+                "when": "DealsDamage",
+                "kind": "Combat",
+                "source": "This",
+                "to": {"Permanent": {"Matching": {"predicate": {"card_type": "Battle"}}}}
+              }
+            ]
+          },
+          "program": [
+            {"effect": "Surveil", "count": 1},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature deals combat damage to a player or battle, surveil 1, then you may return a land card from your graveyard to the battlefield tapped. (To surveil 1, look at the top card of your library. You may put that card into your graveyard.)"
+  },
+  {
     "key": "mom.elspeths_smite",
     "scryfall_id": "f03a480f-de67-4611-9db7-c0c3d020f597",
     "name": "Elspeth's Smite",
@@ -532,6 +577,84 @@
       }
     ],
     "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nThe owner of target nonland permanent puts it into their library second from the top or on the bottom."
+  },
+  {
+    "key": "mom.voldaren_thrillseeker",
+    "scryfall_id": "1dbcd466-fb99-4388-a118-4534b85544f0",
+    "name": "Voldaren Thrillseeker",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Warrior"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 2},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "another": true},
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {
+                        "GrantActivated": {
+                          "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+                          "mana_cost": "{1}",
+                          "effects": [
+                            {
+                              "effect": "DealDamage",
+                              "amount": {"value": "Property", "of": "This", "property": "Power"},
+                              "what": {
+                                "select": "Target",
+                                "players": "AnyPlayer",
+                                "zones": ["Battlefield"],
+                                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": {"value": "Property", "of": "This", "property": "Power"},
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Backup 2 (When this creature enters, put two +1/+1 counters on target creature. If that's another creature, it gains the following ability until end of turn.)\n{1}, Sacrifice this creature: It deals damage equal to its power to any target."
   },
   {
     "key": "mom.wary_thespian",

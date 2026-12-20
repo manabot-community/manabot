@@ -865,6 +865,7 @@ impl<'game> Projection<'game> {
             | CostComponent::BeholdChosenType { .. }
             | CostComponent::Exile { .. }
             | CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::CollectEvidence { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
