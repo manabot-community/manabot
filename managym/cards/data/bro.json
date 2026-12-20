@@ -535,6 +535,73 @@
     "text_box": "Obliterating Bolt deals 4 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead."
   },
   {
+    "key": "bro.phyrexian_dragon_engine",
+    "scryfall_id": "e2b826be-4256-4fd6-ad4d-6c80933ee940",
+    "notes": [
+      "\"Enters from your graveyard\" (CR 603.6a, 404.1): `FromZone.owner` `You` requires the entering card to be owned by the ability's controller, so an opponent returning your Engine from your graveyard does not trigger it; a cast from the graveyard enters from the stack and does not either.",
+      "Unearth `cost` (CR 702.84a): \"Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.\" The returned object is `Moved`; its haste and exile replacement are records on that exact incarnation, and the delayed trigger remembers it."
+    ],
+    "name": "Phyrexian Dragon Engine",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Dragon"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["double_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "FromZone",
+            "zone": "Graveyard",
+            "owner": "You",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "DiscardHand", "who": "You"},
+                {"effect": "DrawCards", "count": 3}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{3}{R}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Double strike\nWhen this creature enters from your graveyard, you may discard your hand. If you do, draw three cards.\nUnearth {3}{R}{R}\n(Melds with Mishra, Claimed by Gix.)"
+  },
+  {
     "key": "bro.phyrexian_fleshgorger",
     "scryfall_id": "62d37423-3445-412a-9abd-0480da404637",
     "name": "Phyrexian Fleshgorger",

@@ -651,9 +651,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 }
             }
         }
-        TriggerCondition::FromZone { zone, condition } => format!(
-            "{} (from {})",
+        TriggerCondition::FromZone {
+            zone,
+            owner,
+            condition,
+        } => format!(
+            "{} (from {}{})",
             condition_description(condition, attached),
+            match owner {
+                Actor::You => "your ",
+                Actor::Opponent => "an opponent's ",
+                Actor::AnyPlayer => "",
+            },
             zone_word(*zone)
         ),
         TriggerCondition::EnteredOrCastFrom { zone, condition } => format!(

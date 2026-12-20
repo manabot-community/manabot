@@ -135,6 +135,8 @@ fn trigger_abilities<'a>(
 #[derive(Clone, Copy, Default)]
 struct BatchEntryFilter {
     from: Option<ZoneType>,
+    /// Whose zone the entry came from; restricts `from`.
+    from_owner: Actor,
     was_created: bool,
     was_cast: bool,
     entered_or_cast_from: Option<ZoneType>,
@@ -147,6 +149,11 @@ impl BatchEntryFilter {
         }
         Some(Self {
             from: self.from.or(inner.from),
+            from_owner: if self.from_owner.is_any() {
+                inner.from_owner
+            } else {
+                self.from_owner
+            },
             was_created: self.was_created || inner.was_created,
             was_cast: self.was_cast || inner.was_cast,
             entered_or_cast_from: self.entered_or_cast_from.or(inner.entered_or_cast_from),
@@ -2628,6 +2635,14 @@ impl Game {
         }
     }
 
+    /// Whether the moved card belongs to `whose` for a trigger controlled by
+    /// `controller`: the zone it left is its owner's (CR 108.3, 404.1).
+    fn entered_from_zone_of(&self, event: &GameEvent, whose: Actor, controller: PlayerId) -> bool {
+        whose.is_any()
+            || matches!(event, GameEvent::CardMoved { object_id, .. }
+                if whose.includes(controller, self.state[*object_id].owner))
+    }
+
     /// Whether the entry moved from `zone`, or was a spell cast from there
     /// (CR 400.7d).
     fn entered_or_cast_from(&self, event: &GameEvent, zone: ZoneType) -> bool {
@@ -2660,6 +2675,7 @@ impl Game {
             && filter
                 .from
                 .is_none_or(|zone| self.event_origin(member) == Some(zone))
+            && self.entered_from_zone_of(member, filter.from_owner, owner.controller)
             && filter
                 .entered_or_cast_from
                 .is_none_or(|zone| self.entered_or_cast_from(member, zone))
@@ -4454,13 +4470,22 @@ impl Game {
                         (condition, self.was_cast(entering))
                     }
                 }
-                TriggerCondition::FromZone { zone, condition } => {
+                TriggerCondition::FromZone {
+                    zone,
+                    owner,
+                    condition,
+                } => {
                     if is_enter_batch {
                         let ok = entry_filter.from.is_none_or(|prev| prev == *zone);
                         entry_filter.from = Some(*zone);
+                        entry_filter.from_owner = *owner;
                         (condition, ok)
                     } else {
-                        (condition, self.event_origin(event) == Some(*zone))
+                        (
+                            condition,
+                            self.event_origin(event) == Some(*zone)
+                                && self.entered_from_zone_of(event, *owner, controller),
+                        )
                     }
                 }
                 TriggerCondition::EnteredOrCastFrom { zone, condition } => {

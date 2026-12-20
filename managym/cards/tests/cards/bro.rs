@@ -1608,3 +1608,38 @@ fn steel_seraph_prototype_grants_chosen_keyword_at_combat() {
     assert!(keywords(&s, seraph).has(Keyword::Lifelink));
     assert!(!keywords(&s, seraph).has(Keyword::Vigilance));
 }
+
+/// Phyrexian Dragon Engine: its trigger fires only when it enters from its
+/// controller's graveyard, so unearth lets it empty the hand for three cards
+/// while entering from the hand does nothing.
+#[test]
+fn phyrexian_dragon_engine_draws_three_only_when_entering_from_your_graveyard() {
+    use crate::support::{
+        game::{move_to_hand, put_onto_battlefield},
+        inspect::hand,
+        play::{choose_mode, settle},
+    };
+
+    let mut s = five_color_setup(&["Phyrexian Dragon Engine", "Hill Giant"]);
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    put_onto_battlefield(&mut s, 0, "Phyrexian Dragon Engine");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0), vec![giant]);
+
+    let mut s = five_color_setup(&["Phyrexian Dragon Engine", "Hill Giant"]);
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    let engine = plant_in_graveyard(&mut s, 0, "Phyrexian Dragon Engine");
+    s.set_player_mana_pool(0, "3RR");
+    activate_card(&mut s, engine, 0);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let perm = permanent_named(&s, "Phyrexian Dragon Engine");
+    assert!(s
+        .game()
+        .characteristics(perm)
+        .keywords
+        .has(Keyword::DoubleStrike));
+    assert_eq!(hand(&s, 0).len(), 3);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}

@@ -780,9 +780,12 @@ pub enum TriggerCondition {
     },
     /// The inner cast or entry trigger only for an object that came from
     /// `zone` ("whenever you cast a spell from exile", "whenever a permanent
-    /// you control enters from exile").
+    /// you control enters from exile"). `owner` limits the origin to that
+    /// player's zone ("enters from your graveyard", CR 404.1, 108.3).
     FromZone {
         zone: ZoneType,
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        owner: Actor,
         condition: Box<TriggerCondition>,
     },
     /// The inner cast trigger only for a prepared spell: one cast from a

@@ -264,6 +264,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 zone: ZoneType::Hand,
                 condition: Box::new(C::FromZone {
                     zone: ZoneType::Stack,
+                    owner: Actor::AnyPlayer,
                     condition: Box::new(enters(This)),
                 }),
             }),

@@ -2146,6 +2146,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::FromZone {
             zone: ZoneType::Exile,
+            owner: Actor::AnyPlayer,
             condition: enters(),
         },
         TriggerCondition::EnteredOrCastFrom {
