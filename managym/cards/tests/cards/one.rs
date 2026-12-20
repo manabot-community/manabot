@@ -1594,7 +1594,10 @@ fn skrelv_defector_mite_noncombat_damage_gives_no_poison() {
         s.game().state.players[1].counters.get(CounterKind::Poison),
         0
     );
-    let lki = s.game().object_lki(firebrand_obj).expect("departed Firebrand");
+    let lki = s
+        .game()
+        .object_lki(firebrand_obj)
+        .expect("departed Firebrand");
     assert_eq!(lki.battlefield.toxic, 1);
 }
 
