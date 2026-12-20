@@ -1285,6 +1285,53 @@ fn gamble_tutors_then_discards_at_random_from_the_whole_hand() {
     assert_eq!(kept(&s), kept(&fork), "a fork discards the same card");
 }
 
+/// CR 701.19b: the search is mandatory while the library holds a card, an
+/// empty library finds and discards nothing, and the opponent never learns the
+/// found card.
+#[test]
+fn gamble_search_is_mandatory_and_private_and_an_empty_library_finds_nothing() {
+    use crate::support::{
+        game::move_card,
+        inspect::library,
+        play::{cast, resolve_top, search_select, settle},
+    };
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType::Graveyard},
+    };
+
+    let mut s = five_color_setup(&["Gamble", "Gray Ogre"]);
+    cast(&mut s, "Gamble");
+    resolve_top(&mut s);
+    pass_until_search(&mut s);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. })),
+        "a nonempty library cannot decline to search"
+    );
+    search_select(&mut s, |name| name == "Gray Ogre");
+    settle(&mut s);
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    assert!(theirs.opponent.known_library.is_empty());
+
+    let mut s = five_color_setup(&["Gamble"]);
+    for card in library(&s, 0) {
+        move_card(&mut s, card, Graveyard);
+    }
+    let graveyard = s.zone_size(0, Graveyard);
+    cast(&mut s, "Gamble");
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(hand(&s, 0).is_empty());
+    assert_eq!(
+        s.zone_size(0, Graveyard),
+        graveyard + 1,
+        "only Gamble moved"
+    );
+}
+
 fn pass_until_search(s: &mut crate::support::game::Scenario) {
     crate::support::play::pass_until(s, managym::agent::action::ActionSpaceKind::LookAndSelect);
 }

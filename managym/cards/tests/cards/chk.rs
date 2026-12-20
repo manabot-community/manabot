@@ -1325,6 +1325,22 @@ fn senseis_divining_top_second_ability_in_response_and_after_leaving() {
         s.game().state[library_top(&s, 0)].name,
         "Sensei's Divining Top"
     );
+    // Ruling fda2462c10ad: the look ability resolves after the Top went back,
+    // so the Top is one of the three cards it rearranges.
+    resolve_top(&mut s);
+    let seen = top_cards(&s, 3);
+    assert!(
+        seen.iter()
+            .any(|&card| s.game().state[card].name == "Sensei's Divining Top"),
+        "the Top is among the top three"
+    );
+    order_top(&mut s, &[seen[2], seen[1], seen[0]]);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), seen[2]);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, top_card)),
+        Some(ZoneType::Library)
+    );
 
     activate(&mut left, top, 1);
     move_card(&mut left, top_card, ZoneType::Graveyard);
@@ -1333,6 +1349,132 @@ fn senseis_divining_top_second_ability_in_response_and_after_leaving() {
     settle(&mut left);
     assert_eq!(hand(&left, 0).len(), before + 1, "still draws");
     assert_eq!(zone_of(&left, top_card), Some(ZoneType::Graveyard));
+}
+
+/// The top `n` cards of player 0's library, top first.
+fn top_cards(s: &Scenario, n: usize) -> Vec<ObjectId> {
+    crate::support::inspect::library(s, 0)
+        .into_iter()
+        .rev()
+        .take(n)
+        .collect()
+}
+
+/// Answer the Top's pending `OrderLibrary` decision, first listed on top.
+fn order_top(s: &mut Scenario, order: &[ObjectId]) {
+    let order = order
+        .iter()
+        .map(|&object| managym::experience::ObjectRenderId {
+            entity: s.game().state[object].id.0,
+            incarnation: object.generation(),
+        })
+        .collect();
+    s.game_mut()
+        .submit(
+            None,
+            &managym::flow::decision_group::DecisionChoice::OrderLibrary { order },
+        )
+        .unwrap();
+}
+
+/// CR 400.3: a stolen Top returns to its owner's library, while its
+/// controller draws from their own.
+#[test]
+fn senseis_divining_top_goes_to_its_owners_library_when_controlled_by_another() {
+    use crate::support::game::{enter_battlefield, put_onto_battlefield};
+    use crate::support::{
+        inspect::{hand, library, library_top},
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Zealous Conscripts"]);
+    let top = put_onto_battlefield(&mut s, 1, "Sensei's Divining Top");
+    enter_battlefield(&mut s, "Zealous Conscripts");
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(top)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[top].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
+    let mine = library(&s, 0).len();
+    let theirs = library(&s, 1).len();
+    let before = hand(&s, 0).len();
+    activate(&mut s, top, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "the controller draws");
+    assert_eq!(library(&s, 0).len(), mine - 1);
+    assert_eq!(
+        library(&s, 1).len(),
+        theirs + 1,
+        "the Top goes to its owner"
+    );
+    assert_eq!(
+        s.game().state[library_top(&s, 1)].name,
+        "Sensei's Divining Top"
+    );
+}
+
+/// `{1}` looks at as many cards as the library has, up to three: an empty or
+/// one-card library has nothing to rearrange, and two cards can swap.
+#[test]
+fn senseis_divining_top_look_with_a_short_library() {
+    use crate::support::{
+        game::move_card,
+        inspect::library,
+        play::{activate, resolve_top},
+    };
+    for left in [0usize, 1, 2] {
+        let mut s = five_color_setup(&["Sensei's Divining Top"]);
+        let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+        let all = library(&s, 0);
+        for &card in &all[..all.len() - left] {
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        let kept = top_cards(&s, 3);
+        assert_eq!(kept.len(), left);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, top, 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let mut expected = kept.clone();
+        if left == 2 {
+            expected.reverse();
+            order_top(&mut s, &expected);
+        }
+        settle(&mut s);
+        assert_eq!(top_cards(&s, 3), expected, "{left} cards left");
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}
+
+/// The cards the Top shows are known to its controller alone.
+#[test]
+fn senseis_divining_top_look_is_concealed_from_the_opponent() {
+    use crate::support::{
+        game::pin_top,
+        play::{activate, resolve_top},
+    };
+    use managym::agent::observation::Observation;
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Gray Ogre", "Hill Giant"]);
+    let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+    let pinned = pin_top(&mut s, &["Island", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, top, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    order_top(&mut s, &[pinned[2], pinned[1], pinned[0]]);
+    settle(&mut s);
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    assert!(
+        !mine.agent.known_library.is_empty(),
+        "the controller knows what they ordered"
+    );
+    assert!(
+        theirs.opponent.known_library.is_empty(),
+        "the opponent learns nothing"
+    );
 }
 
 /// Hullbreacher replaces the Top's draw with a Treasure for its controller,

@@ -529,6 +529,36 @@ fn demonic_consultation_exiles_six_unrevealed_then_reveals_to_the_named_card() {
     assert_eq!(hand(&miss, 0).len(), 0);
 }
 
+/// With fewer than six cards the whole library is exiled, and naming a card
+/// that is not in the deck finds nothing: the hand stays empty.
+#[test]
+fn demonic_consultation_with_a_short_library_or_an_absent_name_exiles_everything() {
+    use crate::support::{
+        game::move_card,
+        inspect::library,
+        play::{choose_entry_value, resolve_top},
+    };
+    use managym::state::zone::ZoneType::{Exile, Library};
+
+    let mut s = five_color_setup(&["Demonic Consultation", "Gray Ogre"]);
+    let all = library(&s, 0);
+    for &card in &all[..all.len() - 3] {
+        move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+    }
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Demonic Consultation");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Lightning Bolt");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, Library), 0);
+    assert_eq!(s.zone_size(0, Exile), 3);
+    assert_eq!(
+        hand(&s, 0).len(),
+        before - 1,
+        "only the spell left the hand"
+    );
+}
+
 /// Only names of cards that exist are offered.
 #[test]
 fn demonic_consultation_offers_only_names_of_real_cards() {

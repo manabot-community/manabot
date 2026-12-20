@@ -2296,7 +2296,6 @@ fn bomat_courier_leaving_keeps_its_cache_exiled() {
 #[test]
 fn paradoxical_outcome_draws_for_each_nonland_nontoken_permanent_returned() {
     use crate::support::{
-        game::force_new_card_in_hand,
         inspect::{hand, zone_of},
         play::{cast, resolve_top},
     };
@@ -2308,7 +2307,7 @@ fn paradoxical_outcome_draws_for_each_nonland_nontoken_permanent_returned() {
     let foe = s.force_permanent_on_battlefield(1, "Hill Giant");
     let land = s.force_permanent_on_battlefield(0, "Island");
     s.game_mut().scenario_refresh_priority().unwrap();
-    let spell = cast(&mut s, "Paradoxical Outcome");
+    cast(&mut s, "Paradoxical Outcome");
     assert!(
         !s.choose_target(Target::Permanent(land)),
         "lands are not targets"
@@ -2320,7 +2319,6 @@ fn paradoxical_outcome_draws_for_each_nonland_nontoken_permanent_returned() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(ring)));
     spend_colorless(&mut s);
-    let _ = (spell, force_new_card_in_hand);
     let before = hand(&s, 0).len();
     resolve_top(&mut s);
     settle(&mut s);
@@ -2333,6 +2331,42 @@ fn land_object(
     land: managym::state::game_object::PermanentId,
 ) -> managym::state::game_object::ObjectId {
     s.game().state.permanents[land].as_ref().unwrap().object
+}
+
+/// "Any number" includes zero targets, and a token is not a legal target
+/// ("nontoken"): the spell resolves, returns nothing, and draws nothing.
+#[test]
+fn paradoxical_outcome_with_no_targets_or_only_a_token_draws_nothing() {
+    use crate::support::play::{cast, resolve_top};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre"]);
+    let token = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Paradoxical Outcome");
+    assert!(
+        !s.choose_target(Target::Permanent(token)),
+        "tokens are not targets"
+    );
+    crate::support::play::choose(&mut s, |a| {
+        matches!(a, managym::agent::action::Action::Decline { .. })
+    });
+    spend_colorless(&mut s);
+    let before = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before, "drew nothing");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Cadet").len(),
+        1,
+        "the token stays"
+    );
 }
 
 /// A permanent you control but don't own goes to its owner's hand and does
