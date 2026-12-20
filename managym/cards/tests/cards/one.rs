@@ -1557,30 +1557,36 @@ fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
     s.assert_life(0, 22);
 }
 
-/// CR 702.164c, 120.3g: toxic reads combat damage only. Skrelv sacrificed
-/// to Fling deals 1 noncombat damage as a departed source (its toxic read
-/// from last-known information) and gives 0 poison counters.
+/// CR 702.164c, 120.3g: toxic reads combat damage only. Fanatical Firebrand,
+/// given toxic 1 by Skrelv, sacrifices itself to deal 1 noncombat damage: the
+/// departed source still has toxic 1 in last-known information, yet gives 0
+/// poison counters.
 #[test]
 fn skrelv_defector_mite_noncombat_damage_gives_no_poison() {
     use crate::support::{
-        game::five_color_setup,
-        play::{cast_card, settle},
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, choose_entry_value, pay_rest, settle},
     };
     use managym::state::{
         game_object::{PlayerId, Target},
         permanent::CounterKind,
     };
 
-    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Fling"]);
-    s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
-    let fling = crate::support::game::force_new_card_in_hand(&mut s, 0, "Fling");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    cast_card(&mut s, fling);
-    if s.action_space().actions.len() > 1
-        && s.action_space().kind != managym::agent::action::ActionSpaceKind::ChooseTarget
-    {
-        s.step_action(0);
-    }
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Fanatical Firebrand"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    clear_summoning_sickness(&mut s, firebrand);
+    let firebrand_obj = s.game().permanent_object(firebrand).unwrap();
+    activate(&mut s, skrelv, 0);
+    s.choose_target_named("Fanatical Firebrand");
+    pay_rest(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+
+    activate(&mut s, firebrand, 0);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     settle(&mut s);
     s.assert_life(1, 19);
@@ -1588,6 +1594,8 @@ fn skrelv_defector_mite_noncombat_damage_gives_no_poison() {
         s.game().state.players[1].counters.get(CounterKind::Poison),
         0
     );
+    let lki = s.game().object_lki(firebrand_obj).expect("departed Firebrand");
+    assert_eq!(lki.battlefield.toxic, 1);
 }
 
 /// {W/P} is paid with 2 life when no white mana is available (CR 107.4f).

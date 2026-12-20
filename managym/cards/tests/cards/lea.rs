@@ -3441,10 +3441,22 @@ fn winter_orb_excludes_frozen_lands_from_its_choice() {
         PlayerId(1),
         [Affected::Object(frozen_object)],
         Modification::Restriction(Restriction::DoesntUntap),
-        EffectDuration::YourNextUntapStep,
+        EffectDuration::ControllersNextUntapStep,
     );
     s.advance_to_active_step(1, StepKind::Main);
-    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_until(
+        |s| {
+            assert!(
+                !s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. })),
+                "Winter Orb offered a choice with one eligible land"
+            );
+            s.active_player() == 0 && s.current_step() == StepKind::Main
+        },
+        "failed to reach player 0 main".to_string(),
+    );
     assert!(tapped(&s, frozen));
     assert!(!tapped(&s, free), "no choice was needed");
 }
