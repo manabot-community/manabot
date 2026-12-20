@@ -3050,6 +3050,27 @@ mod rooms {
     }
 
     #[test]
+    fn a_room_card_is_one_card_with_two_names_and_only_the_cast_door_on_the_stack() {
+        use crate::support::inspect::top_spell;
+        let mut s = five_color_setup(&[ANNEX]);
+        let hand_before = s.zone_size(0, ZoneType::Hand);
+        let card = move_to_hand(&mut s, ANNEX);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1, "one card");
+        let combined = &s.game().state[card];
+        assert_eq!(combined.mana_value_with_x(0), 8, "both doors off the stack");
+        let names = managym::cards::content_pack::default_content_pack().name_candidates();
+        let has_name = |name| names.iter().any(|candidate| candidate.name == name);
+        assert!(has_name("Unholy Annex") && has_name("Ritual Chamber"));
+        assert!(!has_name(ANNEX));
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        let spell = &s.game().state[top_spell(&s).object];
+        assert_eq!(
+            (spell.name.as_str(), spell.mana_value_with_x(0)),
+            ("Ritual Chamber", 5)
+        );
+    }
+
+    #[test]
     fn a_fork_keeps_the_door_face_while_the_original_unlocks() {
         let mut s = five_color_setup(&[ANNEX]);
         let card = move_to_hand(&mut s, ANNEX);
