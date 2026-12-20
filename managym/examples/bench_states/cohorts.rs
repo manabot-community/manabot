@@ -62,4 +62,5 @@ cohorts! {
     cube_abilities => "cube_abilities.rs",
     cube_interaction => "cube_interaction.rs",
     cube_events => "cube_events.rs",
+    cube_copies => "cube_copies.rs",
 }
