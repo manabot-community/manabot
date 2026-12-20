@@ -915,6 +915,89 @@ mod tenacious_underdog {
             .is_empty());
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
+
+    /// From hand, blitz is an offered alternative: declining pays the mana
+    /// cost and the Underdog stays; paying it sacrifices it at the end step.
+    #[test]
+    fn hand_cast_offers_blitz_and_normal() {
+        for blitz in [false, true] {
+            let mut s = five_color_setup(&["Tenacious Underdog"]);
+            let card = force_new_card_in_hand(&mut s, 0, "Tenacious Underdog");
+            s.advance_to_active_step(0, StepKind::Main);
+            let life = s.game().state.players[0].life;
+            cast_card(&mut s, card);
+            choose(&mut s, |a| {
+                if blitz {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+            spend_colorless(&mut s);
+            resolve_everything(&mut s);
+            assert_eq!(
+                s.game().state.players[0].life,
+                if blitz { life - 2 } else { life }
+            );
+            s.advance_to_active_step(0, StepKind::End);
+            resolve_everything(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Tenacious Underdog")
+                    .len(),
+                usize::from(!blitz)
+            );
+        }
+    }
+
+    /// The graveyard cast pays 2 life: at 1 life the Underdog is not castable.
+    #[test]
+    fn graveyard_blitz_needs_the_life() {
+        let mut s = five_color_setup(&["Tenacious Underdog"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Tenacious Underdog");
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(castable(&mut s, card));
+        s.game_mut().state.players[0].life = 1;
+        assert!(!castable(&mut s, card));
+    }
+
+    /// Cast from the graveyard twice in one game: the second cast works
+    /// after the first Underdog was sacrificed back to the graveyard.
+    #[test]
+    fn graveyard_blitz_can_be_cast_again_next_turn() {
+        let mut s = five_color_setup(&["Tenacious Underdog"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Tenacious Underdog");
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_card(&mut s, card);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        let again = s
+            .game()
+            .state
+            .zones
+            .zone_objects(
+                ZoneType::Graveyard,
+                managym::state::game_object::PlayerId(0),
+            )
+            .iter()
+            .next()
+            .copied()
+            .expect("underdog returned to the graveyard");
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(crate::support::play::castable_with_pool(
+            &mut s, "2BB", again
+        ));
+    }
 }
 
 mod unlicensed_hearse {

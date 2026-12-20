@@ -1073,3 +1073,68 @@ fn cr_509_1b_sungold_sentinel_bound_red_cant_be_blocked_by_red_creatures_only() 
     );
     assert!(offered(green), "a non-red creature still can");
 }
+
+/// Sungold Sentinel's "up to one target card from a graveyard": none, either
+/// player's graveyard on entering, and on attacking.
+mod sungold_sentinel_graveyard_exile {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card, Scenario},
+        inspect::zone_of,
+        play::{attack_with, enter_and_settle, enter_until_target, resolve_everything},
+    };
+    use managym::state::{
+        game_object::{ObjectId, Target},
+        zone::ZoneType,
+    };
+
+    fn in_graveyard(s: &mut Scenario, player: usize) -> ObjectId {
+        let card = force_new_card_in_hand(s, player, "Lightning Bolt");
+        move_card(s, card, ZoneType::Graveyard)
+    }
+
+    #[test]
+    fn entering_with_no_graveyard_cards_just_enters() {
+        let mut s = five_color_setup(&["Sungold Sentinel", "Lightning Bolt"]);
+        enter_and_settle(&mut s, "Sungold Sentinel");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Sungold Sentinel").len(),
+            1
+        );
+    }
+
+    #[test]
+    fn entering_exiles_a_card_from_either_graveyard() {
+        for owner in [0, 1] {
+            let mut s = five_color_setup(&["Sungold Sentinel", "Lightning Bolt"]);
+            let mine = in_graveyard(&mut s, 0);
+            let theirs = in_graveyard(&mut s, 1);
+            enter_until_target(&mut s, "Sungold Sentinel");
+            let (chosen, kept) = if owner == 0 {
+                (mine, theirs)
+            } else {
+                (theirs, mine)
+            };
+            assert!(s.choose_target(Target::GraveyardCard(chosen)));
+            resolve_everything(&mut s);
+            assert_eq!(zone_of(&s, chosen), Some(ZoneType::Exile));
+            assert_eq!(zone_of(&s, kept), Some(ZoneType::Graveyard));
+        }
+    }
+
+    #[test]
+    fn attacking_exiles_a_card_from_a_graveyard() {
+        use crate::support::game::clear_summoning_sickness;
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Sungold Sentinel", "Lightning Bolt"]);
+        let sentinel = s.force_permanent_on_battlefield(0, "Sungold Sentinel");
+        clear_summoning_sickness(&mut s, sentinel);
+        let theirs = in_graveyard(&mut s, 1);
+        let mine = in_graveyard(&mut s, 0);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, sentinel);
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+    }
+}

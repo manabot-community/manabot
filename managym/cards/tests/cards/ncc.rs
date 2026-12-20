@@ -520,6 +520,29 @@ mod caldaia_guardian {
         assert_eq!(s.battlefield_permanents_named(0, GUARDIAN).len(), 1);
     }
 
+    /// CR 707.10: a copy of a blitzed creature spell was cast for the same
+    /// alternative cost, so the copy is hasty, sacrificed at the end step,
+    /// and draws when it dies.
+    #[test]
+    fn a_copied_blitz_spell_makes_a_blitzed_copy() {
+        use crate::support::play::{copy_creature_spell, resolve_top};
+        let mut s = five_color_setup(&[GUARDIAN, "Choreographed Sparks"]);
+        let card = force_new_card_in_hand(&mut s, 0, GUARDIAN);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        copy_creature_spell(&mut s, card);
+        resolve_top(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, GUARDIAN).len(), 2);
+        let hand = hand_size(&s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, GUARDIAN).is_empty());
+        assert_eq!(hand_size(&s), hand + 2);
+    }
+
     /// Blitz does not require an attack: declining still sacrifices it.
     #[test]
     fn blitz_does_not_force_an_attack() {
