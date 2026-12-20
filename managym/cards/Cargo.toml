@@ -19,3 +19,5 @@ managym-state = { path = "../state", features = ["authoring"] }
 strum.workspace = true
 managym = { path = "..", features = ["fixtures"] }
 managym-test-support = { path = "../tests/support", features = ["fixtures"] }
+rand = "0.8"
+rand_chacha = "0.3"

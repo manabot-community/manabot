@@ -326,6 +326,9 @@ pub enum Modification<N = i32> {
     /// The affected player may activate each power-up ability of their
     /// permanents one more time (CR 702.193). Each source stacks.
     ExtraPowerUpActivation,
+    /// The affected planeswalker's controller may activate its loyalty
+    /// abilities this many more times this turn (CR 606.3).
+    ExtraLoyaltyActivations(u8),
     /// The affected player sees their opponents' hands (CR 402.3).
     SeesOpponentsHands,
     /// The source's controller makes the choices for the affected player
@@ -463,6 +466,7 @@ impl<N> Modification<N> {
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
+            | Self::ExtraLoyaltyActivations(_)
             | Self::SeesOpponentsHands
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
@@ -566,6 +570,7 @@ impl<N> Modification<N> {
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
+            | Self::ExtraLoyaltyActivations(_)
             | Self::SeesOpponentsHands
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
@@ -723,6 +728,7 @@ impl<N> Modification<N> {
             Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,
             Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
             Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
+            Self::ExtraLoyaltyActivations(n) => Modification::ExtraLoyaltyActivations(*n),
             Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
             Self::ControlledWhileSearchingLibrary => Modification::ControlledWhileSearchingLibrary,
             Self::SearchedCardsExiled => Modification::SearchedCardsExiled,

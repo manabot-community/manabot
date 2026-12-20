@@ -5045,6 +5045,10 @@ impl Game {
         ability: &EffectiveActivation,
         limits: ActivationLimits,
     ) -> bool {
+        let mut limits = limits;
+        if ability.loyalty_cost().is_some() {
+            limits.extra_loyalty = self.extra_loyalty_activations(permanent.object);
+        }
         let key = self.activation_key(permanent, ability);
         let used_this_turn = ability.restrictions.once_each_turn && self.once_each_turn_spent(key);
         permanent.activation_used((key.set, key.slot), ability, limits, used_this_turn)

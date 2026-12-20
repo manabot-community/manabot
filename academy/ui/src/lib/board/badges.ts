@@ -255,6 +255,7 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     p.attacked_this_turn && 'attacked this turn',
     p.kicked && 'kicked',
     p.loyalty_activated_this_turn && 'loyalty ability activated this turn',
+    p.further_loyalty_activations_this_turn ? `${p.further_loyalty_activations_this_turn} further loyalty abilities activated this turn` : null,
     p.is_token && 'token',
     ...(p.combat_damage_to_players ?? []).map(seat => `dealt combat damage to seat ${seat} this turn`),
   ];

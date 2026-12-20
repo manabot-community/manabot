@@ -5929,6 +5929,10 @@ fn modification_sentence(
         Modification::ExtraPowerUpActivation => format!(
             "{subject} may activate each power-up ability of their permanents one more time{until}"
         ),
+        Modification::ExtraLoyaltyActivations(extra) => {
+            let times = if *extra == 1 { "time" } else { "times" };
+            format!("{subject} may activate loyalty abilities {extra} more {times} this turn{until}")
+        }
         Modification::SeesOpponentsHands => {
             format!("{subject} {} their opponents' hands{until}", verb("sees", "see"))
         }

@@ -129,6 +129,7 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         attached_to: _,
         ability_history: _,
         loyalty_activated_this_turn: _,
+        further_loyalty_activations_this_turn: _,
         keyword_counter_timestamps: _,
     } = permanent;
     vec![
@@ -192,6 +193,10 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         (
             "loyalty_activated_this_turn",
             Seen::Via("PermanentData.loyalty_activated_this_turn"),
+        ),
+        (
+            "further_loyalty_activations_this_turn",
+            Seen::Via("PermanentData.further_loyalty_activations_this_turn"),
         ),
     ]
 }
@@ -320,6 +325,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::Legendary),
         permanent(Modification::LoseAllAbilities),
         permanent(Modification::Firebending(2)),
+        permanent(Modification::SetLoyalty(3.into())),
         permanent(Modification::base_pt(Some(4), None)),
         permanent(Modification::pump(2, 1)),
         permanent(Modification::Saddled),
@@ -397,6 +403,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::FirstCoinFlipWins),
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
+        permanent(Modification::ExtraLoyaltyActivations(2)),
         (true, Modification::SeesOpponentsHands),
         (true, Modification::ControlledWhileSearchingLibrary),
         (true, Modification::SearchedCardsExiled),
@@ -4122,6 +4129,11 @@ fn permanent_status_reaches_both_viewers() {
         p,
         p.loyalty_activated_this_turn = true,
         loyalty_activated_this_turn
+    );
+    check!(
+        p,
+        p.further_loyalty_activations_this_turn = 1,
+        further_loyalty_activations_this_turn
     );
     check!(p, p.control_differs_from_entry = true, entry_controller_id);
     check!(p, p.tapped = !p.tapped, tapped);

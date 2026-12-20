@@ -530,6 +530,7 @@ class LegacyPermanentView(ProtocolModel):
     loyalty_activated_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    further_loyalty_activations_this_turn: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     once_each_turn_used: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     granted_firebending: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     text_box: str = Field(default="", exclude_if=lambda value: not value)

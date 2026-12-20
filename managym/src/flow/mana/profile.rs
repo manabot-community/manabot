@@ -357,6 +357,7 @@ impl BoardArithmeticProfile {
             FirstCoinFlipWins
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
+            | ExtraLoyaltyActivations(_)
             | PayLifeForMana(_)
             | CantCastOrActivate => self.writes_non_pt = true,
             CantActivatePowerUp

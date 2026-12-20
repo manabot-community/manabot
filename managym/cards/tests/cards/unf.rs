@@ -80,3 +80,120 @@ fn saw_in_half_replaces_the_power_and_toughness_cda() {
         assert_eq!(s.game().characteristics(copy).pt(), (2, 2));
     }
 }
+
+mod comet {
+    use crate::support::{
+        game::{five_color_setup, planeswalker_with_loyalty, plant_in_graveyard, Scenario},
+        inspect::{can_activate, counters_of, zone_of},
+        play::{activate, choose_mode, resolve_top, select_card, settle},
+    };
+    use managym::state::{
+        card::Keyword, effect::Modification, game_object::PermanentId, permanent::CounterKind,
+        zone::ZoneType,
+    };
+    use rand::{Rng, SeedableRng};
+    use rand_chacha::ChaCha8Rng;
+
+    const COMET: &str = "Comet, Stellar Pup";
+
+    /// A table with Comet at 5 loyalty whose next die roll is `face`.
+    fn rolling(face: u8, cards: &[&str]) -> (Scenario, PermanentId) {
+        let mut names = vec![COMET];
+        names.extend_from_slice(cards);
+        let mut s = five_color_setup(&names);
+        let walker = planeswalker_with_loyalty(&mut s, COMET, 5);
+        let seed = (0..10_000u64)
+            .find(|&seed| ChaCha8Rng::seed_from_u64(seed).gen_range(1..=6u8) == face)
+            .unwrap();
+        s.game_mut().reseed(seed);
+        (s, walker)
+    }
+
+    fn roll(s: &mut Scenario, walker: PermanentId) {
+        activate(s, walker, 0);
+        resolve_top(s);
+    }
+
+    fn loyalty(s: &Scenario, walker: PermanentId) -> i32 {
+        counters_of(s, walker, CounterKind::Loyalty)
+    }
+
+    #[test]
+    fn one_or_two_adds_two_loyalty_and_two_hasty_squirrels() {
+        for face in [1, 2] {
+            let (mut s, walker) = rolling(face, &[]);
+            activate(&mut s, walker, 0);
+            settle(&mut s);
+            assert_eq!(loyalty(&s, walker), 7);
+            let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
+            assert_eq!(squirrels.len(), 2);
+            for squirrel in squirrels {
+                assert!(s
+                    .game()
+                    .characteristics(squirrel)
+                    .keywords
+                    .has(Keyword::Haste));
+            }
+        }
+    }
+
+    #[test]
+    fn three_removes_one_loyalty_and_returns_a_cheap_card() {
+        let (mut s, walker) = rolling(3, &["Lightning Bolt", "Serra Angel"]);
+        let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        let angel = plant_in_graveyard(&mut s, 0, "Serra Angel");
+        activate(&mut s, walker, 0);
+        resolve_top(&mut s);
+        select_card(&mut s, bolt);
+        settle(&mut s);
+        assert_eq!(loyalty(&s, walker), 4);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, angel), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn four_or_five_deals_damage_equal_to_loyalty_then_loses_two() {
+        for face in [4, 5] {
+            let (mut s, walker) = rolling(face, &[]);
+            let before = s.life(1);
+            roll(&mut s, walker);
+            choose_mode(&mut s, 1);
+            settle(&mut s);
+            assert_eq!(s.life(1), before - 5, "damage reads loyalty before the -2");
+            assert_eq!(loyalty(&s, walker), 3);
+        }
+    }
+
+    #[test]
+    fn six_adds_one_loyalty_and_allows_two_more_activations_this_turn() {
+        let (mut s, walker) = rolling(6, &[]);
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        assert_eq!(loyalty(&s, walker), 6);
+        for _ in 0..2 {
+            assert!(can_activate(&s, walker));
+            activate(&mut s, walker, 0);
+            settle(&mut s);
+        }
+        assert!(
+            !can_activate(&s, walker),
+            "a sixth-face roll grants two more, not unlimited"
+        );
+    }
+
+    #[test]
+    fn six_records_the_grant_on_comet_itself() {
+        let (mut s, walker) = rolling(6, &[]);
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        let carried = s.game().effects_on(walker).any(|effect| {
+            matches!(
+                effect.modification,
+                Modification::ExtraLoyaltyActivations(2)
+            )
+        });
+        assert!(carried);
+        let permanent = s.game().state.permanents[walker].as_ref().unwrap();
+        assert!(permanent.loyalty_activated_this_turn);
+    }
+}

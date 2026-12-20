@@ -222,4 +222,5 @@ input_words!(TextTerm {
     RingBearer => field("ring_bearer"),
     PhyrexianPaidWithLife => field("phyrexian_paid_with_life"),
     RingTemptations => field("ring_temptations"),
+    FurtherLoyaltyActivations => field("further_loyalty_activations_this_turn"),
 });

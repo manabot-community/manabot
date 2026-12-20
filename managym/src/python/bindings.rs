@@ -2249,6 +2249,10 @@ impl PyPermanent {
         self.data.loyalty_activated_this_turn
     }
     #[getter]
+    fn further_loyalty_activations_this_turn(&self) -> u8 {
+        self.data.further_loyalty_activations_this_turn
+    }
+    #[getter]
     fn once_each_turn_used(&self) -> i32 {
         self.data.once_each_turn_used
     }

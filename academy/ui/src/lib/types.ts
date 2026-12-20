@@ -176,6 +176,7 @@ export interface PermanentState {
   definition_key?: string;
   printed_loyalty?: number | null;
   loyalty_activated_this_turn?: boolean;
+  further_loyalty_activations_this_turn?: number;
   attacked_permanent?: number;
   /** Effective evergreen grants, keyed by keyword: granting permanent, effect timestamp, or counter. */
   keyword_grants?: Record<string, AbilityGrantView>;

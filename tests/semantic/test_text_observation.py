@@ -2386,6 +2386,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "mana_value": "the battlefield form’s mana value",
         "attacked_permanent": "attacking <defender alias>",
         "loyalty_activated_this_turn": "activated a loyalty ability this turn",
+        "further_loyalty_activations_this_turn": "activated N further loyalty abilities this turn",
         "counters_put_this_turn": "counter_put_this_turn",
         "opponent_counters_put_this_turn": "opponent put counters on it this turn",
         "targeted_this_turn": "targeted by its controller this turn",

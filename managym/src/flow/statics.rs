@@ -2283,6 +2283,19 @@ impl Game {
             && self.player_has(player, &Modification::ReuseExhaustOnceEachTurn)
     }
 
+    /// Further loyalty activations granted to this permanent this turn
+    /// (CR 606.3); each record stacks.
+    pub(crate) fn extra_loyalty_activations(&self, object: ObjectId) -> u8 {
+        self.state
+            .effects
+            .on(object)
+            .filter_map(|effect| match effect.modification {
+                Modification::ExtraLoyaltyActivations(n) => Some(n),
+                _ => None,
+            })
+            .fold(0, u8::saturating_add)
+    }
+
     /// What stretches `player`'s per-object activation limits right now.
     pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
         ActivationLimits {
@@ -2291,6 +2304,7 @@ impl Game {
                 self.static_player_rules(player, &Modification::ExtraPowerUpActivation),
             )
             .unwrap_or(u8::MAX),
+            extra_loyalty: 0,
             power_up_barred: self
                 .player_effects(player)
                 .any(|effect| effect.modification == Modification::CantActivatePowerUp),

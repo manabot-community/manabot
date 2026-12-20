@@ -1604,6 +1604,11 @@ class _Renderer:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:
                 optional += "; activated a loyalty ability this turn"
+            if permanent.further_loyalty_activations_this_turn:
+                optional += (
+                    "; activated "
+                    f"{permanent.further_loyalty_activations_this_turn} further loyalty abilities this turn"
+                )
             if permanent.once_each_turn_used:
                 optional += (
                     "; once-each-turn abilities used this turn "
