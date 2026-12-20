@@ -12246,3 +12246,29 @@ fn ring_choice_replays_for_both_viewers_and_layouts() {
         }
     }
 }
+
+#[test]
+fn room_offers_one_distinct_program_per_locked_door() {
+    let mut game = priority_fixture(&["Spiked Corridor // Torture Pit", "Mountain", "Mountain", "Mountain", "Mountain"]);
+    game.scenario_force_battlefield(PlayerId(0), "Spiked Corridor // Torture Pit", true)
+        .unwrap();
+    for _ in 0..4 {
+        game.scenario_force_battlefield(PlayerId(0), "Mountain", true)
+            .unwrap();
+    }
+    game.refresh_priority_actions(PlayerId(0));
+    let unlocks = TextTerm::UnlockDoor.word();
+    for frames in [false, true] {
+        let input = project_for_player(&game, PlayerId(0), 64, frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let programs: Vec<_> = offers(&input)
+            .filter(|edge| edge.literal.contains(&unlocks))
+            .map(|edge| edge.literal.clone())
+            .collect();
+        assert_eq!(programs.len(), 2);
+        let distinct: std::collections::HashSet<_> = programs.iter().collect();
+        assert_eq!(distinct.len(), programs.len());
+    }
+}
