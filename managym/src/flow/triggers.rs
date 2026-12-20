@@ -3662,7 +3662,7 @@ impl Game {
         self.enqueue_inline_trigger(None, active, speed_trigger, None);
     }
 
-    /// CR 310.11b: a Siege that loses its last defense counter has the
+    /// CR 310.11: a Siege that loses its last defense counter has the
     /// defeat trigger, whatever its printed abilities.
     fn siege_triggers(&mut self, event: &GameEvent) {
         let &GameEvent::LastCounterRemoved {

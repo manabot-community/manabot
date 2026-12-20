@@ -365,7 +365,7 @@ impl Ability {
         }
     }
 
-    /// A Siege's defeat trigger (CR 310.11b, 704.5v): "When the last defense
+    /// A Siege's defeat trigger (CR 310.11, 704.5v): "When the last defense
     /// counter is removed from this permanent, exile it, then you may cast it
     /// transformed without paying its mana cost."
     pub fn siege_defeat() -> Self {

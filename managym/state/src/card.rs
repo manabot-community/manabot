@@ -5748,7 +5748,7 @@ impl PrintedCharacteristics {
             (true, false) => self.inset_definition(SpellProfile::SplitLeft).cloned(),
             (false, true) => self.inset_definition(SpellProfile::SplitRight).cloned(),
             (false, false) => Some(Arc::new(Self {
-                types: self.types.clone(),
+                types: self.types,
                 supertypes: self.supertypes.clone(),
                 subtypes: self.subtypes.clone(),
                 color_override: Some(Default::default()),
