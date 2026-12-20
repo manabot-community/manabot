@@ -1673,6 +1673,20 @@ impl DynamicNode {
 }
 
 impl EvalNode {
+    fn resolved_modification(&self) -> Option<&Modification<i32>> {
+        match self {
+            Self::Dynamic(DynamicNode {
+                kind:
+                    DynamicNodeKind::Resolved {
+                        operation: Operation::Modify(m),
+                        ..
+                    },
+                ..
+            }) => Some(m),
+            _ => None,
+        }
+    }
+
     #[inline]
     fn plan<'a>(&'a self, seeds: &'a [Option<Arc<SourceSeed>>]) -> Option<&'a SourcePlan> {
         match self {
@@ -3584,9 +3598,33 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             {
                 return false;
             }
-            a != b
-                && node.cda(seeds) == nodes[pending[b]].cda(seeds)
-                && read_fields(node) & writes[b] != 0
+            let writer = &nodes[pending[b]];
+            if a == b || read_fields(node) & writes[b] == 0 || node.cda(seeds) != writer.cda(seeds)
+            {
+                return false;
+            }
+            // A resolved subtype grant reads only its bound permanent's types,
+            // even when it has no instruction yet (CR 205.3d).
+            if let Some(Modification::AddSubtypes(types)) = node.resolved_modification() {
+                if !instructions[ranges[b].clone()]
+                    .iter()
+                    .any(|i| Some(i.target) == node.source_permanent())
+                {
+                    return false;
+                }
+                // For a single subtype, a live instruction proves it fits.
+                // Adding types cannot undo that. Mixed grants may fit only in part.
+                if types.len() == 1
+                    && !ranges[a].is_empty()
+                    && matches!(
+                        writer.resolved_modification(),
+                        Some(Modification::AddTypes(_) | Modification::BecomeCreature)
+                    )
+                {
+                    return false;
+                }
+            }
+            true
         };
         let independent = !grants_static
             && (batch_reads & batch_writes == 0

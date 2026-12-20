@@ -2946,6 +2946,16 @@ fn cr_205_3d_613_8a_a_creature_subtype_grant_depends_on_the_creature_type() {
     assert!(phyrexian(&s, ogre));
     assert!(!phyrexian(&s, mountain));
 
+    // Adding Artifact neither invalidates the Ogre's grant nor enables the Mountain's.
+    grant(
+        &mut s,
+        ogre,
+        Modification::AddTypes(vec![CardType::Artifact]),
+        EffectDuration::EndOfTurn,
+    );
+    assert!(phyrexian(&s, ogre));
+    assert!(!phyrexian(&s, mountain));
+
     // The later animation makes the earlier grant apply.
     grant(
         &mut s,
