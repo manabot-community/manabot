@@ -2183,6 +2183,56 @@ fn exposed_back_face_in_temporary_copies_and_pending_token_creation() {
     }
 }
 
+/// While Transmute Artifact waits on the optional payment of the difference,
+/// the chooser's input projects and admits the offer under both card-frame
+/// layouts (the opponent's hidden-information side is witnessed on
+/// `Observation` in the card tests).
+#[test]
+fn transmute_artifact_suspended_payment_projects_the_offer_under_both_card_frame_layouts() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Transmute Artifact",
+        "Candelabra of Tawnos",
+        "Ravenous Amulet",
+    ]);
+    game.scenario_force_battlefield(owner, "Candelabra of Tawnos", true)
+        .unwrap();
+    let found = hand_card(&mut game, owner, "Ravenous Amulet");
+    let found = game.move_object(found, ZoneType::Library);
+    hand_card(&mut game, owner, "Transmute Artifact");
+    *game.state.mana_pool_mut(owner) = Mana::parse("UU").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    while game.state.suspended_decision.is_none() {
+        let space = game.action_space().unwrap();
+        let slot = space
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PassPriority { .. } | Action::SelectCard { .. }))
+            .unwrap_or(0);
+        if matches!(space.actions[slot], Action::SelectCard { .. }) && space.player == Some(owner) {
+            let library = game
+                .state
+                .zones
+                .zone_objects(ZoneType::Library, owner)
+                .to_vec();
+            if let Some(slot) = space.actions.iter().position(
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == found || library.contains(object)),
+            ) {
+                game.step(slot).unwrap();
+                continue;
+            }
+        }
+        game.step(slot).unwrap();
+    }
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert_eq!(input.viewer, owner);
+        assert!(!ask_text(&input).is_empty());
+    }
+}
+
 #[test]
 fn exposed_back_face_is_hidden_on_a_manifest_for_both_viewers() {
     let owner = PlayerId(0);
