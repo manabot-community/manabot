@@ -1743,6 +1743,46 @@ mod anointed_peacekeeper {
         assert!(offers_ability(&mut s, compactor, 0));
     }
 
+    /// The tax reaches cards in every zone (2022 ruling): a hand card's
+    /// cycling costs {2} more.
+    #[test]
+    fn taxes_activated_abilities_of_cards_in_hand() {
+        use crate::support::{game::force_new_card_in_hand, inspect::can_activate_card};
+        let mut s = five_color_setup(&["Anointed Peacekeeper", "Timeless Dragon"]);
+        name_with_peacekeeper(&mut s, "Timeless Dragon");
+        let dragon = force_new_card_in_hand(&mut s, 0, "Timeless Dragon");
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_activate_card(&s, dragon),
+            "plainscycling {{2}} taxed to {{4}}"
+        );
+        s.set_player_mana_pool(0, "4");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate_card(&s, dragon));
+    }
+
+    /// Spells an opponent casts with the chosen name cost {2} more; yours
+    /// do not.
+    #[test]
+    fn taxes_opposing_spells_but_not_your_own() {
+        use crate::support::{game::force_new_card_in_hand, play::castable};
+        let mut s = five_color_setup(&["Anointed Peacekeeper", "Gray Ogre"]);
+        name_with_peacekeeper(&mut s, "Gray Ogre");
+        let mine = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, mine), "your own copy is untaxed");
+
+        let mut s = five_color_setup(&["Anointed Peacekeeper", "Gray Ogre"]);
+        name_with_peacekeeper(&mut s, "Gray Ogre");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        let theirs = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(1, "2R");
+        assert!(!castable(&mut s, theirs), "taxed to {{4}}{{R}}");
+        s.set_player_mana_pool(1, "4R");
+        assert!(castable(&mut s, theirs));
+    }
+
     #[test]
     fn leaves_mana_abilities_untaxed() {
         for player in [0, 1] {

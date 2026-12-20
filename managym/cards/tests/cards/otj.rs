@@ -2059,6 +2059,73 @@ fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
     );
 }
 
+/// Outcaster Trailblazer's mana comes from a triggered ability (2024-04-12
+/// ruling): it waits on the stack and can be responded to.
+#[test]
+fn outcaster_trailblazer_mana_uses_the_stack() {
+    use crate::support::game::{enter_battlefield, five_color_setup};
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&["Outcaster Trailblazer"]);
+    let pool = s.game().state.players[0].mana_pool.mana().total();
+    enter_battlefield(&mut s, "Outcaster Trailblazer");
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "the trigger is placed on the stack".into(),
+    );
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the trigger is on the stack"
+    );
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), pool);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), pool + 1);
+}
+
+/// Static abilities that change an entering creature's power count when
+/// deciding whether the draw triggers.
+#[test]
+fn outcaster_trailblazer_counts_static_power_changes_on_entering_creatures() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
+    for anthem in [false, true] {
+        let mut s =
+            five_color_setup(&["Outcaster Trailblazer", "Anthem of Champions", "Hill Giant"]);
+        enter_and_settle(&mut s, "Outcaster Trailblazer");
+        if anthem {
+            s.force_permanent_on_battlefield(0, "Anthem of Champions");
+        }
+        let before = hand(&s, 0).len();
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(
+            hand(&s, 0).len(),
+            before + usize::from(anthem),
+            "a 3/3 Giant is 4 power only under the anthem"
+        );
+    }
+}
+
+/// Once the draw has triggered, the creature leaving does not stop it.
+#[test]
+fn outcaster_trailblazer_draws_even_if_the_big_creature_leaves_in_response() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::hand,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Outcaster Trailblazer", "Serra Angel"]);
+    enter_and_settle(&mut s, "Outcaster Trailblazer");
+    let before = hand(&s, 0).len();
+    let angel = enter_battlefield(&mut s, "Serra Angel");
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "the trigger is placed on the stack".into(),
+    );
+    let card = crate::support::inspect::card_of(&s, angel);
+    crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
 /// Outcaster Trailblazer adds a mana when it enters, and draws when another
 /// creature with power 4 or greater enters under its controller.
 #[test]

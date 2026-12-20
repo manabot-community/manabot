@@ -4054,6 +4054,72 @@ fn priest_of_fell_rites_reanimates_and_unearths() {
     assert!(s.game().characteristics(back).keywords.has(Keyword::Haste));
 }
 
+/// Unearth is an activated ability, not a cast (ruling 2021-06-18): the card
+/// never reaches the stack, and a creature it returns is exiled instead of
+/// going to the graveyard.
+#[test]
+fn priest_of_fell_rites_unearth_is_not_a_cast_and_exiles_if_it_would_die() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, top_activation, zone_of},
+        play::{activate_card, bolt, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Priest of Fell Rites", "Lightning Bolt"]);
+    let card = plant_in_graveyard(&mut s, 0, "Priest of Fell Rites");
+    s.set_player_mana_pool(0, "3WB");
+    activate_card(&mut s, card, 1);
+    pay_rest(&mut s);
+    let _ = top_activation(&s);
+    assert!(
+        s.game()
+            .state
+            .stack_objects
+            .iter()
+            .all(|object| object.ability_kind().is_some()),
+        "only the unearth ability is on the stack, no spell"
+    );
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    let [priest] = s.battlefield_permanents_named(0, "Priest of Fell Rites")[..] else {
+        panic!("unearthed");
+    };
+    bolt(&mut s, priest);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Priest of Fell Rites")
+        .is_empty());
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+}
+
+/// Eternalize is activatable right after a main-phase death (ruling
+/// 2021-06-18): the owner has priority before anyone can exile the card.
+#[test]
+fn timeless_dragon_eternalizes_with_priority_after_a_main_phase_death() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{activate_card, pay_rest, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Timeless Dragon"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let dragon = s.force_permanent_on_battlefield(0, "Timeless Dragon");
+    let card_object = crate::support::inspect::card_of(&s, dragon);
+    crate::support::play::move_and_settle(&mut s, card_object, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, now(&s, card_object)), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "2WW");
+    activate_card(&mut s, card_object, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Timeless Dragon").len(),
+        1
+    );
+}
+
 mod master_of_death {
     //! Surveil 2 on entering; recurs from the graveyard at its owner's upkeep
     //! for 1 life.

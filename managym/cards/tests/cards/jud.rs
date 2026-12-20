@@ -469,3 +469,38 @@ fn anger_on_the_battlefield_gives_haste_to_nobody_else() {
     assert!(has_haste(&s, anger));
     assert!(!has_haste(&s, ogre));
 }
+
+/// CR 613.7d: the graveyard ability's timestamp is when Anger arrives there,
+/// even without a Mountain. Dress Down's "lose all abilities" is a layer 6
+/// effect, so whichever arrived later wins.
+#[test]
+#[ignore = "jud.anger: graveyard statics stamp the card's stable id, not its graveyard entry (layers.rs CR 613.7d)"]
+fn anger_timestamp_is_set_when_it_enters_the_graveyard() {
+    for anger_first in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain", "Dress Down"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if anger_first {
+            crate::support::game::move_from_library(
+                &mut s,
+                0,
+                "Anger",
+                managym::state::zone::ZoneType::Graveyard,
+            );
+            s.force_permanent_on_battlefield(0, "Dress Down");
+        } else {
+            s.force_permanent_on_battlefield(0, "Dress Down");
+            crate::support::game::move_from_library(
+                &mut s,
+                0,
+                "Anger",
+                managym::state::zone::ZoneType::Graveyard,
+            );
+        }
+        s.force_permanent_on_battlefield(0, "Mountain");
+        assert_eq!(
+            has_haste(&s, ogre),
+            !anger_first,
+            "anger_first = {anger_first}"
+        );
+    }
+}
