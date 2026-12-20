@@ -1384,6 +1384,31 @@ fn skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player() {
     }));
 }
 
+/// Oracle ruling (2023-02-04): a replacement that modifies the damage does not
+/// change the poison counters toxic gives (CR 702.164c). Twinflame Tyrant
+/// doubles Skrelv's 1 combat damage, but toxic 1 still gives exactly one.
+#[test]
+fn skrelv_defector_mite_toxic_ignores_doubled_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Twinflame Tyrant"]);
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, skrelv);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        1
+    );
+}
+
 /// Skrelv's ability grants toxic 1 to another creature you control each time
 /// it resolves (CR 702.164b: toxic instances stack), and the chosen color
 /// stops creatures of that color from blocking it (CR 509.1b).

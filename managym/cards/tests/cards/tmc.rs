@@ -46,3 +46,24 @@ fn roadkill_rodney_squad_trigger_still_copies_after_rodney_leaves() {
         2
     );
 }
+
+/// Oracle ruling (2026-01-27): a permanent that has lost squad on the
+/// battlefield does not trigger it. Dress Down strips Rodney's squad trigger
+/// (CR 603.6a), so paying the squad cost twice still makes no copies.
+#[test]
+fn roadkill_rodney_entering_under_dress_down_makes_no_squad_copies() {
+    use crate::support::game::{five_color_unfunded_setup, move_to_hand};
+    use crate::support::play::{cast_card, choose_mode, settle};
+
+    let mut s = five_color_unfunded_setup(&["Roadkill Rodney", "Dress Down"]);
+    s.force_permanent_on_battlefield(1, "Dress Down");
+    let card = move_to_hand(&mut s, "Roadkill Rodney");
+    s.set_player_mana_pool(0, "8");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Roadkill Rodney").len(),
+        1
+    );
+}

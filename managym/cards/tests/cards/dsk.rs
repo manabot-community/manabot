@@ -3093,6 +3093,58 @@ fn unidentified_hovership_exiles_a_small_creature_and_its_owner_manifests_dread_
     assert_eq!(s.zone_size(1, ZoneType::Battlefield), 1, "manifested dread");
 }
 
+/// Oracle ruling (2024-09-20): when Hovership's enters trigger happens more
+/// than once (Gandalf the White, CR 603.2d) and exiles creatures of different
+/// owners, each owner manifests dread once when it leaves.
+#[test]
+fn unidentified_hovership_doubled_exile_makes_each_owner_manifest_dread() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast, spend_colorless};
+    use managym::state::target::Target;
+
+    let mut s = five_color_setup(&["Unidentified Hovership", "Gandalf the White", "Gray Ogre"]);
+    let gandalf = s.force_permanent_on_battlefield(0, "Gandalf the White");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let exiled = [card_of(&s, mine), card_of(&s, theirs)];
+    s.set_player_mana_pool(0, "1WW");
+    cast(&mut s, "Unidentified Hovership");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    for card in exiled {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    // Gandalf also doubles the leaves trigger; remove it so one resolution counts.
+    let gandalf_card = card_of(&s, gandalf);
+    move_card(&mut s, gandalf_card, ZoneType::Graveyard);
+    let before = [
+        s.zone_size(0, ZoneType::Battlefield),
+        s.zone_size(1, ZoneType::Battlefield),
+    ];
+    let ship = s.battlefield_permanents_named(0, "Unidentified Hovership")[0];
+    let ship_card = card_of(&s, ship);
+    move_card(&mut s, ship_card, ZoneType::Graveyard);
+    for _ in 0..20 {
+        let idle =
+            s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty();
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            if idle {
+                break;
+            }
+            s.pass_priority();
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), before[0] - 1 + 1);
+    assert_eq!(s.zone_size(1, ZoneType::Battlefield), before[1] + 1);
+}
+
 #[test]
 fn dissection_tools_attach_to_the_manifested_card_not_the_milled_one() {
     use crate::support::{
