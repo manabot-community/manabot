@@ -1315,6 +1315,49 @@ mod invasion_of_gobakhan {
             .any(|a| matches!(a, Action::DeclareBlocker { blocker, .. } if *blocker == siege)));
     }
 
+    /// CR 506.4: an attacking creature that stops being a creature, or becomes
+    /// a battle, is removed from combat; one that merely gains a type stays.
+    #[test]
+    fn an_attacker_that_stops_being_a_creature_or_becomes_a_battle_leaves_combat() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::card::CardType;
+        use managym::state::effect::Modification;
+        let attacking = |s: &crate::support::game::Scenario, id| {
+            s.game()
+                .state
+                .combat
+                .as_ref()
+                .is_some_and(|c| c.attackers().any(|a| a == id))
+        };
+        let attack = |modification: Option<Modification>| {
+            let mut s = combat_priority_setup(&["Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == ogre),
+            );
+            settle(&mut s);
+            assert!(attacking(&s, ogre));
+            if let Some(m) = modification {
+                until_end_of_turn(&mut s, ogre, m);
+                s.advance_to_active_step(0, StepKind::DeclareBlockers);
+            }
+            attacking(&s, ogre)
+        };
+        assert!(attack(None));
+        assert!(attack(Some(Modification::AddTypes(vec![
+            CardType::Artifact
+        ]))));
+        assert!(!attack(Some(Modification::RemoveTypes(vec![
+            CardType::Creature
+        ]))));
+        assert!(!attack(Some(Modification::AddTypes(vec![
+            CardType::Battle
+        ]))));
+    }
+
     /// Lightshield Array puts a +1/+1 counter on each creature that attacked
     /// this turn, not on creatures that stayed home.
     #[test]

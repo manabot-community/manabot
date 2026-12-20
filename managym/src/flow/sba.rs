@@ -453,8 +453,9 @@ impl Game {
         self.remove_transient_objects() || detached
     }
 
-    /// CR 506.4: a permanent that stops being a creature or battle is removed
-    /// from combat (Purphoros, God of the Forge below five devotion).
+    /// CR 506.4: an attacking or blocking permanent that stops being a creature,
+    /// or becomes a battle, is removed from combat (Purphoros, God of the Forge
+    /// below five devotion).
     fn remove_noncreatures_from_combat(&mut self) {
         let Some(combat) = self.state.combat.as_ref() else {
             return;
@@ -476,7 +477,7 @@ impl Game {
                 .filter(|&id| {
                     board
                         .get(id)
-                        .is_some_and(|view| !(view.is_creature() || view.types.is_battle()))
+                        .is_some_and(|view| !view.is_creature() || view.types.is_battle())
                 })
                 .collect()
         });
