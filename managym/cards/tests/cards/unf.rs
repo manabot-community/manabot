@@ -223,4 +223,31 @@ mod comet {
         let permanent = s.game().state.permanents[walker].as_ref().unwrap();
         assert!(permanent.loyalty_activated_this_turn);
     }
+
+    #[test]
+    fn four_or_five_may_choose_a_hexproof_creature_on_resolution() {
+        use crate::support::{
+            game::{clear_summoning_sickness, until_end_of_turn},
+            inspect::card_of,
+        };
+        use managym::state::card::Keywords;
+        let (mut s, walker) = rolling(4, &["Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        );
+        let ogre_card = card_of(&s, ogre);
+        roll(&mut s, walker);
+        choose_mode(&mut s, 0);
+        s.step_action(0);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, ogre_card),
+            Some(ZoneType::Graveyard),
+            "chosen on resolution, so hexproof is irrelevant"
+        );
+    }
 }
