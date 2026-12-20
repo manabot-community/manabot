@@ -376,3 +376,53 @@ fn candelabra_of_tawnos_with_x_zero_has_no_targets_and_untaps_nothing() {
     assert!(tapped(&s, candelabra));
     assert!(tapped(&s, land));
 }
+
+/// Cast Transmute Artifact sacrificing Candelabra of Tawnos (mana value 1) and
+/// finding `found`; `answer` answers the owed `{X}` with the action label that
+/// contains it. Returns where the sacrificed card and the found card ended.
+fn transmute(found: &str, answer: Option<&str>) -> (Option<ZoneType>, Option<ZoneType>) {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::library_card,
+        play::{cast_card, choose, pass_until, pay_rest, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Transmute Artifact", "Candelabra of Tawnos", found]);
+    let sacrificed = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let sacrificed = card_of(&s, sacrificed);
+    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    let artifact = library_card(&s, 0, found);
+    select_card(&mut s, artifact);
+    if let Some(answer) = answer {
+        choose(&mut s, |a| format!("{a:?}").contains(answer));
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    (zone_of(&s, sacrificed), zone_of(&s, artifact))
+}
+
+/// An artifact of equal or lesser mana value enters with no payment prompt.
+#[test]
+fn transmute_artifact_puts_an_artifact_of_equal_value_onto_the_battlefield() {
+    let (sacrificed, found) = transmute("The Rack", None);
+    assert_eq!(sacrificed, Some(ZoneType::Graveyard));
+    assert_eq!(found, Some(ZoneType::Battlefield));
+}
+
+/// A greater artifact enters if its owner pays the difference (the sacrificed
+/// artifact's last-known mana value, 1), else it goes to the graveyard.
+#[test]
+fn transmute_artifact_pays_the_difference_or_sends_the_artifact_to_the_graveyard() {
+    assert_eq!(
+        transmute("Ravenous Amulet", Some("Pay")).1,
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(
+        transmute("Ravenous Amulet", Some("Decline")).1,
+        Some(ZoneType::Graveyard)
+    );
+}

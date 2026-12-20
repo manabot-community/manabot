@@ -5896,3 +5896,31 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
         assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
     }
 }
+
+/// Birthing Ritual looks at seven cards, then sacrifices a creature to put a
+/// creature card with mana value at most 1 plus the sacrificed creature's from
+/// among them onto the battlefield; the rest go to the bottom. The limit reads
+/// the sacrificed creature's mana value (CR 608.2h) from inside the selection.
+#[test]
+fn birthing_ritual_puts_a_creature_up_to_one_more_than_the_sacrificed_value() {
+    use crate::support::play::select_card;
+    let mut s = five_color_unfunded_setup(&[
+        "Birthing Ritual",
+        "Savannah Lions",
+        "Bear Cub",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let top = pin_top(&mut s, &["Gray Ogre", "Bear Cub"]);
+    let (ogre, cub) = (top[0], top[1]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    select_card(&mut s, cub);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, cub), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+}
