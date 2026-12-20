@@ -111,10 +111,10 @@ function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
     return { label, kind: 'ability', granted, printed: !granted,
       source: granted ? source ?? fromRecord(effect_timestamp) : undefined };
   }
-  const triggers = p.keyword_abilities ?? (p.granted_firebending
+  const triggers = [...(p.keyword_abilities ?? (p.granted_firebending
     ? [{ label: `Firebending ${p.granted_firebending}`, granted: true,
       effect_timestamp: effects.find(e => e.modification === 'Firebending' && e.amount === p.granted_firebending)?.timestamp }]
-    : []);
+    : []))];
   if (p.toxic && !triggers.some(t => t.label.startsWith('Toxic'))) triggers.push({ label: `Toxic ${p.toxic}`, granted: false });
   // Prowess instances stack. Combine only instances with the same provenance.
   const prowess = new Map<string | undefined, { badge: Badge; count: number }>();

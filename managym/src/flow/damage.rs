@@ -417,8 +417,12 @@ impl Game {
     /// on the battlefield (Enter the Avatar State's lifelink), and static
     /// grants to a resolving spell (Lo and Li's Lesson spells).
     fn source_toxic_value(&self, source: ObjectId) -> i32 {
-        self.lookup_current_permanent(source)
-            .map_or(0, |id| self.with_layer_view(id, |v| v.toxic_value()))
+        match self.lookup_current_permanent(source) {
+            Ok(id) => self.with_layer_view(id, |v| v.toxic_value()),
+            Err(_) => self
+                .object_lki(source)
+                .map_or(0, |lki| i32::from(lki.battlefield.toxic)),
+        }
     }
 
     fn source_keywords(&self, source: ObjectId) -> Keywords {

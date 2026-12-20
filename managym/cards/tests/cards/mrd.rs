@@ -682,7 +682,7 @@ fn talisman_of_indulgence_pings_only_for_colored_mana() {
 }
 
 #[test]
-fn blue_green_and_green_white_talismans_ping_only_for_colored_mana() {
+fn red_green_and_green_white_talismans_ping_only_for_colored_mana() {
     use crate::support::cards::talisman_pings_only_for_colored_mana;
     talisman_pings_only_for_colored_mana("Talisman of Impulse", ["R", "G"]);
     talisman_pings_only_for_colored_mana("Talisman of Unity", ["G", "W"]);

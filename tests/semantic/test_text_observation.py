@@ -2438,6 +2438,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "chosen_modes": "modes already chosen",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
+        "toxic": "toxic",
         "blocking": "blocking",
         "abilities_lost": "has lost all abilities, or has lost base abilities",
         "granted_mana_abilities": "granted mana ability",

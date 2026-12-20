@@ -3988,3 +3988,65 @@ fn stonecoil_serpent_enters_with_x_counters_and_is_protected_from_multicolored_s
     cast_card(&mut s, bolt);
     assert!(crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(serpent)));
 }
+
+/// CR 702.16b/e: protection from multicolored means multicolored creatures
+/// can't block it, and damage multicolored sources deal to it is prevented.
+#[test]
+fn stonecoil_serpent_cant_be_blocked_by_and_takes_no_damage_from_multicolored_creatures() {
+    use crate::support::game::{clear_summoning_sickness, set_counters};
+    use crate::support::play::attack_with;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Stonecoil Serpent", "Kitchen Finks", "Bear Cub"]);
+    let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
+    set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
+    clear_summoning_sickness(&mut s, serpent);
+    let finks = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, serpent);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    let blockers: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::DeclareBlocker {
+                blocker,
+                attacker: Some(target),
+                ..
+            } if *target == serpent => Some(*blocker),
+            _ => None,
+        })
+        .collect();
+    assert!(blockers.contains(&cub), "a monocolored creature may block");
+    assert!(!blockers.contains(&finks), "multicolored can't block it");
+}
+
+#[test]
+fn stonecoil_serpent_blocking_a_multicolored_attacker_takes_no_damage() {
+    use crate::support::game::{clear_summoning_sickness, set_counters};
+    use crate::support::play::attack_with;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Stonecoil Serpent", "Kitchen Finks"]);
+    let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+    clear_summoning_sickness(&mut s, finks);
+    let serpent = s.force_permanent_on_battlefield(1, "Stonecoil Serpent");
+    set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, finks);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareBlocker {
+            blocker, attacker: Some(target), ..
+        } if *blocker == serpent && *target == finks)
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(
+        s.game().state.permanents[serpent].as_ref().unwrap().damage,
+        0
+    );
+}

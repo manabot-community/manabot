@@ -50,3 +50,60 @@ fn the_reaper_king_no_more_ignores_creatures_without_a_counter() {
     bolt(&mut s, victim);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
+
+/// The Reaper's enter trigger puts a -1/-1 counter on each of up to two
+/// target creatures; declining after the first target counters only that one.
+#[test]
+fn the_reaper_king_no_more_enters_with_up_to_two_counter_targets() {
+    use crate::support::inspect::counters_of;
+    use crate::support::play::{enter_until_target, settle};
+    use managym::agent::action::Action;
+    use managym::state::permanent::CounterKind;
+
+    for picks in [2usize, 1] {
+        let mut s = five_color_setup(&["The Reaper, King No More", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        enter_until_target(&mut s, "The Reaper, King No More");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        if picks == 2 {
+            assert!(s.choose_target(Target::Permanent(giant)));
+        } else {
+            let decline = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. }))
+                .expect("a second target is optional");
+            s.step_action(decline);
+        }
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 1);
+        assert_eq!(
+            counters_of(&s, giant, CounterKind::MinusOneMinusOne),
+            i32::from(picks == 2)
+        );
+    }
+}
+
+/// Zero targets is legal: the trigger resolves and nothing gets a counter.
+#[test]
+fn the_reaper_king_no_more_may_enter_without_choosing_any_target() {
+    use crate::support::inspect::counters_of;
+    use crate::support::play::{enter_until_target, settle};
+    use managym::agent::action::Action;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["The Reaper, King No More", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "The Reaper, King No More");
+    let decline = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Decline { .. }))
+        .expect("targets are optional");
+    s.step_action(decline);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, ogre, CounterKind::MinusOneMinusOne), 0);
+}

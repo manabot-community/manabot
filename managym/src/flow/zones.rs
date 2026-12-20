@@ -610,6 +610,14 @@ impl Game {
             let mut frame = EffectFrame::new(player, Vec::new());
             frame.completion = FrameCompletion::Continue;
             frame.bind_source(Some(source), Some(source));
+            // A zero limit chooses nothing, and an empty choice runs
+            // `if_declined`: the restriction must still reach every
+            // unchosen permanent or the step would ask again forever.
+            let restrict = vec![Effect::ApplyContinuous {
+                affected: ObjectSelector::Unselected,
+                modification: Modification::Restriction(Restriction::DoesntUntap),
+                duration: EffectDuration::YourNextUntapStep,
+            }];
             *self.state.suspended_decision_mut() = Some(SuspendedResolution {
                 frame,
                 decision: Decision::SelectObjects {
@@ -627,12 +635,8 @@ impl Game {
                     distinct_names: false,
                     may: false,
                     walk: None,
-                    effects: vec![Effect::ApplyContinuous {
-                        affected: ObjectSelector::Unselected,
-                        modification: Modification::Restriction(Restriction::DoesntUntap),
-                        duration: EffectDuration::YourNextUntapStep,
-                    }],
-                    if_declined: Vec::new(),
+                    effects: restrict.clone(),
+                    if_declined: restrict,
                 },
             });
             return self.suspended_decision_action_space();
