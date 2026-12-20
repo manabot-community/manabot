@@ -282,3 +282,35 @@ fn gemstone_mine_with_no_counters_stays_and_cannot_be_activated() {
     });
     assert!(!offered, "no counter to remove, so no activation");
 }
+
+/// CR 106.12a, 605.3b: an Aura on Gemstone Mine triggers when the land is
+/// tapped, before the land sacrifices itself on its last counter, so the
+/// enchanted-land bonus still adds its mana.
+#[test]
+fn gemstone_mine_last_counter_still_triggers_an_attached_mana_aura() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, set_counters},
+        play::{activate, choose_mode},
+    };
+    use managym::state::{
+        game_object::AttachmentTarget,
+        mana::{Color, Mana},
+        permanent::{CounterKind, ValueChoice},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth", "Gemstone Mine"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gemstone Mine");
+    set_counters(&mut s, mine, CounterKind::Mining, 1);
+    let host = s.game().state.permanents[mine].as_ref().unwrap().object;
+    let aura = s.force_permanent_on_battlefield(0, "Shimmerwilds Growth");
+    let aura = s.game_mut().state.permanents[aura].as_mut().unwrap();
+    aura.attached_to = Some(AttachmentTarget::Permanent(host));
+    aura.chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, mine, 0);
+    choose_mode(&mut s, 0);
+    assert!(s.game().state.permanents[mine].is_none(), "sacrificed");
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("WU"));
+}

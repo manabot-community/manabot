@@ -5429,6 +5429,15 @@ impl Game {
                             )
                             || !is_payment_inert_mana_suffix(suffix),
                         sacrifices: source_departure.is_some()
+                            || suffix.iter().any(|effect| {
+                                matches!(
+                                    effect,
+                                    Effect::Sacrifice {
+                                        what: ObjectSelector::This,
+                                        ..
+                                    }
+                                )
+                            })
                             || ability.sacrifice().is_some()
                             || ability.mana_exile().is_some(),
                         announces_x: ability.mana_cost.x > 0,
@@ -9191,7 +9200,12 @@ impl Game {
                 let source = permanent.object;
                 for (index, ability) in board.view(id).triggered_mana_abilities.iter().enumerate() {
                     let only_for = if ability.enchanted {
-                        let Some(host) = self.attached_permanent(id) else {
+                        // Last known host: a trigger source outlives its host's
+                        // removal until state-based actions detach it (CR 303.4).
+                        let Some(host) = self.state.permanents[id]
+                            .as_ref()
+                            .and_then(|aura| aura.attached_object())
+                        else {
                             continue;
                         };
                         Some(host)
@@ -9271,7 +9285,9 @@ impl Game {
             .iter()
             .filter(|trigger| {
                 trigger.who.includes(trigger.controller, producer)
-                    && trigger.only_for.is_none_or(|host| host == tapped)
+                    && trigger
+                        .only_for
+                        .is_none_or(|host| self.permanent_object(tapped) == Some(host))
                     && {
                         let predicate = trigger.predicate;
                         let source =
@@ -9288,9 +9304,10 @@ impl Game {
     fn tapped_for_mana(&self, producer: PlayerId, permanent: PermanentId) -> TappedForMana {
         let mut matched = Vec::new();
         let mut attached = false;
+        let object = self.permanent_object(permanent);
         let board = self.layer_board();
         for trigger in self.mana_triggers(&board) {
-            if trigger.only_for.is_some_and(|host| host != permanent) {
+            if trigger.only_for.is_some_and(|host| Some(host) != object) {
                 continue;
             }
             let predicate = trigger.predicate;
@@ -9302,12 +9319,12 @@ impl Game {
                 if !already_matched {
                     matched.push(predicate.clone());
                 }
-                attached |= trigger.only_for == Some(permanent);
+                attached |= trigger.only_for == object;
             }
         }
         TappedForMana {
             matched,
-            permanent: attached.then_some(permanent),
+            permanent: attached.then_some(object).flatten(),
             multiplier: self.tap_multiplier(producer, permanent),
         }
     }
@@ -10236,7 +10253,7 @@ struct ManaTrigger<'a> {
     controller: PlayerId,
     who: crate::state::ability::Actor,
     /// The permanent this trigger is attached to, when only its taps trigger it.
-    only_for: Option<PermanentId>,
+    only_for: Option<ObjectId>,
     predicate: &'a CardPredicate,
     output: Cow<'a, TriggeredManaOutput>,
     printed_index: Option<usize>,
