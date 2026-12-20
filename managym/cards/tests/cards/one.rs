@@ -1516,6 +1516,72 @@ fn the_eternal_wanderer_minus_four_has_no_target_with_a_hexproof_creature_presen
     let _ = bogle;
 }
 
+/// CR 608.2d: the -4 choice is not targeting, so the opponent's hexproof
+/// creature is offered and may be the one kept.
+#[test]
+fn the_eternal_wanderer_minus_four_offers_and_keeps_a_hexproof_creature() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::{card_of, offered_cards, zone_of},
+        play::{activate, resolve_top, select_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre", "Slippery Bogle"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (bogle_card, ogre_card) = (card_of(&s, bogle), card_of(&s, ogre));
+    set_counters(&mut s, wanderer, CounterKind::Loyalty, 4);
+    activate(&mut s, wanderer, 2);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&bogle_card) && offered.contains(&ogre_card));
+    select_card(&mut s, bogle_card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bogle_card), Some(ZoneType::Battlefield));
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// +1 on the opponent's turn (granted instant-speed loyalty) exiles their
+/// creature, and it returns at that same turn's end step.
+#[test]
+fn the_eternal_wanderer_plus_one_on_the_opponents_turn_returns_at_that_end_step() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, player_effect},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            effect::{EffectDuration, Modification},
+            game_object::Target,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.advance_to_active_step(1, StepKind::Main);
+    player_effect(
+        &mut s,
+        0,
+        Modification::LoyaltyAtInstantSpeed(Box::default()),
+        EffectDuration::EndOfTurn,
+    );
+    s.pass_priority();
+    activate(&mut s, wanderer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
 /// Other replacement effects apply to the loyalty counters Vraska enters with.
 #[test]
 fn vraska_betrayals_sting_entering_loyalty_is_doubled_by_doubling_season() {

@@ -1246,6 +1246,46 @@ mod the_akroan_war {
         );
     }
 
+    /// Ruling b89358e03c67: sacrificing The Akroan War is a sacrifice by its
+    /// controller, and a stolen Pirate Peddlers still sees it under that control.
+    #[test]
+    fn a_stolen_pirate_peddlers_grows_when_the_saga_is_sacrificed() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Pirate Peddlers"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let peddlers = s.force_permanent_on_battlefield(1, "Pirate Peddlers");
+        let peddlers_card = card_of(&s, peddlers);
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(peddlers)));
+        resolve_top(&mut s);
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        let back = permanent_of(&s, peddlers_card).expect("untapped, so it survives chapter III");
+        let permanent = s.game().state.permanents[back].as_ref().unwrap();
+        assert_eq!(permanent.controller, PlayerId(1));
+        assert_eq!(permanent.counter_count(CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Ruling b89358e03c67: control returns as the Saga leaves, so the Saga
+    /// entering its owner's graveyard is not "your graveyard" for a Moonshadow
+    /// it stole from the opponent.
+    #[test]
+    fn a_stolen_moonshadow_keeps_its_counters_when_the_saga_hits_its_owners_graveyard() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Moonshadow"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let moonshadow = s.force_permanent_on_battlefield(1, "Moonshadow");
+        let moonshadow_card = card_of(&s, moonshadow);
+        set_counters(&mut s, moonshadow, CounterKind::MinusOneMinusOne, 6);
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(moonshadow)));
+        resolve_top(&mut s);
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        let back = permanent_of(&s, moonshadow_card).expect("untapped, so it survives");
+        let permanent = s.game().state.permanents[back].as_ref().unwrap();
+        assert_eq!(permanent.controller, PlayerId(1));
+        assert_eq!(permanent.counter_count(CounterKind::MinusOneMinusOne), 6);
+    }
+
     #[test]
     fn chapter_three_has_each_tapped_creature_deal_its_power_to_itself() {
         let mut s = five_color_setup(&[

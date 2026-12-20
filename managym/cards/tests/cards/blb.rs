@@ -4211,6 +4211,79 @@ fn vraska_poison_difference_is_doubled_by_innkeepers_talent_level_three() {
     assert_eq!(poison, 3 + 2 * 6, "the six-counter difference is doubled");
 }
 
+/// CR 616.1: a Compleated Vraska under Innkeeper's Talent level 3 enters with
+/// (6 - 2) * 2 = 8 loyalty if Compleated applies first, else 6 * 2 - 2 = 10.
+#[test]
+fn compleated_vraska_loyalty_orders_with_innkeepers_talent_level_three() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{counters_of, permanent},
+        play::{choose_replacement, pay_rest},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    for (mana, expected) in [("4BB", &[12][..]), ("4B", &[8, 10][..])] {
+        let mut s = five_color_setup(&["Innkeeper's Talent", "Vraska, Betrayal's Sting"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        let talent = s.force_permanent_on_battlefield(0, "Innkeeper's Talent");
+        level_up(&mut s, talent, "G");
+        level_up(&mut s, talent, "3G");
+        let card = move_to_hand(&mut s, "Vraska, Betrayal's Sting");
+        s.set_player_mana_pool(0, mana);
+        cast_card(&mut s, card);
+        spend_colorless(&mut s);
+        pay_rest(&mut s);
+        let mut results = Vec::new();
+        for pick in 0..expected.len() {
+            let mut fork = s.clone();
+            if expected.len() > 1 {
+                fork.assert_exact_restore(|line| {
+                    choose_replacement(line, pick);
+                    settle(line);
+                });
+            } else {
+                settle(&mut fork);
+            }
+            let walker = fork.battlefield_permanents_named(0, "Vraska, Betrayal's Sting")[0];
+            results.push(counters_of(&fork, walker, CounterKind::Loyalty));
+            let _ = permanent(&fork, walker);
+        }
+        results.sort();
+        assert_eq!(results, expected, "paid with {mana}");
+    }
+}
+
+/// A non-read-ahead Saga enters with one lore counter; Innkeeper's Talent
+/// level 3 doubles it, so chapters I and II trigger together.
+#[test]
+fn a_saga_under_innkeepers_talent_level_three_enters_with_two_lore_counters() {
+    use crate::support::{game::move_to_hand, inspect::counters_of};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Innkeeper's Talent", "The Akroan War", "Gray Ogre"]);
+    let talent = s.force_permanent_on_battlefield(0, "Innkeeper's Talent");
+    level_up(&mut s, talent, "G");
+    level_up(&mut s, talent, "3G");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = move_to_hand(&mut s, "The Akroan War");
+    s.set_player_mana_pool(0, "3R");
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let war = s.battlefield_permanents_named(0, "The Akroan War")[0];
+    assert_eq!(counters_of(&s, war, CounterKind::Lore), 2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    assert_eq!(s.action_space().actions.len(), 2, "chapters I and II");
+    settle(&mut s);
+    if s.choose_target(Target::Permanent(ogre)) {
+        settle(&mut s);
+    }
+    assert_eq!(
+        s.game().state.permanents[ogre].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
+}
+
 /// Level 2: permanents with counters have ward {1}; the grant follows the counters.
 #[test]
 fn innkeepers_talent_level_two_grants_ward_to_permanents_with_counters() {
@@ -4438,6 +4511,35 @@ fn caretakers_talent_draws_once_each_turn_copies_a_token_and_pumps_creature_toke
     assert_eq!(s.game().characteristics(otter).pt(), (3, 3));
     let food = permanent_named(&s, "Food Token");
     assert_eq!(s.game().characteristics(food).pt(), (0, 0));
+}
+
+/// Ruling d54cc83fe6ae: a token copy enters with the copied token's
+/// enters-with-counters replacement, so each Moonshadow copy gets six -1/-1.
+#[test]
+fn caretakers_talent_level_two_copy_of_a_token_enters_with_its_counters() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Caretaker's Talent", "Rite of Replication", "Moonshadow"]);
+    let talent = s.force_permanent_on_battlefield(0, "Caretaker's Talent");
+    let moonshadow = s.force_permanent_on_battlefield(0, "Moonshadow");
+    s.set_player_mana_pool(0, "2UU");
+    cast(&mut s, "Rite of Replication");
+    assert!(s.choose_target(Target::Permanent(moonshadow)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let token = s
+        .battlefield_permanents_named(0, "Moonshadow")
+        .into_iter()
+        .find(|&id| id != moonshadow)
+        .expect("Rite's token copy");
+    assert_eq!(counters_of(&s, token, CounterKind::MinusOneMinusOne), 6);
+    level_up(&mut s, talent, "W");
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Moonshadow");
+    assert_eq!(copies.len(), 3);
+    for id in copies.into_iter().filter(|&id| id != moonshadow) {
+        assert_eq!(counters_of(&s, id, CounterKind::MinusOneMinusOne), 6);
+    }
 }
 
 mod azure_beastbinder {

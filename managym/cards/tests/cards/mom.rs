@@ -1293,6 +1293,38 @@ fn chandra_hopes_beacon_plus_one_casts_an_adventure_half_of_an_exiled_creature_c
     assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
 }
 
+/// Chandra +1: "You may cast one of them" — casting one exiled card ends the
+/// permission to cast the other exiled cards.
+#[test]
+fn chandra_hopes_beacon_plus_one_permits_casting_only_one_exiled_card() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{card_of, zone_of},
+        play::{activate, cast_profile, cast_profiles, enter_and_settle, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon", "Lightning Bolt", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Chandra, Hope's Beacon");
+    let chandra = crate::support::inspect::permanent_named(&s, "Chandra, Hope's Beacon");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let bolts = pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
+    activate(&mut s, chandra, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolts[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, bolts[1]), Some(ZoneType::Exile));
+    assert!(!cast_profiles(&mut s, bolts[1]).is_empty());
+    cast_profile(&mut s, bolts[0], SpellProfile::Front);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    assert!(
+        cast_profiles(&mut s, bolts[1]).is_empty(),
+        "the second exiled Bolt can no longer be cast"
+    );
+}
+
 /// Chandra, Hope's Beacon: "Whenever you cast an instant or sorcery spell,
 /// copy it. ... This ability triggers only once each turn." The first Bolt of
 /// the turn is copied (6 damage); the second is not (3 more).
