@@ -6444,7 +6444,7 @@ impl Game {
                         self.effect_value(toughness, frame),
                     )
                 });
-                // CR 509.5g: the named creature must still be attacking;
+                // CR 509.3g: the named creature must still be attacking;
                 // otherwise the token is created not blocking.
                 let blocked_attacker = blocking
                     .as_ref()

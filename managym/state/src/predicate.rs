@@ -510,7 +510,7 @@ pub struct CardPredicate {
     /// creature, or enchantment").
     pub card_types_any: Vec<CardType>,
     /// Card must have this subtype (e.g. "Ally", "Lesson").
-    pub subtype: Option<String>,
+    pub subtype: Option<Box<str>>,
     /// Card's power must be `max_power` or less ("power N or less").
     /// Checked against effective power when a permanent is in play.
     pub max_power: Option<i32>,
@@ -565,7 +565,7 @@ pub struct CardPredicate {
 // Every selector, target, trigger and effect frame embeds predicates, so a
 // wider one slows search. Box a rare field, or pack a narrow one, instead.
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(std::mem::size_of::<CardPredicate>() <= 248);
+const _: () = assert!(std::mem::size_of::<CardPredicate>() <= 240);
 
 impl CardPredicate {
     pub fn is_default(&self) -> bool {
@@ -791,7 +791,7 @@ impl CardPredicate {
 
     pub fn subtype(subtype: &str) -> Self {
         Self {
-            subtype: Some(subtype.to_string()),
+            subtype: Some(subtype.into()),
             ..Self::default()
         }
     }
@@ -848,7 +848,7 @@ impl CardPredicate {
         }
         Some(Self {
             source_relation: None,
-            subtype: Some(name.clone()),
+            subtype: Some(name.as_str().into()),
             ..self.clone()
         })
     }

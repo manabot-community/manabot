@@ -2112,7 +2112,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
             terms.push(exclusion_description(excluded));
         }
     }
-    terms.extend(subtype.iter().cloned());
+    terms.extend(subtype.iter().map(ToString::to_string));
     if !subtypes_any.is_empty() {
         terms.push(format!("({})", subtypes_any.join(" or ")));
     }

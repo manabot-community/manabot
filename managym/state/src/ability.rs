@@ -5845,7 +5845,7 @@ pub enum Effect {
         /// defender and it triggers no "whenever attacks" abilities.
         #[serde(skip_serializing_if = "std::ops::Not::not", default)]
         attacking: bool,
-        /// "create a [token] that's blocking [that creature]" (CR 509.5g):
+        /// "create a [token] that's blocking [that creature]" (CR 509.3g):
         /// enters blocking the named attacker; still created, not blocking,
         /// when that creature is no longer attacking.
         #[serde(skip_serializing_if = "Option::is_none", default)]

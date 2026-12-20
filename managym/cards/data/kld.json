@@ -552,8 +552,7 @@
                     },
                     {
                       "effect": "MayLookAtWhileExiled",
-                      "what": "Moved",
-                      "viewer": "SourceController"
+                      "what": "Moved"
                     },
                     {
                       "effect": "GrantPlay",

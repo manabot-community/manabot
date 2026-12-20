@@ -555,11 +555,16 @@ impl Game {
                         Some(test) => match targets {
                             Some(targets) => self.target_multiplier(
                                 test,
-                                player,
-                                object,
+                                controller,
+                                source.unwrap_or(object),
                                 targets.iter().copied(),
                             ),
-                            None => self.target_multiplier(test, player, object, candidates()),
+                            None => self.target_multiplier(
+                                test,
+                                controller,
+                                source.unwrap_or(object),
+                                candidates(),
+                            ),
                         },
                     }
                 },
