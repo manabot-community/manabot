@@ -1386,3 +1386,22 @@ fn cryptic_coat_leaving_before_its_trigger_resolves_still_cloaks() {
     assert!(s.game().lookup_current_permanent(object).is_ok());
     assert!(s.game().state[object].is_face_down());
 }
+
+/// CR 701.58a vs 701.40a: a cloaked permanent has ward {2}, a manifested one
+/// does not, so otherwise identical games hash apart.
+#[test]
+fn cloaked_and_manifested_permanents_hash_apart() {
+    use crate::support::game::pin_top;
+    let digest = |cloak: bool| {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let card = pin_top(&mut s, &["Gray Ogre"])[0];
+        if cloak {
+            s.game_mut().cloak(card, PlayerId(0));
+        } else {
+            s.game_mut().manifest(card, PlayerId(0));
+        }
+        s.snapshot().state_digest().to_owned()
+    };
+    assert_eq!(digest(true), digest(true));
+    assert_ne!(digest(true), digest(false));
+}

@@ -1567,6 +1567,19 @@ impl Game {
             .map_or(object, |moved| moved.arrival.into_id())
     }
 
+    /// Put the selected card onto the battlefield cloaked in a fixture (CR 701.58a).
+    pub fn cloak(&mut self, object: ObjectId, controller: PlayerId) -> ObjectId {
+        self.latest_appearance(object)
+            .and_then(|appearance| {
+                self.move_object_with_entry(
+                    appearance,
+                    ZoneType::Battlefield,
+                    ZoneEntry::cloaked(controller),
+                )
+            })
+            .map_or(object, |moved| moved.arrival.into_id())
+    }
+
     #[must_use]
     pub(crate) fn move_object_with_entry(
         &mut self,
