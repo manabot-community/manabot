@@ -464,6 +464,32 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)"
   },
   {
+    "key": "tle.fire_nation_occupation",
+    "scryfall_id": "3455d55e-aef5-4eb1-bcd9-1ff9d1ab3698",
+    "name": "Fire Nation Occupation",
+    "mana_cost": "{2}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.soldier", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "YourTurn"},
+            "condition": {"when": "Casts", "who": "You"}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.soldier", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, create a 2/2 red Soldier creature token with firebending 1. (Whenever it attacks, add {R}. This mana lasts until end of combat.)\nWhenever you cast a spell during an opponent's turn, create a 2/2 red Soldier creature token with firebending 1."
+  },
+  {
     "key": "tle.fire_nation_s_conquest",
     "scryfall_id": "b6fcdc4c-547a-4df4-93c8-911fd400c837",
     "name": "Fire Nation's Conquest",

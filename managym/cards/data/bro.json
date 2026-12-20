@@ -9,6 +9,49 @@
     "text_box": "Create X 1/1 green Forest Dryad land creature tokens. (They're affected by summoning sickness.)"
   },
   {
+    "key": "bro.bitter_reunion",
+    "scryfall_id": "345a1c80-41d6-43b1-83ab-1aa56dd06b1b",
+    "name": "Bitter Reunion",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": "Discard",
+              "if_paid": [{"effect": "DrawCards", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this enchantment enters, you may discard a card. If you do, draw two cards.\n{1}, Sacrifice this enchantment: Creatures you control gain haste until end of turn."
+  },
+  {
     "key": "bro.brotherhoods_end",
     "scryfall_id": "50f7666d-0d60-4fe5-b144-286d4e47b704",
     "name": "Brotherhood's End",

@@ -1,5 +1,36 @@
 [
   {
+    "key": "thb.aphemia_the_cacophony",
+    "scryfall_id": "5b359607-d699-4ba9-a438-48f0dd8f1bf5",
+    "name": "Aphemia, the Cacophony",
+    "mana_cost": "{1}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Harpy"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "cost": "ExileFromGraveyard",
+                "predicate": {"card_type": "Enchantment"},
+                "count": 1
+              },
+              "if_paid": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nAt the beginning of your end step, you may exile an enchantment card from your graveyard. If you do, create a 2/2 black Zombie creature token."
+  },
+  {
     "key": "thb.arasta_of_the_endless_web",
     "scryfall_id": "7c38833a-96c5-48b5-8dd8-23f10e798537",
     "name": "Arasta of the Endless Web",

@@ -1841,3 +1841,32 @@ mod water_whip_and_whirlwind_technique {
             .all(|o| crate::support::inspect::tapped(&s, *o)));
     }
 }
+
+/// Fire Nation Occupation makes a firebending Soldier on entering, and another
+/// for each spell its controller casts on an opponent's turn but not their own.
+#[test]
+fn fire_nation_occupation_makes_soldiers_when_entering_and_on_opponents_turn_casts() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Fire Nation Occupation", "Lightning Bolt", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Fire Nation Occupation");
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "R");
+    let own = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    crate::support::play::cast_card(&mut s, own);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "R");
+    let theirs = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    crate::support::play::cast_card(&mut s, theirs);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+}

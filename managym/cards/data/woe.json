@@ -1935,6 +1935,27 @@
     "text_box": "Flying, vigilance, ward {1}"
   },
   {
+    "key": "woe.up_the_beanstalk",
+    "scryfall_id": "2d5e991f-23b2-4db0-a452-7755125b1fd2",
+    "name": "Up the Beanstalk",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Casts", "who": "You", "predicate": {"min_mana_value": 5}}
+            ]
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters and whenever you cast a spell with mana value 5 or greater, draw a card."
+  },
+  {
     "key": "woe.virtue_of_loyalty",
     "scryfall_id": "ea7e7daf-7c06-4c74-8bcf-e42c1f611861",
     "name": "Virtue of Loyalty",

@@ -801,6 +801,25 @@
     "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type."
   },
   {
+    "key": "neo.spirited_companion",
+    "scryfall_id": "5aa91a9e-2fe2-43bc-aa9c-cfb8a71829ff",
+    "name": "Spirited Companion",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Dog"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, draw a card."
+  },
+  {
     "key": "neo.tameshi_reality_architect",
     "scryfall_id": "26594b52-3e9c-4cde-88df-1f4e9e16676e",
     "name": "Tameshi, Reality Architect",

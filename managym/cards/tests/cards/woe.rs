@@ -3105,3 +3105,30 @@ fn beseech_the_mirror_casts_the_found_card_only_when_bargained_and_small() {
         assert_eq!(zone_of(&s, wanted), Some(expected), "{bargain} {found}");
     }
 }
+
+/// Up the Beanstalk draws on entering and for each spell of mana value 5 or
+/// more, but not for cheaper spells.
+#[test]
+fn up_the_beanstalk_draws_for_entering_and_mana_value_five_or_more() {
+    use crate::support::game::five_color_setup;
+    use crate::support::inspect::hand;
+    use crate::support::play::{enter_and_settle, resolve_everything};
+    let mut s = five_color_setup(&["Up the Beanstalk", "Shivan Dragon", "Gray Ogre"]);
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Up the Beanstalk");
+    assert_eq!(hand(&s, 0).len(), before + 1);
+
+    s.set_player_mana_pool(0, "2R");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let before = hand(&s, 0).len();
+    cast_card(&mut s, ogre);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before - 1, "mana value 3 draws nothing");
+
+    s.set_player_mana_pool(0, "4RR");
+    let dragon = force_new_card_in_hand(&mut s, 0, "Shivan Dragon");
+    let before = hand(&s, 0).len();
+    cast_card(&mut s, dragon);
+    resolve_everything(&mut s);
+    assert_eq!(hand(&s, 0).len(), before, "cast one, drew one");
+}
