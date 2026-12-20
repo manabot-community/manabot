@@ -2194,6 +2194,32 @@ impl ExileViewer {
     }
 }
 
+/// How long a player may look at a face-down exiled card.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
+pub enum LookDuration {
+    #[default]
+    WhileExiled,
+    ThisTurn,
+}
+
+impl LookDuration {
+    fn while_exiled(&self) -> bool {
+        *self == Self::WhileExiled
+    }
+}
+
 /// Ownership and control restrictions relative to the ability's controller.
 #[derive(
     managym_state_derive::Authoring,
@@ -5523,13 +5549,16 @@ pub enum Effect {
         keyword: Option<crate::permission::PlayKeyword>,
     },
     /// Let the designated player look at each face-down exiled card `what`
-    /// names (CR 406.3), until it leaves exile, while `condition` holds.
+    /// names (CR 406.3), until it leaves exile (or `until` ends, CR 514.2),
+    /// while `condition` holds.
     MayLookAtWhileExiled {
         what: ObjectSelector,
         #[serde(skip_serializing_if = "ExileViewer::is_you")]
         viewer: ExileViewer,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Box<Condition>>,
+        #[serde(skip_serializing_if = "LookDuration::while_exiled")]
+        until: LookDuration,
     },
     /// Append the live objects `what` names to this frame's `remembered`
     /// bindings (deduplicated by exact object), for later exclusion or use.
@@ -9673,6 +9702,7 @@ impl Effect {
                 what: ObjectSelector::Moved,
                 viewer,
                 condition: None,
+                until: LookDuration::WhileExiled,
             },
         ]
     }
