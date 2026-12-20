@@ -331,11 +331,55 @@ impl GameState {
         if self.zones.zone_of(object) == Some(ZoneType::Library) {
             self.library_order_pins[self.objects[object.slot()].owner.0].remove(&object);
         }
+        let from = self.zones.zone_of(object);
         self.zones.place(&self.objects, object, holder, zone);
         self.objects[object.slot()].show_zone_face(zone);
+        self.track_graveyard_static_entry(object, object, from, zone);
         if zone == ZoneType::Library {
             self.library_order_pins[holder.0].insert(object);
         }
+    }
+
+    /// CR 613.7d: a graveyard static's timestamp is when its card entered the
+    /// graveyard. Immutable fast path when no graveyard static is in play.
+    pub(crate) fn track_graveyard_static_entry(
+        &mut self,
+        departed: ObjectId,
+        arrival: ObjectId,
+        from_zone: Option<ZoneType>,
+        to_zone: ZoneType,
+    ) -> bool {
+        let left = from_zone == Some(ZoneType::Graveyard)
+            && self
+                .graveyard_static_entries
+                .as_ref()
+                .is_some_and(|entries| entries.contains_key(&departed));
+        let entered = to_zone == ZoneType::Graveyard
+            && self.objects[arrival.slot()].statics.iter().any(|ability| {
+                matches!(
+                    ability,
+                    crate::state::card::StaticAbility::Continuous(effect)
+                        if effect.in_zone == Some(ZoneType::Graveyard)
+                )
+            });
+        if !left && !entered {
+            return false;
+        }
+        if left {
+            if let Some(entries) = self.graveyard_static_entries.as_mut() {
+                entries.remove(&departed);
+                if entries.is_empty() {
+                    self.graveyard_static_entries = None;
+                }
+            }
+        }
+        if entered {
+            let stamp = self.id_gen.next_timestamp();
+            self.graveyard_static_entries
+                .get_or_insert_default()
+                .insert(arrival, stamp);
+        }
+        true
     }
 
     /// Materialize hidden-zone contents, retaining transient occupants and order.
@@ -2706,8 +2750,6 @@ impl TrackedState {
         Transition::minted(appearance, arrival)
     }
 
-    /// CR 613.7d: a graveyard static's timestamp is when its card entered the
-    /// graveyard. Immutable fast path when no graveyard static is in play.
     fn track_graveyard_static_entry(
         &mut self,
         departed: ObjectId,
@@ -2715,42 +2757,12 @@ impl TrackedState {
         from_zone: Option<ZoneType>,
         to_zone: ZoneType,
     ) {
-        let left = from_zone == Some(ZoneType::Graveyard)
-            && self
-                .state
-                .graveyard_static_entries
-                .as_ref()
-                .is_some_and(|entries| entries.contains_key(&departed));
-        let entered = to_zone == ZoneType::Graveyard
-            && self.state.objects[arrival.slot()]
-                .statics
-                .iter()
-                .any(|ability| {
-                    matches!(
-                        ability,
-                        crate::state::card::StaticAbility::Continuous(effect)
-                            if effect.in_zone == Some(ZoneType::Graveyard)
-                    )
-                });
-        if !left && !entered {
-            return;
-        }
-        self.note_write();
-        self.revisions.characteristics += 1;
-        if left {
-            if let Some(entries) = self.state.graveyard_static_entries.as_mut() {
-                entries.remove(&departed);
-                if entries.is_empty() {
-                    self.state.graveyard_static_entries = None;
-                }
-            }
-        }
-        if entered {
-            let stamp = self.state.id_gen.next_timestamp();
-            self.state
-                .graveyard_static_entries
-                .get_or_insert_default()
-                .insert(arrival, stamp);
+        if self
+            .state
+            .track_graveyard_static_entry(departed, arrival, from_zone, to_zone)
+        {
+            self.note_write();
+            self.revisions.characteristics += 1;
         }
     }
 }

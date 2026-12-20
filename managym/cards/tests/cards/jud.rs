@@ -524,3 +524,35 @@ fn anger_timestamp_is_set_when_it_enters_the_graveyard() {
         );
     }
 }
+
+/// An externally placed graveyard card (`plant_in_graveyard`, external
+/// positions) is tracked like a live arrival, so Anger works and stops when it leaves.
+#[test]
+fn anger_planted_in_the_graveyard_grants_haste_until_it_leaves() {
+    let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(!has_haste(&s, ogre));
+    let anger = plant_in_graveyard(&mut s, 0, "Anger");
+    assert!(has_haste(&s, ogre));
+    s.game_mut()
+        .state
+        .place_object(anger, PlayerId(0), managym::state::zone::ZoneType::Exile);
+    assert!(!has_haste(&s, ogre));
+}
+
+/// A Mountain made by a layer 4 effect counts for Anger (CR 305.7, 613.7d).
+#[test]
+fn anger_planted_in_the_graveyard_counts_a_nonbasic_land_made_a_mountain_by_magus_of_the_moon() {
+    let mut s =
+        five_color_unfunded_setup(&["Anger", "Gray Ogre", "Overgrown Tomb", "Magus of the Moon"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Overgrown Tomb");
+    plant_in_graveyard(&mut s, 0, "Anger");
+    assert!(!has_haste(&s, ogre), "a nonbasic land is no Mountain");
+    s.force_permanent_on_battlefield(0, "Magus of the Moon");
+    assert!(
+        has_haste(&s, ogre),
+        "Magus makes the nonbasic land a Mountain"
+    );
+}
