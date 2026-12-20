@@ -1885,6 +1885,64 @@ fn valki_with_no_creature_card_of_that_mana_value_does_nothing() {
     );
 }
 
+/// Valki: if Valki leaves before its enter trigger resolves, the opponent
+/// still reveals their hand but no card is exiled (ruling 2021-02-05).
+#[test]
+fn valki_leaving_before_the_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, move_to_hand},
+        inspect::{now, zone_of},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Valki's enter trigger");
+    let _ = move_card(&mut s, valki, ZoneType::Graveyard);
+    settle(&mut s);
+    let giant = now(&s, giant);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+}
+
+/// Valki: becoming a copy of a creature the turn Valki entered does not
+/// let it attack (CR 302.6), since it has not been under its controller's
+/// control since the turn began.
+#[test]
+fn valki_copy_keeps_summoning_sickness_from_when_valki_entered() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand},
+        inspect::permanent_of,
+        play::{cast_card, choose_mode},
+    };
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+    s.set_player_mana_pool(0, "WWWW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(valki_permanent).name, "Hill Giant");
+    assert!(
+        s.game().state.permanents[valki_permanent]
+            .as_ref()
+            .expect("permanent")
+            .without_continuous_control,
+        "the copy entered this turn and cannot attack"
+    );
+}
+
 /// Clarion Spirit triggers on exactly your second spell each turn, even when
 /// the first was countered, and not when it is itself the second spell.
 #[test]
