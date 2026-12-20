@@ -1631,4 +1631,35 @@ mod gixs_command_tests {
         assert!(s.game().state.permanents[small].is_some());
         assert!(s.game().state.permanents[big].is_none());
     }
+
+    /// CR 701.21a + ruling: with tied greatest power the opponent chooses
+    /// which of the tied creatures to sacrifice; the smaller one is never
+    /// offered.
+    #[test]
+    fn tied_greatest_power_lets_the_opponent_choose_and_excludes_smaller() {
+        let mut s =
+            five_color_setup(&["Gix's Command", "Gray Ogre", "Hill Giant", "Llanowar Elves"]);
+        let a = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let b = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let small = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_modes(&mut s, [2, 3]);
+        let space = s.action_space();
+        assert_eq!(
+            space.player,
+            Some(PlayerId(1)),
+            "the opponent makes the choice"
+        );
+        let offered = crate::support::inspect::offered_cards_with_aliases(&s);
+        assert_eq!(offered.len(), 2, "only the tied creatures are offered");
+        let picked = offered[1];
+        select_card(&mut s, picked);
+        settle(&mut s);
+        let alive = [a, b]
+            .iter()
+            .filter(|p| s.game().state.permanents[**p].is_some())
+            .count();
+        assert_eq!(alive, 1);
+        assert!(s.game().state.permanents[small].is_some());
+    }
 }
