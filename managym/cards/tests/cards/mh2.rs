@@ -3940,11 +3940,6 @@ fn murktide_regent_counts_exiled_instants_and_sorceries_and_grows_when_they_leav
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, murktide));
     cast_card(&mut s, murktide);
-    eprintln!(
-        "DBG {:?} {:?}",
-        s.action_space(),
-        crate::support::inspect::zone_of(&s, murktide)
-    );
     for card in &graveyard {
         if s.action_space().kind != managym::agent::action::ActionSpaceKind::PayOrNot {
             break;
@@ -4015,7 +4010,6 @@ fn murktide_regent_spell_copy_has_no_delve_counters() {
     .collect();
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, murktide);
-    eprintln!("DBG {:?}", s.action_space());
     for card in &graveyard {
         if s.action_space().kind != managym::agent::action::ActionSpaceKind::PayOrNot {
             break;

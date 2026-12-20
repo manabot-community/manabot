@@ -289,6 +289,7 @@ impl Game {
                                 format!("with warp for {price}")
                             }
                             (_, _, Some(PlayKeyword::Escape)) => "with escape".into(),
+                            (_, _, Some(PlayKeyword::Blitz)) => "with blitz".into(),
                             (_, _, Some(PlayKeyword::Harmonize)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with harmonize for {}", cost_description(cost))
