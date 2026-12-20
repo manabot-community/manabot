@@ -1030,3 +1030,41 @@ fn cr_702_11d_sungold_sentinel_hexproof_from_red_refuses_an_opponents_red_spell_
     crate::support::play::cast(&mut white, "Swords to Plowshares");
     assert!(white.choose_target(Target::Permanent(sentinel)));
 }
+
+#[test]
+fn cr_509_1b_sungold_sentinel_bound_red_cant_be_blocked_by_red_creatures_only() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, until_end_of_turn};
+    use crate::support::play::{attack_with, pass_until};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::{
+        card::{BlockRestriction, StaticAbility},
+        effect::Modification,
+        mana::Color,
+    };
+
+    let mut s = combat_priority_setup(&["Sungold Sentinel", "Gray Ogre", "Llanowar Elves"]);
+    let sentinel = s.force_permanent_on_battlefield(0, "Sungold Sentinel");
+    clear_summoning_sickness(&mut s, sentinel);
+    let red = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let green = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let mut restriction = managym::state::predicate::CardPredicate::default();
+    restriction.colors_any = vec![Color::Red];
+    until_end_of_turn(
+        &mut s,
+        sentinel,
+        Modification::GrantStatic(Box::new(StaticAbility::BlockRestriction(
+            BlockRestriction::CantBeBlockedBy(restriction),
+        ))),
+    );
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, sentinel);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    let offered = |b| {
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareBlocker { blocker, attacker: Some(at), .. }
+                if *blocker == b && *at == sentinel)
+        })
+    };
+    assert!(!offered(red), "a red creature can't block the bound Sentinel");
+    assert!(offered(green), "a non-red creature still can");
+}
