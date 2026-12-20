@@ -1001,3 +1001,32 @@ fn cr_702_11d_sungold_sentinel_hexproof_from_red_still_allows_its_controllers_re
     crate::support::play::cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(sentinel)));
 }
+
+#[test]
+fn cr_702_11d_sungold_sentinel_hexproof_from_red_refuses_an_opponents_red_spell_only() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{SourceQuality, StaticAbility},
+        effect::Modification,
+        game_object::Target,
+        mana::Color,
+    };
+
+    let mut s = five_color_setup(&["Sungold Sentinel", "Lightning Bolt", "Swords to Plowshares"]);
+    let sentinel = s.force_permanent_on_battlefield(1, "Sungold Sentinel");
+    until_end_of_turn(
+        &mut s,
+        sentinel,
+        Modification::GrantStatic(Box::new(StaticAbility::HexproofFrom(SourceQuality::Color(
+            Color::Red,
+        )))),
+    );
+    let mut white = s.clone();
+    s.set_player_mana_pool(0, "R");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(!s.choose_target(Target::Permanent(sentinel)));
+
+    white.set_player_mana_pool(0, "W");
+    crate::support::play::cast(&mut white, "Swords to Plowshares");
+    assert!(white.choose_target(Target::Permanent(sentinel)));
+}
