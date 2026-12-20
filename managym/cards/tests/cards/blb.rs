@@ -4348,10 +4348,7 @@ fn rummage_prompt(s: &mut Scenario) {
 /// opponent takes, and nothing else.
 #[test]
 fn artists_talent_rummages_on_noncreature_casts_and_levels_reduce_and_add_damage() {
-    use crate::support::{
-        game::{clear_hand, force_new_card_in_hand},
-        play::resolve_top,
-    };
+    use crate::support::game::{clear_hand, force_new_card_in_hand};
     let mut s = five_color_setup(&["Artist's Talent", "Lightning Bolt", "Mountain"]);
     s.force_permanent_on_battlefield(0, "Artist's Talent");
     clear_hand(&mut s, 0);

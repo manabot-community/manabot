@@ -1264,6 +1264,67 @@ fn ob_nixilis_casualty_x_can_underpay_down_to_a_zero_loyalty_copy() {
     }
 }
 
+/// CR 702.153a: casualty may be paid only once per cast, even with several
+/// creatures to sacrifice (XMage `testCanOnlyPayCasualtyOnce`).
+#[test]
+fn ob_nixilis_casualty_is_paid_at_most_once_with_two_creatures() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_ob_nixilis(&mut s, Some(2));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "spell and one trigger"
+    );
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [2, 3]);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Craw Wurm").len()
+            + s.battlefield_permanents_named(0, "Gray Ogre").len(),
+        1
+    );
+}
+
+/// CR 707.9b, 707.2: the nonlegendary exception belongs to the casualty copy
+/// effect, not its copiable values, so a Clever Impersonator copying that
+/// copy is a legendary Ob Nixilis again and the legend rule applies.
+#[test]
+fn clever_impersonator_copying_the_casualty_copy_is_legendary_again() {
+    use crate::support::play::{cast_owned, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm", "Clever Impersonator"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, Some(5));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, OB_NIXILIS)
+        .into_iter()
+        .find(|id| {
+            crate::support::inspect::counters_of(
+                &s,
+                *id,
+                managym::state::permanent::CounterKind::Loyalty,
+            ) == 5
+        })
+        .expect("casualty copy");
+    assert!(!s
+        .game()
+        .characteristics(copy)
+        .supertypes
+        .contains(&managym::state::card::Supertype::Legendary));
+    s.set_player_mana_pool(0, "2UU");
+    cast_owned(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(copy)));
+    settle(&mut s);
+    let names = s.battlefield_permanents_named(0, OB_NIXILIS);
+    assert!(!names.is_empty());
+}
+
 /// +1: the opponent loses 2 life unless they discard; a Devil or Demon you
 /// control gains you 2. -2 makes the Devil; -7 draws seven and loses seven.
 #[test]

@@ -797,13 +797,13 @@ fn bring_to_light_spell_loses_its_only_target() {
 #[test]
 fn gideon_ally_of_zendikar_loyalty_abilities() {
     use crate::support::{
-        game::{clear_summoning_sickness, enter_battlefield, five_color_setup, set_counters},
+        game::{enter_battlefield, five_color_setup, set_counters},
         inspect::keywords,
         play::{activate, settle},
     };
     use managym::{
         flow::turn::StepKind,
-        state::{card::Keyword, permanent::CounterKind, target::Target},
+        state::{card::Keyword, permanent::CounterKind},
     };
 
     let mut s = five_color_setup(&["Gideon, Ally of Zendikar", "Gray Ogre"]);
