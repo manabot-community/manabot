@@ -3770,6 +3770,30 @@ fn rottenmouth_viper_sacrifices_nonland_permanents_to_cost_less() {
     assert!(s.game().state.permanents[forest].is_some(), "lands stay");
 }
 
+/// CR 601.2g, 601.2h: a Treasure sacrificed for {B} while paying mana is gone
+/// before costs are paid, so it cannot also be one of the sacrificed
+/// permanents. With 4 floating, three Ogres and a Treasure, 4 sacrifices would
+/// need the Treasure twice and is never offered.
+#[test]
+#[ignore = "viper-treasure-sacrifice-overlap: payable_spell_cost counts a sacrificed Treasure as mana source too, so count 4 is offered"]
+fn rottenmouth_viper_treasure_cannot_pay_mana_and_count_as_a_sacrifice() {
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.set_player_mana_pool(0, "4");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    assert_eq!(
+        count_options(&mut s),
+        vec![1, 2, 3],
+        "zero is unaffordable and four needs the Treasure for both {{B}} and the sacrifice"
+    );
+}
+
 /// 2024-07-26 rulings: the opponent chooses everything first, then the
 /// discards and life losses happen together; each unpaid counter costs 4.
 #[test]
