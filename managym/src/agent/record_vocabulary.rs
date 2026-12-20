@@ -1110,6 +1110,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Buyback,
                     Squad,
                     AnyNumber,
+                    Casualty,
                 ]
                 .into_iter()
                 .enumerate()
