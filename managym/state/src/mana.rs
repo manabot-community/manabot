@@ -189,6 +189,31 @@ impl ManaTypeSet {
     }
 }
 
+impl ManaTypeSet {
+    /// `skip_serializing_if` adapter.
+    pub fn omit(&self) -> bool {
+        self.is_empty()
+    }
+
+    /// Lowercase type names in W/U/B/R/G/C order (CR 106.1b).
+    pub fn names(self) -> impl Iterator<Item = &'static str> {
+        const NAMES: [&str; 6] = ["white", "blue", "black", "red", "green", "colorless"];
+        self.iter().map(|index| NAMES[index])
+    }
+}
+
+impl serde::Serialize for ManaTypeSet {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.names())
+    }
+}
+
+impl crate::walk::Walk for ManaTypeSet {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+    }
+}
+
 pub type Colors = BTreeSet<Color>;
 
 /// One purpose mana may be spent on (CR 106.6), as a restriction names it.

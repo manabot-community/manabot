@@ -2521,6 +2521,11 @@ impl Observation {
                     .map(|d| d.name().to_string())
                     .collect()
             },
+            noted_mana_types: permanent
+                .noted_mana_types
+                .names()
+                .map(str::to_string)
+                .collect(),
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,

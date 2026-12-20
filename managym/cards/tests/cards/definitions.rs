@@ -1354,6 +1354,7 @@ impl TargetAudit {
                 | Effect::AddManaCombination { .. }
                 | Effect::Fight { .. }
                 | Effect::ShuffleLibrary
+                | Effect::NoteManaTypeSpent
                 | Effect::ShuffleAndPlace { .. }
                 | Effect::ShuffleIntoLibrary { .. }
                 | Effect::RemoveCounters { .. }

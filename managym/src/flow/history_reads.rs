@@ -500,7 +500,7 @@ pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
         }
         fn variant(&mut self, _ty: &'static str, name: &'static str) {
             match name {
-                "ColorsSpentToCast" | "ColorsSpent" => self.colors = true,
+                "ColorsSpentToCast" | "ColorsSpent" | "NoteManaTypeSpent" => self.colors = true,
                 "ManaSpentToCast" => self.amount = true,
                 "SpellManaFrom" => self.sources = true,
                 _ => {}

@@ -402,6 +402,7 @@ impl<'a> ReferenceCensus<'a> {
                     attached_to,
                     ability_history,
                     loyalty_activated_this_turn: _,
+                    noted_mana_types: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
                 for set in ability_history.iter().flat_map(|h| h.ability_sets()) {
@@ -2454,6 +2455,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attached_to,
         ability_history,
         loyalty_activated_this_turn,
+        noted_mana_types,
     } = left;
     let Permanent {
         chosen: r_chosen,
@@ -2480,6 +2482,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attached_to: r_attached_to,
         ability_history: r_ability_history,
         loyalty_activated_this_turn: r_loyalty_activated,
+        noted_mana_types: r_noted,
     } = right;
 
     // Keyword counters carry timestamps that order layer 6 effects (CR 613.7c).
@@ -2505,6 +2508,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && attached_to == r_attached_to
         && ability_history == r_ability_history
         && loyalty_activated_this_turn == r_loyalty_activated
+        && noted_mana_types == r_noted
 }
 
 /// This turn's once-each-turn activations of `object`, without the source.
@@ -3636,6 +3640,7 @@ impl Game {
             attached_to,
             ability_history,
             loyalty_activated_this_turn,
+            noted_mana_types,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
         let has_settled_entry = settled_entry != (false, &[], 0, None, None, None);
@@ -3652,6 +3657,7 @@ impl Game {
             | u64::from(*phased_out) << 9;
         hasher.word(flags);
         hasher.word(u64::from(designations.bits()) << 24 | u64::from(*class_level) << 16);
+        std::hash::Hash::hash(noted_mana_types, &mut hasher);
         hasher.word(u64::from(obj.definition_id.0));
         hasher.word((obj.owner.0 as u64) << 32 | controller.0 as u64);
         std::hash::Hash::hash(&obj.kind(), &mut hasher);

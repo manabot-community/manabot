@@ -4547,6 +4547,16 @@ impl Game {
                     }
                 }
             }
+            ManaTypeSource::LastNoted => {
+                if let Some(id) = frame
+                    .source()
+                    .and_then(|source| self.state.permanent_of(source))
+                {
+                    if let Some(permanent) = self.state.permanents[id].as_ref() {
+                        types = permanent.noted_mana_types;
+                    }
+                }
+            }
             ManaTypeSource::ColorsOfExiledWithSource => {
                 if let Some(linked) = self.linked_ability_source(frame) {
                     let added = self.global_added_colors();

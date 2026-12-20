@@ -502,6 +502,9 @@ pub struct LegacyPermanentView {
     /// Designations held (CR 701.60, 701.64, 723.3), by lowercase name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub designations: Vec<String>,
+    /// Types of mana last noted by this permanent's linked ability (CR 607.2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub noted_mana_types: Vec<String>,
     /// Class level (CR 717.2d); `0` is level 1 or not a Class.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub class_level: u8,

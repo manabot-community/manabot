@@ -1,9 +1,12 @@
 //! Tests for cards filed in `src/ice.rs`, in card order.
 
 use crate::support::{
-    game::{deck, deck_of, five_color_setup, force_lands, Scenario},
-    inspect::{counters_of, hand},
-    play::{cast, choose, choose_mode, pass_until, settle, spend_colorless},
+    game::{deck, deck_of, five_color_setup, force_lands, set_counters, Scenario},
+    inspect::{counters_of, hand, permanent},
+    play::{
+        activate, cast, choose, choose_mode, offers_ability, pass_until, settle, spend_colorless,
+        spend_named,
+    },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
@@ -573,4 +576,64 @@ fn demonic_consultation_offers_only_names_of_real_cards() {
         choose_entry_value(&mut s, "Zzz Not A Card")
     }));
     assert!(bogus.is_err(), "a nonexistent name is not an option");
+}
+
+/// CR 607.2a: the first ability notes the type of mana spent on it, the
+/// second removes the charge counter and adds one mana of the last noted
+/// type. It cannot be charged twice, and a later note replaces an earlier
+/// one.
+#[test]
+fn jeweled_amulet_adds_the_last_noted_type_and_renotes() {
+    let mut s = five_color_setup(&["Jeweled Amulet"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for (spent, label) in [("{U}", "blue"), ("{C}", "colorless"), ("{R}", "red")] {
+        assert!(offers_ability(&mut s, amulet, 0));
+        activate(&mut s, amulet, 0);
+        spend_named(&mut s, |l| l.starts_with(&format!("Spend {spent}")));
+        // On the stack the old note stands (CR 607.2).
+        settle(&mut s);
+        assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 1);
+        assert_eq!(
+            permanent(&s, amulet)
+                .noted_mana_types
+                .names()
+                .collect::<Vec<_>>(),
+            [label]
+        );
+        assert!(!offers_ability(&mut s, amulet, 0), "charged");
+        s.game_mut().state.permanents[amulet]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, amulet, 1);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0);
+        let pool = &s.game().state.players[0].mana_pool;
+        assert_eq!(pool.total(), 1, "one mana of the noted type");
+        s.game_mut().state.permanents[amulet]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    }
+}
+
+/// The second ability is legal before any type is noted and adds nothing
+/// (CR 605.1a, 106.5), even with a counter put on by other means.
+#[test]
+fn jeweled_amulet_with_no_noted_type_adds_no_mana() {
+    let mut s = five_color_setup(&["Jeweled Amulet"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    set_counters(&mut s, amulet, CounterKind::Charge, 1);
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, amulet, 1);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }

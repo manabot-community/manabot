@@ -176,6 +176,7 @@ input_words!(TextTerm {
     OnceEachTurn => field("once_each_turn"),
     Permission => field("permission"),
     Pile => field("pile"),
+    NotedManaType => field("noted_mana_type"),
     PhasedOut => field("phased_out"),
     PowerUpActivations => field("power_up_activations"),
     Prepared => field("prepared"),

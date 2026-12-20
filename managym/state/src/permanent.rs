@@ -893,6 +893,10 @@ pub struct Permanent {
     pub ability_history: Option<Box<PermanentAbilityHistory>>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
+    /// Types of mana last spent on this permanent's noting ability (CR 607.2,
+    /// 106.1b). A set of at most six bits, so forks copy it with the permanent.
+    #[serde(skip_serializing_if = "crate::mana::ManaTypeSet::omit")]
+    pub noted_mana_types: crate::mana::ManaTypeSet,
 }
 
 impl Permanent {
@@ -1031,6 +1035,7 @@ impl Permanent {
             attached_to: None,
             ability_history: None,
             loyalty_activated_this_turn: false,
+            noted_mana_types: crate::mana::ManaTypeSet::EMPTY,
         }
     }
 

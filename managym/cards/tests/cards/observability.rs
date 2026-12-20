@@ -116,6 +116,7 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         tapped: _,
         phased_out: _,
         designations: _,
+        noted_mana_types: _,
         class_level: _,
         without_continuous_control: _,
         damage: _,
@@ -155,6 +156,10 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         ("tapped", Seen::Via("PermanentData.tapped")),
         ("phased_out", Seen::Via("PermanentData.phased_out")),
         ("designations", Seen::Via("PermanentData.designations")),
+        (
+            "noted_mana_types",
+            Seen::Via("PermanentData.noted_mana_types"),
+        ),
         ("class_level", Seen::Via("PermanentData.class_level")),
         (
             "summoning_sick",
@@ -1095,6 +1100,7 @@ effect_variants! {
     ExileLinked,
     CumulativeUpkeep,
     ShuffleLibrary,
+    NoteManaTypeSpent,
     ShuffleAndPlace,
     ShuffleIntoLibrary,
     ShuffleGraveyardIntoLibrary,
@@ -1533,6 +1539,7 @@ fn effect_witnesses() -> Vec<Effect> {
             each: ManaCost::parse("{1}"),
         },
         Effect::ShuffleLibrary,
+        Effect::NoteManaTypeSpent,
         Effect::shuffle_and_place(
             ObjectSelector::Selected,
             managym::state::ability::LibraryEnd::Top,
@@ -4131,6 +4138,11 @@ fn permanent_status_reaches_both_viewers() {
         p,
         p.loyalty_activated_this_turn = true,
         loyalty_activated_this_turn
+    );
+    check!(
+        p,
+        p.noted_mana_types = managym::state::mana::ManaTypeSet::bit(1),
+        noted_mana_types
     );
     check!(p, p.control_differs_from_entry = true, entry_controller_id);
     check!(p, p.tapped = !p.tapped, tapped);

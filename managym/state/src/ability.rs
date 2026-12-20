@@ -2810,6 +2810,9 @@ pub enum ManaTypeSource {
     /// (CR 607.2a, 106.1a): colorless cards add no type, and the colors are
     /// read from the cards as they are in exile now.
     ColorsOfExiledWithSource,
+    /// The types this permanent last noted when mana was spent on its linked
+    /// ability (CR 607.2a, 106.1b); none until it notes one.
+    LastNoted,
 }
 
 /// Whose control a moved card enters under, when not the resolving player's.
@@ -6147,6 +6150,10 @@ pub enum Effect {
         first: ObjectSelector,
         second: ObjectSelector,
     },
+    /// Note the types of mana spent to pay this ability's activation cost on
+    /// its source, replacing any earlier note (CR 607.2a, 106.1b). Nothing
+    /// happens once the source has left the battlefield (CR 400.7).
+    NoteManaTypeSpent,
     /// Shuffle the resolving player's library (CR 701.24).
     ShuffleLibrary,
     /// "Then shuffle and put that card on top": shuffle the resolving
@@ -7901,6 +7908,7 @@ impl Effect {
             | Self::AddManaCombination { .. }
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ShuffleAndPlace { .. }
             | Self::ShuffleIntoLibrary { .. }
             | Self::RemoveCounters { .. }
@@ -8086,6 +8094,7 @@ impl Effect {
             | Self::Learn
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ShuffleAndPlace { .. }
             | Self::ShuffleIntoLibrary { .. }
             | Self::ForEachTarget { .. }
@@ -8288,6 +8297,7 @@ impl Effect {
             | Self::AddManaCombination { .. }
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ShuffleAndPlace { .. }
             | Self::ShuffleIntoLibrary { .. }
             | Self::RemoveCounters { .. }
@@ -8475,6 +8485,7 @@ impl Effect {
             | Self::AddOneColorManaValue { .. }
             | Self::AddManaCombination { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
             | Self::AddManaPerColor { .. }
@@ -8648,6 +8659,7 @@ impl Effect {
             | Self::AddManaCombination { .. }
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ShuffleAndPlace { .. }
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
@@ -8958,6 +8970,7 @@ impl Effect {
             | Self::AddManaCombination { .. }
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }

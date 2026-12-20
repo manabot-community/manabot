@@ -523,6 +523,9 @@ class LegacyPermanentView(ProtocolModel):
     designations: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    noted_mana_types: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     class_level: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     chosen_modes: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value

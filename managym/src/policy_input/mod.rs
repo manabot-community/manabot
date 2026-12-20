@@ -775,6 +775,12 @@ impl Projection<'_> {
                 let term = designation_term(designation);
                 self.nodes[node].programs.push(vec![term.word()]);
             }
+            for index in perm.noted_mana_types.iter() {
+                self.nodes[node].programs.push(vec![
+                    TextTerm::NotedManaType.word(),
+                    (TokenKind::Integer as u16, index as i32),
+                ]);
+            }
             if perm.class_level > 0 {
                 self.nodes[node].programs.push(vec![
                     TextTerm::ClassLevel.word(),

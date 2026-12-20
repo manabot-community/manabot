@@ -1141,6 +1141,8 @@ pub(super) struct WirePermanentData {
     pub phased_out: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub designations: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub noted_mana_types: Vec<String>,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub class_level: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1424,6 +1426,7 @@ impl From<WirePermanentData> for PermanentData {
             power_up_activations: w.power_up_activations,
             phased_out: w.phased_out,
             designations: w.designations,
+            noted_mana_types: w.noted_mana_types,
             class_level: w.class_level,
             chosen_modes: w.chosen_modes,
             once_each_turn_used: w.once_each_turn_used,
@@ -1545,6 +1548,7 @@ impl Serialize for PermanentData {
             power_up_activations: self.power_up_activations,
             phased_out: self.phased_out,
             designations: self.designations.clone(),
+            noted_mana_types: self.noted_mana_types.clone(),
             class_level: self.class_level,
             chosen_modes: self.chosen_modes.clone(),
             once_each_turn_used: self.once_each_turn_used,

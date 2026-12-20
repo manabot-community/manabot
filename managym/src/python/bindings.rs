@@ -2226,6 +2226,16 @@ impl PyPermanent {
     }
 
     #[getter]
+    fn noted_mana_types(&self) -> Vec<String> {
+        self.data.noted_mana_types.clone()
+    }
+
+    #[setter]
+    fn set_noted_mana_types(&mut self, value: Vec<String>) {
+        self.data.noted_mana_types = value;
+    }
+
+    #[getter]
     fn class_level(&self) -> u8 {
         self.data.class_level
     }
