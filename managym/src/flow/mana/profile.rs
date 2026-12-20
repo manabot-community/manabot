@@ -143,7 +143,9 @@ impl BoardArithmeticProfile {
                     );
                 }
                 if profile.writes_non_pt
-                    && (effect.condition.is_some() || !static_scope_reads_only_types(&effect.scope))
+                    && (effect.condition.is_some()
+                        || effect.in_zone.is_some()
+                        || !static_scope_reads_only_types(&effect.scope))
                 {
                     profile.dynamic_writes_non_pt = true;
                 }

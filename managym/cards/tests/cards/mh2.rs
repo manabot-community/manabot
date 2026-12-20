@@ -4090,7 +4090,7 @@ fn priest_of_fell_rites_reanimates_and_unearths() {
         game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
         play::{activate, activate_card, pay_rest, settle},
     };
-    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+    use managym::state::{card::Keyword, game_object::Target};
 
     let mut s = five_color_setup(&["Priest of Fell Rites", "Hill Giant"]);
     let priest = s.force_permanent_on_battlefield(0, "Priest of Fell Rites");
