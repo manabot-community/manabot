@@ -130,6 +130,65 @@
     "text_box": "Flying\nThis creature enters with four oil counters on it.\nAt the beginning of your upkeep, remove an oil counter from this creature. Then if it has no oil counters on it, you lose the game.\nWhenever a creature an opponent controls dies, its controller loses 2 life."
   },
   {
+    "key": "one.armored_scrapgorger",
+    "scryfall_id": "61e220d0-38c9-4584-940b-8a9e983ecfe7",
+    "name": "Armored Scrapgorger",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Beast"],
+    "power": 0,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {"effect": "PutCounters", "on": "This", "kind": "oil", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "oil"}},
+          "op": "Ge",
+          "right": 3
+        },
+        "modifications": [{"ModifyPt": {"power": 3, "toughness": 0}}]
+      }
+    ],
+    "text_box": "This creature gets +3/+0 as long as it has three or more oil counters on it.\n{T}: Add one mana of any color.\nWhenever this creature becomes tapped, exile target card from a graveyard and put an oil counter on this creature."
+  },
+  {
     "key": "one.atraxa_grand_unifier",
     "scryfall_id": "4a1f905f-1d55-4d02-9d24-e58070793d3f",
     "name": "Atraxa, Grand Unifier",

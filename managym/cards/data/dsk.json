@@ -21,6 +21,50 @@
     "text_box": "As an additional cost to cast this spell, exile six cards from your graveyard.\nFlying\nAt the beginning of each opponent's upkeep, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "dsk.balustrade_wurm",
+    "scryfall_id": "76610e6e-b60f-494f-bb11-68371eb494f2",
+    "name": "Balustrade Wurm",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["haste", "trample"],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{2}{G}{G}",
+        "restrictions": {
+          "sorcery_timing": true,
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              },
+              "property": "CardTypes",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 4
+          }
+        },
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "with_counters": [{"kind": "finality"}]
+          }
+        ]
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nTrample, haste\nDelirium — {2}{G}{G}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are four or more card types among cards in your graveyard and only as a sorcery."
+  },
+  {
     "key": "dsk.blazemire_verge",
     "scryfall_id": "d151c8e2-d715-470d-868a-f45191db9fa0",
     "name": "Blazemire Verge",
@@ -1308,6 +1352,7 @@
     "text_box": "Enchant creature\nEnchanted creature loses all abilities and is a Toy artifact creature with base power and toughness 0/2 in addition to its other types.\nAs long as enchanted creature is face down, it can't be turned face up."
   },
   {
+<<<<<<< HEAD
     "key": "dsk.unidentified_hovership",
     "scryfall_id": "426b1aa9-e94f-4654-88c7-9cea52f1bc0a",
     "name": "Unidentified Hovership",
@@ -1331,23 +1376,72 @@
               "effects": [
                 {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
               ]
+=======
+    "key": "dsk.unstoppable_slasher",
+    "scryfall_id": "0a30a301-8e87-46e7-89aa-cd55b1a14420",
+    "name": "Unstoppable Slasher",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Assassin"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": "TriggeringPlayer",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "DivUp",
+                "left": {"value": "Player", "who": "TriggeringPlayer", "quantity": "LifeTotal"},
+                "right": 2
+              }
+>>>>>>> 70b9d88206da44622449f4555c8c62244a6e49e0
             }
           ]
         }
       },
       {
         "Triggered": {
+<<<<<<< HEAD
           "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
           "program": [
             {
               "effect": "ForPlayer",
               "player": {"OwnerOf": "ExiledWithSource"},
               "effects": ["ManifestDread"]
+=======
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "This", "property": "TotalCounters"},
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "tapped": true,
+              "under": "Owner",
+              "with_counters": [{"kind": "stun", "count": 2}]
+>>>>>>> 70b9d88206da44622449f4555c8c62244a6e49e0
             }
           ]
         }
       }
     ],
+<<<<<<< HEAD
     "activated_abilities": [
       {
         "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
@@ -1363,5 +1457,8 @@
       }
     ],
     "text_box": "Flying\nWhen this Vehicle enters, exile up to one target creature with toughness 5 or less.\nWhen this Vehicle leaves the battlefield, the exiled card's owner manifests dread.\nCrew 1"
+=======
+    "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
+>>>>>>> 70b9d88206da44622449f4555c8c62244a6e49e0
   }
 ]
