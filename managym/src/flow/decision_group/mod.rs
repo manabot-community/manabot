@@ -639,8 +639,7 @@ fn format_offer_label(
         }
         Action::UnlockDoor { object, door, .. } => {
             let half = game.state[*object]
-                .retained_base()
-                .1
+                .copiable_face()
                 .split_halves()
                 .map(|(left, right)| {
                     if *door == crate::state::permanent::RoomDoor::Left {

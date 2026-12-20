@@ -551,7 +551,7 @@ impl Game {
                     .join(" or ")
             )),
             Action::UnlockDoor { object, door, .. } => {
-                let (left, right) = self.state[*object].retained_base().1.split_halves()?;
+                let (left, right) = self.state[*object].copiable_face().split_halves()?;
                 let half = if *door == RoomDoor::Left { left } else { right };
                 Some(format!(
                     "Unlock {} for {}",
@@ -1948,7 +1948,7 @@ impl Game {
     fn append_door_unlocks(&self, player: PlayerId, actions: &mut Vec<Action>) {
         for id in self.iter_battlefield_permanents(player) {
             let object = self.live_permanent(id).object;
-            if !self.state[object].subtypes.iter().any(|s| s == "Room") {
+            if !self.state[object].copiable_face().is_room_card() {
                 continue;
             }
             for door in [RoomDoor::Left, RoomDoor::Right] {

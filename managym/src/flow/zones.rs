@@ -2128,7 +2128,8 @@ impl Game {
             entry.spell = entry.spell.or_else(|| cast.map(std::sync::Arc::new));
             let permanent_id =
                 self.install_permanent(object_id, holder, entry, self.state.turn.turn_number, true);
-            if is_room {
+            // CR 709.5g: a face-down Room is a 2/2 until turned face up.
+            if is_room && !self.state[object_id].is_face_down() {
                 // CR 709.5a: cast as a half enters with that door unlocked;
                 // entering any other way, both doors are locked.
                 match door {
@@ -2353,6 +2354,10 @@ impl Game {
         };
         if !self.state[object].turn_face_up() {
             return false;
+        }
+        // CR 709.5g: turned face up, a Room has both doors locked.
+        if self.state[object].copiable_face().is_room_card() {
+            self.show_room_doors(id);
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();
