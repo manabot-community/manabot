@@ -1411,8 +1411,8 @@ fn cloaked_and_manifested_permanents_hash_apart() {
 #[test]
 fn cryptic_coat_with_an_empty_library_cloaks_nothing_and_stays_unattached() {
     use crate::support::{
-        inspect::{permanent, permanent_named},
         game::move_to_hand,
+        inspect::{permanent, permanent_named},
         play::cast_card,
     };
     let mut s = five_color_setup(&["Cryptic Coat"]);
