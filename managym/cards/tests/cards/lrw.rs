@@ -1342,3 +1342,131 @@ fn shelldock_isle_hideaway_exiles_one_face_down_and_bottoms_the_other_three() {
     };
     assert_ne!(shown(1), Some(false), "opponent never sees the hidden card");
 }
+
+/// The hidden card is played without paying its mana cost, so a spell is cast
+/// for free (CR 118.9): only the activation's {U} leaves the pool.
+#[test]
+fn shelldock_isle_casts_a_hidden_creature_for_free() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, pin_top},
+        inspect::{library, library_card, now, permanent_of, zone_of},
+        play::{activate, pass_until, resolve_top, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+    let mut s =
+        five_color_unfunded_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir", "Island"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Forest", "Elixir", "Island"]);
+    let entered = library_card(&s, 0, "Shelldock Isle");
+    move_card(&mut s, entered, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    let isle = permanent_of(&s, now(&s, entered)).unwrap();
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().state.permanents[isle].as_mut().unwrap().tapped = false;
+    while library(&s, 0).len() > 20 {
+        let card = *library(&s, 0).last().unwrap();
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    s.set_player_mana_pool(0, "U");
+    activate(&mut s, isle, 0);
+    resolve_top(&mut s);
+    let exiled = now(&s, top[0]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, exiled);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// A flickered Shelldock Isle is a new object: it hides a new card, and the
+/// card the old object exiled can no longer be played with it.
+#[test]
+fn shelldock_isle_flickered_hides_a_new_card_and_forgets_the_old_one() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, pin_top},
+        inspect::{library, library_card, now, permanent_of, zone_of},
+        play::{activate, pass_until, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir", "Island"]);
+    let first = pin_top(&mut s, &["Forest", "Gray Ogre", "Elixir", "Island"]);
+    let entered = library_card(&s, 0, "Shelldock Isle");
+    move_card(&mut s, entered, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, first[0]);
+    settle(&mut s);
+    let isle = permanent_of(&s, now(&s, entered)).unwrap();
+    let object = s.game().state.permanents[isle].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Exile);
+    let second = pin_top(&mut s, &["Gray Ogre", "Elixir", "Island", "Gray Ogre"]);
+    let back = now(&s, entered);
+    move_card(&mut s, back, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, second[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, first[0])), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, now(&s, second[0])), Some(ZoneType::Exile));
+    let isle = permanent_of(&s, now(&s, entered)).unwrap();
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().state.permanents[isle].as_mut().unwrap().tapped = false;
+    while library(&s, 0).len() > 20 {
+        let card = *library(&s, 0).last().unwrap();
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    s.set_player_mana_pool(0, "U");
+    activate(&mut s, isle, 0);
+    resolve_top(&mut s);
+    let (old, new) = (now(&s, first[0]), now(&s, second[0]));
+    let offers = |object| {
+        s.action_space().actions.iter().any(|a| match a {
+            Action::SelectCard { object: o, .. } => *o == object,
+            _ => false,
+        })
+    };
+    assert!(offers(new), "the new object plays the card it hid");
+    assert!(!offers(old), "the old object's card is out of reach");
+}
+
+/// Hideaway with fewer than four cards looks at what is there: two cards hide
+/// one and bottom the other; an empty library hides nothing and asks nothing.
+#[test]
+fn shelldock_isle_hideaway_with_a_library_under_four_cards() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_card, pin_top},
+        inspect::{library, library_card, now, zone_of},
+        play::{pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    for kept in [2usize, 0] {
+        let mut s = five_color_unfunded_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir"]);
+        let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        let entered = library_card(&s, 0, "Shelldock Isle");
+        for card in library(&s, 0) {
+            if card != entered && !top[..kept].contains(&card) {
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+        }
+        move_card(&mut s, entered, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(library(&s, 0).len(), kept);
+        if kept == 0 {
+            settle(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            continue;
+        }
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+        assert_eq!(library(&s, 0), [now(&s, top[1])], "{kept} cards seen");
+    }
+}

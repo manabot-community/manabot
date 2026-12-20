@@ -5988,3 +5988,83 @@ fn spymasters_vault_connive_draws_discards_and_counts_atomically() {
     assert!(s.game().state.stack_objects.is_empty());
     assert!(hand(&s, 0).is_empty());
 }
+
+/// CR 608.2b: with its only target gone, Spymaster's Vault's connive does not
+/// resolve at all: nothing is drawn or discarded.
+#[test]
+fn spymasters_vault_fizzles_when_its_creature_leaves() {
+    let mut s = five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Elixir", "Swamp"]);
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, vault);
+    s.set_player_mana_pool(0, "B");
+    let top = pin_top(&mut s, &["Elixir", "Swamp"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(hand(&s, 0).is_empty(), "no card drawn");
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    assert!(tapped(&s, vault), "the cost stays paid");
+}
+
+fn land_subtypes(s: &Scenario, id: PermanentId) -> Vec<String> {
+    s.game()
+        .characteristics(id)
+        .subtypes
+        .iter()
+        .cloned()
+        .collect()
+}
+
+/// Magus of the Moon makes Yavimaya a Mountain without abilities, so it never
+/// makes lands Forests, whichever entered first.
+#[test]
+fn magus_of_the_moon_turns_off_yavimaya_in_either_order() {
+    for magus_first in [true, false] {
+        let mut s =
+            five_color_setup(&["Yavimaya, Cradle of Growth", "Magus of the Moon", "Island"]);
+        let island = s.force_permanent_on_battlefield(1, "Island");
+        let yavimaya;
+        if magus_first {
+            s.force_permanent_on_battlefield(0, "Magus of the Moon");
+            yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+        } else {
+            yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+            s.force_permanent_on_battlefield(0, "Magus of the Moon");
+        }
+        assert_eq!(land_subtypes(&s, island), ["Island"], "{magus_first}");
+        assert_eq!(land_subtypes(&s, yavimaya), ["Mountain"], "{magus_first}");
+    }
+}
+
+/// Harbinger of the Seas turns Yavimaya into an Island without abilities, so a
+/// basic Mountain stays a Mountain and the nonbasic land is only an Island.
+#[test]
+fn harbinger_of_the_seas_turns_off_yavimaya_in_either_order() {
+    for harbinger_first in [true, false] {
+        let mut s = five_color_setup(&[
+            "Yavimaya, Cradle of Growth",
+            "Harbinger of the Seas",
+            "Mountain",
+        ]);
+        let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+        let yavimaya;
+        if harbinger_first {
+            s.force_permanent_on_battlefield(0, "Harbinger of the Seas");
+            yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+        } else {
+            yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+            s.force_permanent_on_battlefield(0, "Harbinger of the Seas");
+        }
+        assert_eq!(
+            land_subtypes(&s, mountain),
+            ["Mountain"],
+            "{harbinger_first}"
+        );
+        assert_eq!(land_subtypes(&s, yavimaya), ["Island"], "{harbinger_first}");
+    }
+}
