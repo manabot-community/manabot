@@ -3,7 +3,7 @@
 use crate::support::game::{
     clear_summoning_sickness, five_color_setup, force_new_card_in_hand, Scenario,
 };
-use crate::support::play::{cast_card, settle};
+use crate::support::play::cast_card;
 use managym::state::game_object::{PermanentId, Target};
 
 /// Lightning Bolt `victim` from player 0 and settle.
