@@ -4049,6 +4049,36 @@ fn the_royal_scions_last_ability_targets_only_after_drawing_four() {
     assert_eq!(s.life(1), life - (hand as i32 + 4));
 }
 
+/// The Royal Scions -8 (ruling 83941166f856): drawing five with Quantum Riddler
+/// still counts as having drawn four or more, and the reflexive trigger
+/// happens once.
+#[test]
+fn the_royal_scions_reflexive_trigger_happens_once_when_riddler_draws_five() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, settle_targeting_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Royal Scions", "Quantum Riddler"]);
+    s.force_permanent_on_battlefield(0, "Quantum Riddler");
+    let scions = s.force_permanent_on_battlefield(0, "The Royal Scions");
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let life = s.life(1);
+    activate(&mut s, scions, 2);
+    settle_targeting_opponent(&mut s);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) as i32;
+    assert_eq!(hand, 5, "Riddler turns four draws into five");
+    assert_eq!(s.life(1), life - hand, "damage dealt exactly once");
+}
+
 #[test]
 fn the_royal_scions_deals_no_damage_when_fewer_than_four_cards_are_drawn() {
     use crate::support::{

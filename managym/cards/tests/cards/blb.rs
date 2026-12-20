@@ -4181,6 +4181,36 @@ fn innkeepers_talent_levels_one_and_three_double_counters_you_put_on_permanents_
     }
 }
 
+/// Vraska, Betrayal's Sting -9 (ruling 89c5607065ca): the opponent is given the
+/// poison difference as counters, and Innkeeper's Talent level 3 doubles the
+/// counters you put on a player.
+#[test]
+fn vraska_poison_difference_is_doubled_by_innkeepers_talent_level_three() {
+    use crate::support::{
+        game::{enter_battlefield, set_counters},
+        play::activate,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Innkeeper's Talent", "Vraska, Betrayal's Sting"]);
+    let talent = s.force_permanent_on_battlefield(0, "Innkeeper's Talent");
+    level_up(&mut s, talent, "G");
+    level_up(&mut s, talent, "3G");
+    assert_eq!(class_level(&s, talent), 3);
+    let vraska = enter_battlefield(&mut s, "Vraska, Betrayal's Sting");
+    set_counters(&mut s, vraska, CounterKind::Loyalty, 9);
+    s.game_mut().state.players[1]
+        .counters
+        .change(CounterKind::Poison, 3);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, vraska, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let poison = s.game().state.players[1].counters.get(CounterKind::Poison);
+    assert_eq!(poison, 3 + 2 * 6, "the six-counter difference is doubled");
+}
+
 /// Level 2: permanents with counters have ward {1}; the grant follows the counters.
 #[test]
 fn innkeepers_talent_level_two_grants_ward_to_permanents_with_counters() {
