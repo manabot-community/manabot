@@ -3940,7 +3940,15 @@ fn murktide_regent_counts_exiled_instants_and_sorceries_and_grows_when_they_leav
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, murktide));
     cast_card(&mut s, murktide);
-    for card in &graveyard[..5] {
+    eprintln!(
+        "DBG {:?} {:?}",
+        s.action_space(),
+        crate::support::inspect::zone_of(&s, murktide)
+    );
+    for card in &graveyard {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::PayOrNot {
+            break;
+        }
         select_card(&mut s, *card);
     }
     let spell = top_spell(&s);
@@ -3964,6 +3972,67 @@ fn murktide_regent_counts_exiled_instants_and_sorceries_and_grows_when_they_leav
             3 + (i as i32 + 1)
         );
     }
+}
+
+/// CR 707.10: a copy of a delved Murktide Regent spell paid no delve cost, so
+/// it enters without counters while the original keeps its own.
+#[test]
+fn murktide_regent_spell_copy_has_no_delve_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters_of, now},
+        play::{cast_card, copy_creature_spell, select_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Murktide Regent",
+        "Choreographed Sparks",
+        "Lightning Bolt",
+        "Shock",
+        "Hill Giant",
+        "Gray Ogre",
+        "Bear Cub",
+        "Serra Angel",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU");
+    let murktide = force_new_card_in_hand(&mut s, 0, "Murktide Regent");
+    force_new_card_in_hand(&mut s, 0, "Choreographed Sparks");
+    let graveyard: Vec<_> = [
+        "Lightning Bolt",
+        "Shock",
+        "Hill Giant",
+        "Gray Ogre",
+        "Bear Cub",
+        "Serra Angel",
+    ]
+    .into_iter()
+    .map(|name| {
+        let card = plant_in_graveyard(&mut s, 0, name);
+        now(&s, card)
+    })
+    .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, murktide);
+    eprintln!("DBG {:?}", s.action_space());
+    for card in &graveyard {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::PayOrNot {
+            break;
+        }
+        select_card(&mut s, *card);
+    }
+    let spell = crate::support::inspect::top_spell(&s).object;
+    s.set_player_mana_pool(0, "RRRRUUUUUU");
+    copy_creature_spell(&mut s, spell);
+    settle(&mut s);
+    let mut counts: Vec<_> = s
+        .battlefield_permanents_named(0, "Murktide Regent")
+        .into_iter()
+        .map(|p| counters_of(&s, p, CounterKind::PlusOnePlusOne))
+        .collect();
+    counts.sort();
+    assert_eq!(counts, [0, 2]);
 }
 
 /// Timeless Dragon plainscycles for a Plains without drawing, and

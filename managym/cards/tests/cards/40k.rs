@@ -191,6 +191,27 @@ fn mawloc_fights_and_exiles_the_creature_it_kills() {
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
 
+/// Ravenous: Mawloc enters with X counters, and draws only when X is 5 or more.
+#[test]
+fn mawloc_ravenous_draws_only_when_x_is_five_or_more() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, hand, permanent_named},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    for x in [4, 5] {
+        let mut s = five_color_setup(&["Mawloc", "Gray Ogre", "Hill Giant"]);
+        cast(&mut s, "Mawloc");
+        choose_mode(&mut s, x);
+        spend_colorless(&mut s);
+        let before = hand(&s, 0).len();
+        settle(&mut s);
+        let mawloc = permanent_named(&s, "Mawloc");
+        assert_eq!(counters(&s, mawloc), x as i32);
+        assert_eq!(hand(&s, 0).len(), before + usize::from(x >= 5), "X={x}");
+    }
+}
+
 /// Player 0's first main phase with Old One Eye in the graveyard and exactly
 /// `cards` cards in hand (set after the draw step, before the trigger resolves).
 fn old_one_eye_first_main(

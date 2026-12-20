@@ -1705,3 +1705,32 @@ fn souls_of_the_lost_needs_a_discard_or_a_sacrifice_to_cast() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(castable(&s), "a permanent to sacrifice enables the cast");
 }
+
+/// Discarding a chosen card pays the additional cost: it goes to the graveyard
+/// and Souls of the Lost resolves.
+#[test]
+fn souls_of_the_lost_can_be_cast_by_discarding_a_card() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{offered_cards, zone_of},
+        play::{cast_card, choose, select_card},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Souls of the Lost", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "1B");
+    let souls = force_new_card_in_hand(&mut s, 0, "Souls of the Lost");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, souls);
+    if !offered_cards(&s).is_empty() {
+        select_card(&mut s, ogre);
+    } else {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Souls of the Lost").len(),
+        1
+    );
+}

@@ -2170,3 +2170,29 @@ fn cavalier_of_thorns_dies_exiles_itself_to_stack_another_card_on_the_library() 
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Library));
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
 }
+
+/// "You may exile it": declining leaves Cavalier in the graveyard and puts
+/// nothing on the library.
+#[test]
+fn cavalier_of_thorns_may_decline_to_exile_itself() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{move_and_settle, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Cavalier of Thorns", "Gray Ogre"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let ogre = move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    let id = s.force_permanent_on_battlefield(0, "Cavalier of Thorns");
+    let card = crate::support::inspect::card_of(&s, id);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}

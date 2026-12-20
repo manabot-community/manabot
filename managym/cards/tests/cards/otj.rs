@@ -828,6 +828,30 @@ fn slickshot_show_off_plot_is_public_and_uses_no_stack() {
     assert_eq!(s.game().characteristics(permanent).power, 3);
 }
 
+/// Plotting Outcaster Trailblazer is a special action; on a later turn it is
+/// cast from exile without paying its mana cost and its enters trigger runs.
+#[test]
+fn outcaster_trailblazer_plots_then_casts_free_on_a_later_turn() {
+    let mut s = five_color_unfunded_setup(&["Outcaster Trailblazer"]);
+    let card = in_hand(&mut s, 0, "Outcaster Trailblazer");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, card), "not on the turn it was plotted");
+    next_main(&mut s);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    assert_eq!(pool(&s, 0), 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
 /// Resolve the real ETB against an already-cast spell, with the opponent
 /// taking priority and casting Aven Interrupter in response.
 fn aven_interrupt(s: &mut Scenario, spell: Target) {
