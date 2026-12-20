@@ -7578,6 +7578,7 @@ impl Game {
             spending: window.spending,
             play_lands: window.play_lands,
             keyword: window.keyword,
+            transformed: window.transformed,
         };
         if self.resolution_window_open(player, &offer) {
             return Some(Decision::CastDuringResolution {

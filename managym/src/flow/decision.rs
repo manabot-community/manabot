@@ -1025,6 +1025,9 @@ pub struct CastOffer {
     /// The keyword each spell cast this way is recorded with.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<crate::state::permission::PlayKeyword>,
+    /// Each card is cast as its transformed back face (CR 712.8b).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub transformed: bool,
 }
 
 /// Where a [`CastOffer`]'s candidates come from.
@@ -1082,6 +1085,7 @@ impl CastOffer {
             spending: None,
             play_lands: false,
             keyword: None,
+            transformed: false,
         }
     }
 }
@@ -6549,7 +6553,12 @@ impl Game {
         let mut candidates = Vec::new();
         for object in objects {
             let definition = &self.state[object];
-            for profile in definition.spell_profiles() {
+            let profiles = if offer.transformed {
+                vec![SpellProfile::BackFace]
+            } else {
+                definition.spell_profiles().collect()
+            };
+            for profile in profiles {
                 let Some(cast) = offer.cast_choices(definition, profile) else {
                     continue;
                 };

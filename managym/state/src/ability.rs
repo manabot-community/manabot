@@ -4806,6 +4806,10 @@ pub struct CastWindow {
     /// creature spell this way", CR 702.62a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keyword: Option<crate::permission::PlayKeyword>,
+    /// "Cast it transformed" (CR 712.8b, 310.11b): each card is cast as its
+    /// back face, which a transforming card's own front never offers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub transformed: bool,
 }
 
 impl CastWindow {
@@ -4823,6 +4827,7 @@ impl CastWindow {
             play_lands: false,
             max_casts: None,
             keyword: None,
+            transformed: false,
         }
     }
 

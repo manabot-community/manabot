@@ -2285,6 +2285,7 @@ impl<'a> ReferenceCensus<'a> {
                         spending: _,
                         play_lands: _,
                         keyword: _,
+                        transformed: _,
                     },
                 spends,
             } => {
