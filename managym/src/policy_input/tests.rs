@@ -10032,6 +10032,11 @@ fn emblem_naming_a_source_projects_the_exiled_object_edge() {
     // CR 114.4: the emblem outlives its source, so the edge must not need it on the battlefield.
     game.move_object(source, ZoneType::Graveyard);
     game.scenario_refresh_priority().unwrap();
+    // The named object is an edge, never an observed answer: a captured
+    // observation must read back from its own JSON.
+    let json = crate::agent::observation::Observation::new(&game, &[]).to_json();
+    serde_json::from_str::<crate::agent::observation::Observation>(&json)
+        .expect("observation with an emblem naming a source reads back");
     let hill = default_content_pack()
         .definition_id("Hill Giant")
         .unwrap()

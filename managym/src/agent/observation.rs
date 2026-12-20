@@ -4652,7 +4652,11 @@ impl VisibleCard {
         let object = &game.state[object_id];
         Self {
             color_override: game.color_override_bits(object_id, added_colors),
-            chosen: object.chosen_value().cloned(),
+            // Exact objects reach observers as policy-input edges, never as this answer.
+            chosen: object
+                .chosen_value()
+                .filter(|choice| !matches!(choice, ValueChoice::Objects(_)))
+                .cloned(),
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,
