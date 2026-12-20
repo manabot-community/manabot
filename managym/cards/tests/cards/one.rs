@@ -1615,6 +1615,7 @@ fn the_eternal_wanderer_plus_one_with_no_creature_to_exile_still_adds_loyalty_an
             .get(CounterKind::Loyalty),
         6
     );
+    assert!(s.game().state.delayed_triggers.is_empty());
     // A creature exiled later is not swept back by a delayed trigger from the empty +1.
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let ogre_card = card_of(&s, ogre);

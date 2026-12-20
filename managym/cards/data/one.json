@@ -625,38 +625,50 @@
                 "then": [
                   {"effect": "Move", "what": "Target", "to": "Exile"},
                   {
-                    "effect": "CreateDelayedTrigger",
-                    "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
-                    "frequency": "Once",
-                    "expiry": "Never",
-                    "remember": "Moved",
-                    "program": [
-                      {
-                        "effect": "Move",
-                        "what": "Remembered",
-                        "to": "Battlefield",
-                        "under": "Owner"
-                      }
+                    "effect": "If",
+                    "condition": "Moved",
+                    "then": [
+                    {
+                      "effect": "CreateDelayedTrigger",
+                      "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
+                      "frequency": "Once",
+                      "expiry": "Never",
+                      "remember": "Moved",
+                      "program": [
+                        {
+                          "effect": "Move",
+                          "what": "Remembered",
+                          "to": "Battlefield",
+                          "under": "Owner"
+                        }
+                      ]
+                    }
                     ]
                   }
                 ],
                 "otherwise": [
                   {"effect": "Move", "what": "Target", "to": "Exile"},
                   {
-                    "effect": "CreateDelayedTrigger",
-                    "event": {
-                      "Whenever": {"when": "BeginningOf", "step": "End", "whose": "Opponent"}
-                    },
-                    "frequency": "Once",
-                    "expiry": "Never",
-                    "remember": "Moved",
-                    "program": [
-                      {
-                        "effect": "Move",
-                        "what": "Remembered",
-                        "to": "Battlefield",
-                        "under": "Owner"
-                      }
+                    "effect": "If",
+                    "condition": "Moved",
+                    "then": [
+                    {
+                      "effect": "CreateDelayedTrigger",
+                      "event": {
+                        "Whenever": {"when": "BeginningOf", "step": "End", "whose": "Opponent"}
+                      },
+                      "frequency": "Once",
+                      "expiry": "Never",
+                      "remember": "Moved",
+                      "program": [
+                        {
+                          "effect": "Move",
+                          "what": "Remembered",
+                          "to": "Battlefield",
+                          "under": "Owner"
+                        }
+                      ]
+                    }
                     ]
                   }
                 ]
