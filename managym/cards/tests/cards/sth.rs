@@ -547,6 +547,8 @@ fn hermit_druid_reveals_to_the_first_basic_land() {
 mod nomads_en_kor {
     use super::*;
     use crate::support::game::Scenario;
+    use crate::support::play::{choose, pass_until};
+    use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::game_object::PermanentId;
 
     /// Nomads en-Kor and Wall of Tears (0/4) in play; the shield is armed
@@ -590,6 +592,38 @@ mod nomads_en_kor {
     #[test]
     fn redirecting_to_itself_does_not_loop() {
         let (s, ..) = shocked(|nomads, _| vec![nomads]);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
+    /// Combat damage dealt to the shielded creature is redirected too: one
+    /// point of the blocker's 3 lands on the Wall, the rest kills Nomads.
+    #[test]
+    fn redirects_combat_damage_from_a_blocker() {
+        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Hill Giant"]);
+        let nomads_id = enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let wall = permanent_named(&s, "Wall of Tears");
+        crate::support::game::clear_summoning_sickness(&mut s, nomads);
+        let _ = nomads_id;
+        activate(&mut s, nomads, 0);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, nomads);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(permanent(&s, wall).damage, 1);
         assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
     }
 
