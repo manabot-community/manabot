@@ -681,6 +681,37 @@
     "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, you may destroy another target creature. If a creature is destroyed this way, you gain life equal to its toughness."
   },
   {
+    "key": "kld.paradoxical_outcome",
+    "scryfall_id": "17e50157-bf49-4c5f-9b8a-bf73484e63a5",
+    "name": "Paradoxical Outcome",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "none_of": [{"card_type": "Land"}, {"token": true}]
+          },
+          "max": 2147483647
+        },
+        "effects": [
+          {"effect": "Move", "what": "Targets", "to": "Hand"},
+          {
+            "effect": "DrawCards",
+            "count": {
+              "value": "Objects",
+              "of": {"select": "Matching", "of": "Moved", "in_zone": "Hand", "owned_by": "You"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Return any number of target nonland, nontoken permanents you control to their owners' hands. Draw a card for each card returned to your hand this way."
+  },
+  {
     "key": "kld.skysovereign_consul_flagship",
     "scryfall_id": "1df70ef3-8919-43ac-9317-23548437a181",
     "name": "Skysovereign, Consul Flagship",

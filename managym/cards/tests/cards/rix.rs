@@ -897,3 +897,35 @@ fn hornswoggle_cannot_counter_shifting_ceratops() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, ceratops), Some(ZoneType::Battlefield));
 }
+
+/// Reckless Rage needs a creature you don't control and one you do control as
+/// targets, and deals its 4 and 2 damage together.
+#[test]
+fn reckless_rage_deals_damage_to_both_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{can_cast, find_owned_card, now},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Reckless Rage", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let rage = find_owned_card(&s, 0, "Reckless Rage");
+    let _ = (can_cast(&s, rage), now);
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Reckless Rage");
+    assert!(
+        !s.choose_target(Target::Permanent(mine)),
+        "first target must be an opponent's"
+    );
+    assert!(s.choose_target(Target::Permanent(foe)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[foe].is_none());
+    let hurt = s.game().state.permanents[mine].as_ref().unwrap();
+    assert_eq!(hurt.damage, 2);
+}

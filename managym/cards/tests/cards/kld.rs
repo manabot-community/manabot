@@ -2289,3 +2289,48 @@ fn bomat_courier_leaving_keeps_its_cache_exiled() {
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
 }
+
+/// Paradoxical Outcome returns any number of nonland, nontoken permanents you
+/// control (the land is not a legal target) and draws one card per card
+/// returned, counting only cards that reached your hand.
+#[test]
+fn paradoxical_outcome_draws_for_each_nonland_nontoken_permanent_returned() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, zone_of},
+        play::{cast, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre", "Sol Ring", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let foe = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(0, "Island");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let spell = cast(&mut s, "Paradoxical Outcome");
+    assert!(
+        !s.choose_target(Target::Permanent(land)),
+        "lands are not targets"
+    );
+    assert!(
+        !s.choose_target(Target::Permanent(foe)),
+        "only your permanents"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let _ = (spell, force_new_card_in_hand);
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 4, "two returned and two drawn");
+    assert!(zone_of(&s, land_object(&s, land)) == Some(ZoneType::Battlefield));
+}
+
+fn land_object(
+    s: &crate::support::game::Scenario,
+    land: managym::state::game_object::PermanentId,
+) -> managym::state::game_object::ObjectId {
+    s.game().state.permanents[land].as_ref().unwrap().object
+}
