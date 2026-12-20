@@ -2066,7 +2066,13 @@ fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
 #[test]
 fn assimilation_aegis_copies_exiled_creature_while_attached() {
     use crate::support::{game::five_color_setup, inspect::observed, play::enter_until_target};
-    let mut s = five_color_setup(&["Assimilation Aegis", "Gray Ogre", "Hill Giant", "Craw Wurm"]);
+    let mut s = five_color_setup(&[
+        "Assimilation Aegis",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Disenchant",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
     s.force_permanent_on_battlefield(1, "Craw Wurm");
@@ -2088,4 +2094,17 @@ fn assimilation_aegis_copies_exiled_creature_while_attached() {
     settle(&mut s);
     assert_eq!(observed(&s, ogre).power, 2, "old host reverts");
     assert_eq!(observed(&s, giant).power, 6, "new host copies");
+
+    let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, disenchant);
+    assert!(s.choose_target(Target::Permanent(aegis)));
+    settle(&mut s);
+    assert_eq!(observed(&s, giant).power, 3, "host reverts when the Aegis dies");
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Craw Wurm").len(),
+        1,
+        "exiled creature returns under its owner's control"
+    );
 }
