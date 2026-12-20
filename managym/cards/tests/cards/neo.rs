@@ -2120,3 +2120,92 @@ fn march_of_wretched_sorrow_overpays_for_a_planeswalker_without_changing_x() {
     assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3);
     s.assert_life(0, 21);
 }
+
+mod rabbit_battery_and_blade_of_the_oni {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield, set_counters},
+        inspect::{keywords, observed, permanent},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind},
+    };
+
+    fn board(
+        equipment: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&[equipment, "Gray Ogre"]);
+        let gear = put_onto_battlefield(&mut s, 0, equipment);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, gear, ogre)
+    }
+
+    fn reconfigure(
+        s: &mut crate::support::game::Scenario,
+        gear: managym::state::game_object::PermanentId,
+        ogre: managym::state::game_object::PermanentId,
+    ) {
+        activate(s, gear, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(s);
+    }
+
+    /// CR 702.151a: attached, Rabbit Battery is a +1/+1 haste Equipment and no
+    /// creature; unattaching ({R} again) makes it a 1/1 haste Rabbit.
+    #[test]
+    fn rabbit_battery_pumps_and_hastes_while_attached_then_is_a_creature_again() {
+        let (mut s, battery, ogre) = board("Rabbit Battery");
+        assert!(s.game().characteristics(battery).types.is_creature());
+        reconfigure(&mut s, battery, ogre);
+        assert!(!s.game().characteristics(battery).types.is_creature());
+        assert!(!s.game().characteristics(battery).has_subtype("Rabbit"));
+        assert_eq!(
+            (observed(&s, ogre).power, observed(&s, ogre).toughness),
+            (3, 3)
+        );
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        activate(&mut s, battery, 1);
+        settle(&mut s);
+        assert!(s.game().characteristics(battery).types.is_creature());
+        assert_eq!(observed(&s, ogre).power, 2);
+        assert!(permanent(&s, battery).attached_to.is_none());
+    }
+
+    /// Blade of the Oni rulings 2022-02-18: the equipped creature's base P/T
+    /// becomes 5/5 (counters still add), it gains menace and becomes a black
+    /// Demon in addition to its other colors and types.
+    #[test]
+    fn blade_of_the_oni_sets_base_pt_adds_black_and_demon_and_keeps_counters() {
+        let (mut s, blade, ogre) = board("Blade of the Oni");
+        assert_eq!(
+            (observed(&s, blade).power, observed(&s, blade).toughness),
+            (3, 1)
+        );
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        reconfigure(&mut s, blade, ogre);
+        assert!(!s.game().characteristics(blade).types.is_creature());
+        assert!(!s.game().characteristics(blade).has_subtype("Demon"));
+        assert_eq!(
+            (observed(&s, ogre).power, observed(&s, ogre).toughness),
+            (6, 6)
+        );
+        assert!(keywords(&s, ogre).has(Keyword::Menace));
+        assert!(s.game().characteristics(ogre).has_subtype("Demon"));
+        let colors = observed(&s, ogre).colors.clone().unwrap_or_default();
+        assert!(
+            colors.iter().any(|c| c.eq_ignore_ascii_case("black")),
+            "{colors:?}"
+        );
+        assert!(
+            colors.iter().any(|c| c.eq_ignore_ascii_case("red")),
+            "{colors:?}"
+        );
+    }
+}

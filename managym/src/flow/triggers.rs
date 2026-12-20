@@ -4001,21 +4001,36 @@ impl Game {
                             remembered: &[],
                         },
                         training_attackers,
-                        &mut |_, _, cause| {
-                            matched.get_or_insert(cause);
+                        &mut |leaf, member, cause| {
+                            matched.get_or_insert_with(|| {
+                                // The triggering object ("a 1/1 creature you
+                                // control enters") binds like a battlefield
+                                // trigger's (CR 603.4).
+                                let context = self.trigger_context(leaf, true, &member, event);
+                                let player = self.event_player(leaf, event, &member);
+                                (cause, context, player)
+                            });
                         },
                     );
-                    if let Some(cause) = matched.filter(|_| {
+                    if let Some((cause, context, player)) = matched.filter(|_| {
                         intervening_if.as_ref().is_none_or(|condition| {
                             self.check_intervening_if(condition, owner, object, None, None)
                         })
                     }) {
-                        fired.push((object, ability_index, owner, limit.map(|_| key), cause));
+                        fired.push((
+                            object,
+                            ability_index,
+                            owner,
+                            limit.map(|_| key),
+                            cause,
+                            context,
+                            player,
+                        ));
                     }
                 }
             }
         }
-        for (object, ability_index, owner, key, cause) in fired {
+        for (object, ability_index, owner, key, cause, context, player) in fired {
             if let Some(key) = key {
                 self.spend_once_each_turn(key);
             }
@@ -4024,12 +4039,15 @@ impl Game {
             if let Some(fact) = cause {
                 self.presentation_trigger_cause(id, fact);
             }
-            self.state.pending_triggers_mut().push(PendingTrigger::new(
+            let mut trigger = PendingTrigger::new(
                 id,
                 owner,
                 AbilitySource::new(object, source_ref),
                 ability_index,
-            ));
+            );
+            trigger.context = context;
+            trigger.player = player;
+            self.state.pending_triggers_mut().push(trigger);
         }
     }
 

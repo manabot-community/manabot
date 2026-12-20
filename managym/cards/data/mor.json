@@ -224,5 +224,51 @@
       }
     ],
     "text_box": "Changeling (This card is every creature type.)\nWhenever an opponent casts a spell, you may put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "mor.cloak_and_dagger",
+    "scryfall_id": "38bb3e3c-1a7d-4bc4-b69d-6a8e9f1b3fe7",
+    "name": "Cloak and Dagger",
+    "mana_cost": "{2}",
+    "types": ["Artifact", "Kindred"],
+    "subtypes": ["Rogue", "Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature", "subtype": "Rogue"}}}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Triggering"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {"select": "Target", "zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"}
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}, {"AddKeywords": ["shroud"]}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0 and has shroud. (It can't be the target of spells or abilities.)\nWhenever a Rogue creature enters, you may attach this Equipment to it.\nEquip {3}"
   }
 ]

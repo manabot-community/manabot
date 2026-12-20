@@ -374,3 +374,43 @@ fn idyllic_tutor_fetches_an_enchantment() {
     settle(&mut s);
     assert_eq!(zone_of(&s, target), Some(ZoneType::Hand));
 }
+
+mod cloak_and_dagger {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        inspect::{keywords, observed, permanent},
+        play::{enter_and_settle, settle_answering_may},
+    };
+    use managym::state::card::Keyword;
+
+    /// A Rogue entering (yours or not) offers to attach; the host gets +2/+0
+    /// and shroud. A non-Rogue offers nothing.
+    #[test]
+    fn a_rogue_entering_offers_attachment_and_non_rogues_do_not() {
+        let mut s = five_color_setup(&["Cloak and Dagger", "Savvy Profiteer", "Gray Ogre"]);
+        let gear = put_onto_battlefield(&mut s, 0, "Cloak and Dagger");
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert!(permanent(&s, gear).attached_to.is_none());
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Savvy Profiteer");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle_answering_may(&mut s, true);
+        let rogue = s.battlefield_permanents_named(0, "Savvy Profiteer")[0];
+        assert_eq!(
+            permanent(&s, gear).attached_object(),
+            Some(permanent(&s, rogue).object)
+        );
+        assert!(keywords(&s, rogue).has(Keyword::Shroud));
+        assert_eq!(observed(&s, rogue).power, 4);
+    }
+
+    /// Declining keeps it unattached.
+    #[test]
+    fn declining_leaves_it_unattached() {
+        let mut s = five_color_setup(&["Cloak and Dagger", "Savvy Profiteer"]);
+        let gear = put_onto_battlefield(&mut s, 0, "Cloak and Dagger");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Savvy Profiteer");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle_answering_may(&mut s, false);
+        assert!(permanent(&s, gear).attached_to.is_none());
+    }
+}

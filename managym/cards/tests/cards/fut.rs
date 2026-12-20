@@ -1241,3 +1241,55 @@ fn coalition_relic_adds_a_different_color_for_each_counter() {
 fn horizon_canopy_pays_life_for_mana_and_sacrifices_to_draw() {
     crate::support::play::check_horizon_land("Horizon Canopy", "GW");
 }
+
+mod sword_of_the_meek {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, put_onto_battlefield},
+        inspect::{observed, permanent, permanent_of, zone_of},
+        play::{enter_and_settle, settle, settle_answering_may},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// A 1/1 creature entering returns the Sword from the graveyard and
+    /// attaches it to that creature; declining leaves it in the graveyard.
+    #[test]
+    fn a_one_one_entering_returns_the_sword_attached_only_if_accepted() {
+        for accept in [true, false] {
+            let mut s = five_color_setup(&["Sword of the Meek", "Llanowar Elves"]);
+            let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+            crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            settle_answering_may(&mut s, accept);
+            if accept {
+                let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+                let sword = permanent_of(&s, crate::support::inspect::now(&s, sword))
+                    .expect("sword on the battlefield");
+                assert_eq!(
+                    permanent(&s, sword).attached_object(),
+                    Some(permanent(&s, elves).object)
+                );
+                assert_eq!(
+                    (observed(&s, elves).power, observed(&s, elves).toughness),
+                    (2, 3)
+                );
+            } else {
+                assert_eq!(zone_of(&s, sword), Some(ZoneType::Graveyard));
+            }
+        }
+    }
+
+    /// Only a 1/1 qualifies, and only from the graveyard.
+    #[test]
+    fn other_creatures_and_a_sword_on_the_battlefield_do_not_trigger() {
+        let mut s = five_color_setup(&["Sword of the Meek", "Gray Ogre"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+        enter_and_settle(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Graveyard));
+        let mut s = five_color_setup(&["Sword of the Meek", "Llanowar Elves"]);
+        put_onto_battlefield(&mut s, 0, "Sword of the Meek");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(s.game().state.pending_triggers.is_empty());
+    }
+}

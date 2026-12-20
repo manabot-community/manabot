@@ -384,6 +384,24 @@ pub fn choose_mode(s: &mut Scenario, wanted: usize) {
     s.step_action(index);
 }
 
+/// Drive the stack to rest, answering each "you may" (Modal) offer with `accept`.
+pub fn settle_answering_may(s: &mut Scenario, accept: bool) {
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                return
+            }
+            ActionSpaceKind::Modal => choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("stack did not settle");
+}
+
 /// Use fixed sources for an already committed manual resolution payment.
 /// Scenarios with trivial skipping off expose even a lone PayCost.
 pub fn pay_committed(s: &mut Scenario) {
