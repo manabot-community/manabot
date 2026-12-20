@@ -4955,6 +4955,34 @@ fn colored_spells_distinguishes_cast_triggers_from_permanent_abilities() {
 }
 
 #[test]
+fn additional_count_can_sacrifice_lands_after_tapping_them_for_mana() {
+    use crate::state::card::{AdditionalCost, SacrificeCost};
+
+    let (mut game, bolt, ..) = fixture();
+    let spell = game.move_object(bolt, ZoneType::Hand);
+    let player = game.state[spell].owner;
+    game.state[spell].additional_costs = vec![AdditionalCost::AnyNumber(PaymentCost::Sacrifice(
+        SacrificeCost {
+            count: 1,
+            predicate: CardPredicate::land(),
+            another: false,
+            attached_to_source: false,
+        },
+    ))];
+    for _ in 0..2 {
+        game.scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+    }
+    game.begin_cast(player, spell, Default::default()).unwrap();
+    assert_eq!(
+        game.pending_choice_action_space().unwrap().actions,
+        [0, 1, 2].map(|mode| Action::ChooseMode { player, mode })
+    );
+    assert!(game.announce_additional_count_action(player, 3).is_err());
+    game.announce_additional_count_action(player, 2).unwrap();
+}
+
+#[test]
 fn additional_count_squad_folds_zero_and_rejects_invalid_answers() {
     use crate::state::{card::AdditionalCost, mana::ManaCost};
     for lands in [1, 5] {
