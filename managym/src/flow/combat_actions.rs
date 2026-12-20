@@ -261,15 +261,16 @@ impl Game {
         )
     }
 
-    /// The player protecting this battle (CR 310.8a): the opponent chosen
-    /// as it entered. A two-seat game leaves only the entry controller's
-    /// opponent, and the choice survives control changes (CR 310.8b).
+    /// The player protecting this battle (CR 310.8a). Gaining control of a
+    /// battle you protect makes you its controller and protector at once, so
+    /// the state-based action picks a new one (CR 704.5w); a two-seat game
+    /// leaves only the controller's opponent.
     pub(crate) fn protector(&self, id: PermanentId) -> Option<PlayerId> {
         let permanent = self.state.permanents.get(id.0)?.as_ref()?;
         self.characteristics(id)
             .types
             .is_battle()
-            .then(|| self.next_player(permanent.entry_controller()))
+            .then(|| self.next_player(permanent.controller))
     }
 
     /// The defending player of a permanent being attacked (CR 506.3d): a
