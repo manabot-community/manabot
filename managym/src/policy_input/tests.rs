@@ -12316,3 +12316,63 @@ fn ring_choice_replays_for_both_viewers_and_layouts() {
         }
     }
 }
+
+/// CR 614.9: two Nomads en-Kor shields aimed at two identical creatures stay
+/// distinguishable when the damaged player orders them (CR 616.1).
+#[test]
+fn nomads_shields_name_their_destinations_in_replacement_order() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Nomads en-Kor", "Llanowar Elves", "Wall of Tears", "Shock"]);
+    let nomads = game
+        .scenario_force_battlefield(player, "Nomads en-Kor", true)
+        .unwrap();
+    let bears = ["Llanowar Elves", "Wall of Tears"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let shock = hand_card(&mut game, player, "Shock");
+    game.state.players[0].mana_pool.add(&Mana::parse("R"), None);
+    game.scenario_refresh_priority().unwrap();
+    for bear in bears {
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == nomads),
+        );
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == bear),
+        );
+        for _ in 0..2 {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == shock),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == nomads),
+    );
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        let focus: Vec<_> = offers(&input).map(|edge| edge.target).collect();
+        assert_eq!(focus.len(), 2);
+        assert_ne!(focus[0], focus[1], "frames={frames}");
+    }
+    let labels: Vec<_> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| matches!(a, Action::ChooseMode { .. }).then_some(i))
+        .collect();
+    assert_eq!(labels.len(), 2);
+}

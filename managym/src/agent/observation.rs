@@ -1165,6 +1165,10 @@ impl ContinuousEffectData {
                         transform: DamageTransform::Prevent(n),
                         ..
                     } => i32::try_from(*n).ok(),
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } => i32::try_from(*amount).ok(),
                     _ => None,
                 };
                 let affected = if matches!(
@@ -3679,7 +3683,7 @@ impl Observation {
                     ) => {
                         return candidates
                             .get(*mode)
-                            .and_then(|candidate| visible.reference(candidate.source()).object)
+                            .and_then(|candidate| visible.reference(candidate.focus()).object)
                             .map(|id| PublicId(id as u32))
                             .into_iter()
                             .collect();

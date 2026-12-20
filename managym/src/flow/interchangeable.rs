@@ -531,6 +531,19 @@ impl<'a> ReferenceCensus<'a> {
                 Affected::Object(object) => self.mark_object(*object),
             }
             self.mark_opt_object(*source_object);
+            if let Modification::Replacement(replacement) = modification {
+                if let crate::state::card::ReplacementEffect::ModifyDamage {
+                    transform:
+                        crate::state::card::DamageTransform::RedirectNext {
+                            to: crate::state::card::RedirectTarget::Exact(dest),
+                            ..
+                        },
+                    ..
+                } = replacement.as_ref()
+                {
+                    self.mark_object(*dest);
+                }
+            }
             if let Some(target) = modification.required_defender() {
                 self.mark_attack_target(target);
             }
@@ -2001,6 +2014,9 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 for candidate in candidates {
                     self.mark_object(candidate.source());
+                    if let Some((dest, _)) = candidate.redirect_destination() {
+                        self.mark_object(dest);
+                    }
                 }
             }
             Decision::EnterAttacking {

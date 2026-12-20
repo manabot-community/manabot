@@ -6116,9 +6116,16 @@ fn continuous_replacement_description(
             "Put that many {} counters on the recipient instead of dealing damage{until}",
             counter_description(*kind)
         ),
-        ReplacementEffect::ModifyDamage { transform: DamageTransform::RedirectNext { amount, .. }, .. } => format!(
-            "The next {amount} damage that would be dealt to {player}{until} is dealt to the chosen permanent instead"
-        ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::RedirectNext { amount, .. }, recipient, .. } => {
+            let victim = if matches!(recipient, DamageRecipient::This) {
+                subject.to_lowercase()
+            } else {
+                player.to_string()
+            };
+            format!(
+                "The next {amount} damage that would be dealt to {victim}{until} is dealt to the chosen permanent instead"
+            )
+        }
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"
         ),
