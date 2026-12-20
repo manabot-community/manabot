@@ -13,7 +13,7 @@
 
 use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
-use crate::state::ability::AbilityKey;
+use crate::state::ability::{AbilityKey, GrantKey};
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -96,6 +96,8 @@ enum SettledChoice {
 pub(crate) struct CasualtyInstance {
     pub grant: CostGrant,
     pub power: u8,
+    /// Printed on the spell rather than granted by a static.
+    pub printed: bool,
 }
 
 impl CasualtyInstance {
@@ -3152,6 +3154,25 @@ impl Game {
         cast: &CastChoices,
     ) -> smallvec::SmallVec<[CasualtyInstance; 2]> {
         let mut instances = smallvec::SmallVec::new();
+        // CR 702.153a: printed casualty comes first, one instance per printed
+        // keyword, named by its slot on the spell (CR 702.153b).
+        for (slot, cost) in cast
+            .spell(&self.state[object])
+            .additional_costs
+            .iter()
+            .enumerate()
+        {
+            if let AdditionalCost::Casualty(power) = cost {
+                instances.push(CasualtyInstance {
+                    grant: CostGrant {
+                        source: object,
+                        key: GrantKey::new(None, Timestamp(0), Some(slot)),
+                    },
+                    power: *power,
+                    printed: true,
+                });
+            }
+        }
         if !self.with_layer_board(|board| board.static_kinds.spells_have_casualty) {
             return instances;
         }
@@ -3164,6 +3185,7 @@ impl Game {
                             key: self.static_grant_key(source),
                         },
                         power: *power,
+                        printed: false,
                     });
                 }
             }

@@ -115,7 +115,8 @@ impl AnnouncedCosts {
     pub fn record_additional(&mut self, slot: usize, cost: &AdditionalCost, count: u8) {
         use AnnouncedPrintedCost as Kind;
         let kind = match cost {
-            AdditionalCost::Pay(_) => return,
+            // Printed casualty is announced as a `Casualty` grant, not a slot.
+            AdditionalCost::Pay(_) | AdditionalCost::Casualty(_) => return,
             AdditionalCost::Kicker(_) | AdditionalCost::Multikicker(_) => Kind::Kicker,
             AdditionalCost::Entwine(_) => Kind::Entwine,
             AdditionalCost::Optional(_) => Kind::Optional,

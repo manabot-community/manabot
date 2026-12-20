@@ -618,6 +618,10 @@ impl Game {
                         | AlternativeCost::Overload(_)
                         | AlternativeCost::Bestow(_) => return None,
                     }),
+                    CastCostPrompt::Casualty(_, instance) if instance.printed => Some(format!(
+                        "Casualty {}: sacrifice a creature with power {} or greater",
+                        instance.power, instance.power
+                    )),
                     CastCostPrompt::Casualty(_, instance) => Some(format!(
                         "Casualty {}: sacrifice a creature with power {} or greater (from {} #{})",
                         instance.power, instance.power, self.observed_object_name(instance.grant.source), self.observed_object_id(instance.grant.source).0
@@ -654,7 +658,8 @@ impl Game {
                         | AdditionalCost::Multikicker(_)
                         | AdditionalCost::Squad(_)
                         | AdditionalCost::AnyNumber(_)
-                        | AdditionalCost::Replicate(_) => None,
+                        | AdditionalCost::Replicate(_)
+                        | AdditionalCost::Casualty(_) => None,
                         AdditionalCost::Buyback(cost) => {
                             Some(format!("Buyback {}", payment_description(cost)))
                         }

@@ -2358,8 +2358,10 @@ impl<'game> Projection<'game> {
                     CastCostPrompt::Alternative(_, cost) => program(&[cost])?,
                     CastCostPrompt::Additional(_, _, cost) => program(&[cost])?,
                     CastCostPrompt::Casualty(_, instance) => {
-                        let card = self.card(instance.grant.source)?;
-                        self.context.push((answer(AnswerLabel::From), card));
+                        if !instance.printed {
+                            let card = self.card(instance.grant.source)?;
+                            self.context.push((answer(AnswerLabel::From), card));
+                        }
                         program(&[crate::state::ability::PaymentCost::Sacrifice(
                             instance.cost(),
                         )])?

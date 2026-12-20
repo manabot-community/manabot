@@ -4750,7 +4750,7 @@ impl AdditionalCost {
             | Self::Multikicker(cost)
             | Self::Squad(cost)
             | Self::FlashSurcharge(cost) => Some(cost),
-            Self::Bargain | Self::Gift(_) | Self::Replicate(_) => None,
+            Self::Bargain | Self::Gift(_) | Self::Replicate(_) | Self::Casualty(_) => None,
         }
     }
 
@@ -4833,6 +4833,10 @@ pub enum AdditionalCost {
     /// `EffectValue::TimesSquadPaid`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Squad(PaymentCost),
+    /// Printed casualty N (CR 702.153a): the caster may sacrifice a creature
+    /// with power N or greater as the spell is cast, which copies it. Offered
+    /// by the casualty step beside granted casualty, not as a tail choice.
+    Casualty(u8),
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -5956,7 +5960,8 @@ impl AdditionalCost {
             | Self::AnyNumber(_)
             | Self::Replicate(_)
             | Self::Multikicker(_)
-            | Self::Squad(_) => None,
+            | Self::Squad(_)
+            | Self::Casualty(_) => None,
         }
     }
 
@@ -5980,7 +5985,7 @@ impl AdditionalCost {
             | Self::Squad(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
-            Self::Bargain | Self::Gift(_) => false,
+            Self::Bargain | Self::Gift(_) | Self::Casualty(_) => false,
         }
     }
 
@@ -6001,7 +6006,8 @@ impl AdditionalCost {
             | Self::Pay(_)
             | Self::AnyNumber(_)
             | Self::Replicate(_)
-            | Self::Squad(_) => false,
+            | Self::Squad(_)
+            | Self::Casualty(_) => false,
         }
     }
 
@@ -6025,7 +6031,8 @@ impl AdditionalCost {
             | Self::Pay(_)
             | Self::AnyNumber(_)
             | Self::Replicate(_)
-            | Self::Squad(_) => return None,
+            | Self::Squad(_)
+            | Self::Casualty(_) => return None,
         })
     }
 
