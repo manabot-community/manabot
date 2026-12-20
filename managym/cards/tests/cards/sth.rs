@@ -627,6 +627,116 @@ mod nomads_en_kor {
         assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
     }
 
+    /// 2004-10-04 ruling: more damage may be redirected to a creature than
+    /// its toughness; both shields land on the 1/1 and it dies, Nomads lives.
+    #[test]
+    fn redirects_more_damage_than_the_destinations_toughness() {
+        let mut s = five_color_setup(&["Nomads en-Kor", "Llanowar Elves", "Shock", "Shock"]);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Llanowar Elves");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let elves = permanent_named(&s, "Llanowar Elves");
+        for _ in 0..2 {
+            activate(&mut s, nomads, 0);
+            assert!(s.choose_target(Target::Permanent(elves)));
+            settle(&mut s);
+        }
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 0);
+    }
+
+    /// 2004-10-04 ruling: the shield does not stop trample damage from being
+    /// assigned to the defending player. Nomads (1/1) blocks a 4/4 trampler,
+    /// the lethal 1 is fully redirected to the Wall, and 3 still tramples over.
+    #[test]
+    fn does_not_stop_trample_damage_to_the_defending_player() {
+        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Ulvenwald Oddity"]);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let wall = permanent_named(&s, "Wall of Tears");
+        s.force_permanent_on_battlefield(1, "Ulvenwald Oddity");
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            choose(&mut s, |a| {
+                matches!(
+                    a,
+                    Action::DeclareAttacker {
+                        attack: Some(_),
+                        ..
+                    }
+                )
+            });
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            let blocks = s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == nomads)
+            });
+            choose(&mut s, |a| match a {
+                Action::DeclareBlocker {
+                    blocker, attacker, ..
+                } => attacker.is_some() == (blocks && *blocker == nomads),
+                _ => false,
+            });
+        }
+        if s.action_space().player == Some(PlayerId(1)) {
+            s.step_action(0);
+        }
+        activate(&mut s, nomads, 0);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::EndOfCombat);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 1);
+        assert_eq!(s.life(0), 17);
+    }
+
+    /// 2013-07-01 ruling: redirected combat damage is still combat damage.
+    /// Umezawa's Jitte on the blocker triggers only if the 1 damage that
+    /// lands on the Wall is combat damage dealt by the equipped creature.
+    #[test]
+    fn redirected_combat_damage_is_still_combat_damage() {
+        use managym::state::game_object::AttachmentTarget;
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&[
+            "Nomads en-Kor",
+            "Wall of Tears",
+            "Llanowar Elves",
+            "Umezawa's Jitte",
+        ]);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let wall = permanent_named(&s, "Wall of Tears");
+        crate::support::game::clear_summoning_sickness(&mut s, nomads);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let jitte = s.force_permanent_on_battlefield(1, "Umezawa's Jitte");
+        let donor = card_of(&s, elves);
+        s.game_mut().state.permanents[jitte]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+        activate(&mut s, nomads, 0);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, nomads);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 1);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, jitte, CounterKind::Charge),
+            2
+        );
+    }
+
     /// CR 614.9: a destination that left the battlefield fails closed and
     /// the shield stays unspent.
     #[test]
