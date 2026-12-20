@@ -1370,3 +1370,53 @@ fn everflowing_chalice_from_lurrus_can_be_kicked_beyond_the_mana_value_limit() {
         3
     );
 }
+
+mod arbor_elf {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{offered_targets, tapped},
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    fn tap(s: &mut crate::support::game::Scenario, id: managym::state::game_object::PermanentId) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+
+    /// Untaps a basic Forest.
+    #[test]
+    fn untaps_a_basic_forest() {
+        let mut s = five_color_setup(&["Arbor Elf", "Forest"]);
+        let elf = s.force_permanent_on_battlefield(0, "Arbor Elf");
+        clear_summoning_sickness(&mut s, elf);
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        tap(&mut s, forest);
+        activate(&mut s, elf, 0);
+        let _ = s.choose_target(Target::Permanent(forest));
+        settle(&mut s);
+        assert!(!tapped(&s, forest));
+        assert!(tapped(&s, elf));
+    }
+
+    /// 2022-... Forest is a land type: a nonbasic land with the subtype
+    /// Forest is a legal target; a Mountain is not.
+    #[test]
+    fn targets_any_land_with_the_forest_subtype_and_no_other() {
+        let mut s = five_color_setup(&["Arbor Elf", "Breeding Pool", "Mountain"]);
+        let elf = s.force_permanent_on_battlefield(0, "Arbor Elf");
+        clear_summoning_sickness(&mut s, elf);
+        let pool = s.force_permanent_on_battlefield(0, "Breeding Pool");
+        let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+        tap(&mut s, pool);
+        activate(&mut s, elf, 0);
+        let targets = offered_targets(&s);
+        assert!(targets.contains(&Target::Permanent(pool)), "{targets:?}");
+        assert!(
+            !targets.contains(&Target::Permanent(mountain)),
+            "{targets:?}"
+        );
+        assert!(s.choose_target(Target::Permanent(pool)));
+        settle(&mut s);
+        assert!(!tapped(&s, pool));
+    }
+}

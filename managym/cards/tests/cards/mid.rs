@@ -750,6 +750,111 @@ fn decayed_zombie_made_at_end_step_attacks_only_on_the_next_turn() {
     }));
 }
 
+mod bloodthirsty_adversary {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard, Scenario},
+        inspect::{counters_of, library_card, offered_cards, zone_of},
+        play::{choose, choose_mode, pass_until, pay_committed, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{ObjectId, PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    const SPELLS: [&str; 3] = ["Lightning Bolt", "Shock", "Fiery Confluence"];
+
+    fn enter(pool: &str, graveyard: &[&str], times: usize) -> (Scenario, Vec<ObjectId>) {
+        let mut s = five_color_setup(&["Bloodthirsty Adversary", SPELLS[0], SPELLS[1], SPELLS[2]]);
+        let planted = graveyard
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        s.set_player_mana_pool(0, pool);
+        let id = library_card(&mut s, 0, "Bloodthirsty Adversary");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        if times == 0 {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            choose_mode(&mut s, times);
+            pay_committed(&mut s);
+        }
+        (s, planted)
+    }
+
+    fn target_cards(s: &mut Scenario, cards: &[ObjectId]) {
+        for &card in cards {
+            assert!(s.choose_target(Target::GraveyardCard(card)));
+        }
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        }
+    }
+
+    fn counters(s: &Scenario) -> i32 {
+        let adversary = s.battlefield_permanents_named(0, "Bloodthirsty Adversary")[0];
+        counters_of(s, adversary, CounterKind::PlusOnePlusOne)
+    }
+
+    /// CR 118.12: paying zero times makes no reflexive trigger.
+    #[test]
+    fn declining_pays_nothing() {
+        let (mut s, _) = enter("RRRRRR", &["Lightning Bolt"], 0);
+        assert!(s.game().state.stack_objects.is_empty());
+        settle(&mut s);
+        assert_eq!(counters(&s), 0);
+    }
+
+    /// One payment: a counter, then the targeted card is exiled and its copy
+    /// is cast for free from the exile zone.
+    #[test]
+    fn one_payment_exiles_a_spell_and_casts_its_copy() {
+        let (mut s, cards) = enter("RRR", &["Lightning Bolt"], 1);
+        target_cards(&mut s, &cards);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), 1);
+        select_card(&mut s, offered[0]);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(counters(&s), 1);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+        assert_eq!(s.life(1), 17);
+    }
+
+    /// "Up to": paying twice with no targets still gives both counters.
+    #[test]
+    fn counters_do_not_need_targets() {
+        let (mut s, _) = enter("RRRRRR", &["Lightning Bolt"], 2);
+        target_cards(&mut s, &[]);
+        settle(&mut s);
+        assert_eq!(counters(&s), 2);
+    }
+
+    /// Only instants and sorceries with mana value 3 or less qualify.
+    #[test]
+    fn mana_value_four_is_not_a_legal_target() {
+        let (mut s, cards) = enter("RRR", &["Fiery Confluence"], 1);
+        assert!(!s.choose_target(Target::GraveyardCard(cards[0])));
+    }
+
+    /// CR 608.2b: when every target has left the graveyard the trigger does
+    /// nothing, counters included.
+    #[test]
+    fn trigger_fizzles_when_its_only_target_leaves() {
+        let (mut s, cards) = enter("RRR", &["Lightning Bolt"], 1);
+        target_cards(&mut s, &cards);
+        move_card(&mut s, cards[0], ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(counters(&s), 0);
+    }
+}
+
 mod intrepid_adversary {
     use crate::support::{
         game::{five_color_setup, five_color_unfunded_setup, move_card, Scenario},
@@ -1136,5 +1241,231 @@ mod sungold_sentinel_graveyard_exile {
         resolve_everything(&mut s);
         assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
         assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+    }
+}
+
+mod augur_of_autumn {
+    use crate::support::{
+        game::{five_color_setup, pin_top, Scenario},
+        inspect::{can_cast, can_play_land},
+    };
+
+    fn setup() -> Scenario {
+        let mut s = five_color_setup(&[
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Forest",
+        ]);
+        s.force_permanent_on_battlefield(0, "Augur of Autumn");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    /// Lands on top of the library are playable; creatures are not without
+    /// Coven.
+    #[test]
+    fn plays_lands_but_not_creatures_from_the_top_without_coven() {
+        let mut s = setup();
+        let land = pin_top(&mut s, &["Forest"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, land));
+        let giant = pin_top(&mut s, &["Hill Giant"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, giant));
+    }
+
+    /// Coven needs three distinct powers: 2, 2, 3 fails; adding a 1 passes.
+    #[test]
+    fn coven_needs_three_different_powers() {
+        let mut s = setup();
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let top = pin_top(&mut s, &["Hill Giant"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, top), "powers 2, 3, 2 are only two values");
+        s.force_permanent_on_battlefield(0, "Voldaren Thrillseeker");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, top), "powers 1, 2, 3 are three values");
+    }
+
+    fn coven(names: &[&str]) -> Scenario {
+        let mut all = vec![
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Forest",
+        ];
+        all.extend_from_slice(names);
+        let mut s = five_color_setup(&all);
+        for n in [
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+        ] {
+            s.force_permanent_on_battlefield(0, n);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    /// 2021-09-24: a creature from the top is cast only in a main phase with
+    /// an empty stack, unless it has flash.
+    #[test]
+    fn a_flash_creature_from_the_top_is_castable_outside_main_phases() {
+        use managym::flow::turn::StepKind;
+        let mut s = crate::support::game::combat_priority_setup(&[
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Brineborn Cutthroat",
+        ]);
+        for n in [
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+        ] {
+            s.force_permanent_on_battlefield(0, n);
+        }
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        let flash = pin_top(&mut s, &["Brineborn Cutthroat"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "1U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, flash), "flash creature on top, combat step");
+        let plain = pin_top(&mut s, &["Hill Giant"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, plain), "no flash outside a main phase");
+    }
+
+    /// 2021-09-24: playing a land from the top is the turn's land play.
+    #[test]
+    fn a_land_from_the_top_counts_as_the_land_play() {
+        use crate::support::play::play_land;
+        let mut s = coven(&[]);
+        let land = pin_top(&mut s, &["Forest"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, land));
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::PlayLand { object, .. } if *object == land))
+            .unwrap();
+        s.step_action(i);
+        let next = pin_top(&mut s, &["Forest"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, next), "land play already used");
+        let _ = play_land;
+    }
+
+    /// 2021-09-24: casting from the top pays every cost, including an
+    /// optional additional one such as kicker.
+    #[test]
+    fn a_creature_from_the_top_still_pays_additional_costs() {
+        use crate::support::{game::five_color_unfunded_setup, play::cast_card};
+        use managym::agent::action::{ActionSpaceKind, ActionType};
+        let mut s = five_color_unfunded_setup(&[
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Goblin Bushwhacker",
+        ]);
+        for n in [
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+        ] {
+            s.force_permanent_on_battlefield(0, n);
+        }
+        let top = pin_top(&mut s, &["Goblin Bushwhacker"])[0];
+        s.set_player_mana_pool(0, "RR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, top);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// 2021-09-24: the top card is still in the library, so a card with
+    /// suspend can be cast from there but not suspended (CR 702.62a needs it
+    /// in hand).
+    #[test]
+    fn a_suspend_creature_on_top_is_cast_but_not_suspended() {
+        use crate::support::inspect::zone_of;
+        use crate::support::{game::five_color_unfunded_setup, play::cast_card};
+        use managym::{agent::action::Action, state::zone::ZoneType};
+        let mut s = five_color_unfunded_setup(&[
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Greater Gargadon",
+        ]);
+        for n in [
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+        ] {
+            s.force_permanent_on_battlefield(0, n);
+        }
+        let top = pin_top(&mut s, &["Greater Gargadon"])[0];
+        s.set_player_mana_pool(0, "9R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Suspend { .. })),
+            "a library card cannot be suspended"
+        );
+        assert!(can_cast(&s, top), "castable as a creature spell");
+        cast_card(&mut s, top);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Stack));
+    }
+}
+
+mod briarbridge_tracker {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{keywords, permanent_named},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::card::Keyword;
+
+    /// Investigating makes a Clue, a token, so it is a 4/3 from the moment
+    /// it resolves; it has vigilance.
+    #[test]
+    fn its_own_clue_makes_it_a_four_three_vigilance() {
+        let mut s = five_color_setup(&["Briarbridge Tracker"]);
+        enter_and_settle(&mut s, "Briarbridge Tracker");
+        let tracker = permanent_named(&s, "Briarbridge Tracker");
+        assert_eq!(s.game().characteristics(tracker).pt(), (4, 3));
+        assert!(keywords(&s, tracker).has(Keyword::Vigilance));
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// With the last token gone it shrinks back to 2/3.
+    #[test]
+    fn it_drops_to_two_three_when_the_last_token_leaves() {
+        let mut s = five_color_setup(&["Briarbridge Tracker"]);
+        enter_and_settle(&mut s, "Briarbridge Tracker");
+        let tracker = permanent_named(&s, "Briarbridge Tracker");
+        let clue = permanent_named(&s, "Clue Token");
+        clear_summoning_sickness(&mut s, tracker);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, clue, 0);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+        assert_eq!(s.game().characteristics(tracker).pt(), (2, 3));
     }
 }

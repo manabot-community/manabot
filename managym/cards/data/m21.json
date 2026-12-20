@@ -1,5 +1,38 @@
 [
   {
+    "key": "m21.conclave_mentor",
+    "scryfall_id": "a328a93a-e720-46d5-a190-cc65d1c90cea",
+    "name": "Conclave Mentor",
+    "mana_cost": "{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Centaur", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {"value": "Property", "of": "This", "property": "Power"}
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyCounters",
+        "kind": "plus_one_plus_one",
+        "predicate": {"card_type": "Creature"},
+        "multiplier": 1,
+        "additional": 1
+      }
+    ],
+    "text_box": "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on that creature instead.\nWhen this creature dies, you gain life equal to its power."
+  },
+  {
     "key": "m21.fiery_emancipation",
     "scryfall_id": "0b12e4b7-2c45-4795-94d3-901f89b8f290",
     "name": "Fiery Emancipation",

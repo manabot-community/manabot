@@ -1159,3 +1159,77 @@ mod raffines_informant {
         assert_eq!(connives_over("Forest"), 0);
     }
 }
+
+mod titan_of_industry {
+    use crate::support::{
+        game::{five_color_setup, move_card, Scenario},
+        inspect::{card_of, counters_of, library_card, zone_of},
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    fn enter(s: &mut Scenario, modes: [usize; 2]) {
+        let titan = library_card(s, 0, "Titan of Industry");
+        move_card(s, titan, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::Modal);
+        for mode in modes {
+            choose_mode(s, mode);
+        }
+    }
+
+    /// Modes 3 and 4 target nothing: a 4/4 Rhino Warrior, and a shield
+    /// counter on a creature you control.
+    #[test]
+    fn untargeted_modes_make_a_rhino_and_shield_a_creature() {
+        let mut s = five_color_setup(&["Titan of Industry"]);
+        enter(&mut s, [2, 3]);
+        settle(&mut s);
+        let rhinos = s.battlefield_permanents_named(0, "Rhino Warrior Token");
+        assert_eq!(rhinos.len(), 1);
+        assert_eq!(s.game().characteristics(rhinos[0]).pt(), (4, 4));
+        let titan = s.battlefield_permanents_named(0, "Titan of Industry")[0];
+        let shields = counters_of(&s, titan, CounterKind::Shield)
+            + counters_of(&s, rhinos[0], CounterKind::Shield);
+        assert_eq!(shields, 1);
+    }
+
+    /// Modes 1 and 2: destroy an artifact or enchantment, and a chosen
+    /// player gains 5 life. The ruling that a missing sole target makes the
+    /// whole trigger fizzle is covered by the mode 2 pairing below.
+    #[test]
+    fn destroys_a_permanent_and_gains_five_life() {
+        let mut s = five_color_setup(&["Titan of Industry", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        enter(&mut s, [0, 1]);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(0), 25);
+    }
+
+    /// Pairing a targeted mode with an untargeted one: if the only target
+    /// is illegal on resolution, the whole trigger does nothing.
+    #[test]
+    fn a_missing_sole_target_fizzles_the_whole_trigger() {
+        let mut s = five_color_setup(&["Titan of Industry", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        enter(&mut s, [0, 2]);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        move_card(&mut s, ring_card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Rhino Warrior Token")
+            .is_empty());
+    }
+}

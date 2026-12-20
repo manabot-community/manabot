@@ -407,6 +407,76 @@
     "text_box": "Blitz—{2}{B}{B}, Pay 2 life. (If you cast this spell for its blitz cost, it gains haste and \"When this creature dies, draw a card.\" Sacrifice it at the beginning of the next end step.)\nYou may cast this card from your graveyard using its blitz ability."
   },
   {
+    "key": "snc.titan_of_industry",
+    "scryfall_id": "5b6f03c1-9e9d-4a0c-af3b-9753b440cd9f",
+    "name": "Titan of Industry",
+    "mana_cost": "{4}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["reach", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Artifact", "Enchantment"]
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Destroy", "what": "Target"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+                    "effects": [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "Target",
+                        "effects": [{"effect": "GainLife", "amount": 5}]
+                      }
+                    ]
+                  }
+                ],
+                [{"effect": "CreateToken", "token": "token.rhino_warrior_4_4_g", "count": 1}],
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": {
+                      "select": "Chosen",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "kind": "shield",
+                    "amount": 1
+                  }
+                ]
+              ],
+              "min": 2,
+              "up_to": 2
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Reach, trample\nWhen this creature enters, choose two —\n• Destroy target artifact or enchantment.\n• Target player gains 5 life.\n• Create a 4/4 green Rhino Warrior creature token.\n• Put a shield counter on a creature you control."
+  },
+  {
     "key": "snc.unlicensed_hearse",
     "scryfall_id": "93ee60f7-31dd-4bc6-b71f-57a1a0d19d20",
     "name": "Unlicensed Hearse",

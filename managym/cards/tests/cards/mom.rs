@@ -1212,3 +1212,111 @@ fn breach_the_multiverse_takes_milled_cards_and_phyrexian_follows_creature_statu
     assert!(s.game().characteristics(factory).is_creature());
     assert!(s.game().characteristics(factory).has_subtype("Phyrexian"));
 }
+
+mod voldaren_thrillseeker {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, Scenario},
+        inspect::{card_of, counters_of, permanent_of, zone_of},
+        play::{activate, enter_until_target, offers_ability, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+        zone::ZoneType,
+    };
+
+    fn setup() -> Scenario {
+        five_color_setup(&["Voldaren Thrillseeker", "Hill Giant"])
+    }
+
+    /// CR 702.165a: targeting itself puts two counters on it and grants no
+    /// duplicate ability: it keeps exactly its own printed one.
+    #[test]
+    fn backup_on_itself_puts_two_counters_without_a_second_ability() {
+        let mut s = setup();
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let me = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(me)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, me, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(s.game().characteristics(me).pt(), (3, 3));
+        assert!(offers_ability(&mut s, me, 0));
+        assert!(!offers_ability(&mut s, me, 1));
+    }
+
+    /// Backup on another creature: it gets the counters and the sacrifice
+    /// ability, which deals damage equal to its last known power; the
+    /// Thrillseeker keeps its own printed ability.
+    #[test]
+    fn backup_on_another_creature_grants_the_sacrifice_ability() {
+        let mut s = setup();
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let thrill = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(counters_of(&s, thrill, CounterKind::PlusOnePlusOne), 0);
+        assert!(offers_ability(&mut s, thrill, 0));
+        assert!(offers_ability(&mut s, giant, 0));
+
+        s.set_player_mana_pool(0, "1");
+        let giant_card = card_of(&s, giant);
+        activate(&mut s, giant, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - 5, "Hill Giant 3/3 with two counters");
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    }
+}
+
+mod deeproot_wayfinder {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard, Scenario},
+        inspect::{library_top, offered_cards, permanent_of, tapped, zone_of},
+        play::{attack_with, choose, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+
+    fn attack_unblocked() -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut s = five_color_setup(&["Deeproot Wayfinder", "Forest"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        let w = s.force_permanent_on_battlefield(0, "Deeproot Wayfinder");
+        clear_summoning_sickness(&mut s, w);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, w);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        (s, forest)
+    }
+
+    /// Surveil 1 first, then an optional non-targeted return of a land
+    /// card from the graveyard, entering tapped; the surveilled land is a
+    /// legal choice.
+    #[test]
+    fn surveil_then_returns_a_graveyard_land_tapped() {
+        let (mut s, forest) = attack_unblocked();
+        let top = library_top(&s, 0);
+        assert_eq!(offered_cards(&s), [top]);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert!(offered_cards(&s).contains(&forest));
+        select_card(&mut s, forest);
+        settle(&mut s);
+        let p = permanent_of(&s, forest).expect("land returned");
+        assert!(tapped(&s, p));
+    }
+
+    #[test]
+    fn the_land_may_be_declined() {
+        let (mut s, forest) = attack_unblocked();
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    }
+}

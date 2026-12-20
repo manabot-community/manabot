@@ -1468,3 +1468,80 @@ fn vines_of_vastwood_gives_plus_four_only_when_kicked() {
         assert_eq!((power, toughness), if kicked { (6, 6) } else { (2, 2) });
     }
 }
+
+mod vampire_hexmage {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, planeswalker_with_loyalty,
+            plant_in_graveyard, set_counters,
+        },
+        inspect::{card_of, counters_of, offered_targets, permanent_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    /// Sacrifice, then remove every counter of every kind from the target.
+    #[test]
+    fn removes_counters_of_every_kind_at_once() {
+        let mut s = five_color_setup(&["Vampire Hexmage", "Hill Giant"]);
+        let hexmage = s.force_permanent_on_battlefield(0, "Vampire Hexmage");
+        clear_summoning_sickness(&mut s, hexmage);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 3);
+        set_counters(&mut s, giant, CounterKind::Shield, 1);
+        let hex_card = card_of(&s, hexmage);
+        activate(&mut s, hexmage, 0);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, giant, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(counters_of(&s, giant, CounterKind::Shield), 0);
+        assert_eq!(zone_of(&s, hex_card), Some(ZoneType::Graveyard));
+    }
+
+    /// 2010-06-15: removing all loyalty counters from a planeswalker
+    /// sends it to the graveyard as a state-based action.
+    #[test]
+    fn removing_all_loyalty_kills_a_planeswalker() {
+        let mut s = five_color_setup(&["Vampire Hexmage", "Dack Fayden"]);
+        let hexmage = s.force_permanent_on_battlefield(0, "Vampire Hexmage");
+        clear_summoning_sickness(&mut s, hexmage);
+        let walker = planeswalker_with_loyalty(&mut s, "Dack Fayden", 3);
+        let walker_card = card_of(&s, walker);
+        activate(&mut s, hexmage, 0);
+        assert!(s.choose_target(Target::Permanent(walker)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, walker_card), Some(ZoneType::Graveyard));
+    }
+
+    /// A permanent without counters is a legal target, and the ability
+    /// still costs the sacrifice.
+    #[test]
+    fn a_permanent_without_counters_is_a_legal_target() {
+        let mut s = five_color_setup(&["Vampire Hexmage", "Hill Giant"]);
+        let hexmage = s.force_permanent_on_battlefield(0, "Vampire Hexmage");
+        clear_summoning_sickness(&mut s, hexmage);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let hex_card = card_of(&s, hexmage);
+        activate(&mut s, hexmage, 0);
+        assert!(offered_targets(&s).contains(&Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, hex_card), Some(ZoneType::Graveyard));
+        assert!(permanent_of(&s, card_of(&s, giant)).is_some());
+    }
+
+    /// Only permanents are targetable: a creature card in a graveyard is not.
+    #[test]
+    fn a_card_in_a_graveyard_is_not_a_target() {
+        let mut s = five_color_setup(&["Vampire Hexmage", "Hill Giant"]);
+        let hexmage = s.force_permanent_on_battlefield(0, "Vampire Hexmage");
+        clear_summoning_sickness(&mut s, hexmage);
+        let dead = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        activate(&mut s, hexmage, 0);
+        let targets = offered_targets(&s);
+        assert!(
+            !targets.contains(&Target::GraveyardCard(dead)),
+            "{targets:?}"
+        );
+    }
+}
