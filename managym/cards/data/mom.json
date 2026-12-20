@@ -23,7 +23,14 @@
       },
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature", "whose": {"controlled_by": "You"}}},
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
         "modification": {"AddSubtypes": ["Phyrexian"]},
         "duration": "Indefinite"
       }

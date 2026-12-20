@@ -1245,3 +1245,46 @@ mod exhume_tests {
         );
     }
 }
+
+/// Gamble searches for any card, then discards at random from the whole hand
+/// (which can be the card just found), and shuffles afterwards.
+#[test]
+fn gamble_tutors_then_discards_at_random_from_the_whole_hand() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::hand,
+        play::{cast, resolve_top, search_select, settle},
+    };
+    use managym::state::zone::ZoneType::Graveyard;
+
+    let mut s = five_color_setup(&["Gamble", "Gray Ogre", "Hill Giant"]);
+    cast(&mut s, "Gamble");
+    resolve_top(&mut s);
+    search_select(&mut s, |name| name == "Gray Ogre");
+    settle(&mut s);
+    assert!(
+        hand(&s, 0).is_empty(),
+        "the tutored card was the only one to discard"
+    );
+    assert_eq!(s.zone_size(0, Graveyard), 2, "Gamble and the discard");
+
+    let mut s = five_color_setup(&["Gamble", "Gray Ogre", "Hill Giant"]);
+    force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    cast(&mut s, "Gamble");
+    resolve_top(&mut s);
+    pass_until_search(&mut s);
+    let mut fork = s.clone();
+    for game in [&mut s, &mut fork] {
+        search_select(game, |name| name == "Gray Ogre");
+        settle(game);
+        assert_eq!(hand(game, 0).len(), 1);
+        assert_eq!(game.zone_size(0, Graveyard), 2);
+    }
+    let kept =
+        |game: &crate::support::game::Scenario| game.game().state[hand(game, 0)[0]].name.clone();
+    assert_eq!(kept(&s), kept(&fork), "a fork discards the same card");
+}
+
+fn pass_until_search(s: &mut crate::support::game::Scenario) {
+    crate::support::play::pass_until(s, managym::agent::action::ActionSpaceKind::LookAndSelect);
+}

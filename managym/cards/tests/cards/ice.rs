@@ -479,3 +479,52 @@ fn zuran_orb_sacrifices_a_land_to_gain_two_life() {
     assert_eq!(s.life(0), life + 2);
     assert_eq!(s.zone_size(0, ZoneType::Battlefield), lands_before - 1);
 }
+
+/// Demonic Consultation exiles the top six cards before it reveals, so a card
+/// of the chosen name within those six is exiled unseen and the reveal runs on
+/// (a miss exiles the whole library), while a card behind them is put into
+/// the hand with every card revealed on the way exiled.
+#[test]
+fn demonic_consultation_exiles_six_unrevealed_then_reveals_to_the_named_card() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::{choose_entry_value, resolve_top},
+    };
+    use managym::state::zone::ZoneType::{Exile, Hand, Library};
+
+    let top = [
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Forest",
+        "Forest",
+        "Hill Giant",
+        "Island",
+    ];
+    let mut s = five_color_setup(&["Demonic Consultation", "Gray Ogre", "Hill Giant"]);
+    let cards = pin_top(&mut s, &top);
+    let mut miss = s.clone();
+    cast(&mut s, "Demonic Consultation");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Island");
+    settle(&mut s);
+    for (i, card) in cards.iter().enumerate() {
+        let expected = if top[i] == "Island" { Hand } else { Exile };
+        assert_eq!(
+            zone_of(&s, now(&s, *card)),
+            Some(expected),
+            "{} #{i}",
+            top[i]
+        );
+    }
+
+    // Every Gray Ogre is among the six exiled unrevealed, so none is found.
+    cast(&mut miss, "Demonic Consultation");
+    resolve_top(&mut miss);
+    choose_entry_value(&mut miss, "Gray Ogre");
+    settle(&mut miss);
+    assert_eq!(miss.zone_size(0, Library), 0);
+    assert_eq!(hand(&miss, 0).len(), 0);
+}

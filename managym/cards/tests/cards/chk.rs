@@ -1156,3 +1156,57 @@ fn through_the_breach_splice_requires_arcane_and_legal_targets() {
     assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
     assert!(s.game().state.delayed_triggers.is_empty());
 }
+
+/// Sensei's Divining Top: `{1}` orders the top three cards (CR 701.20-style
+/// look then rearrange), and the second ability draws then puts the Top itself
+/// on top of its owner's library, even above the cards it just looked at.
+#[test]
+fn senseis_divining_top_orders_the_top_three_then_draws_and_returns_itself() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{hand, library_top},
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Gray Ogre", "Hill Giant"]);
+    let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+    let [first, second, third] = pin_top(&mut s, &["Island", "Gray Ogre", "Hill Giant"])
+        .try_into()
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, top, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let order = [third, first, second]
+        .map(|object| managym::experience::ObjectRenderId {
+            entity: s.game().state[object].id.0,
+            incarnation: object.generation(),
+        })
+        .to_vec();
+    s.game_mut()
+        .submit(
+            None,
+            &managym::flow::decision_group::DecisionChoice::OrderLibrary { order },
+        )
+        .unwrap();
+    settle(&mut s);
+    assert_eq!(
+        library_top(&s, 0),
+        third,
+        "the chosen order puts Hill Giant first"
+    );
+
+    let hand_before = hand(&s, 0).len();
+    activate(&mut s, top, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert!(
+        hand(&s, 0).contains(&third)
+            || hand(&s, 0)
+                .iter()
+                .any(|c| s.game().state[*c].name == "Hill Giant")
+    );
+    let on_top = library_top(&s, 0);
+    assert_eq!(s.game().state[on_top].name, "Sensei's Divining Top");
+    assert!(s.game().state.permanents[top].is_none());
+}
