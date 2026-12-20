@@ -248,6 +248,49 @@
     "text_box": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+1.\nEquip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "mid.briarbridge_tracker",
+    "scryfall_id": "3f1db00c-c9fd-48d8-b7d5-c39f8e213232",
+    "name": "Briarbridge Tracker",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, investigate.\nAs long as you control a token, this creature gets +2/+0."
+  },
+  {
     "key": "mid.cathar_commando",
     "scryfall_id": "98cbc1c2-b76e-4da3-aa43-00e10b2ce532",
     "name": "Cathar Commando",
