@@ -110,6 +110,35 @@ fn city_of_brass_triggers_when_tapped_by_an_effect() {
     s.assert_life(0, 19);
 }
 
+/// CR 603.3b, 601.2h (ruling 2004-10-04): tapping City of Brass to pay for a
+/// spell triggers it mid-cast; the trigger waits until the spell is cast, then
+/// goes on the stack above it and resolves first.
+#[test]
+fn city_of_brass_mid_cast_trigger_resolves_above_the_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, settle, target_opponent},
+    };
+    let mut s = five_color_unfunded_setup(&["City of Brass", "Lightning Bolt"]);
+    let city = s.force_permanent_on_battlefield(0, "City of Brass");
+    clear_summoning_sickness(&mut s, city);
+    s.allow_priority_floats();
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    assert!(s.take_action_by_type(managym::agent::action::ActionType::PayCost));
+    assert_eq!(s.game().state.stack_objects.len(), 2, "spell and trigger");
+    s.assert_life(0, 20);
+    s.pass_priority();
+    s.pass_priority();
+    s.assert_life(0, 19);
+    s.assert_life(1, 20);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "the spell remains");
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
 /// CR 608.2c: Bazaar draws two, then discards three; with an empty hand the
 /// drawn cards are discarded and the missing discard does nothing.
 #[test]

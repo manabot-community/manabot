@@ -5897,6 +5897,35 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
     }
 }
 
+/// CR 614.12 (ruling 2024-06-07): the Vault checks the battlefield before a
+/// Swamp entering with it, so it enters tapped.
+#[test]
+fn spymasters_vault_entering_with_its_first_swamp_enters_tapped() {
+    use crate::support::{
+        game::{five_color_setup, force_lands, move_to_hand, pin_top},
+        inspect::tapped,
+        play::{cast_card, choose_mode, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    for existing in [0, 1] {
+        let mut s = five_color_setup(&["Spymaster's Vault", "Genesis Wave"]);
+        force_lands(&mut s, 0, "Swamp", existing);
+        s.set_player_mana_pool(0, "2GGG");
+        let top = pin_top(&mut s, &["Spymaster's Vault", "Swamp"]);
+        let wave = move_to_hand(&mut s, "Genesis Wave");
+        cast_card(&mut s, wave);
+        choose_mode(&mut s, 2);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for card in top {
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        let vault = s.battlefield_permanents_named(0, "Spymaster's Vault")[0];
+        assert_eq!(tapped(&s, vault), existing == 0, "{existing} Swamps before");
+    }
+}
+
 /// Spymaster's Vault connives X for the creatures that died this turn.
 #[test]
 fn spymasters_vault_connives_for_each_creature_that_died_this_turn() {

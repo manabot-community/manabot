@@ -1653,6 +1653,38 @@ fn den_of_the_bugbear_grants_one_goblin_trigger_per_activation() {
     }
 }
 
+/// CR 702.21a (ruling 2021-07-23): ward triggers only when the permanent
+/// becomes the target of a spell or ability, so ward granted in response to an
+/// opponent's targeting spell does not trigger for it.
+#[test]
+fn hall_of_storm_giants_ward_granted_in_response_does_not_trigger() {
+    use crate::support::game::{clear_hand, force_lands};
+    use crate::support::play::{activate, cast_only, settle};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Hall of Storm Giants", "Beast Within"]);
+    let hall = s.force_permanent_on_battlefield(0, "Hall of Storm Giants");
+    force_lands(&mut s, 1, "Forest", 3);
+    clear_hand(&mut s, 1);
+    s.force_card_in_hand(1, "Beast Within");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.allow_priority_floats();
+    cast_only(&mut s);
+    s.choose_target_named("Hall of Storm Giants");
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.set_player_mana_pool(0, "5U");
+    activate(&mut s, hall, 0);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1, "only Beast Within");
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s
+        .battlefield_permanents_named(0, "Hall of Storm Giants")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+}
+
 /// Hall of Storm Giants: each activation grants one more ward {3}
 /// (ruling 2021-07-23); before animating it has none.
 #[test]
