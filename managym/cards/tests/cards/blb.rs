@@ -3775,7 +3775,6 @@ fn rottenmouth_viper_sacrifices_nonland_permanents_to_cost_less() {
 /// permanents. With 4 floating, three Ogres and a Treasure, 4 sacrifices would
 /// need the Treasure twice and is never offered.
 #[test]
-#[ignore = "viper-treasure-sacrifice-overlap: payable_spell_cost counts a sacrificed Treasure as mana source too, so count 4 is offered"]
 fn rottenmouth_viper_treasure_cannot_pay_mana_and_count_as_a_sacrifice() {
     let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre"]);
     for _ in 0..3 {

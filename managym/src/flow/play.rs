@@ -2599,10 +2599,26 @@ impl Game {
         } else {
             return payable(self, discarded, None);
         };
+        // CR 601.2h: an announced count repeats the sacrifice, and every
+        // repeat is a distinct permanent that cannot also make mana.
+        let owed = extra
+            .iter()
+            .filter_map(|part| match part {
+                CostComponent::Sacrifice(cost, part_toward)
+                    if how == How::Sacrificed
+                        && *part_toward == toward
+                        && cost.predicate == sacrifice.predicate =>
+                {
+                    Some(cost.count)
+                }
+                _ => None,
+            })
+            .sum::<usize>()
+            .max(sacrifice.count);
         let granter = self.granted_beam_source(object, cast, toward);
         let mut candidates =
             self.component_candidates(player, how, sacrifice, toward, asker, granter);
-        if granter.is_some() && sacrifice.count == 1 && pool.can_pay(cost) {
+        if granter.is_some() && owed == 1 && pool.can_pay(cost) {
             // One payable return proves the cast can be offered. Payment itself
             // still enumerates every choice, including mana-producing creatures.
             let Some(first) = candidates.next() else {
@@ -2613,7 +2629,7 @@ impl Game {
             }
         }
         let candidates: Vec<_> = candidates.collect();
-        payable(self, discarded, Some((&candidates, sacrifice.count)))
+        payable(self, discarded, Some((&candidates, owed)))
     }
 
     /// Whether `player` can forage for `spell` by exiling three graveyard
