@@ -137,6 +137,7 @@ type Stage1Arm = Literal[
     "s1-specialist-midrange",
     "s1-specialist-control",
 ]
+type Stage1RArm = Literal["s1-specialist-aggro-reset",]
 type Stage1BArm = Literal[
     "s1-guild-rw",
     "s1-guild-bu",
@@ -149,7 +150,7 @@ type Stage2Arm = Literal[
     "s2-generalist-league",
     "s2-specialist-coev",
 ]
-type Arm = Stage1Arm | Stage1BArm | Stage2Arm
+type Arm = Stage1Arm | Stage1RArm | Stage1BArm | Stage2Arm
 
 STAGE1_ARMS: tuple[Stage1Arm, ...] = (
     "s1-generalist-control",
@@ -157,6 +158,7 @@ STAGE1_ARMS: tuple[Stage1Arm, ...] = (
     "s1-specialist-midrange",
     "s1-specialist-control",
 )
+STAGE1R_ARMS: tuple[Stage1RArm, ...] = ("s1-specialist-aggro-reset",)
 STAGE1B_ARMS: tuple[Stage1BArm, ...] = (
     "s1-guild-rw",
     "s1-guild-bu",
@@ -169,9 +171,10 @@ STAGE2_ARMS: tuple[Stage2Arm, ...] = (
     "s2-generalist-league",
     "s2-specialist-coev",
 )
-ALL_ARMS: tuple[Arm, ...] = (*STAGE1_ARMS, *STAGE1B_ARMS, *STAGE2_ARMS)
+ALL_ARMS: tuple[Arm, ...] = (*STAGE1_ARMS, *STAGE1R_ARMS, *STAGE1B_ARMS, *STAGE2_ARMS)
 SPECIALIST_ARCHETYPE: dict[str, MacroArchetype] = {
     "s1-specialist-aggro": "aggro",
+    "s1-specialist-aggro-reset": "aggro",
     "s1-specialist-midrange": "midrange",
     "s1-specialist-control": "control",
 }
@@ -210,12 +213,35 @@ ANCHOR_URI = (
     f"r2://manabot/jobs/{ANCHOR_EXPERIMENT}/{ANCHOR_JOB}@{ANCHOR_SEED}/{ANCHOR_NAME}"
 )
 
-# Populated after Stage 1 completes and local MLX evals verify specialist headroom.
-STAGE1_SPECIALIST_INPUTS: dict[MacroArchetype, Input] = {}
+# Pinned Stage 1A macro-strategic specialist endpoints (winning Stage 1 family, u800 EMA).
+STAGE1_SPECIALIST_INPUTS: dict[MacroArchetype, Input] = {
+    "aggro": Input(
+        name="s1-specialist-aggro.safetensors",
+        key="sha256/84d3383a8709c0e30ae2dbeb6d7a1cad6d1d491f4b3de331537893f63ff93057",
+        sha256="84d3383a8709c0e30ae2dbeb6d7a1cad6d1d491f4b3de331537893f63ff93057",
+        size_bytes=169_999_688,
+        uri="r2://manabot/jobs/archetype_league/s1-specialist-aggro@40902/out/policies/00000800-ema.safetensors",
+    ),
+    "midrange": Input(
+        name="s1-specialist-midrange.safetensors",
+        key="sha256/62df9dd8f48c4efa1cb37b517859fc96d0203413b310a168248624338da7c6a7",
+        sha256="62df9dd8f48c4efa1cb37b517859fc96d0203413b310a168248624338da7c6a7",
+        size_bytes=169_999_696,
+        uri="r2://manabot/jobs/archetype_league/s1-specialist-midrange@40902/out/policies/00000800-ema.safetensors",
+    ),
+    "control": Input(
+        name="s1-specialist-control.safetensors",
+        key="sha256/f7dd7a41f82f989adee55ea4dc689e3801a3ae1f0a0ba46fb64dcb72bf70f0f2",
+        sha256="f7dd7a41f82f989adee55ea4dc689e3801a3ae1f0a0ba46fb64dcb72bf70f0f2",
+        size_bytes=169_999_688,
+        uri="r2://manabot/jobs/archetype_league/s1-specialist-control@40902/out/policies/00000800-ema.safetensors",
+    ),
+}
 
 SEEDS: tuple[int, ...] = (40902,)
 DECISIONS_PER_UPDATE = 256 * 64
 PEAK_LR = 5e-5
+PEAK_LR_RESET = 1e-4
 FINAL_LR = 1e-5
 WARMUP_TRANSITIONS = 25 * DECISIONS_PER_UPDATE
 SPECIALIST_FOCUS = 0.80
@@ -276,7 +302,7 @@ def _stage1_specialist_input_name(arch: MacroArchetype) -> str:
 
 
 def _arm_updates_and_stride(arm: Arm) -> tuple[int, int]:
-    if arm in STAGE1_ARMS or arm in STAGE1B_ARMS:
+    if arm in STAGE1_ARMS or arm in STAGE1R_ARMS or arm in STAGE1B_ARMS:
         return STAGE1_UPDATES, STAGE1_CHECKPOINT_EVERY
     if arm == "s2-generalist-control":
         return STAGE2_CONTROL_UPDATES, STAGE2_CHECKPOINT_EVERY
@@ -466,7 +492,7 @@ def _build_9set_settings(
         ANCHOR_UPDATE + 1, learner_transitions=ANCHOR_TRANSITIONS
     )
 
-    if config.arm in STAGE1_ARMS or config.arm in STAGE1B_ARMS:
+    if config.arm in STAGE1_ARMS or config.arm in STAGE1R_ARMS or config.arm in STAGE1B_ARMS:
         decay_start = STAGE1_DECAY_START
         decay_len = STAGE1_DECAY_LEN
     elif config.arm == "s2-specialist-coev":
@@ -479,22 +505,44 @@ def _build_9set_settings(
         decay_start = 800 * DECISIONS_PER_UPDATE
         decay_len = 400 * DECISIONS_PER_UPDATE
 
-    learning = base.learning.model_copy(
-        update={
-            "warmup_transitions": WARMUP_TRANSITIONS,
-            "wsd_schedule": WsdSchedule(
-                peak_lr=PEAK_LR,
-                final_lr=FINAL_LR,
-                decay_start_transitions=decay_start,
-                decay_transitions=decay_len,
-                decay_kind="cosine",
-            ),
-            "tau_scale": parent_tau,
-            "tau_power": 0.0,
-            "ema": 0.99,
-            "ema_warmup": True,
-        }
-    )
+    if config.arm in STAGE1R_ARMS:
+        # Full schedule reset: parent peak_lr=1e-4 + fresh tau power-law decay over the 800u horizon.
+        learning = base.learning.model_copy(
+            update={
+                "warmup_transitions": WARMUP_TRANSITIONS,
+                "decision_schedule": LearnerDecisionSchedule(
+                    transitions=STAGE1_UPDATES * DECISIONS_PER_UPDATE
+                ),
+                "wsd_schedule": WsdSchedule(
+                    peak_lr=PEAK_LR_RESET,
+                    final_lr=FINAL_LR,
+                    decay_start_transitions=decay_start,
+                    decay_transitions=decay_len,
+                    decay_kind="cosine",
+                ),
+                "tau_scale": 0.1,
+                "tau_power": 0.3,
+                "ema": 0.99,
+                "ema_warmup": True,
+            }
+        )
+    else:
+        learning = base.learning.model_copy(
+            update={
+                "warmup_transitions": WARMUP_TRANSITIONS,
+                "wsd_schedule": WsdSchedule(
+                    peak_lr=PEAK_LR,
+                    final_lr=FINAL_LR,
+                    decay_start_transitions=decay_start,
+                    decay_transitions=decay_len,
+                    decay_kind="cosine",
+                ),
+                "tau_scale": parent_tau,
+                "tau_power": 0.0,
+                "ema": 0.99,
+                "ema_warmup": True,
+            }
+        )
     resolved = base.model_copy(
         update={
             "learning": learning,
@@ -544,6 +592,7 @@ def train(config: Config) -> None:
                 if config.arm in SPECIALIST_ARCHETYPE
                 else PROFILE_BY_GUILD[GUILD_SPECIALIST_CODE[config.arm]]
             )
+            is_reset = config.arm in STAGE1R_ARMS
             pulse_window = 8 if config.fixture else STAGE1_PULSE_WINDOW
             league = PoolLeague(
                 self_play=settings,
@@ -554,16 +603,18 @@ def train(config: Config) -> None:
                         name="self",
                         deck_profile=PROFILE_NATURAL,
                         checkpoint=None,
-                        fixed_share=0.50,
+                        fixed_share=0.80 if is_reset else 0.50,
                     ),
                     PoolOpponent(
                         name="anchor-u2500",
                         deck_profile=PROFILE_NATURAL,
                         checkpoint=anchor_path,
-                        fixed_share=0.50,
+                        fixed_share=0.20 if is_reset else 0.50,
                     ),
                 ),
-                entropy_pulse=EntropyPulse(
+                entropy_pulse=None
+                if is_reset
+                else EntropyPulse(
                     window_transitions=pulse_window,
                     tau_boost=3.0,
                     collection_kl_scale=0.5,
@@ -688,11 +739,11 @@ def _env_vars(threads: int, *, fixture: bool) -> tuple[Variable, ...]:
     )
 
 
-def _selected_stage() -> Literal["stage1", "stage1b", "stage2", "all"]:
+def _selected_stage() -> Literal["stage1", "stage1r", "stage1b", "stage2", "all"]:
     raw = os.environ.get("MANABOT_LEAGUE_STAGE", "stage1").strip().lower()
-    if raw not in ("stage1", "stage1b", "stage2", "all"):
+    if raw not in ("stage1", "stage1r", "stage1b", "stage2", "all"):
         raise ValueError(
-            "MANABOT_LEAGUE_STAGE must be 'stage1', 'stage1b', 'stage2', or 'all', "
+            "MANABOT_LEAGUE_STAGE must be 'stage1', 'stage1r', 'stage1b', 'stage2', or 'all', "
             f"got {raw!r}"
         )
     return raw  # type: ignore[return-value]
@@ -710,6 +761,8 @@ def training_jobs(
     arms: tuple[Arm, ...]
     if stage == "stage1":
         arms = STAGE1_ARMS
+    elif stage == "stage1r":
+        arms = STAGE1R_ARMS
     elif stage == "stage1b":
         arms = STAGE1B_ARMS
     elif stage == "stage2":
@@ -751,7 +804,7 @@ def training_jobs(
             if usd_per_run is not None
             else (
                 STAGE1_MAX_USD
-                if (arm in STAGE1_ARMS or arm in STAGE1B_ARMS)
+                if (arm in STAGE1_ARMS or arm in STAGE1R_ARMS or arm in STAGE1B_ARMS)
                 else STAGE2_MAX_USD
             )
         )
@@ -1057,7 +1110,7 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
             u0_anchor = checkpoints.get(("s1-generalist-control", "policy", seed, 0))
             if u0_anchor is not None:
                 _, u0_ckpt = u0_anchor
-                for arm in (*STAGE1_ARMS, *STAGE1B_ARMS):
+                for arm in (*STAGE1_ARMS, *STAGE1R_ARMS, *STAGE1B_ARMS):
                     end = checkpoints.get((arm, "policy", seed, STAGE1_UPDATES))
                     if end is None:
                         continue
@@ -1074,6 +1127,37 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                                 checkpoint_player(u0_ckpt.ref),
                                 line_count[job_a, "policy"],
                                 tags=(f"{prefix}-s1-vs-u0",),
+                            )
+                        )
+
+            # 2a-reset. Schedule-reset probe H2H vs s1-generalist-control & s1-specialist-aggro.
+            reset_entry = checkpoints.get(
+                ("s1-specialist-aggro-reset", "policy", seed, STAGE1_UPDATES)
+            )
+            if reset_entry is not None:
+                job_r, ckpt_r = reset_entry
+                for opp_arm in ("s1-generalist-control", "s1-specialist-aggro"):
+                    opp_entry = checkpoints.get((opp_arm, "policy", seed, STAGE1_UPDATES))
+                    if opp_entry is None:
+                        continue
+                    name = f"{prefix}-s1r-h2h-64-s1-specialist-aggro-reset-vs-{opp_arm}-{seed}-u{STAGE1_UPDATES}"
+                    if name not in completed:
+                        job_o, _ = opp_entry
+                        jobs.append(
+                            _eval_job(
+                                name,
+                                population,
+                                environment,
+                                ckpt_r,
+                                ENDPOINT_DEALS,
+                                Aligned(
+                                    clock="updates",
+                                    job=job_o,
+                                    seed=seed,
+                                    role="policy",
+                                ),
+                                line_count[job_r, "policy"],
+                                tags=(f"{prefix}-s1r-h2h",),
                             )
                         )
 
