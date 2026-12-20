@@ -85,6 +85,10 @@ struct CanonicalCard<'a> {
     /// A token with identical faces can still transform (CR 707.8a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     copy_overrides_faces: bool,
+    /// A cloaked card (CR 701.58a) shows ward {2} that a manifested card
+    /// (CR 701.40a) over the same backing printing does not. Omitted otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    cloaked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     masked_copy_definition_id: Option<CardDefId>,
     /// A transformed object's front face (CR 712.6d). Omitted on its front.
@@ -451,6 +455,7 @@ impl<'a> CanonicalMatchState<'a> {
                 definition_id: object.definition_id,
                 backing_definition_id: object.backing().map(|(id, _)| *id),
                 copy_overrides_faces: object.copy_overrides_faces(),
+                cloaked: object.is_cloaked(),
                 masked_copy_definition_id: object.masked_copy().map(|(id, _)| id),
                 back_definition_id: if object.is_card() {
                     None

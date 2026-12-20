@@ -434,6 +434,7 @@ pub enum PermanentRestriction {
     CantBeSacrificed,
     CantBeBeamedUp,
     CantBlockAlone,
+    CantTurnFaceUp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]

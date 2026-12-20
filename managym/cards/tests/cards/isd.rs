@@ -1654,3 +1654,19 @@ fn liliana_of_the_veil_plus_one_works_when_nobody_can_discard() {
         4
     );
 }
+
+/// Dead Weight: -2/-2 kills a 2/2 as a state-based action and shrinks bigger ones.
+#[test]
+fn dead_weight_shrinks_and_kills() {
+    use crate::support::play::enchant_with;
+    let mut s = five_color_setup(&["Dead Weight", "Gray Ogre", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enchant_with(&mut s, "Dead Weight", "B", wurm);
+    assert_eq!(s.game().characteristics(wurm).pt(), (4, 2));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "B");
+    crate::support::play::cast(&mut s, "Dead Weight");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}

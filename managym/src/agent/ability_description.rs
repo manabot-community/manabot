@@ -524,6 +524,12 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 one_or_more(subject, "permanents", attached)
             ),
         },
+        TriggerCondition::BecomesAttached { subject } => {
+            format!(
+                "Whenever {} becomes attached to a permanent",
+                subject_description(subject, attached)
+            )
+        }
         TriggerCondition::TurnedFaceUp { subject } => {
             let when = if matches!(subject, TriggerSubject::This) {
                 "When"
@@ -1204,6 +1210,7 @@ fn attack_with_defender(
     match (attacked, attacked_kind) {
         (Actor::AnyPlayer, AttackedKind::Any) => attack,
         (Actor::AnyPlayer, AttackedKind::Monarch) => format!("{attack} the monarch"),
+        (_, AttackedKind::EnchantedPlayer) => format!("{attack} enchanted player"),
         (Actor::You, AttackedKind::Monarch) => format!("{attack} you while you're the monarch"),
         (Actor::Opponent, AttackedKind::Monarch) => {
             format!("{attack} an opponent who is the monarch")
@@ -1499,13 +1506,19 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::CompletedDungeon => "you've completed a dungeon".into(),
         Condition::HasEnduringStory => "you have an enduring story".into(),
         Condition::HasCitysBlessing => "you have the city's blessing".into(),
-        Condition::Monarch { who: Actor::You } => "you are the monarch".into(),
         Condition::Monarch {
-            who: Actor::Opponent,
+            who: PlayerSelector::You,
+        } => "you are the monarch".into(),
+        Condition::Monarch {
+            who: PlayerSelector::EachOpponent,
         } => "an opponent is the monarch".into(),
         Condition::Monarch {
-            who: Actor::AnyPlayer,
+            who: PlayerSelector::EachPlayer,
         } => "a player is the monarch".into(),
+        Condition::Monarch {
+            who: PlayerSelector::AttachedController,
+        } => "that player is the monarch".into(),
+        Condition::Monarch { .. } => "a player is the monarch".into(),
         Condition::HasMaxSpeed => "your speed is 4".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
@@ -2665,6 +2678,7 @@ fn player_description(triggering: TriggerText, player: &PlayerSelector) -> Strin
             .chosen(target)
             .unwrap_or_else(|| "target player".into()),
         PlayerSelector::EnchantedPlayer => "enchanted player".into(),
+        PlayerSelector::AttachedController => "the attached permanent's controller".into(),
         PlayerSelector::ChosenPlayer => "the chosen player".into(),
         PlayerSelector::SourceOwner => "this object's owner".into(),
         PlayerSelector::ResolvingController => "the controller of this ability".into(),
@@ -5000,6 +5014,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         GainLife { who: PlayerSelector::You, amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { who: PlayerSelector::You, amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
         GainLife { who, amount } => format!("{} gains {} life", capitalized(player_description(triggering, who)), value_description(triggering, amount)),
+        Attach { to_player: Some(player), .. } => format!("Attach this Aura to {}", player_description(triggering, player)),
         BecomeMonarch { player: PlayerSelector::You } => "Become the monarch".into(),
         BecomeMonarch { player } => format!("{} becomes the monarch", player_description(triggering, player)),
         ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),
@@ -5032,6 +5047,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         }
         Scry { count } => format!("Scry {}", value_description(triggering.targeting_only(), count)),
         ManifestDread => "Manifest dread".into(),
+        Cloak => "Cloak the top card of your library".into(),
         SeparatePiles { permanents_of: Some(player), .. } => {
             let player = player_description(triggering, player);
             format!("Separate all permanents {player} controls into two piles. That player sacrifices all permanents in the pile of their choice.")
@@ -5073,7 +5089,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         AddManaOfType { of: ManaTypeSource::CouldProduce(predicate) } => format!("Add one mana of any type that a {} you control could produce", predicate_description(predicate, "permanent")),
         AddMana { mana, amount: EffectValue::Fixed(1), until_end_of_combat } => format!("Add {}{}",mana_description(mana),if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
         AddMana { mana, amount, until_end_of_combat } => format!("Add {} for each of {}{}", mana_description(mana), value_description(triggering, amount), if *until_end_of_combat { ". This mana lasts until end of combat" } else { "" }),
-        Attach { attachment, what, optional } => format!("{} {} to {}", if *optional { "You may attach" } else { "Attach" },if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
+        Attach { attachment, what, optional, to_player: None } => format!("{} {} to {}", if *optional { "You may attach" } else { "Attach" },if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
         DistributeCountersToTappedOpponentCreatures { kind, count } => format!("Distribute {count} {} counters among any number of tapped creatures your opponents control",counter_description(*kind)),
         ForEachTarget { effects } => format!("For each chosen target: {}",effects_description_in(triggering, effects)),
         Simultaneously { effects } => format!("At the same time: {}",effects_description_in(triggering, effects)),
@@ -5805,6 +5821,7 @@ fn modification_sentence(
                 }
             }
             Restriction::CantBeBeamedUp => format!("{subject} can't be beamed up{until}"),
+            Restriction::CantTurnFaceUp => format!("{subject} can't be turned face up{until}"),
             Restriction::CantPhaseIn => format!("Permanents can't phase in{until}"),
             Restriction::BlocksEachCombat => format!("{subject} {} each combat if able{until}", verb("blocks", "block")),
             Restriction::CantBlockAlone => format!("{subject} can't block alone{until}"),

@@ -3289,10 +3289,21 @@ impl Game {
             Condition::CompletedDungeon => self.state.players[controller.0].dungeon.has_completed_any(),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::HasCitysBlessing => self.state.players[controller.0].citys_blessing,
-            Condition::Monarch { who } => self
-                .state
-                .monarch
-                .is_some_and(|monarch| who.includes(controller, monarch)),
+            Condition::Monarch { who } => self.state.monarch.is_some_and(|monarch| match who {
+                crate::state::ability::PlayerSelector::You => monarch == controller,
+                crate::state::ability::PlayerSelector::EachOpponent => monarch != controller,
+                crate::state::ability::PlayerSelector::EachPlayer => true,
+                crate::state::ability::PlayerSelector::AttachedController => source_permanent()
+                    .and_then(|source| source.attached_to)
+                    .and_then(|host| match host {
+                        crate::state::game_object::AttachmentTarget::Permanent(object) => {
+                            self.lookup_current_permanent(object).ok()
+                        }
+                        _ => None,
+                    })
+                    .is_some_and(|host| self.live_permanent(host).controller == monarch),
+                other => unreachable!("monarch condition read without a frame: {other:?}"),
+            }),
             Condition::HasMaxSpeed => {
                 self.state.players[controller.0].speed >= crate::state::player::MAX_SPEED
             }

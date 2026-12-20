@@ -38,7 +38,8 @@ use crate::{
     },
     inspect::{
         can_cast, card_of, find_object_action_index, find_owned_card, has_action, library,
-        library_card, now, offered_cards, permanent_named, tapped, top_spell, zone_of,
+        library_card, now, offered_cards, permanent_named, permanent_of, tapped, top_spell,
+        zone_of,
     },
 };
 
@@ -382,6 +383,24 @@ pub fn choose_mode(s: &mut Scenario, wanted: usize) {
         .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted))
         .unwrap();
     s.step_action(index);
+}
+
+/// Drive the stack to rest, answering each "you may" (Modal) offer with `accept`.
+pub fn settle_answering_may(s: &mut Scenario, accept: bool) {
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                return
+            }
+            ActionSpaceKind::Modal => choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("stack did not settle");
 }
 
 /// Use fixed sources for an already committed manual resolution payment.
@@ -1753,4 +1772,16 @@ pub fn attack_offers(s: &Scenario) -> Vec<Option<managym::flow::combat::AttackTa
             _ => None,
         })
         .collect()
+}
+
+/// Cast an Aura from player 0's library onto `target`, funded by `mana`, and
+/// settle its resolution (and any entry trigger with a single legal target).
+/// Returns its permanent.
+pub fn enchant_with(s: &mut Scenario, name: &str, mana: &str, target: PermanentId) -> PermanentId {
+    s.set_player_mana_pool(0, mana);
+    let aura = cast(s, name);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(s);
+    permanent_of(s, aura).expect("aura entered")
 }

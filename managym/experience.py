@@ -459,6 +459,7 @@ class PermanentRestriction(str, Enum):
     CANT_BE_SACRIFICED = "cant_be_sacrificed"
     CANT_BE_BEAMED_UP = "cant_be_beamed_up"
     CANT_BLOCK_ALONE = "cant_block_alone"
+    CANT_TURN_FACE_UP = "cant_turn_face_up"
 
 
 class RestrictionView(ProtocolModel):

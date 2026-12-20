@@ -1,10 +1,13 @@
 use crate::support::{
     game::{
-        clear_summoning_sickness, enters_battlefield_with_triggers, five_color_setup, move_card,
-        Scenario,
+        clear_summoning_sickness, enters_battlefield_with_triggers, five_color_setup,
+        five_color_unfunded_setup, move_card, set_counters, Scenario,
     },
-    inspect::{counters, keywords, permanent_named},
-    play::{attack_with, choose, flicker_permanent, pass_until, settle, stack_departures},
+    inspect::{counters, keywords, permanent, permanent_named, permanent_of},
+    play::{
+        attack_with, attack_with_group, cast, choose, choose_mode, flicker_permanent, pass_until,
+        settle, spend_colorless, stack_departures,
+    },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -12,6 +15,7 @@ use managym::{
     state::{
         card::Keyword,
         game_object::{AttackTarget, PermanentId, PlayerId, Target},
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
@@ -459,4 +463,108 @@ mod the_fantasticar {
         assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 0);
         assert_eq!(constructs(&s), 4);
     }
+}
+
+const ARCHNEMESIS: &str = "Archnemesis";
+
+/// Player 0 casts Archnemesis on player 1 (CR 303.4, "Enchant opponent").
+fn archnemesis_on_opponent(s: &mut Scenario) -> PermanentId {
+    s.set_player_mana_pool(0, "1UB");
+    let card = cast(s, ARCHNEMESIS);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(s);
+    settle(s);
+    let aura = permanent_of(s, card).expect("Archnemesis resolves");
+    assert_eq!(permanent(s, aura).attached_player(), Some(PlayerId(1)));
+    aura
+}
+
+fn archnemesis_game() -> Scenario {
+    five_color_unfunded_setup(&[
+        ARCHNEMESIS,
+        "Gray Ogre",
+        "Runeclaw Bear",
+        "Ajani, Caller of the Pride",
+    ])
+}
+
+/// CR 508.3d: attacking the enchanted player with several creatures triggers
+/// once; the drain, draw and life gain happen on declaration.
+#[test]
+fn archnemesis_triggers_once_per_attack_on_the_enchanted_player() {
+    let mut s = archnemesis_game();
+    archnemesis_on_opponent(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    for creature in [ogre, bear] {
+        clear_summoning_sickness(&mut s, creature);
+    }
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[ogre, bear]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+        hand + 1
+    );
+}
+
+/// CR 508.3d: attacking the enchanted player's planeswalker is not
+/// attacking the player.
+#[test]
+fn archnemesis_ignores_attacks_on_a_planeswalker() {
+    let mut s = archnemesis_game();
+    archnemesis_on_opponent(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(&mut s, |action| {
+        matches!(action, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(object)), .. }
+            if *permanent == ogre && *object == walker_object)
+    });
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        s.decline_attack();
+    }
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_life(1, 20);
+}
+
+/// "Whenever a player attacks you, you may attach this Aura to that player":
+/// the opponent's attack offers the choice, and attaching to the player it
+/// already enchants changes nothing (CR 701.3b). A creature attacking its
+/// own controller's opponent never drains.
+#[test]
+fn archnemesis_offers_to_reattach_when_its_player_attacks_and_never_drains_on_that_attack() {
+    for mode in [0, 1] {
+        let mut s = archnemesis_game();
+        let aura = archnemesis_on_opponent(&mut s);
+        let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+        clear_summoning_sickness(&mut s, bear);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, bear);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        assert_eq!(permanent(&s, aura).attached_player(), Some(PlayerId(1)));
+        s.assert_life(1, 20);
+    }
+}
+
+/// CR 303.4 / "Enchant opponent": Archnemesis cannot enchant its own caster.
+#[test]
+fn archnemesis_cannot_enchant_its_controller() {
+    use crate::support::inspect::offered_targets;
+    let mut s = archnemesis_game();
+    s.set_player_mana_pool(0, "1UB");
+    cast(&mut s, ARCHNEMESIS);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Player(PlayerId(1))));
+    assert!(!targets.contains(&Target::Player(PlayerId(0))));
 }
