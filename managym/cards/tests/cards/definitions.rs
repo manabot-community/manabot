@@ -3149,6 +3149,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Gray and Adira, Forever Joined",
             "Hide on the Ceiling",
             "Inalla, Archmage Ritualist",
+            "Kiki-Jiki, Mirror Breaker",
             "Koya, Death from Above",
             "Kykar, Zephyr Awakener",
             "L'Rell, Fierce Visionary",

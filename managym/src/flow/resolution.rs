@@ -5705,6 +5705,7 @@ impl Game {
                 what,
                 viewer,
                 condition,
+                until,
             } => {
                 let viewer = match (viewer, frame.source_ref()) {
                     (ExileViewer::SourceController, Some(source)) => {
@@ -5721,6 +5722,7 @@ impl Game {
                         object,
                         viewer.clone(),
                         condition.as_deref().cloned(),
+                        *until,
                     );
                 }
                 None

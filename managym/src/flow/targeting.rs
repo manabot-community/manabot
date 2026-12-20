@@ -24,7 +24,7 @@ use crate::{
         card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
         payment::{How, PaymentReceipt, Toward},
-        stack_object::TargetAnswers,
+        stack_object::{AnnouncedCosts, TargetAnswers},
     },
 };
 
@@ -161,7 +161,8 @@ struct TargetContext<'a> {
     /// "That much" for a triggered ability; zero otherwise.
     triggering_amount: i32,
     spent: &'a PaymentReceipt,
-    kicked: bool,
+    /// Costs the source announced; `TimesKicked` bounds read them (CR 702.33c).
+    announced_costs: &'a AnnouncedCosts,
     follows_departure: bool,
     /// The triggering event's object (CR 603.3d), read by `Triggering` bounds.
     trigger_context: Option<Target>,
@@ -179,7 +180,7 @@ impl<'a> TargetContext<'a> {
             x: i32::from(cast.x),
             triggering_amount: 0,
             spent: PaymentReceipt::none(),
-            kicked: cast.announced_costs.has_optional_additional_cost(),
+            announced_costs: &cast.announced_costs,
             follows_departure: false,
             trigger_context: None,
             triggering_player: None,
@@ -195,7 +196,7 @@ impl<'a> TargetContext<'a> {
             x: trigger.x,
             triggering_amount: trigger.triggering_amount,
             spent: &trigger.spent,
-            kicked: trigger.announced_costs.has_optional_additional_cost(),
+            announced_costs: &trigger.announced_costs,
             follows_departure: trigger.follows_departure,
             trigger_context: trigger.context,
             triggering_player: trigger.player,
@@ -212,8 +213,13 @@ impl<'a> TargetContext<'a> {
         }
     }
 
+    /// CR 702.33: an optional additional cost was paid.
+    fn kicked(self) -> bool {
+        self.announced_costs.has_optional_additional_cost()
+    }
+
     fn minimum(self, clause: TargetClauseRef) -> usize {
-        clause.min_for(self.x, self.kicked)
+        clause.min_for(self.x, self.kicked())
     }
 
     fn can_decline(self, clause: TargetClauseRef, count: usize, max: usize) -> bool {
@@ -289,6 +295,7 @@ impl Game {
         x: i32,
         spent: &'a PaymentReceipt,
     ) -> TargetContext<'a> {
+        static NO_COSTS: AnnouncedCosts = AnnouncedCosts::NONE;
         TargetContext {
             controller,
             identity: self
@@ -297,7 +304,7 @@ impl Game {
             x,
             triggering_amount: 0,
             spent,
-            kicked: false,
+            announced_costs: &NO_COSTS,
             follows_departure: false,
             trigger_context: None,
             triggering_player: None,
@@ -723,7 +730,7 @@ impl Game {
         context: TargetContext,
         clause: TargetClauseRef,
     ) -> (usize, Option<i32>) {
-        let mut max = clause.max_for(context.x, context.kicked);
+        let mut max = clause.max_for(context.x, context.kicked());
         let announcement = || {
             let mut frame = EffectFrame::at_announcement(
                 context.controller,
@@ -735,6 +742,7 @@ impl Game {
             );
             frame.triggering_amount = context.triggering_amount;
             frame.spent = context.spent.clone();
+            frame.announced_costs = context.announced_costs.clone();
             frame
         };
         if let Some(value) = clause.max_value() {

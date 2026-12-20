@@ -731,6 +731,72 @@
     "text_box": "As long as there are four or more card types among cards exiled with this creature, it gets +4/+4 and has trample.\n{1}: Exile target card from a graveyard."
   },
   {
+    "key": "blb.kitsa_otterball_elite",
+    "scryfall_id": "c8ff751a-ec64-41d5-b22c-2a483ad9a9b2",
+    "name": "Kitsa, Otterball Elite",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Otter", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "This", "property": "Power"},
+            "op": "Ge",
+            "right": 3
+          }
+        },
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Stack"],
+                "whose": {"controlled_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "CopySpell", "what": "Target", "targets": "MayChooseNew"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{T}: Draw a card, then discard a card.\n{2}, {T}: Copy target instant or sorcery spell you control. You may choose new targets for the copy. Activate only if Kitsa's power is 3 or greater."
+  },
+  {
     "key": "blb.lunar_convocation",
     "scryfall_id": "a9ee50d4-c878-457b-964d-29c039ce9852",
     "name": "Lunar Convocation",

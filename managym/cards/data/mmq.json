@@ -91,6 +91,18 @@
     "text_box": "Exile a creature you control: Add X mana of any one color, where X is 1 plus the exiled creature's mana value. Spend this mana only to cast creature spells."
   },
   {
+    "key": "mmq.gush",
+    "scryfall_id": "e755bbef-bf34-49c0-ae72-d70e3599de52",
+    "name": "Gush",
+    "mana_cost": "{4}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {"Pay": {"cost": {"cost": "ReturnToHand", "count": 2, "predicate": {"subtype": "Island"}}}}
+    ],
+    "spell_effects": [{"effect": "DrawCards", "count": 2}],
+    "text_box": "You may return two Islands you control to their owner's hand rather than pay this spell's mana cost.\nDraw two cards."
+  },
+  {
     "key": "mmq.high_market",
     "scryfall_id": "f4c58683-65a6-4df9-8952-458e397b1374",
     "name": "High Market",

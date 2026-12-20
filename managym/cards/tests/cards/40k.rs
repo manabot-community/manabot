@@ -172,6 +172,7 @@ fn sicarian_infiltrator_draws_for_each_arrival_including_spell_copies() {
     }
 }
 
+<<<<<<< HEAD
 /// Mawloc fights up to one opposing creature as it enters; a creature that
 /// would die from the fight is exiled instead.
 #[test]
@@ -189,4 +190,148 @@ fn mawloc_fights_and_exiles_the_creature_it_kills() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+=======
+/// Player 0's first main phase with Old One Eye in the graveyard and exactly
+/// `cards` cards in hand (set after the draw step, before the trigger resolves).
+fn old_one_eye_first_main(
+    cards: usize,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::game::{
+        clear_hand, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Old One Eye", "Gray Ogre", "Hill Giant", "Bear Cub"]);
+    let eye = plant_in_graveyard(&mut s, 0, "Old One Eye");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    clear_hand(&mut s, 0);
+    for name in ["Gray Ogre", "Hill Giant", "Bear Cub"]
+        .into_iter()
+        .take(cards)
+    {
+        force_new_card_in_hand(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    (s, eye)
+}
+
+fn old_one_eye_zone(
+    s: &crate::support::game::Scenario,
+    eye: managym::state::game_object::ObjectId,
+) -> Option<managym::state::zone::ZoneType> {
+    crate::support::inspect::zone_of(s, crate::support::inspect::now(s, eye))
+}
+
+/// Pass priority until the stack is empty. A discard prompt may appear but
+/// must offer no card to discard, only declining.
+fn assert_no_fast_healing_discards(s: &mut crate::support::game::Scenario) {
+    use crate::support::{inspect::offered_cards, play::choose};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    for _ in 0..10 {
+        if s.action_space().kind == ActionSpaceKind::Discard {
+            assert!(offered_cards(s).is_empty(), "no card may be offered");
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        }
+        if s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+        {
+            return;
+        }
+        s.pass_priority();
+    }
+    panic!("the stack never emptied");
+}
+
+/// CR 118.3: with fewer than two cards in hand the discard can't be paid, so
+/// Fast Healing offers nothing and the card stays in the graveyard.
+#[test]
+fn old_one_eye_offers_no_payment_with_fewer_than_two_cards() {
+    use managym::state::zone::ZoneType;
+    for cards in [0, 1] {
+        let (mut s, eye) = old_one_eye_first_main(cards);
+        assert_no_fast_healing_discards(&mut s);
+        assert_eq!(
+            old_one_eye_zone(&s, eye),
+            Some(ZoneType::Graveyard),
+            "{cards} in hand"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Hand), cards);
+    }
+}
+
+/// Declining leaves the hand and the graveyard alone.
+#[test]
+fn old_one_eye_may_decline_to_discard() {
+    use crate::support::play::{choose, pass_until};
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    let (mut s, eye) = old_one_eye_first_main(2);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(old_one_eye_zone(&s, eye), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+}
+
+/// Discarding two cards returns Old One Eye during the same resolution: the
+/// action after the second discard is priority with the stack already empty
+/// and the card in hand (ruling: no player can respond in between).
+#[test]
+fn old_one_eye_returns_to_hand_after_discarding_two_cards() {
+    use crate::support::play::{choose, pass_until};
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    let (mut s, eye) = old_one_eye_first_main(3);
+    for _ in 0..2 {
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+    }
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(old_one_eye_zone(&s, eye), Some(ZoneType::Hand));
+    // Three cards, two discarded, plus the returned Old One Eye.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+}
+
+/// The ability functions only in the graveyard: on the battlefield nothing
+/// triggers at the first main phase.
+#[test]
+fn old_one_eye_on_the_battlefield_does_not_trigger() {
+    use crate::support::game::{five_color_unfunded_setup, force_new_card_in_hand};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Old One Eye", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Old One Eye");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_no_fast_healing_discards(&mut s);
+}
+
+/// Entering makes a 5/5 green Tyranid, and every other creature you control
+/// (the token included) gets trample while the opponent's creatures do not.
+#[test]
+fn old_one_eye_makes_a_tyranid_and_gives_other_creatures_trample() {
+    use crate::support::{game::five_color_setup, inspect::keywords, play::enter_and_settle};
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Old One Eye", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Old One Eye");
+    let tokens = s.battlefield_permanents_named(0, "Tyranid Token");
+    assert_eq!(tokens.len(), 1);
+    assert_eq!(s.game().characteristics(tokens[0]).pt(), (5, 5));
+    assert!(keywords(&s, tokens[0]).has(Keyword::Trample));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert!(!keywords(&s, theirs).has(Keyword::Trample));
+>>>>>>> 0c51239345aad26cbe2f200b476d560cb8a906b4
 }

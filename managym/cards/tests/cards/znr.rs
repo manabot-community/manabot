@@ -1131,3 +1131,103 @@ fn bloodchiefs_thirst_widens_its_target_clause_only_when_kicked() {
         assert_eq!(zone_of(&s, rhino_card), Some(ZoneType::Battlefield));
     }
 }
+
+fn archon_bolt(
+    s: &mut crate::support::game::Scenario,
+    player: usize,
+    target: usize,
+) -> managym::state::game_object::ObjectId {
+    let card = crate::support::game::force_new_card_in_hand(s, player, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_card(s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(target))));
+    settle(s);
+    card
+}
+
+fn archon_can_cast(s: &mut crate::support::game::Scenario, player: usize) -> bool {
+    let card = crate::support::game::force_new_card_in_hand(s, player, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::inspect::can_cast(s, card)
+}
+
+/// Each player gets one spell each turn, counted separately.
+#[test]
+fn archon_of_emeria_limits_each_player_to_one_spell_each_turn() {
+    let mut s = five_color_setup(&["Archon of Emeria", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Archon of Emeria");
+    assert!(archon_can_cast(&mut s, 0));
+    archon_bolt(&mut s, 0, 1);
+    assert!(!archon_can_cast(&mut s, 0), "a second spell is barred");
+    s.pass_priority();
+    assert!(archon_can_cast(&mut s, 1), "the opponent has their own");
+    archon_bolt(&mut s, 1, 0);
+    assert!(!archon_can_cast(&mut s, 1));
+}
+
+/// Ruling: spells cast earlier in the turn count, as does Archon itself.
+#[test]
+fn archon_of_emeria_counts_spells_cast_before_it_and_itself() {
+    let mut s = five_color_setup(&["Archon of Emeria", "Lightning Bolt"]);
+    archon_bolt(&mut s, 0, 1);
+    s.force_permanent_on_battlefield(0, "Archon of Emeria");
+    assert!(!archon_can_cast(&mut s, 0));
+
+    let mut s = five_color_setup(&["Archon of Emeria", "Lightning Bolt"]);
+    let archon = crate::support::game::force_new_card_in_hand(&mut s, 0, "Archon of Emeria");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_card(&mut s, archon);
+    settle(&mut s);
+    assert!(
+        !archon_can_cast(&mut s, 0),
+        "casting Archon was the one spell"
+    );
+}
+
+/// Ruling: a countered spell was still cast and counts.
+#[test]
+fn archon_of_emeria_counts_a_countered_spell() {
+    let mut s = five_color_setup(&["Archon of Emeria", "Lightning Bolt", "Cancel"]);
+    s.force_permanent_on_battlefield(0, "Archon of Emeria");
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    let cancel = crate::support::game::force_new_card_in_hand(&mut s, 1, "Cancel");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    crate::support::play::cast_card(&mut s, cancel);
+    settle(&mut s);
+    s.assert_life(1, 20);
+    assert!(!archon_can_cast(&mut s, 0));
+}
+
+/// Opponents' nonbasic lands enter tapped; their basics and your own
+/// nonbasics enter untapped.
+#[test]
+fn archon_of_emeria_taps_only_opposing_nonbasic_lands() {
+    use crate::support::{inspect::tapped, play::play_land_as};
+    let mut s = five_color_setup(&["Archon of Emeria", "Mishra's Workshop", "Plains"]);
+    s.force_permanent_on_battlefield(0, "Archon of Emeria");
+    let own = play_land_as(&mut s, 0, "Mishra's Workshop");
+    assert!(!tapped(&s, own), "your own nonbasic land");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    let basic = play_land_as(&mut s, 1, "Plains");
+    assert!(!tapped(&s, basic), "their basic land");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    let nonbasic = play_land_as(&mut s, 1, "Mishra's Workshop");
+    assert!(tapped(&s, nonbasic), "their nonbasic land enters tapped");
+}
+
+/// Ruling: a land that would enter untapped because a condition is met still
+/// enters tapped under Archon of Emeria.
+#[test]
+fn archon_of_emeria_taps_a_conditional_land_even_when_its_condition_is_met() {
+    use crate::support::{inspect::tapped, play::play_land_as};
+    let mut s = five_color_setup(&["Archon of Emeria", "Country Roads", "Smuggler's Copter"]);
+    s.force_permanent_on_battlefield(0, "Archon of Emeria");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.force_permanent_on_battlefield(1, "Smuggler's Copter");
+    let land = play_land_as(&mut s, 1, "Country Roads");
+    assert!(tapped(&s, land));
+}
