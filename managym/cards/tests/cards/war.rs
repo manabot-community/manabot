@@ -2493,6 +2493,22 @@ fn feather_leaving_before_the_spell_resolves_still_exiles_and_returns_it() {
     assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Hand));
 }
 
+/// A spell whose only target is gone fizzles (CR 608.2b): it is put into the
+/// graveyard without resolving, so Feather neither exiles nor returns it.
+#[test]
+fn feather_does_not_exile_or_return_a_fizzled_spell() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
+    move_card(&mut s, feather_object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
 mod niv_mizzet_reborn {
     use crate::support::{
         game::{five_color_setup, pin_library_top},

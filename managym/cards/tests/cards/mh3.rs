@@ -6182,7 +6182,7 @@ mod eladamri_korvecdal {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, pin_top},
         inspect::{now, zone_of},
-        play::{activate, cast_card, castable, choose_mode, pass_until, settle},
+        play::{activate, cast_card, castable, settle},
     };
     use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
 
@@ -6216,7 +6216,7 @@ mod eladamri_korvecdal {
     }
 
     /// Taps Eladamri and two other creatures, then reveals the pinned top
-    /// card (the second mode) and reports where it ended up.
+    /// card (the hand is empty, so only the library mode is choosable) and reports where it ended up.
     fn reveal_top(top_card: &str) -> Option<ZoneType> {
         let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear", top_card]);
         let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
@@ -6229,8 +6229,6 @@ mod eladamri_korvecdal {
         while s.action_space().kind == ActionSpaceKind::LookAndSelect {
             s.step_action(0);
         }
-        pass_until(&mut s, ActionSpaceKind::Modal);
-        choose_mode(&mut s, 1);
         settle(&mut s);
         assert_eq!(s.untapped_permanents_named(0, ELADAMRI), 0);
         zone_of(&s, now(&s, top[0]))
@@ -6239,6 +6237,29 @@ mod eladamri_korvecdal {
     #[test]
     fn revealing_a_creature_from_the_top_puts_it_onto_the_battlefield() {
         assert_eq!(reveal_top("Hill Giant"), Some(ZoneType::Battlefield));
+    }
+
+    /// CR 608.2d: with no card in hand the first mode can't be chosen, so the
+    /// reveal from the library happens without a modal choice.
+    #[test]
+    fn an_empty_hand_skips_the_modal_choice_and_reveals_the_top_card() {
+        use crate::support::{game::move_card, inspect::hand};
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear", "Hill Giant"]);
+        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
+        clear_summoning_sickness(&mut s, eladamri);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        for card in hand(&s, 0) {
+            move_card(&mut s, card, ZoneType::Graveyard);
+        }
+        let top = pin_top(&mut s, &["Hill Giant"]);
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, eladamri, 0);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.step_action(0);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
     }
 
     #[test]

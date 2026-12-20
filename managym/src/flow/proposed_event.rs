@@ -113,8 +113,12 @@ pub(crate) struct ZoneEntry {
     pub resolved_spell: bool,
     /// The resolved spell is exiled with "return it to your hand at the
     /// beginning of the next end step" (CR 603.7a).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub exile_return: bool,
+    /// The replacement's source, which owns that delayed trigger (CR 603.7e).
+    #[serde(
+        serialize_with = "crate::state::game_object::exact",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub exile_return: Option<ObjectId>,
     /// Rebound (CR 702.88a) progress of the spell's own move.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rebound: Option<Rebound>,
@@ -5944,7 +5948,7 @@ impl Game {
                 if let Some(counter) = counter {
                     entry.counters.change(*counter, 1);
                 }
-                entry.exile_return = *returns;
+                entry.exile_return = returns.then_some(identity.source);
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },

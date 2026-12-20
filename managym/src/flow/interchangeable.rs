@@ -1914,7 +1914,7 @@ impl<'a> ReferenceCensus<'a> {
             resolved_spell: _,
             adventure_player: _,
             rebound: _,
-            exile_return: _,
+            exile_return,
             profile: _,
             prepared: _,
             shuffle_library: _,
@@ -1966,6 +1966,7 @@ impl<'a> ReferenceCensus<'a> {
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_attack_target(*attack_target);
         self.mark_opt_object(*blocked_attacker);
+        self.mark_opt_object(*exile_return);
     }
 
     fn walk_decision(&mut self, decision: &Decision, is_current: bool) {

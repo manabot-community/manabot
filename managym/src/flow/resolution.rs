@@ -1970,19 +1970,25 @@ impl Game {
     /// CR 603.7a: "return it to your hand at the beginning of the next end
     /// step", for the exact card just exiled in place of the graveyard. A
     /// card that has since left exile is a new object (CR 400.7) and stays.
-    pub(super) fn schedule_exile_return(&mut self, exiled: ObjectId) {
+    /// The replacement's source owns the trigger (CR 603.7e).
+    pub(super) fn schedule_exile_return(&mut self, exiled: ObjectId, source: ObjectId) {
         use crate::state::ability::{DelayedExpiry, DelayedFrequency};
         self.add_delayed_trigger(DelayedTrigger {
             departed: None,
-            remembered: Vec::new(),
+            remembered: vec![crate::state::binding::ObjectBinding {
+                object: exiled,
+                selection: None,
+                known_to: [PlayerId(0), PlayerId(1)]
+                    .map(|viewer| self.sees_printing(exiled, viewer)),
+            }],
             event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
                 TurnStep::End,
                 Actor::AnyPlayer,
             ))),
             controller: self.state[exiled].owner,
-            source_identity: AbilitySource::new(exiled, Some(exiled)),
+            source_identity: AbilitySource::new(source, Some(source)),
             effects: DelayedEffects::new(vec![Effect::move_to(
-                ObjectSelector::This,
+                ObjectSelector::Remembered,
                 ZoneType::Hand,
             )]),
             frequency: DelayedFrequency::Once,
@@ -2964,6 +2970,22 @@ impl Game {
                 || !self
                     .choice_candidates(&decision, Asker::Frame(frame))
                     .is_empty();
+        }
+        // CR 608.2d: a mandatory selection from a zone holding fewer than
+        // `min` cards, or a reveal from an empty library, can't be chosen.
+        match first {
+            Effect::SelectObjects {
+                from: from @ ObjectSelector::Zone(_),
+                min,
+                random: false,
+                ..
+            } if *min > 0 => {
+                return self.select(from, frame).len() >= *min;
+            }
+            Effect::RevealLibraryTop => {
+                return self.state.zones.size(ZoneType::Library, frame.controller) > 0;
+            }
+            _ => {}
         }
         // CR 121.2b, 608.2d: a player can't choose to draw more cards than
         // their draw allowance leaves.
