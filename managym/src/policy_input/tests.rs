@@ -10008,6 +10008,44 @@ fn wrenn_and_six_emblem_retrace_admits_in_both_frame_layouts() {
     }
 }
 
+/// CR 114.4: an emblem naming a source (Tibalt, Cosmic Impostor's emblem) reads
+/// what that source exiled, so the projection links the emblem to the exiled card
+/// even after the source is gone.
+#[test]
+fn emblem_naming_a_source_projects_the_exiled_object_edge() {
+    use crate::flow::trigger::ExileReturn;
+    use crate::state::ability::AbilitySet;
+    use crate::state::permanent::ValueChoice;
+    let me = PlayerId(0);
+    let mut game = priority_fixture(&["Parallax Wave", "Hill Giant"]);
+    let source = game
+        .scenario_force_battlefield(me, "Parallax Wave", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    let exiled = hand_card(&mut game, me, "Hill Giant");
+    let exiled = game.move_object(exiled, ZoneType::Exile);
+    let emblem = game.create_emblem("emblem.wrenn_and_six", me);
+    game.state[emblem].set_chosen_value(ValueChoice::Objects(vec![source]));
+    let set = AbilitySet::Printed(game.state[source].definition_id);
+    game.state
+        .link_exile(source, set, exiled, ExileReturn::Never);
+    game.scenario_refresh_priority().unwrap();
+    let hill = default_content_pack().definition_id("Hill Giant").unwrap().0;
+    check_views(&game, |input| {
+        let edge = answers(input, "exiled_object")
+            .find(|e| input.nodes[e.target].definition == Some(hill) && {
+                let from = &input.nodes[e.source];
+                from.definition != input.nodes[e.target].definition
+                    && from.definition
+                        != default_content_pack()
+                            .definition_id("Parallax Wave")
+                            .map(|d| d.0)
+            })
+            .expect("emblem to exiled-card edge");
+        assert_ne!(edge.source, edge.target);
+    });
+}
+
 #[test]
 fn rockets_projects_announcement_fee_and_partial_output() {
     let player = PlayerId(0);
