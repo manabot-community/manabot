@@ -1169,3 +1169,157 @@ mod the_akroan_war {
         );
     }
 }
+
+mod elspeth_conquers_death {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::{can_cast, card_of, counters_of, zone_of},
+        play::{
+            choose_mode, next_precombat_main_of, reach_chapter, resolve_everything, resolve_top,
+        },
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    /// Chapter I: mana value 3 or greater only.
+    #[test]
+    fn exiles_a_permanent_with_mana_value_three_or_greater() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Elspeth Conquers Death",
+            "Gray Ogre",
+            "Sol Ring",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Elspeth Conquers Death");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        reach_chapter(&mut s, saga, 1);
+        let mut probe = s.clone();
+        assert!(
+            !probe.choose_target(Target::Permanent(ring)),
+            "mana value 1"
+        );
+        let card = card_of(&s, ogre);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// Chapter II taxes opposing noncreature spells through the opponent's
+    /// next turn, even after the Saga is gone; creature spells are untouched.
+    #[test]
+    fn taxes_opposing_noncreature_spells_after_the_saga_leaves() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Elspeth Conquers Death", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Elspeth Conquers Death");
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        let saga_card = card_of(&s, saga);
+        move_card(&mut s, saga_card, ZoneType::Graveyard);
+        next_precombat_main_of(&mut s, 1);
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let ogre = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(1, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, bolt), "{{R}} no longer pays for Bolt");
+        s.set_player_mana_pool(1, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, bolt));
+        s.set_player_mana_pool(1, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            can_cast(&s, ogre),
+            "creature spells cost their printed price"
+        );
+    }
+
+    /// Chapter III returns a creature or planeswalker card and either counter
+    /// kind is the controller's choice for either type.
+    #[test]
+    fn returns_a_creature_with_a_chosen_counter() {
+        for (mode, kind) in [(0, CounterKind::PlusOnePlusOne), (1, CounterKind::Loyalty)] {
+            let mut s =
+                five_color_setup(&["Lightning Bolt", "Elspeth Conquers Death", "Gray Ogre"]);
+            let saga = s.force_permanent_on_battlefield(0, "Elspeth Conquers Death");
+            let dead = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            reach_chapter(&mut s, saga, 3);
+            assert!(s.choose_target(Target::GraveyardCard(dead)));
+            resolve_top(&mut s);
+            choose_mode(&mut s, mode);
+            resolve_everything(&mut s);
+            let back = crate::support::inspect::permanent_of(&s, dead).expect("returned");
+            assert_eq!(counters_of(&s, back, kind), 1);
+        }
+    }
+}
+
+mod kiora_bests_the_sea_god {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{keywords, permanent_named, tapped},
+        play::{reach_chapter, resolve_top, tap},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PlayerId, Target},
+        },
+    };
+
+    #[test]
+    fn chapter_one_makes_a_hexproof_kraken() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Kiora Bests the Sea God"]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        reach_chapter(&mut s, saga, 1);
+        resolve_top(&mut s);
+        let kraken = permanent_named(&s, "Kraken Token");
+        assert!(keywords(&s, kraken).has(Keyword::Hexproof));
+        let _ = set_counters;
+    }
+
+    /// Chapter II taps every nonland permanent, leaves lands alone, and the
+    /// frozen permanents skip exactly one untap step.
+    #[test]
+    fn chapter_two_taps_and_freezes_nonland_permanents() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Kiora Bests the Sea God",
+            "Gray Ogre",
+            "Sol Ring",
+            "Plains",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let plains = s.force_permanent_on_battlefield(1, "Plains");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        tap(&mut s, plains);
+        reach_chapter(&mut s, saga, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        assert!(tapped(&s, ogre) && tapped(&s, ring));
+        assert!(!tapped(&s, mine), "only the target's permanents");
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert!(
+            tapped(&s, ogre) && tapped(&s, ring),
+            "frozen through the untap step"
+        );
+        assert!(!tapped(&s, plains), "the land untaps");
+    }
+
+    /// Chapter III steals any permanent and untaps it.
+    #[test]
+    fn chapter_three_gains_control_and_untaps() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Kiora Bests the Sea God", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        tap(&mut s, ogre);
+        reach_chapter(&mut s, saga, 3);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[ogre].as_ref().unwrap().controller,
+            PlayerId(0)
+        );
+        assert!(!tapped(&s, ogre));
+    }
+}

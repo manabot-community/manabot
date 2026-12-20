@@ -479,3 +479,62 @@ mod summon_sagas {
         assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Exile));
     }
 }
+
+mod summon_ixion {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, counters_of, zone_of},
+        play::{reach_chapter, resolve_top},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    /// Chapter I exiles only until the Saga leaves (CR 610.3).
+    #[test]
+    fn aerospark_exiles_until_the_saga_leaves() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Summon: Ixion", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Ixion");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        reach_chapter(&mut s, saga, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        let saga_card = card_of(&s, saga);
+        move_card(&mut s, saga_card, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
+    /// Chapter II: counters on up to two creatures, then 2 life.
+    #[test]
+    fn counters_on_two_creatures_and_gains_two_life() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Summon: Ixion", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Ixion");
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        reach_chapter(&mut s, saga, 2);
+        assert!(s.choose_target(Target::Permanent(a)));
+        assert!(s.choose_target(Target::Permanent(b)));
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, b, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(s.life(0), 22);
+    }
+
+    /// CR 608.2b: a chapter whose every chosen target became illegal does
+    /// nothing, so no life is gained.
+    #[test]
+    fn fizzles_without_life_when_the_only_target_is_gone() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Summon: Ixion", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Ixion");
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        reach_chapter(&mut s, saga, 3);
+        assert!(s.choose_target(Target::Permanent(a)));
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        let card = card_of(&s, a);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        resolve_top(&mut s);
+        assert_eq!(s.life(0), 20);
+    }
+}

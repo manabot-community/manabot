@@ -3105,3 +3105,61 @@ fn beseech_the_mirror_casts_the_found_card_only_when_bargained_and_small() {
         assert_eq!(zone_of(&s, wanted), Some(expected), "{bargain} {found}");
     }
 }
+
+mod the_huntsmans_redemption {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, keywords, zone_of},
+        play::{reach_chapter, resolve_everything, resolve_top, search_select},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn chapter_one_makes_a_beast() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Huntsman's Redemption"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Huntsman's Redemption");
+        reach_chapter(&mut s, saga, 1);
+        resolve_top(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+    }
+
+    /// Chapter II: sacrificing a creature fetches a creature or basic land.
+    #[test]
+    fn chapter_two_sacrifices_to_search_for_a_creature_or_basic_land() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "The Huntsman's Redemption",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "The Huntsman's Redemption");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        crate::support::play::choose_mode(&mut s, 0);
+        let names = search_select(&mut s, |_| true);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert!(
+            names.iter().all(|n| n == "Gray Ogre" || n == "Forest"),
+            "{names:?}"
+        );
+    }
+
+    /// Chapter III: up to two creatures get +2/+2 and trample.
+    #[test]
+    fn chapter_three_pumps_two_creatures() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Huntsman's Redemption", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Huntsman's Redemption");
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, saga, 3);
+        assert!(s.choose_target(Target::Permanent(a)));
+        assert!(s.choose_target(Target::Permanent(b)));
+        resolve_top(&mut s);
+        assert!(keywords(&s, a).has(Keyword::Trample));
+        assert_eq!(crate::support::inspect::pt_modifications(&s, b), (2, 2));
+        let _ = counters_of;
+    }
+}

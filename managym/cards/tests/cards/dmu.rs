@@ -1799,3 +1799,68 @@ mod anointed_peacekeeper {
         }
     }
 }
+
+mod the_cruelty_of_gix {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{card_of, zone_of},
+        play::{reach_chapter, resolve_everything, resolve_top, search_select, select_card},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Chapter I discards a chosen creature or planeswalker card, never a land.
+    #[test]
+    fn chapter_one_discards_a_chosen_creature_from_the_revealed_hand() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "The Cruelty of Gix",
+            "Gray Ogre",
+            "Plains",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "The Cruelty of Gix");
+        clear_hand(&mut s, 1);
+        let land = force_new_card_in_hand(&mut s, 1, "Plains");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        reach_chapter(&mut s, saga, 1);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        select_card(&mut s, ogre);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    }
+
+    /// Chapter II tutors any card and costs 3 life.
+    #[test]
+    fn chapter_two_searches_for_any_card_and_loses_three_life() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Cruelty of Gix", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Cruelty of Gix");
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        let names = search_select(&mut s, |n| n == "Gray Ogre");
+        assert!(names.iter().any(|n| n == "Gray Ogre"));
+        resolve_everything(&mut s);
+        assert_eq!(s.life(0), 17);
+    }
+
+    /// Chapter III reanimates from any graveyard under your control.
+    #[test]
+    fn chapter_three_reanimates_from_an_opponents_graveyard() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Cruelty of Gix", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Cruelty of Gix");
+        let dead = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        reach_chapter(&mut s, saga, 3);
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, dead), Some(ZoneType::Battlefield));
+        let back = crate::support::inspect::permanent_of(&s, dead).unwrap();
+        assert_eq!(
+            s.game().state.permanents[back].as_ref().unwrap().controller,
+            PlayerId(0)
+        );
+        let _ = card_of;
+    }
+}
