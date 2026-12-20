@@ -1330,3 +1330,110 @@ fn aftermath_analyst_returns_only_your_land_cards_tapped() {
         .battlefield_permanents_named(0, "Aftermath Analyst")
         .is_empty());
 }
+
+/// Analyze the Pollen: collect evidence 8 (CR 701.59a) is an optional
+/// additional cost that widens the search; it never marks the cast kicked.
+mod analyze_the_pollen {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard, Scenario},
+        inspect::{library_card, offer_labels, offered_cards, top_spell, zone_of},
+        play::{cast_card, choose, pay_rest, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    /// Player 0 casts Analyze the Pollen with `graveyard` already in their
+    /// graveyard; returns the spell and the graveyard cards.
+    fn setup(graveyard: &[&str]) -> (Scenario, Vec<managym::state::game_object::ObjectId>) {
+        let mut s = five_color_setup(&[
+            "Analyze the Pollen",
+            "Serra Angel",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Savannah Lions",
+        ]);
+        let cards: Vec<_> = graveyard
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Analyze the Pollen");
+        cast_card(&mut s, spell);
+        (s, cards)
+    }
+
+    fn collect(s: &mut Scenario, evidence: bool) {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(s, |action| match action {
+            Action::PayCost { .. } => evidence,
+            Action::Decline { .. } => !evidence,
+            _ => false,
+        });
+    }
+
+    fn offered_names(s: &Scenario) -> Vec<String> {
+        let mut names: Vec<String> = offer_labels(s)
+            .iter()
+            .filter_map(|label| label.strip_prefix("Select ").map(str::to_string))
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// Without evidence only a basic land card can be found.
+    #[test]
+    fn without_evidence_the_search_finds_only_a_basic_land() {
+        let (mut s, _) = setup(&["Serra Angel", "Gray Ogre"]);
+        collect(&mut s, false);
+        pay_rest(&mut s);
+        assert!(!top_spell(&s).announced_costs.was_evidence_collected());
+        resolve_top(&mut s);
+        let names = offered_names(&s);
+        assert!(!names.is_empty());
+        assert!(
+            names
+                .iter()
+                .all(|name| ["Forest", "Island", "Mountain", "Plains", "Swamp"]
+                    .contains(&name.as_str())),
+            "{names:?}"
+        );
+    }
+
+    /// Collecting evidence exiles graveyard cards worth 8 or more and widens
+    /// the search to a creature or land card; it is not kicker (CR 701.59c).
+    #[test]
+    fn collecting_evidence_exiles_the_graveyard_and_widens_the_search() {
+        let (mut s, grave) = setup(&["Serra Angel", "Gray Ogre"]);
+        collect(&mut s, true);
+        if s.action_space().kind != ActionSpaceKind::PayOrNot {
+            for &card in &grave {
+                select_card(&mut s, card);
+            }
+        }
+        pay_rest(&mut s);
+        let spell = top_spell(&s);
+        assert!(spell.announced_costs.was_evidence_collected());
+        assert!(!spell.announced_costs.has_optional_additional_cost());
+        resolve_top(&mut s);
+        for card in grave {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        let names = offered_names(&s);
+        assert!(names.contains(&"Serra Angel".to_string()), "{names:?}");
+        assert!(names.contains(&"Forest".to_string()), "{names:?}");
+        assert!(!names.contains(&"Lightning Bolt".to_string()), "{names:?}");
+        let found = library_card(&s, 0, "Serra Angel");
+        assert!(offered_cards(&s).contains(&found));
+        select_card(&mut s, found);
+        assert_eq!(zone_of(&s, found), Some(ZoneType::Hand));
+    }
+
+    /// A graveyard worth less than 8 offers no evidence to collect.
+    #[test]
+    fn evidence_is_not_offered_below_its_threshold() {
+        let (s, _) = setup(&["Gray Ogre", "Savannah Lions"]);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    }
+}

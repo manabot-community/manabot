@@ -4750,7 +4750,11 @@ impl AdditionalCost {
             | Self::Multikicker(cost)
             | Self::Squad(cost)
             | Self::FlashSurcharge(cost) => Some(cost),
-            Self::Bargain | Self::Gift(_) | Self::Replicate(_) | Self::Casualty(_) => None,
+            Self::Bargain
+            | Self::CollectEvidence(_)
+            | Self::Gift(_)
+            | Self::Replicate(_)
+            | Self::Casualty(_) => None,
         }
     }
 
@@ -4808,6 +4812,11 @@ pub enum AdditionalCost {
     /// token as you cast this spell." Chosen like kicker, which marks the
     /// spell kicked ("if this spell was bargained").
     Bargain,
+    /// Collect evidence N (CR 701.59a): "As an additional cost to cast this
+    /// spell, you may collect evidence N." Never marks the cast kicked; the
+    /// spell's own "if evidence was collected" reads
+    /// `Condition::EvidenceCollected` (CR 701.59c).
+    CollectEvidence(u16),
     /// Gift (CR 702.174): the caster may promise an opponent a gift as the
     /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
     /// the gift was promised"); the opponent gets it before the spell's other
@@ -5952,6 +5961,7 @@ impl AdditionalCost {
                 ..
             }) => Some(5),
             Self::Bargain => Some(6),
+            Self::CollectEvidence(_) => Some(6),
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
@@ -5985,7 +5995,7 @@ impl AdditionalCost {
             | Self::Squad(cost)
             | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
-            Self::Bargain | Self::Gift(_) | Self::Casualty(_) => false,
+            Self::Bargain | Self::CollectEvidence(_) | Self::Gift(_) | Self::Casualty(_) => false,
         }
     }
 
@@ -6001,6 +6011,7 @@ impl AdditionalCost {
             | Self::Bargain
             | Self::Gift(_) => true,
             Self::FlashSurcharge(_)
+            | Self::CollectEvidence(_)
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)
@@ -6026,6 +6037,7 @@ impl AdditionalCost {
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::FlashSurcharge(_)
+            | Self::CollectEvidence(_)
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)

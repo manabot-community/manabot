@@ -2167,6 +2167,70 @@
     }
   },
   {
+    "key": "mh3.thraben_charm",
+    "scryfall_id": "dd28a646-f38f-4cdf-948c-969cd979e5e6",
+    "name": "Thraben Charm",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": 2,
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              },
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Enchantment"}
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": {"TargetClause": 0},
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": {
+                        "select": "Each",
+                        "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                      },
+                      "to": "Exile"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Thraben Charm deals damage equal to twice the number of creatures you control to target creature.\n• Destroy target enchantment.\n• Exile any number of target players' graveyards."
+  },
+  {
     "key": "mh3.tranquil_landscape",
     "scryfall_id": "113f48b9-a972-4e2c-af95-05ab078e01f2",
     "name": "Tranquil Landscape",

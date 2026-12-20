@@ -36,6 +36,41 @@
     "text_box": "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\n{3}{G}, Sacrifice this creature: Return all land cards from your graveyard to the battlefield tapped."
   },
   {
+    "key": "mkm.analyze_the_pollen",
+    "scryfall_id": "46e8faf9-4230-4bb5-ad2e-b520ab338c35",
+    "name": "Analyze the Pollen",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"CollectEvidence": 8}],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": "EvidenceCollected",
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_types_any": ["Creature", "Land"]},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may collect evidence 8. (Exile cards with total mana value 8 or greater from your graveyard.)\nSearch your library for a basic land card. If evidence was collected, instead search your library for a creature or land card. Reveal that card, put it into your hand, then shuffle."
+  },
+  {
     "key": "mkm.commercial_district",
     "scryfall_id": "bf220c06-3cce-4bdd-aa58-83940c223e9c",
     "name": "Commercial District",

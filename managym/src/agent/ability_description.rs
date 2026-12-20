@@ -1823,6 +1823,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::Kicked => "it was kicked".into(),
         Condition::GiftPromised => "its gift was promised".into(),
         Condition::Bargained => "it was bargained".into(),
+        Condition::EvidenceCollected => "evidence was collected".into(),
         Condition::OffspringPaid => "its offspring cost was paid".into(),
         Condition::SquadPaid => "its squad cost was paid".into(),
         Condition::PaidToward(Toward::Alternative) => {

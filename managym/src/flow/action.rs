@@ -633,6 +633,9 @@ impl Game {
                         AdditionalCost::Bargain => {
                             Some("Bargain: sacrifice an artifact, enchantment or token".into())
                         }
+                        AdditionalCost::CollectEvidence(value) => {
+                            Some(format!("Collect evidence {value}"))
+                        }
                         AdditionalCost::Gift(gift) => {
                             Some(format!("Promise an opponent a gift: {}", gift.name()))
                         }

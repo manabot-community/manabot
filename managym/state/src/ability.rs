@@ -1309,6 +1309,10 @@ pub enum Condition {
     /// artifact, enchantment, or token was sacrificed as it was cast (CR
     /// 702.166b). A copy of a bargained spell is bargained (CR 707.10).
     Bargained,
+    /// Evidence was collected as the spell or the spell that became this
+    /// permanent was cast (CR 701.59c). A copy of such a spell has evidence
+    /// collected (CR 707.10); never `Kicked`.
+    EvidenceCollected,
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -1957,7 +1961,8 @@ impl Condition {
             | Self::OffspringPaid
             | Self::SquadPaid
             | Self::GiftPromised
-            | Self::Bargained => read == ContextRead::SourceCastPayment,
+            | Self::Bargained
+            | Self::EvidenceCollected => read == ContextRead::SourceCastPayment,
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -2052,6 +2057,7 @@ impl Condition {
             | Self::SquadPaid
             | Self::GiftPromised
             | Self::Bargained
+            | Self::EvidenceCollected
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }

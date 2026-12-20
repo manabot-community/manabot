@@ -19,6 +19,7 @@ pub enum AnnouncedPrintedCost {
     Kicker,
     Optional,
     Bargain,
+    CollectEvidence,
     Gift(GiftKind),
     FlashSurcharge,
     Replicate,
@@ -121,6 +122,7 @@ impl AnnouncedCosts {
             AdditionalCost::Entwine(_) => Kind::Entwine,
             AdditionalCost::Optional(_) => Kind::Optional,
             AdditionalCost::Bargain => Kind::Bargain,
+            AdditionalCost::CollectEvidence(_) => Kind::CollectEvidence,
             AdditionalCost::Gift(gift) => Kind::Gift(*gift),
             AdditionalCost::FlashSurcharge(_) => Kind::FlashSurcharge,
             AdditionalCost::AnyNumber(_) => Kind::AnyNumber,
@@ -170,6 +172,11 @@ impl AnnouncedCosts {
 
     pub fn was_optional_paid(&self) -> bool {
         self.count(AnnouncedPrintedCost::Optional) > 0
+    }
+
+    /// CR 701.59c: evidence was collected as the spell was cast.
+    pub fn was_evidence_collected(&self) -> bool {
+        self.count(AnnouncedPrintedCost::CollectEvidence) > 0
     }
 
     pub fn was_bargained(&self) -> bool {

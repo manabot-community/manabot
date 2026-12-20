@@ -5896,3 +5896,45 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
         assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
     }
 }
+
+/// Thraben Charm: damage equal to twice the creatures you control, destroy an
+/// enchantment, or exile any number of target players' graveyards.
+mod thraben_charm {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_card, choose_mode, pay_rest, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Mode 3 with no target exiles nothing; with both players targeted it
+    /// exiles both graveyards (CR 115.1, 608.2c).
+    #[test]
+    fn exiles_each_targeted_players_graveyard() {
+        for (mine, theirs) in [(false, false), (true, false), (true, true)] {
+            let mut s = five_color_setup(&["Thraben Charm", "Gray Ogre", "Savannah Lions"]);
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            let lions = plant_in_graveyard(&mut s, 1, "Savannah Lions");
+            let charm = force_new_card_in_hand(&mut s, 0, "Thraben Charm");
+            cast_card(&mut s, charm);
+            choose_mode(&mut s, 2);
+            if mine {
+                assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+            }
+            if theirs {
+                assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+            }
+            // Any number of targets: declining ends the choice.
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                crate::support::play::choose(&mut s, |action| {
+                    matches!(action, managym::agent::action::Action::Decline { .. })
+                });
+            }
+            pay_rest(&mut s);
+            resolve_top(&mut s);
+            let exiled = |object| zone_of(&s, object) == Some(ZoneType::Exile);
+            assert_eq!(exiled(ogre), mine, "mine");
+            assert_eq!(exiled(lions), theirs, "theirs");
+        }
+    }
+}

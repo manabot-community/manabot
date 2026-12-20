@@ -1445,6 +1445,17 @@ impl Game {
                 Toward::Bargain,
             ));
         }
+        if cast.announced_costs.was_evidence_collected() {
+            if let Some(value) = spell.additional_costs.iter().find_map(|cost| match cost {
+                AdditionalCost::CollectEvidence(value) => Some(*value),
+                _ => None,
+            }) {
+                components.extend(CostComponent::for_cast(
+                    &PaymentCost::CollectEvidence(value),
+                    cast.x,
+                ));
+            }
+        }
         for instance in self.paid_casualty(object, cast) {
             components.push(CostComponent::Sacrifice(instance.cost(), Toward::Casualty));
         }
