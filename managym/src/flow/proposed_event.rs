@@ -6218,13 +6218,16 @@ impl Game {
                             *target = ProposedDamageTarget::Object(dest);
                         } else {
                             *amount -= moved as i32;
-                            pending.split_off.get_or_insert_default().push(ProposedEvent::Damage {
-                                source: *dealer,
-                                amount: moved as i32,
-                                target: ProposedDamageTarget::Object(dest),
-                                combat: *combat,
-                                cant_be_prevented: *cant_be_prevented,
-                            });
+                            pending
+                                .split_off
+                                .get_or_insert_default()
+                                .push(ProposedEvent::Damage {
+                                    source: *dealer,
+                                    amount: moved as i32,
+                                    target: ProposedDamageTarget::Object(dest),
+                                    combat: *combat,
+                                    cant_be_prevented: *cant_be_prevented,
+                                });
                         }
                     }
                 }
