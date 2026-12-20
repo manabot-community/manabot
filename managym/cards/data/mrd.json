@@ -325,6 +325,31 @@
     "text_box": "{T}: Add {C}.\n{T}: Add {U} or {B}. This artifact deals 1 damage to you."
   },
   {
+    "key": "mrd.talisman_of_indulgence",
+    "scryfall_id": "e14011b3-56ce-4b93-833f-d8403809159c",
+    "name": "Talisman of Indulgence",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {B} or {R}. This artifact deals 1 damage to you."
+  },
+  {
     "key": "mrd.talisman_of_progress",
     "scryfall_id": "41ff849e-2439-4690-8aa4-769039b6da4c",
     "name": "Talisman of Progress",

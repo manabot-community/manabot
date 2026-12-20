@@ -153,5 +153,29 @@
       }
     ],
     "text_box": "Destroy up to X target artifacts and/or enchantments. Create twice X 1/1 black and green Pest creature tokens with \"When this token dies, you gain 1 life.\""
+  },
+  {
+    "key": "c21.triplicate_titan",
+    "scryfall_id": "568dd5a6-86f4-4039-87d7-812120c8ab94",
+    "name": "Triplicate Titan",
+    "mana_cost": "{9}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 9,
+    "toughness": 9,
+    "keywords": ["flying", "vigilance", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.golem_3_3_flying", "count": 1},
+            {"effect": "CreateToken", "token": "token.golem_3_3_vigilance", "count": 1},
+            {"effect": "CreateToken", "token": "token.golem_3_3_trample", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance, trample\nWhen this creature dies, create a 3/3 colorless Golem artifact creature token with flying, a 3/3 colorless Golem artifact creature token with vigilance, and a 3/3 colorless Golem artifact creature token with trample."
   }
 ]

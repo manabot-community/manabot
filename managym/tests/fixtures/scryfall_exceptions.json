@@ -58,5 +58,12 @@
       "scryfall": "*",
       "reason": "Creator-set X/X token (CR 111.3). Nissa, Ascended Animist (one #175) sets its base toughness at resolution. tone #7 uses a star placeholder without characteristic-defining text."
     }
+  },
+  "dc2dff97-a68b-497f-a004-1e14ba5116ea": {
+    "name": {
+      "engine": "Gingerbrute",
+      "scryfall": "Gingerbrute Token",
+      "reason": "CR 111.11 / WotC ruling 2026-08-21: Ginger, Queen of Sweets creates a token copy of the card Gingerbrute, which is named \"Gingerbrute\"; Scryfall tfrc #1 appends \" Token\"."
+    }
   }
 }

@@ -2950,6 +2950,111 @@ fn torch_the_tower_does_not_follow_a_bounced_target() {
     assert_eq!(zone_of(&s, again_card), Some(ZoneType::Graveyard));
 }
 
+/// Syr Ginger gains trample, hexproof and haste while an opponent controls a
+/// planeswalker, grows when another artifact of yours dies, and sacrificing
+/// it gains life equal to its (last-known) power.
+#[test]
+fn syr_ginger_conditional_keywords_growth_and_lifegain() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::keywords,
+        play::{activate, cast, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Syr Ginger, the Meal Ender",
+        "Sol Ring",
+        "Disenchant",
+        "Liliana of the Veil",
+    ]);
+    let ginger = s.force_permanent_on_battlefield(0, "Syr Ginger, the Meal Ender");
+    clear_summoning_sickness(&mut s, ginger);
+    assert!(!keywords(&s, ginger).has(Keyword::Hexproof));
+    let walker = s.force_permanent_on_battlefield(1, "Liliana of the Veil");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for kw in [Keyword::Trample, Keyword::Hexproof, Keyword::Haste] {
+        assert!(keywords(&s, ginger).has(kw));
+    }
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ginger).pt(), (4, 2));
+    let before = s.life(0);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ginger, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), before + 4);
+}
+
+/// Ruling 2023-09-01 (CR 608.2h): Syr Ginger's sacrifice gains life equal to
+/// its last-known power, and a power of 0 or less gains none.
+#[test]
+fn syr_ginger_sacrifice_gains_no_life_at_nonpositive_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Syr Ginger, the Meal Ender", "Cryoshatter"]);
+    let ginger = s.force_permanent_on_battlefield(0, "Syr Ginger, the Meal Ender");
+    clear_summoning_sickness(&mut s, ginger);
+    cast(&mut s, "Cryoshatter");
+    assert!(s.choose_target(Target::Permanent(ginger)));
+    settle(&mut s);
+    assert!(s.game().characteristics(ginger).pt().0 <= 0);
+    let before = s.life(0);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ginger, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), before);
+    assert!(s
+        .battlefield_permanents_named(0, "Syr Ginger, the Meal Ender")
+        .is_empty());
+}
+
+/// Only an opponent's planeswalker grants Syr Ginger its keywords, and the
+/// grant ends when that planeswalker leaves.
+#[test]
+fn syr_ginger_keywords_need_an_opposing_planeswalker_on_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::keywords,
+        play::settle,
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let mut s = five_color_setup(&["Syr Ginger, the Meal Ender", "Liliana of the Veil"]);
+    let ginger = s.force_permanent_on_battlefield(0, "Syr Ginger, the Meal Ender");
+    clear_summoning_sickness(&mut s, ginger);
+    let own = s.force_permanent_on_battlefield(0, "Liliana of the Veil");
+    set_counters(&mut s, own, CounterKind::Loyalty, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for kw in [Keyword::Trample, Keyword::Hexproof, Keyword::Haste] {
+        assert!(
+            !keywords(&s, ginger).has(kw),
+            "own planeswalker grants {kw:?}"
+        );
+    }
+    let theirs = s.force_permanent_on_battlefield(1, "Liliana of the Veil");
+    set_counters(&mut s, theirs, CounterKind::Loyalty, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for kw in [Keyword::Trample, Keyword::Hexproof, Keyword::Haste] {
+        assert!(keywords(&s, ginger).has(kw));
+    }
+    let theirs = crate::support::inspect::permanent(&s, theirs).object;
+    s.game_mut().move_object(theirs, ZoneType::Graveyard);
+    settle(&mut s);
+    for kw in [Keyword::Trample, Keyword::Hexproof, Keyword::Haste] {
+        assert!(
+            !keywords(&s, ginger).has(kw),
+            "{kw:?} outlives the planeswalker"
+        );
+    }
+}
+
 /// Beseech the Mirror exiles the searched card face down, then puts it into
 /// the hand unrevealed; only when bargained does it first offer a free cast of
 /// a card with mana value 4 or less (a bigger card still goes to the hand).
