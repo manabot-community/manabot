@@ -1682,6 +1682,31 @@ fn birgi_lets_boast_twice_and_keeps_cast_mana_through_the_turn() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
 
+/// CR 603.3 / 605.1: Birgi's "whenever you cast a spell, add {R}" is a
+/// triggered ability that uses the stack, not a mana ability.
+#[test]
+fn birgi_cast_trigger_waits_on_the_stack_before_adding_mana() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast_card, settle},
+    };
+
+    let mut s = five_color_setup(&["Birgi, God of Storytelling", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Birgi, God of Storytelling");
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast_card(&mut s, giant);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "spell and Birgi trigger");
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "no {{R}} until the trigger resolves"
+    );
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
 /// Cast `front`'s back face from hand with `mana` and return its permanent.
 fn cast_back_face(
     s: &mut crate::support::game::Scenario,
