@@ -1635,3 +1635,80 @@ fn days_undoing_cast_on_an_opponents_turn_does_not_end_it() {
     assert_eq!(s.active_player(), 1);
     assert_eq!(s.current_step(), StepKind::Main);
 }
+
+const KYTHEON: &str = "Kytheon, Hero of Akros";
+const GIDEON: &str = "Gideon, Battle-Forged";
+
+fn kytheon_attacks_with(others: usize) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::attack_with_group,
+    };
+    let mut s = five_color_setup(&[KYTHEON, "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    let kytheon = s.force_permanent_on_battlefield(0, KYTHEON);
+    clear_summoning_sickness(&mut s, kytheon);
+    let mut attackers = vec![kytheon];
+    for _ in 0..others {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        attackers.push(ogre);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    s
+}
+
+/// CR 508.1a: Kytheon and two other declared attackers transform it at end of
+/// combat, returning under its owner's control with Gideon's printed loyalty.
+#[test]
+fn kytheon_transforms_at_end_of_combat_after_two_other_attackers() {
+    use crate::support::{inspect::{counters_of, permanent_named}, play::resolve_top};
+    use managym::state::permanent::CounterKind;
+    let mut s = kytheon_attacks_with(2);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    assert!(s.battlefield_permanents_named(0, KYTHEON).is_empty());
+    let gideon = permanent_named(&s, GIDEON);
+    assert_eq!(counters_of(&s, gideon, CounterKind::Loyalty), 3);
+}
+
+/// Only one other attacker: the intervening "if" is false, so nothing happens.
+#[test]
+fn kytheon_stays_a_creature_with_only_one_other_attacker() {
+    let mut s = kytheon_attacks_with(1);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.battlefield_permanents_named(0, KYTHEON).len(), 1);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+}
+
+/// Gideon's +2 (ruling 2015-07-13): the opponent's creature must attack Gideon
+/// on its controller's next turn, and the requirement does not bind before then.
+#[test]
+fn gideon_battle_forged_makes_a_creature_attack_him_next_turn() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::permanent_named,
+        play::{activate, attack_requirements, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    let mut s = kytheon_attacks_with(2);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    let gideon = permanent_named(&s, GIDEON);
+    activate(&mut s, gideon, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut s);
+    assert_eq!((forced, optional), (vec![ogre], vec![]));
+}

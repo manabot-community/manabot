@@ -2978,6 +2978,7 @@ impl Game {
             return None;
         }
         self.effects_on(attacker)
+            .filter(|effect| effect.duration != crate::state::effect::EffectDuration::ControllersNextTurn)
             .find_map(|effect| effect.modification.required_defender())
     }
 
@@ -3308,6 +3309,19 @@ impl Game {
                         combat.attacked.iter().any(|&object| {
                             self.recorded_object_matches_predicate(object, predicate, asker)
                         })
+                    })
+            }
+            Condition::AttackedThisCombatAtLeast { count, predicate } => {
+                self.state.turn.active_player == controller
+                    && self.state.combat.as_ref().is_some_and(|combat| {
+                        combat
+                            .attacked
+                            .iter()
+                            .filter(|&&object| {
+                                self.recorded_object_matches_predicate(object, predicate, asker)
+                            })
+                            .count()
+                            >= *count
                     })
             }
             Condition::AttackingYou(predicate) => {

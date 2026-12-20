@@ -1224,6 +1224,14 @@ pub enum Condition {
     /// attackers in the current combat phase count, even once removed from
     /// combat (CR 508.4). Reads last known information once they leave.
     AttackedThisCombat(CardPredicate),
+    /// "if [N] or more [quality] attacked this combat": counts objects
+    /// declared as attackers in this combat (CR 508.1a), including ones
+    /// since removed from it; creatures put onto the battlefield attacking
+    /// never count (CR 508.4).
+    AttackedThisCombatAtLeast {
+        count: usize,
+        predicate: CardPredicate,
+    },
     /// "if a [quality] is attacking you": a matching creature's combat
     /// defender is the controller. Attacking your planeswalker or battle is
     /// not attacking you (CR 506.3, 508.1b).
@@ -2001,6 +2009,7 @@ impl Condition {
             | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
+            | Self::AttackedThisCombatAtLeast { .. }
             | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
@@ -2096,6 +2105,7 @@ impl Condition {
                 spell: predicate, ..
             }
             | Self::AttackedThisCombat(predicate)
+            | Self::AttackedThisCombatAtLeast { predicate, .. }
             | Self::AttackingYou(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
@@ -8518,7 +8528,8 @@ impl Effect {
                 ..
             } => match defender.as_ref() {
                 crate::effect::RequiredDefender::Player(who) => f(who),
-                crate::effect::RequiredDefender::Exact(_) => None,
+                crate::effect::RequiredDefender::Object(_)
+                | crate::effect::RequiredDefender::Exact(_) => None,
             },
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }

@@ -533,6 +533,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, EffectDuration;
         EndOfTurn, Indefinite, WhileYouControlSource, UntilYourNextTurn, UntilEndOfYourNextTurn,
         UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
+        ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
         EndOfCombat, WhileYouControlAffected, WhileAttached,
     );

@@ -389,6 +389,156 @@
     "text_box": "Each creature you control gets +3/+3 until end of turn and must be blocked this turn if able."
   },
   {
+    "key": "ori.kytheon_hero_of_akros",
+    "scryfall_id": "249cfc69-062a-43d4-9f09-7a8ba976f899",
+    "name": "Kytheon, Hero of Akros",
+    "mana_cost": "{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "EndOfCombat"},
+          "intervening_if": {
+            "AllOf": [
+              {"if": "AttackedThisCombat", "named": "Kytheon, Hero of Akros"},
+              {
+                "if": "AttackedThisCombatAtLeast",
+                "count": 3,
+                "predicate": {"card_type": "Creature"}
+              }
+            ]
+          },
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {
+              "effect": "Move",
+              "what": "Moved",
+              "to": "Battlefield",
+              "transformed": true,
+              "under": "Owner"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "At end of combat, if Kytheon, Hero of Akros and at least two other creatures attacked this combat, exile Kytheon, then return him to the battlefield transformed under his owner's control.\n{2}{W}: Kytheon gains indestructible until end of turn.",
+    "back_face": {
+      "name": "Gideon, Battle-Forged",
+      "color_override": ["White"],
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Gideon"],
+      "loyalty": 3,
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": 2}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AttackRequirement": {"Object": "This"}},
+                  "duration": "ControllersNextTurn"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": 1}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}},
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["indestructible"]},
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "Untap", "what": "Target"}
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": 0}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddTypes": ["Creature"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddSubtypes": ["Human", "Soldier"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "Replacement": {
+                  "replace": "ModifyDamage",
+                  "source": {"Matching": {}},
+                  "recipient": "This",
+                  "transform": "PreventAll"
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      ],
+      "text_box": "+2: Up to one target creature an opponent controls attacks Gideon, Battle-Forged during its controller's next turn if able.\n+1: Until end of turn, target creature gains indestructible. Untap that creature.\n0: Until end of turn, Gideon, Battle-Forged becomes a 4/4 Human Soldier creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn."
+    }
+  },
+  {
     "key": "ori.pyromancers_goggles",
     "scryfall_id": "1163ce9f-cf22-422e-a4b5-0240b88e2816",
     "name": "Pyromancer's Goggles",

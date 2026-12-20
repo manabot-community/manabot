@@ -656,7 +656,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "Surge" if ty == "AlternativeCost" => Player::SpellsCast.bit(ThisTurn),
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
-            "AttackedThisCombat" => HistoryReads::ATTACKS,
+            "AttackedThisCombat" | "AttackedThisCombatAtLeast" => HistoryReads::ATTACKS,
             "DealtCombatDamageBy" => HistoryReads::COMBAT_HITS,
             "CrewedByThis" => HistoryReads::CREWED,
             "PutCounterOnSourceThisTurn" => HistoryReads::SOURCE_COUNTERS_PUT,

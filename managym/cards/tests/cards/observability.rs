@@ -2216,6 +2216,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
         Condition::SourceDamagedCreatureThisTurn => "Condition::SourceDamagedCreatureThisTurn",
         Condition::AttackedThisCombat(_) => "Condition::AttackedThisCombat",
+        Condition::AttackedThisCombatAtLeast { .. } => "Condition::AttackedThisCombatAtLeast",
         Condition::AttackingYou(_) => "Condition::AttackingYou",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
@@ -2297,6 +2298,10 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::SourceDamagedCreatureThisTurn,
         Condition::AttackedThisCombat(CardPredicate::creature()),
+        Condition::AttackedThisCombatAtLeast {
+            count: 3,
+            predicate: CardPredicate::creature(),
+        },
         Condition::AttackingYou(CardPredicate::creature()),
         Condition::PermanentLeftThisTurn {
             who: Actor::You,

@@ -1593,6 +1593,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "{} attacked this combat",
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
+        Condition::AttackedThisCombatAtLeast { count, predicate } => format!(
+            "{count} or more {}s attacked this combat",
+            predicate_description(predicate, "creature")
+        ),
         Condition::BentAllFourThisTurn => {
             "you've waterbent, earthbent, firebent and airbent this turn".into()
         }
@@ -5206,6 +5210,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
+        EffectDuration::ControllersNextTurn => " during its controller's next turn",
         EffectDuration::YourNextUntapStep => " during your next untap step",
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
@@ -6042,6 +6047,7 @@ fn modification_sentence(
             use crate::state::effect::RequiredDefender;
             let target = match defender.as_ref() {
                 RequiredDefender::Player(selector) => player_description(triggering, selector),
+                RequiredDefender::Object(selector) => selector_description(triggering, selector),
                 RequiredDefender::Exact(_) => "the chosen defender".into(),
             };
             format!("{subject} {} {target} if able{until}", verb("attacks", "attack"))
