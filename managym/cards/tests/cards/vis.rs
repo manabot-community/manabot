@@ -563,5 +563,8 @@ fn squandered_resources_sacrifices_a_land_that_makes_no_mana_for_nothing() {
     }
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Dark Depths").is_empty());
-    assert_eq!(s.game().state.players[0].mana_pool.mana(), &managym::state::mana::Mana::parse("0"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &managym::state::mana::Mana::parse("0")
+    );
 }

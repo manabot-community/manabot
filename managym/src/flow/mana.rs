@@ -5392,40 +5392,40 @@ impl Game {
                         .collect();
                     (!outputs.is_empty()).then_some(outputs)
                 } else if let Some(exile) = chosen.as_ref().filter(|cost| cost.how == How::Exiled) {
-                        // The ordered search commits the exact choice. The supply
-                        // scan only needs distinct possible outputs across payers.
-                        let mut seen = FastHashSet::default();
-                        let outputs: Vec<_> = exile
-                            .candidates
-                            .iter()
-                            .flat_map(|&candidate| {
-                                let mut spent = PaymentReceipt::default();
-                                spent.contribute(
-                                    self.live_permanent(candidate).object,
-                                    How::Exiled,
-                                    Toward::Printed,
-                                );
-                                self.upfront_mana_outputs(
-                                    player,
-                                    Some(source.object),
-                                    output,
-                                    source.chosen.as_deref(),
-                                    spent,
-                                )
-                            })
-                            .filter(|mana| seen.insert(mana.clone()))
-                            .collect();
-                        (!outputs.is_empty()).then_some(outputs)
-                    } else if ability.mana_cost.x > 0 {
-                        // Only the color domain is known until the fork announces X.
-                        reads = None;
-                        let mut frame = EffectFrame::new(player, Vec::new());
-                        frame.bind_source(Some(source.object), Some(source.object));
-                        frame.x = 1;
-                        Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
-                    } else {
-                        mana_output_choices(output)
-                    };
+                    // The ordered search commits the exact choice. The supply
+                    // scan only needs distinct possible outputs across payers.
+                    let mut seen = FastHashSet::default();
+                    let outputs: Vec<_> = exile
+                        .candidates
+                        .iter()
+                        .flat_map(|&candidate| {
+                            let mut spent = PaymentReceipt::default();
+                            spent.contribute(
+                                self.live_permanent(candidate).object,
+                                How::Exiled,
+                                Toward::Printed,
+                            );
+                            self.upfront_mana_outputs(
+                                player,
+                                Some(source.object),
+                                output,
+                                source.chosen.as_deref(),
+                                spent,
+                            )
+                        })
+                        .filter(|mana| seen.insert(mana.clone()))
+                        .collect();
+                    (!outputs.is_empty()).then_some(outputs)
+                } else if ability.mana_cost.x > 0 {
+                    // Only the color domain is known until the fork announces X.
+                    reads = None;
+                    let mut frame = EffectFrame::new(player, Vec::new());
+                    frame.bind_source(Some(source.object), Some(source.object));
+                    frame.x = 1;
+                    Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
+                } else {
+                    mana_output_choices(output)
+                };
                 let Some(mut outputs) = outputs else {
                     continue;
                 };

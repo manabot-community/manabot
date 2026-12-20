@@ -1594,5 +1594,7 @@ fn bitter_reunion_rummages_and_grants_haste() {
     activate(&mut s, reunion, 0);
     settle(&mut s);
     assert!(keywords(&s, ogre).has(Keyword::Haste));
-    assert!(s.battlefield_permanents_named(0, "Bitter Reunion").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Bitter Reunion")
+        .is_empty());
 }

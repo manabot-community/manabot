@@ -1048,7 +1048,11 @@ fn aphemia_the_cacophony_trades_graveyard_enchantments_for_zombies() {
     use crate::support::inspect::{offered_cards, zone_of};
     use crate::support::play::{choose, select_card, settle};
     use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
-    let mut s = five_color_setup(&["Aphemia, the Cacophony", "Aphemia, the Cacophony", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Aphemia, the Cacophony",
+        "Aphemia, the Cacophony",
+        "Gray Ogre",
+    ]);
     s.force_permanent_on_battlefield(0, "Aphemia, the Cacophony");
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let other = plant_in_graveyard(&mut s, 0, "Aphemia, the Cacophony");
@@ -1063,7 +1067,10 @@ fn aphemia_the_cacophony_trades_graveyard_enchantments_for_zombies() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::End);
     crate::support::play::resolve_top(&mut s);
-    assert!(!offered_cards(&s).contains(&ogre), "only enchantment cards qualify");
+    assert!(
+        !offered_cards(&s).contains(&ogre),
+        "only enchantment cards qualify"
+    );
     select_card(&mut s, other);
     settle(&mut s);
     let zombies = s.battlefield_permanents_named(0, "Zombie Token");

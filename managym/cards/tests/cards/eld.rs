@@ -3973,7 +3973,10 @@ fn fires_of_invention_leaves_lands_and_abilities_alone() {
     }
     assert!(can_play_land(&s, ids[2]));
     s.game_mut().scenario_refresh_priority().unwrap();
-    assert!(has_action(&s, |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == brute)));
+    assert!(has_action(
+        &s,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == brute)
+    ));
 }
 
 /// Oracle ruling (2019-10-04): the whole turn counts, including spells cast
@@ -4053,7 +4056,8 @@ fn fires_of_invention_does_not_make_flashback_free() {
 /// costs (Fling's sacrifice), and the mana cost may be paid instead.
 #[test]
 fn fires_of_invention_free_cast_keeps_additional_costs_and_normal_payment() {
-    let mut s = five_color_unfunded_setup(&["Fires of Invention", "Mountain", "Fling", "Gray Ogre"]);
+    let mut s =
+        five_color_unfunded_setup(&["Fires of Invention", "Mountain", "Fling", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Fires of Invention");
     for _ in 0..3 {
         s.force_permanent_on_battlefield(0, "Mountain");
@@ -4068,7 +4072,10 @@ fn fires_of_invention_free_cast_keeps_additional_costs_and_normal_payment() {
     s.game_mut().scenario_refresh_priority().unwrap();
     cast_card(&mut s, fling);
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-    assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })), "mana may be paid instead");
+    assert!(
+        has_action(&s, |a| matches!(a, Action::Decline { .. })),
+        "mana may be paid instead"
+    );
 }
 
 /// `{1}`: can't be blocked this turn except by creatures with haste; once

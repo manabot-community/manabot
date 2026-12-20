@@ -263,14 +263,21 @@ fn calix_copies_only_once_per_turn_across_simultaneous_triggers() {
         play::{attack_with_group, settle},
     };
     use managym::{flow::turn::StepKind, state::game_object::AttachmentTarget};
-    let mut s = five_color_setup(&["Calix, Guided by Fate", "Terrasymbiosis", "Rancor", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Calix, Guided by Fate",
+        "Terrasymbiosis",
+        "Rancor",
+        "Gray Ogre",
+    ]);
     let calix = s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
     s.force_permanent_on_battlefield(0, "Terrasymbiosis");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let rancor = s.force_permanent_on_battlefield(0, "Rancor");
     let donor = card_of(&s, ogre);
-    s.game_mut().state.permanents[rancor].as_mut().unwrap().attached_to =
-        Some(AttachmentTarget::Permanent(donor));
+    s.game_mut().state.permanents[rancor]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(donor));
     clear_summoning_sickness(&mut s, calix);
     clear_summoning_sickness(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);

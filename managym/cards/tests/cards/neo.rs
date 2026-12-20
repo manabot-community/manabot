@@ -2131,7 +2131,9 @@ fn spirited_companion_draws_when_it_enters() {
     let before = hand(&s, 0).len();
     let id = enter_and_settle(&mut s, "Spirited Companion");
     assert_eq!(hand(&s, 0).len(), before + 1);
-    let view = s.game().characteristics(crate::support::inspect::permanent_of(&s, id).unwrap());
+    let view = s
+        .game()
+        .characteristics(crate::support::inspect::permanent_of(&s, id).unwrap());
     assert!(view.is_creature());
     assert_eq!((view.power, view.toughness), (1, 1));
 }

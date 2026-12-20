@@ -92,5 +92,8 @@ fn blood_moon_makes_nonbasic_lands_mountains() {
     s.allow_priority_floats();
     s.game_mut().scenario_refresh_priority().unwrap();
     tap_for_mana(&mut s, deeps);
-    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse("R"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("R")
+    );
 }

@@ -5953,7 +5953,10 @@ fn static_prison_exiles_then_costs_energy_each_turn() {
     let ogre_card = card_of(&s, ogre);
     let forest = s.force_permanent_on_battlefield(1, "Forest");
     enter_until_target(&mut s, "Static Prison");
-    assert!(!s.choose_target(Target::Permanent(forest)), "lands are not targets");
+    assert!(
+        !s.choose_target(Target::Permanent(forest)),
+        "lands are not targets"
+    );
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
@@ -5973,7 +5976,9 @@ fn static_prison_exiles_then_costs_energy_each_turn() {
     s.advance_to_active_step(0, StepKind::Main);
     resolve_top(&mut s);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Static Prison").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Static Prison")
+        .is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
 
