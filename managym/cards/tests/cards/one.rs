@@ -1515,3 +1515,18 @@ fn the_eternal_wanderer_minus_four_has_no_target_with_a_hexproof_creature_presen
     );
     let _ = bogle;
 }
+
+/// Other replacement effects apply to the loyalty counters Vraska enters with.
+#[test]
+fn vraska_betrayals_sting_entering_loyalty_is_doubled_by_doubling_season() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::counters_of,
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Vraska, Betrayal's Sting", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let vraska = enter_battlefield(&mut s, "Vraska, Betrayal's Sting");
+    assert_eq!(counters_of(&s, vraska, CounterKind::Loyalty), 12);
+}

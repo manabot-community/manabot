@@ -1439,3 +1439,14 @@ fn case_of_the_gateway_express_is_unsolved_after_leaving_the_battlefield() {
     let again = permanent_of(&s, object).expect("it re-entered");
     assert!(!solved(&s, again));
 }
+
+/// Solving removes nothing: the solved Case keeps its abilities and still
+/// has its solved static pump active.
+#[test]
+fn case_of_the_gateway_express_keeps_its_abilities_when_solved() {
+    let (s, case) = attack_then_end_step(3, 0);
+    assert!(solved(&s, case));
+    assert!(!s.game().characteristics(case).abilities_lost);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+}
