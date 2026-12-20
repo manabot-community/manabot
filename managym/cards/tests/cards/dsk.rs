@@ -3072,6 +3072,83 @@ fn unable_to_scream_stops_a_manifest_from_turning_face_up_and_ends_with_the_aura
     crate::support::game::set_counters(&mut s, id, CounterKind::PlusOnePlusOne, 1);
     let view = s.game().characteristics(id);
     assert_eq!((view.power, view.toughness), (1, 3));
+    // Removing the Aura restores the turn-up offer (XMage preventFromTurningFaceUpTest).
+    let aura = permanent_named(&s, "Unable to Scream");
+    let aura_object = s.game().permanent_object(aura).expect("aura object");
+    crate::support::game::move_card(&mut s, aura_object, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "2R");
+    assert!(can_turn(&mut s));
+}
+
+/// Unable to Scream layers (CR 613.4b-d): abilities granted later are kept,
+/// base power/toughness effects apply in timestamp order, and modifiers and
+/// counters apply on top of the 0/2 regardless of timestamp.
+mod unable_to_scream_layers {
+    use super::*;
+    use crate::support::play::{activate, cast};
+    use managym::state::game_object::Target;
+
+    fn scream_then(equipment: &str) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre", equipment]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_card_in_hand(0, "Unable to Scream");
+        s.set_player_mana_pool(0, "2RU");
+        cast(&mut s, "Unable to Scream");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        (s, ogre)
+    }
+
+    fn equip(
+        s: &mut Scenario,
+        name: &str,
+        ogre: managym::state::game_object::PermanentId,
+        mana: &str,
+    ) {
+        let gear = s.force_permanent_on_battlefield(0, name);
+        s.set_player_mana_pool(0, mana);
+        activate(s, gear, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(s);
+    }
+
+    #[test]
+    fn abilities_gained_afterward_are_kept() {
+        let (mut s, ogre) = scream_then("Rabbit Battery");
+        assert_eq!(s.game().characteristics(ogre).pt(), (0, 2));
+        equip(&mut s, "Rabbit Battery", ogre, "R");
+        let view = s.game().characteristics(ogre);
+        assert!(view.keywords.has(Keyword::Haste));
+        assert_eq!(view.pt(), (1, 3));
+    }
+
+    #[test]
+    fn base_power_toughness_apply_in_timestamp_order() {
+        // Blade of the Oni equipped first, then Unable to Scream: the later 0/2 wins.
+        let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre", "Blade of the Oni"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        equip(&mut s, "Blade of the Oni", ogre, "2BB");
+        assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+        s.force_card_in_hand(0, "Unable to Scream");
+        s.set_player_mana_pool(0, "2RU");
+        cast(&mut s, "Unable to Scream");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (0, 2));
+
+        // Unable to Scream first, then the Blade: the later 5/5 wins.
+        let (mut s, ogre) = scream_then("Blade of the Oni");
+        equip(&mut s, "Blade of the Oni", ogre, "2BB");
+        assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+    }
+
+    #[test]
+    fn modifiers_and_counters_layer_on_the_base_regardless_of_timestamp() {
+        let (mut s, ogre) = scream_then("Bonesplitter");
+        crate::support::game::set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        equip(&mut s, "Bonesplitter", ogre, "1");
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    }
 }
 
 /// Dissection Tools leaving before its entry trigger resolves still manifests dread.

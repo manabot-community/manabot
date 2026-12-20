@@ -3915,6 +3915,36 @@ fn barbed_spike_makes_and_equips_a_thopter() {
         .is_some());
 }
 
+/// Barbed Spike: one resolution of the enters trigger both creates the Thopter
+/// and attaches, so the next priority window already sees a 2/1 equipped Thopter.
+#[test]
+fn barbed_spike_creates_and_attaches_in_a_single_resolution() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, resolve_top},
+    };
+    let mut s = five_color_setup(&["Barbed Spike"]);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Barbed Spike");
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Thopter Token")
+        .is_empty());
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    let [thopter] = s.battlefield_permanents_named(0, "Thopter Token")[..] else {
+        panic!("one Thopter");
+    };
+    assert_eq!(s.game().characteristics(thopter).pt(), (2, 1));
+    let spike = s.battlefield_permanents_named(0, "Barbed Spike")[0];
+    assert_eq!(
+        permanent(&s, spike).attached_object(),
+        Some(permanent(&s, thopter).object)
+    );
+}
+
 /// Barbed Spike: destroyed before its enters trigger resolves, it still makes
 /// the Thopter, which stays unequipped.
 #[test]

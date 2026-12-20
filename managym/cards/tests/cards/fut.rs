@@ -1310,6 +1310,23 @@ mod sword_of_the_meek {
         assert!(s.game().state.pending_triggers.is_empty());
     }
 
+    /// Ruling: only static abilities count, so a 1/1 entering under an
+    /// Anthem is a 2/2 and does not trigger the Sword.
+    #[test]
+    fn a_one_one_enlarged_by_a_static_ability_does_not_trigger() {
+        let mut s =
+            five_color_setup(&["Sword of the Meek", "Llanowar Elves", "Anthem of Champions"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+        s.force_permanent_on_battlefield(0, "Anthem of Champions");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+        assert_eq!(s.game().characteristics(elves).pt(), (2, 2));
+        assert!(s.game().state.pending_triggers.is_empty());
+        settle(&mut s);
+        assert_eq!(zone_of(&s, sword), Some(ZoneType::Graveyard));
+    }
+
     /// Any creature can be equipped, not just 1/1s; and pumping the entering
     /// 1/1 after the trigger is on the stack does not stop the return/attach.
     #[test]
