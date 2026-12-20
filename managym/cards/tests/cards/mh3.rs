@@ -5921,6 +5921,37 @@ fn birthing_ritual_puts_a_creature_up_to_one_more_than_the_sacrificed_value() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
 }
 
+/// While Birthing Ritual waits on the optional sacrifice, the seven looked-at
+/// cards stay hidden from the opponent (CR 401.5), and the owner's observation
+/// round-trips through its serialized form.
+#[test]
+fn birthing_ritual_suspended_on_the_sacrifice_hides_the_looked_at_cards() {
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Ritual", "Savannah Lions", "Bear Cub", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let top = pin_top(&mut s, &["Gray Ogre", "Bear Cub"]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert!(s.game().state.suspended_decision.is_some());
+    let ids: Vec<i32> = top
+        .iter()
+        .map(|card| s.game().state[*card].id.0 as i32)
+        .collect();
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent
+        .opponent_cards
+        .iter()
+        .all(|card| !ids.contains(&card.id)));
+    assert!(opponent
+        .agent_cards
+        .iter()
+        .all(|card| !ids.contains(&card.id)));
+    let owner = Observation::for_player(s.game(), PlayerId(0));
+    let restored: Observation = serde_json::from_str(&owner.to_json()).unwrap();
+    assert_eq!(restored.to_json(), owner.to_json());
+}
+
 /// Declining the optional sacrifice ("you may sacrifice a creature. If you
 /// do ...", CR 608.2c) offers no creature even one of mana value 0, and the
 /// whole seven go to the bottom; a sacrifice whose limit excludes everything
