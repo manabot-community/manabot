@@ -1526,4 +1526,57 @@ mod renegade_rallier {
         enter_and_settle(&mut s, "Renegade Rallier");
         assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
     }
+
+    /// A land card has mana value 0, each colored symbol counts, and {X} is 0
+    /// in the graveyard; a three-mana card is still out of range.
+    #[test]
+    fn graveyard_mana_value_reads_the_printed_cost() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Plains",
+            "Baleful Strix",
+            "Walking Ballista",
+            "Gray Ogre",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let plains = plant_in_graveyard(&mut s, 0, "Plains");
+        let strix = plant_in_graveyard(&mut s, 0, "Baleful Strix");
+        let ballista = plant_in_graveyard(&mut s, 0, "Walking Ballista");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        enter_until_target(&mut s, "Renegade Rallier");
+        let offered = offered_targets(&s);
+        for card in [plains, strix, ballista] {
+            assert!(offered.contains(&Target::GraveyardCard(card)));
+        }
+        assert!(!offered.contains(&Target::GraveyardCard(ogre)));
+    }
+
+    /// Revolt is a yes-or-no check: two permanents leaving still return one card.
+    #[test]
+    fn revolt_with_two_departures_returns_one_card() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Llanowar Elves",
+            "Baleful Strix",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let second = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let strix = plant_in_graveyard(&mut s, 0, "Baleful Strix");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        bolt(&mut s, second);
+        settle(&mut s);
+        enter_until_target(&mut s, "Renegade Rallier");
+        assert!(s.choose_target(Target::GraveyardCard(elves)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, strix)), Some(ZoneType::Graveyard));
+    }
 }

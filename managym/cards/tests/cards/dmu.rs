@@ -1852,6 +1852,24 @@ mod quirion_beastcaller {
         assert_eq!((plus(&s, ogre), plus(&s, giant)), (1, 1));
     }
 
+    /// Counters are divided on announcement; a target that is gone on
+    /// resolution loses its share and the rest is not redistributed.
+    #[test]
+    fn counters_for_an_illegal_target_are_lost() {
+        let mut s = five_color_setup(&DECK);
+        let caller = s.force_permanent_on_battlefield(0, "Quirion Beastcaller");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        set_counters(&mut s, caller, CounterKind::PlusOnePlusOne, 2);
+        bolt(&mut s, caller);
+        bolt(&mut s, caller);
+        choose_all(&mut s, &[ogre, giant]);
+        bolt(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(plus(&s, ogre), 1);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
     /// With no counters the trigger still goes on the stack, targetless.
     #[test]
     fn death_without_counters_has_nothing_to_divide() {
@@ -1864,6 +1882,11 @@ mod quirion_beastcaller {
     }
 
     fn settle_with_targets(s: &mut Scenario, targets: &[PermanentId]) {
+        choose_all(s, targets);
+        settle(s);
+    }
+
+    fn choose_all(s: &mut Scenario, targets: &[PermanentId]) {
         for _ in 0..20 {
             let offered = crate::support::inspect::offered_targets(s);
             let Some(&t) = targets
@@ -1879,6 +1902,5 @@ mod quirion_beastcaller {
                 break;
             }
         }
-        settle(s);
     }
 }

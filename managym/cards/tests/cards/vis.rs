@@ -535,4 +535,20 @@ mod quirion_ranger {
             "second activation offered"
         );
     }
+
+    /// Any land with the Forest subtype pays the cost, not only one named Forest.
+    #[test]
+    fn a_dual_land_with_the_forest_subtype_can_be_returned() {
+        let mut s = five_color_setup(&["Quirion Ranger", "Bayou", "Gray Ogre"]);
+        put_onto_battlefield(&mut s, 0, "Quirion Ranger");
+        put_onto_battlefield(&mut s, 0, "Bayou");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_named(&mut s, "Quirion Ranger", 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        select_cost_cards(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Bayou").is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
 }

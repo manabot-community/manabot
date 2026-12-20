@@ -1272,4 +1272,16 @@ mod rampaging_ferocidon {
         settle(&mut s);
         s.assert_life(0, 19);
     }
+
+    /// Gaining life is prevented, but the drain's life loss still happens.
+    #[test]
+    fn a_drain_still_makes_the_opponent_lose_life() {
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Siege Rhino"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        clear_hand(&mut s, 0);
+        enter_and_settle(&mut s, "Siege Rhino");
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 19);
+    }
 }

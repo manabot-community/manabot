@@ -819,6 +819,29 @@ mod oltec_matterweaver {
         assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 2);
     }
 
+    /// The copy has the token's original characteristics, not its counters.
+    #[test]
+    fn the_copy_does_not_inherit_counters() {
+        use crate::support::{game::set_counters, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Oltec Matterweaver", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        cast_creature(&mut s, 0);
+        let gnome = s.battlefield_permanents_named(0, "Gnome Token")[0];
+        set_counters(&mut s, gnome, CounterKind::PlusOnePlusOne, 2);
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(gnome)));
+        settle(&mut s);
+        let gnomes = s.battlefield_permanents_named(0, "Gnome Token");
+        assert_eq!(gnomes.len(), 2);
+        let copy = *gnomes.iter().find(|id| **id != gnome).unwrap();
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(s.game().characteristics(copy).pt(), (1, 1));
+        assert_eq!(counters_of(&s, gnome, CounterKind::PlusOnePlusOne), 2);
+    }
+
     /// The trigger resolves before the cast creature spell does.
     #[test]
     fn trigger_resolves_before_the_spell() {
