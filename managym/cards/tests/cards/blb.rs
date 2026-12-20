@@ -4698,3 +4698,105 @@ mod azure_beastbinder {
         assert_eq!(s.life(1), 20, "still blocked, no damage to the player");
     }
 }
+
+mod lumra_bellow_of_the_woods {
+    use crate::support::{
+        game::{five_color_setup, force_lands, pin_library_top, plant_in_graveyard},
+        play::{cast, settle, spend_colorless},
+    };
+
+    const LUMRA: &str = "Lumra, Bellow of the Woods";
+
+    #[test]
+    fn entering_mills_four_then_returns_every_graveyard_land_tapped() {
+        let mut s = five_color_setup(&[LUMRA]);
+        force_lands(&mut s, 0, "Island", 2);
+        plant_in_graveyard(&mut s, 0, "Mountain");
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest", "Forest"]);
+        cast(&mut s, LUMRA);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 4);
+        assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
+        assert_eq!(s.untapped_permanents_named(0, "Forest"), 0);
+        let lumra = s.battlefield_permanents_named(0, LUMRA)[0];
+        let c = s.game().characteristics(lumra);
+        assert_eq!((c.power, c.toughness), (7, 7));
+    }
+
+    /// CR 604.3: a characteristic-defining ability works in every zone.
+    #[test]
+    fn its_power_and_toughness_count_lands_while_in_hand_and_graveyard() {
+        let mut s = five_color_setup(&[LUMRA, LUMRA]);
+        force_lands(&mut s, 0, "Island", 3);
+        let in_hand = crate::support::game::force_new_card_in_hand(&mut s, 0, LUMRA);
+        let in_graveyard = plant_in_graveyard(&mut s, 0, LUMRA);
+        assert_eq!(s.game().object_pt(in_hand), (3, 3));
+        assert_eq!(s.game().object_pt(in_graveyard), (3, 3));
+        force_lands(&mut s, 0, "Forest", 1);
+        assert_eq!(s.game().object_pt(in_hand), (4, 4));
+    }
+}
+
+mod dragonhawk_fates_tempest {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{cast_card, enter_and_settle, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    const DRAGONHAWK: &str = "Dragonhawk, Fate's Tempest";
+
+    /// Dragonhawk and a Craw Wurm are the two creatures with power 4 or
+    /// greater, so two cards are exiled; one is cast, the other burns for 2.
+    #[test]
+    fn exiles_one_card_per_big_creature_and_burns_for_each_still_exiled() {
+        let mut s =
+            five_color_setup(&[DRAGONHAWK, "Craw Wurm", "Gray Ogre", "Hill Giant", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant", "Forest"]);
+        enter_and_settle(&mut s, DRAGONHAWK);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+        assert_eq!(
+            zone_of(&s, top[2]),
+            Some(ZoneType::Library),
+            "Gray Ogre is too small to count"
+        );
+        s.set_player_mana_pool(0, "2R");
+        cast_card(&mut s, top[0]);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s.assert_life(1, 20 - 2);
+    }
+
+    #[test]
+    fn cards_left_exiled_at_the_end_step_each_deal_two() {
+        let mut s = five_color_setup(&[DRAGONHAWK, "Gray Ogre", "Hill Giant"]);
+        pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        enter_and_settle(&mut s, DRAGONHAWK);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s.assert_life(1, 20 - 2);
+    }
+
+    /// Each Dragonhawk's X is fixed as its own ability resolves, and its delayed
+    /// trigger counts only the cards that ability exiled.
+    #[test]
+    fn a_replaced_dragonhawks_delayed_trigger_counts_only_its_own_cards() {
+        let mut s = five_color_setup(&[DRAGONHAWK, "Gray Ogre", "Hill Giant", "Forest"]);
+        pin_top(&mut s, &["Gray Ogre"]);
+        enter_and_settle(&mut s, DRAGONHAWK);
+        pin_top(&mut s, &["Hill Giant", "Forest"]);
+        let second = crate::support::game::force_new_card_in_hand(&mut s, 0, DRAGONHAWK);
+        crate::support::play::move_and_settle(&mut s, second, ZoneType::Battlefield);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        // One card per ability, so 2 damage each; the legend rule leaves one Dragonhawk,
+        // yet both delayed triggers still fire.
+        s.assert_life(1, 20 - 2 - 2);
+    }
+}
