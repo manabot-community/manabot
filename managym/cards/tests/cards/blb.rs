@@ -3830,22 +3830,55 @@ fn rottenmouth_viper_trigger_never_offers_permanents_that_cant_be_sacrificed() {
 
     let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre"]);
     s.game_mut().scenario_clear_hand(PlayerId(1));
-    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let protected = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let legal = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_ne!(protected, legal);
     let ability = StaticAbility::restriction(StaticScope::This, Restriction::CantBeSacrificed);
-    until_end_of_turn(&mut s, ogre, Modification::GrantStatic(Box::new(ability)));
+    until_end_of_turn(
+        &mut s,
+        protected,
+        Modification::GrantStatic(Box::new(ability)),
+    );
     s.game_mut().scenario_refresh_priority().unwrap();
+    let protected_object = s.game().state.permanents[protected]
+        .as_ref()
+        .unwrap()
+        .object;
+    let legal_object = s.game().state.permanents[legal].as_ref().unwrap().object;
     s.set_player_mana_pool(0, "5B");
     let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
     cast_card(&mut s, viper);
     spend_colorless(&mut s);
     resolve_top(&mut s);
     resolve_top(&mut s);
-    settle(&mut s);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
     assert!(
-        s.game().state.permanents[ogre].is_some(),
-        "the protected permanent stays"
+        offered.contains(&legal_object),
+        "a sacrificeable Ogre is offered"
     );
-    s.assert_life(1, 16);
+    assert!(
+        !offered.contains(&protected_object),
+        "the protected Ogre is not offered"
+    );
+    let pick = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { object, .. } if *object == legal_object))
+        .unwrap();
+    s.step_action(pick);
+    settle(&mut s);
+    assert!(s.game().state.permanents[protected].is_some());
+    assert!(s.game().state.permanents[legal].is_none());
+    s.assert_life(1, 20);
 }
 
 /// 2024-07-26 ruling: when the Viper leaves before its trigger resolves, the
