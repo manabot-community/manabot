@@ -1120,14 +1120,17 @@ fn rampaging_raptor_blocked_does_not_damage_the_planeswalker() {
 
 mod invasion_of_gobakhan {
     use crate::support::{
-        game::{clear_summoning_sickness, combat_priority_setup},
+        game::{clear_summoning_sickness, combat_priority_setup, Scenario},
         inspect::counters_of,
-        play::{choose, enter_and_settle, settle},
+        play::{choose, enter_and_settle, pass_until, settle},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         flow::turn::StepKind,
-        state::{game_object::AttackTarget, permanent::CounterKind},
+        state::{
+            game_object::{AttackTarget, ObjectId},
+            permanent::CounterKind,
+        },
     };
 
     const SIEGE: &str = "Invasion of Gobakhan";
@@ -1149,14 +1152,7 @@ mod invasion_of_gobakhan {
         let mut s = combat_priority_setup(&[SIEGE, "Gray Ogre"]);
         let siege_object = enter_and_settle(&mut s, SIEGE);
         let siege = s.game().state.permanent_of(siege_object).unwrap();
-        let bears = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        clear_summoning_sickness(&mut s, bears);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        choose(
-            &mut s,
-            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == bears && *o == siege_object),
-        );
-        settle(&mut s);
+        attack_siege(&mut s, siege_object, "Gray Ogre");
         s.advance_to_active_step(0, StepKind::EndOfCombat);
         assert_eq!(counters_of(&s, siege, CounterKind::Defense), 1);
     }
@@ -1178,25 +1174,40 @@ mod invasion_of_gobakhan {
         ));
     }
 
+    fn attack_siege(s: &mut Scenario, siege_object: ObjectId, creature: &str) {
+        let attacker = s.force_permanent_on_battlefield(0, creature);
+        clear_summoning_sickness(s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(
+            siege_is_attackable(s, siege_object),
+            "the opponent protects it"
+        );
+        choose(
+            s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == attacker && *o == siege_object),
+        );
+        settle(s);
+    }
+
+    fn cast_defeated_siege(s: &mut Scenario) {
+        choose(s, |a| {
+            matches!(
+                a,
+                Action::CastSpell {
+                    profile: managym::state::card::SpellProfile::BackFace,
+                    ..
+                }
+            )
+        });
+        settle(s);
+    }
+
     /// A defeated Siege (CR 310.11): exiled, then offered cast transformed.
-    fn defeated_siege_offer() -> crate::support::game::Scenario {
+    fn defeated_siege_offer() -> Scenario {
         let mut s = combat_priority_setup(&[SIEGE, "Serra Angel"]);
         let siege_object = enter_and_settle(&mut s, SIEGE);
-        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
-        clear_summoning_sickness(&mut s, angel);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        choose(
-            &mut s,
-            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == angel && *o == siege_object),
-        );
-        settle(&mut s);
-        for _ in 0..8 {
-            if s.action_space().kind != ActionSpaceKind::Priority {
-                break;
-            }
-            s.pass_priority();
-        }
-        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        attack_siege(&mut s, siege_object, "Serra Angel");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
         s
     }
 
@@ -1206,16 +1217,7 @@ mod invasion_of_gobakhan {
     #[test]
     fn defeat_casts_the_back_face_free() {
         let mut s = defeated_siege_offer();
-        choose(&mut s, |a| {
-            matches!(
-                a,
-                Action::CastSpell {
-                    profile: managym::state::card::SpellProfile::BackFace,
-                    ..
-                }
-            )
-        });
-        settle(&mut s);
+        cast_defeated_siege(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, ARRAY).len(), 1);
         assert_eq!(s.battlefield_permanents_named(0, SIEGE).len(), 0);
     }
@@ -1270,15 +1272,8 @@ mod invasion_of_gobakhan {
         settle(&mut s);
         let copy = permanent_of(&s, imp).expect("Impersonator entered");
         assert_eq!(counters_of(&s, copy, CounterKind::Defense), 3);
-        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
-        clear_summoning_sickness(&mut s, angel);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        let copy_object = s.game().state.permanents[copy].as_ref().unwrap().object;
-        choose(
-            &mut s,
-            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == angel && *o == copy_object),
-        );
-        settle(&mut s);
+        let copy_object = s.game().permanent_object(copy).unwrap();
+        attack_siege(&mut s, copy_object, "Serra Angel");
         s.advance_to_active_step(0, StepKind::EndOfCombat);
         assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
         assert!(permanent_of(&s, imp).is_none());
@@ -1311,40 +1306,11 @@ mod invasion_of_gobakhan {
         )));
         spend_colorless(&mut s);
         resolve_everything(&mut s);
-        let copy_object = s.game().state.permanents[liberator]
-            .as_ref()
-            .unwrap()
-            .object;
+        let copy_object = s.game().permanent_object(liberator).unwrap();
         assert!(s.game().characteristics(liberator).types.is_battle());
-        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
-        clear_summoning_sickness(&mut s, angel);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        assert!(
-            siege_is_attackable(&mut s, copy_object),
-            "the opponent protects it"
-        );
-        choose(
-            &mut s,
-            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == angel && *o == copy_object),
-        );
-        settle(&mut s);
-        for _ in 0..8 {
-            if s.action_space().kind != ActionSpaceKind::Priority {
-                break;
-            }
-            s.pass_priority();
-        }
-        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
-        choose(&mut s, |a| {
-            matches!(
-                a,
-                Action::CastSpell {
-                    profile: managym::state::card::SpellProfile::BackFace,
-                    ..
-                }
-            )
-        });
-        settle(&mut s);
+        attack_siege(&mut s, copy_object, "Serra Angel");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        cast_defeated_siege(&mut s);
         let back = s.battlefield_permanents_named(0, "Frenzied Trapbreaker");
         assert_eq!(back.len(), 1, "cast again from exile transformed");
     }
@@ -1359,10 +1325,7 @@ mod invasion_of_gobakhan {
         assert_eq!(s.battlefield_permanents_named(0, SIEGE).len(), 0);
     }
 
-    fn siege_is_attackable(
-        s: &mut crate::support::game::Scenario,
-        siege: managym::state::game_object::ObjectId,
-    ) -> bool {
+    fn siege_is_attackable(s: &mut Scenario, siege: ObjectId) -> bool {
         s.action_space().actions.iter().any(|a| {
             matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(o)), .. } if *o == siege)
         })
@@ -1478,7 +1441,7 @@ mod invasion_of_gobakhan {
         use crate::support::game::until_end_of_turn;
         use managym::state::card::CardType;
         use managym::state::effect::Modification;
-        let attacking = |s: &crate::support::game::Scenario, id| {
+        let attacking = |s: &Scenario, id| {
             s.game()
                 .state
                 .combat
@@ -1611,7 +1574,7 @@ mod invasion_of_gobakhan {
     /// owner may then cast it from exile for {2} more.
     #[test]
     fn etb_exiles_a_nonland_card_and_taxes_its_owner_two() {
-        use crate::support::{game::force_new_card_in_hand, inspect::zone_of, play::pass_until};
+        use crate::support::{game::force_new_card_in_hand, inspect::zone_of};
         use managym::state::zone::ZoneType;
         let mut s = combat_priority_setup(&[SIEGE, "Gray Ogre"]);
         let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
@@ -1632,7 +1595,7 @@ mod invasion_of_gobakhan {
                 (o.name == "Gray Ogre" && zone_of(&s, i) == Some(ZoneType::Exile)).then_some(i)
             })
             .expect("the Ogre was exiled");
-        let casts = |s: &mut crate::support::game::Scenario| {
+        let casts = |s: &mut Scenario| {
             s.action_space()
                 .actions
                 .iter()
