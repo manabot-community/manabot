@@ -4196,4 +4196,21 @@ mod dragonhawk_fates_tempest {
         settle(&mut s);
         s.assert_life(1, 20 - 2);
     }
+
+    /// Each Dragonhawk's X is fixed as its own ability resolves, and its delayed
+    /// trigger counts only the cards that ability exiled.
+    #[test]
+    fn a_replaced_dragonhawks_delayed_trigger_counts_only_its_own_cards() {
+        let mut s = five_color_setup(&[DRAGONHAWK, "Gray Ogre", "Hill Giant", "Forest"]);
+        pin_top(&mut s, &["Gray Ogre"]);
+        enter_and_settle(&mut s, DRAGONHAWK);
+        pin_top(&mut s, &["Hill Giant", "Forest"]);
+        let second = crate::support::game::force_new_card_in_hand(&mut s, 0, DRAGONHAWK);
+        crate::support::play::move_and_settle(&mut s, second, ZoneType::Battlefield);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        // One card per ability, so 2 damage each; the legend rule leaves one Dragonhawk,
+        // yet both delayed triggers still fire.
+        s.assert_life(1, 20 - 2 - 2);
+    }
 }

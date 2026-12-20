@@ -895,4 +895,19 @@ mod judith {
             "one point of damage reached a player"
         );
     }
+
+    #[test]
+    fn judith_dying_with_another_nontoken_creature_triggers_for_each() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre", "Wrath of God"]);
+        s.force_permanent_on_battlefield(0, JUDITH);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Wrath of God");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.life(0) + s.life(1),
+            38,
+            "one ping each for Judith and the Ogre"
+        );
+    }
 }
