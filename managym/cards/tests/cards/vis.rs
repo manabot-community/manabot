@@ -700,3 +700,34 @@ fn squandered_resources_sacrifices_a_land_that_makes_no_mana_for_nothing() {
         &managym::state::mana::Mana::parse("0")
     );
 }
+
+/// CR 106.7. A color no sacrificed land could produce ends the payment search
+/// at once, however many lands the sacrifice could take.
+#[test]
+fn squandered_resources_does_not_search_every_land_for_a_color_it_cannot_make() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    use managym::state::player::ManaPayment;
+
+    let lands = ["Forest", "Mountain", "Island"].repeat(8);
+    let names = [
+        &[
+            "Squandered Resources",
+            "Squandered Resources",
+            "Static Prison",
+        ][..],
+        &lands,
+    ]
+    .concat();
+    let mut s = five_color_unfunded_setup(&names);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, "Squandered Resources");
+    s.force_permanent_on_battlefield(0, "Squandered Resources");
+    for land in &lands {
+        s.force_permanent_on_battlefield(0, land);
+    }
+    let prison = force_new_card_in_hand(&mut s, 0, "Static Prison");
+    assert!(!castable(&mut s, prison), "no land makes {{W}}");
+}
