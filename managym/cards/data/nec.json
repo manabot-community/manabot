@@ -125,7 +125,7 @@
     "key": "nec.shorikai_genesis_engine",
     "scryfall_id": "0347cf84-42f5-4674-99de-619b0ae51d62",
     "name": "Shorikai, Genesis Engine",
-    "mana_cost": "{5}",
+    "mana_cost": "{2}{W}{U}",
     "supertypes": ["Legendary"],
     "types": ["Artifact"],
     "subtypes": ["Vehicle"],
@@ -154,7 +154,7 @@
         ]
       }
     ],
-    "text_box": "{1}, {T}: Draw two cards, then discard a card. Create a 1/1 colorless Pilot creature token with \"This creature crews Vehicles as though its power were 2 greater.\"\nCrew 8"
+    "text_box": "{1}, {T}: Draw two cards, then discard a card. Create a 1/1 colorless Pilot creature token with \"This token crews Vehicles as though its power were 2 greater.\"\nCrew 8 (Tap any number of creatures you control with total power 8 or more: This Vehicle becomes an artifact creature until end of turn.)"
   },
   {
     "key": "nec.silkguard",

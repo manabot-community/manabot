@@ -663,7 +663,7 @@
       }
     ],
     "statics": [{"Toxic": 1}, {"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
-    "text_box": "Toxic 1 (Players dealt combat damage by this creature also get a poison counter.)\nSkrelv, Defector Mite can't block.\n{3}{W/P}: Choose a color. Another target creature you control gains toxic 1 and hexproof from the chosen color until end of turn. It can't be blocked by creatures of that color this turn. ({W/P} can be paid with either {W} or 2 life.)"
+    "text_box": "Toxic 1 (Players dealt combat damage by this creature also get a poison counter.)\nSkrelv can't block.\n{W/P}, {T}: Choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can't be blocked by creatures of that color this turn. ({W/P} can be paid with either {W} or 2 life.)"
   },
   {
     "key": "one.thrun_breaker_of_silence",

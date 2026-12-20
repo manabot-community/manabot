@@ -226,8 +226,8 @@
     "mana_cost": "{8}",
     "types": ["Creature", "Artifact"],
     "subtypes": ["Golem"],
-    "power": 6,
-    "toughness": 6,
+    "power": 7,
+    "toughness": 10,
     "abilities": [
       {
         "Triggered": {

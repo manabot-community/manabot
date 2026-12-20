@@ -1237,11 +1237,11 @@
       "The counter is part of the mana ability's effect, so it resolves at once, off the stack (CR 605.1a, 605.3b)."
     ],
     "name": "Twitching Doll",
-    "mana_cost": "{2}{G}",
+    "mana_cost": "{1}{G}",
     "types": ["Creature", "Artifact"],
     "subtypes": ["Spider", "Toy"],
     "power": 2,
-    "toughness": 3,
+    "toughness": 2,
     "activated_abilities": [
       {
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],

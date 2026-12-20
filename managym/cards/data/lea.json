@@ -1301,7 +1301,7 @@
         "condition": {"Not": "SourceTapped"}
       }
     ],
-    "text_box": "As long as Winter Orb is untapped, players can't untap more than one land during their untap steps."
+    "text_box": "As long as this artifact is untapped, players can't untap more than one land during their untap steps."
   },
   {
     "key": "lea.wrath_of_god",

@@ -373,7 +373,7 @@
           {
             "effect": "ChooseOne",
             "options": [
-              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
               [{"effect": "AddMana", "mana": "{G}"}]
             ]
           },
@@ -382,7 +382,7 @@
       }
     ],
     "mana_abilities": [{"mana": "{C}"}],
-    "text_box": "{T}: Add {C}.\n{T}: Add {U} or {G}. This artifact deals 1 damage to you."
+    "text_box": "{T}: Add {C}.\n{T}: Add {R} or {G}. This artifact deals 1 damage to you."
   },
   {
     "key": "mrd.talisman_of_indulgence",
