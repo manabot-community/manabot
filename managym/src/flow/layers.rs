@@ -2772,6 +2772,25 @@ fn build_seed(
         permanent.chosen.as_deref(),
     );
     let mut view = view.into_owned();
+    // CR 702.174b, 707.10: a permanent spell's gift is a printed trigger that
+    // fires only if this permanent was cast with it promised; a stack copy
+    // keeps the original's recipient.
+    if let Some(gift) = source.gift().filter(|_| source.types.is_permanent()) {
+        let player = match permanent
+            .spell_entry
+            .as_deref()
+            .and_then(|s| s.gift_recipient)
+        {
+            Some(recipient) if recipient == controller => PlayerSelector::You,
+            _ => PlayerSelector::EachOpponent,
+        };
+        view.details_mut()
+            .triggered_abilities
+            .push(EffectiveTrigger::printed(
+                source.abilities.len(),
+                Ability::gift_enters(gift, player),
+            ));
+    }
     if !view.triggered_abilities.is_empty() || !view.activated_abilities.is_empty() {
         // The catalog can rule out source-history readers on a shared face.
         // Copies with exceptions and edited faces have their own programs.

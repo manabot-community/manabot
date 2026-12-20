@@ -1392,19 +1392,6 @@
           "intervening_if": "GiftPromised",
           "program": [
             {
-              "effect": "ForPlayer",
-              "player": "EachOpponent",
-              "effects": [{"effect": "DrawCards", "count": 1}]
-            }
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": "GiftPromised",
-          "program": [
-            {
               "effect": "TargetClause",
               "requirement": {
                 "spec": {
