@@ -68,4 +68,5 @@ cohorts! {
     cube_creature_costs => "cube_creature_costs.rs",
     cube_selection => "cube_selection.rs",
     cube_attachments => "cube_attachments.rs",
+    cube_legends => "cube_legends.rs",
 }
