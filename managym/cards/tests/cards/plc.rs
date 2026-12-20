@@ -346,3 +346,104 @@ fn urborg_and_yavimaya_add_a_land_type_to_every_land_on_the_battlefield() {
         assert!(c.has_subtype("Swamp") && c.has_subtype("Forest"));
     }
 }
+
+/// Rulings 2021-03-19 / 2021-06-18: Urborg and Yavimaya type only lands on
+/// the battlefield; land cards elsewhere, and the two cards themselves off
+/// the battlefield, keep their printed types.
+#[test]
+fn urborg_and_yavimaya_type_only_lands_on_the_battlefield() {
+    use crate::support::{game::five_color_setup, inspect::card_of};
+    let mut s = five_color_setup(&[
+        "Urborg, Tomb of Yawgmoth",
+        "Yavimaya, Cradle of Growth",
+        "Island",
+    ]);
+    let hand_island = crate::support::game::move_to_hand(&mut s, "Island");
+    let urborg = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
+    let yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+    let printed = &s.game().state[hand_island];
+    assert!(printed
+        .subtypes
+        .iter()
+        .all(|t| t != "Swamp" && t != "Forest"));
+    for card in [card_of(&s, urborg), card_of(&s, yavimaya)] {
+        let printed = &s.game().state[card];
+        assert!(printed
+            .subtypes
+            .iter()
+            .all(|t| t != "Swamp" && t != "Forest"));
+    }
+}
+
+/// Ruling 2021-03-19: Magus of the Moon sets Urborg to a Mountain without
+/// its abilities, so no land becomes a Swamp, whichever came first.
+#[test]
+fn urborg_loses_its_ability_under_magus_of_the_moon_in_either_order() {
+    use crate::support::game::five_color_setup;
+    for magus_first in [true, false] {
+        let mut s = five_color_setup(&["Urborg, Tomb of Yawgmoth", "Magus of the Moon", "Island"]);
+        let island = s.force_permanent_on_battlefield(1, "Island");
+        let (urborg, _) = if magus_first {
+            let m = s.force_permanent_on_battlefield(0, "Magus of the Moon");
+            (
+                s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth"),
+                m,
+            )
+        } else {
+            let u = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
+            (u, s.force_permanent_on_battlefield(0, "Magus of the Moon"))
+        };
+        assert!(
+            !s.game().characteristics(island).has_subtype("Swamp"),
+            "{magus_first}"
+        );
+        assert!(
+            !s.game().characteristics(urborg).has_subtype("Swamp"),
+            "{magus_first}"
+        );
+        assert!(
+            s.game().characteristics(urborg).has_subtype("Mountain"),
+            "{magus_first}"
+        );
+    }
+}
+
+/// Cranial Insertion 3686#q6: Urborg does not make library lands Swamps, so
+/// Farseek still finds only cards whose printed types include a listed type.
+#[test]
+fn farseek_ignores_urborg_when_searching_the_library() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, offered_cards_with_aliases},
+        play::cast_owned,
+    };
+    let mut s = five_color_setup(&[
+        "Farseek",
+        "Urborg, Tomb of Yawgmoth",
+        "Forest",
+        "Overgrown Tomb",
+    ]);
+    s.force_permanent_on_battlefield(1, "Urborg, Tomb of Yawgmoth");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Farseek");
+    for _ in 0..30 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    let offered = offered_cards_with_aliases(&s);
+    assert!(offered.contains(&library_card(&s, 0, "Overgrown Tomb")));
+    assert!(!offered.contains(&library_card(&s, 0, "Forest")));
+    assert!(!offered.contains(&library_card(&s, 0, "Urborg, Tomb of Yawgmoth")));
+}

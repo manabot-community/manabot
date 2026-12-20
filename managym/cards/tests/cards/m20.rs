@@ -2136,3 +2136,19 @@ fn field_of_the_dead_makes_a_zombie_only_with_seven_distinct_land_names() {
     enter_and_settle(&mut s, "Wastes");
     assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
 }
+
+/// Ruling 2019-07-12: lands sharing a name count once toward the seven.
+#[test]
+fn field_of_the_dead_counts_lands_with_the_same_name_once() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Field of the Dead", "Plains", "Island", "Swamp", "Mountain"]);
+    for name in ["Plains", "Island", "Swamp", "Mountain"] {
+        s.force_permanent_on_battlefield(0, name);
+        s.force_permanent_on_battlefield(0, name);
+    }
+    enter_and_settle(&mut s, "Field of the Dead");
+    assert!(
+        s.battlefield_permanents_named(0, "Zombie Token").is_empty(),
+        "nine lands but only five names"
+    );
+}
