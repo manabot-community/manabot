@@ -1850,15 +1850,17 @@ impl TrackedState {
                 keep
             });
             let links_before = self.state.exile_links.len();
-            let named: Vec<ObjectId> = self.emblem_named_objects().collect();
-            let zones = &self.state.zones;
-            self.state.exile_links.retain(|link| {
-                zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
-                    && (!link.held_by_source()
-                        || zones.zone_of(link.source) == Some(ZoneType::Battlefield)
-                        || named.contains(&link.source)
-                        || still_watched(link.source))
-            });
+            if links_before != 0 {
+                let named: Vec<ObjectId> = self.emblem_named_objects().collect();
+                let zones = &self.state.zones;
+                self.state.exile_links.retain(|link| {
+                    zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
+                        && (!link.held_by_source()
+                            || zones.zone_of(link.source) == Some(ZoneType::Battlefield)
+                            || named.contains(&link.source)
+                            || still_watched(link.source))
+                });
+            }
             if released || self.state.exile_links.len() != links_before {
                 self.note_turn_or_stack_write();
             }
@@ -2931,6 +2933,7 @@ pub struct Game {
     /// skips scanning each hand card's statics for them. Always set for a
     /// closed decklist, whose hidden cards a sampled world may replace.
     pub(crate) pool_morph_or_suspend: bool,
+    pub(crate) pool_has_rooms: bool,
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
@@ -3070,6 +3073,7 @@ impl Game {
             },
             pool_history_reads: self.pool_history_reads,
             pool_morph_or_suspend: self.pool_morph_or_suspend,
+            pool_has_rooms: self.pool_has_rooms,
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
             staged_announced: Default::default(),

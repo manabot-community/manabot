@@ -862,10 +862,16 @@ impl Game {
             !matches!(trigger.event, DelayedTriggerEvent::Leaves { watched, .. } if watched == object)
         });
         // CR 114.4: an emblem naming the source keeps reading what it exiled.
-        let named: Vec<ObjectId> = self.state.emblem_named_objects().collect();
-        self.state.exile_links.retain(|link| {
-            !link.held_by_source() || link.source != object || named.contains(&object)
-        });
+        if !self.state.exile_links.is_empty()
+            && !self
+                .state
+                .emblem_named_objects()
+                .any(|named| named == object)
+        {
+            self.state
+                .exile_links
+                .retain(|link| !link.held_by_source() || link.source != object);
+        }
         policy_history::expire_links(self, id, Some(alias));
 
         if physical_card {

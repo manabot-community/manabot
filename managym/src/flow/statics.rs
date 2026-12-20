@@ -750,6 +750,7 @@ pub(super) struct LayerBoard {
     pub(super) multiple_legends: bool,
     /// Any layered view with the Aura subtype (including an unattached Aura).
     pub(super) has_auras: bool,
+    pub(super) has_battles: bool,
     /// Sagas with chapter abilities, in permanent slot order.
     pub(super) final_chapters: Vec<(PermanentId, u8)>,
 }
@@ -1210,6 +1211,7 @@ impl Game {
             let mut engines = [false; 2];
             let mut legends = 0usize;
             let mut has_auras = false;
+            let mut has_battles = false;
             let mut final_chapters = Vec::new();
             let mut shared_activations = Vec::new();
             for slot in 0..evaluated.len() {
@@ -1298,6 +1300,7 @@ impl Game {
                     }
                 }
                 legends += usize::from(entry.view.is_legendary);
+                has_battles |= entry.view.types.is_battle();
                 if !entry.view.triggered_abilities.is_empty() {
                     if let Some(chapter) = entry.view.final_chapter() {
                         final_chapters.push((id, chapter));
@@ -1408,6 +1411,7 @@ impl Game {
                 engines,
                 multiple_legends: legends >= 2,
                 has_auras,
+                has_battles,
                 final_chapters,
             }
         })
@@ -2293,18 +2297,37 @@ impl Game {
 
     /// What stretches `player`'s per-object activation limits right now.
     pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
-        ActivationLimits {
-            reuse_exhaust: self.exhaust_reuse_available(player),
-            extra_power_up: u8::try_from(
-                self.static_player_rules(player, &Modification::ExtraPowerUpActivation),
-            )
-            .unwrap_or(u8::MAX),
-            extra_boast: self.active_player() == player
-                && self.player_has(player, &Modification::ExtraBoastActivation),
-            power_up_barred: self
-                .player_effects(player)
-                .any(|effect| effect.modification == Modification::CantActivatePowerUp),
+        let active = self.active_player() == player;
+        let exhaust = active && self.state.turn.history[player.0].exhaust_abilities_activated == 0;
+        let mut limits = ActivationLimits::default();
+        for effect in self.player_effects(player) {
+            match effect.modification {
+                Modification::ReuseExhaustOnceEachTurn => limits.reuse_exhaust = exhaust,
+                Modification::ExtraBoastActivation => limits.extra_boast = active,
+                Modification::CantActivatePowerUp => limits.power_up_barred = true,
+                _ => {}
+            }
         }
+        if self.with_layer_board(|board| board.player_modifications[player.0].is_empty()) {
+            return limits;
+        }
+        // Conditions can read the board recursively.
+        let board = self.layer_board();
+        for rule in &board.player_modifications[player.0] {
+            match rule.modification {
+                Modification::ReuseExhaustOnceEachTurn if exhaust && rule.applies(self) => {
+                    limits.reuse_exhaust = true
+                }
+                Modification::ExtraBoastActivation if active && rule.applies(self) => {
+                    limits.extra_boast = true
+                }
+                Modification::ExtraPowerUpActivation if rule.applies(self) => {
+                    limits.extra_power_up = limits.extra_power_up.saturating_add(1)
+                }
+                _ => {}
+            }
+        }
+        limits
     }
 
     /// Read the amount assigned without changing the creature's own power.
@@ -4166,6 +4189,19 @@ mod cache_tests {
         let mut game = opening_game();
         game.play().unwrap();
         game
+    }
+
+    #[test]
+    fn ordinary_entries_leave_the_layer_board_cold() {
+        let mut game = scan_fixture();
+        let seat = PlayerId(0);
+        game.derived.borrow_mut().board = None;
+        for _ in 0..4 {
+            let object = game.prepare_token("token.soldier", seat, None).unwrap();
+            game.state.place_object(object, seat, ZoneType::Battlefield);
+            game.install_permanent(object, seat, Default::default(), 0, false);
+            assert!(game.derived.borrow().board.is_none());
+        }
     }
 
     #[test]

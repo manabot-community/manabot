@@ -992,6 +992,7 @@ impl Game {
                 self.state.invalidate_all();
             }
             self.pool_morph_or_suspend |= printed.may_morph_or_suspend();
+            self.pool_has_rooms |= printed.is_room_card();
         }
         self.state.allocate_unzoned_object(object)
     }
@@ -1796,10 +1797,20 @@ impl Game {
     /// names the entering object (CR 114.4), so its abilities read what that
     /// object exiled even after it leaves.
     fn create_entry_emblems(&mut self, id: PermanentId, object: ObjectId, controller: PlayerId) {
+        // Building layers here for every arrival would rebuild the entire
+        // battlefield between successive entries in a single batch.
+        let printed = self.copiable_printed(object);
+        if !printed
+            .replacement_effects
+            .iter()
+            .any(|effect| matches!(effect, ReplacementEffect::AsEntersCreateEmblem { .. }))
+        {
+            return;
+        }
         // CR 614.12: an object that enters without its abilities makes no emblem.
         let view = self.characteristics(id);
         let emblems: Vec<String> = view
-            .printed_replacements(self.copiable_printed(object))
+            .printed_replacements(printed)
             .iter()
             .filter_map(|effect| match effect {
                 ReplacementEffect::AsEntersCreateEmblem { emblem } => Some(emblem.clone()),
@@ -1962,11 +1973,10 @@ impl Game {
         // invalidate every battlefield characteristic.
         // CR 709.5: a Room permanent keeps its combined card and shows the
         // face its unlocked doors give, not the half it was cast as.
+        // A copy of a Room spell may carry only the chosen half.
         let is_room = to_zone == ZoneType::Battlefield
-            && self.state[object_id]
-                .subtypes
-                .iter()
-                .any(|subtype| subtype == "Room");
+            && (cast_door.is_some() || self.state[object_id].split_halves().is_some())
+            && self.state[object_id].has_subtype("Room");
         if !is_room && !entry.profile.is_front() && entry.shows_profile_in(to_zone) {
             entry.show_profile(&mut self.state[object_id]);
         }

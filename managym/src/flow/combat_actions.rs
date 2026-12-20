@@ -243,25 +243,23 @@ impl Game {
         player: PlayerId,
     ) -> impl Iterator<Item = AttackTarget> + '_ {
         let opponent = self.next_player(player);
-        std::iter::once(AttackTarget::Player(opponent)).chain(
-            self.layer_views(
-                self.iter_battlefield_permanents(opponent)
-                    .chain(self.iter_battlefield_permanents(player)),
-            )
-            .filter_map(move |(id, view)| {
-                let attackable = if view.types.is_battle() {
-                    self.protector(id) == Some(opponent)
-                } else {
-                    view.types.is_planeswalker()
-                        && self.state.permanents[id]
-                            .as_ref()
-                            .is_some_and(|p| p.controller == opponent)
-                };
-                attackable.then(|| {
-                    AttackTarget::Permanent(self.permanent_object(id).expect("battlefield"))
-                })
-            }),
-        )
+        let board = self.layer_board();
+        let battles = board
+            .has_battles
+            .then(|| self.iter_battlefield_permanents(player));
+        let targets = self
+            .iter_battlefield_permanents(opponent)
+            .chain(battles.into_iter().flatten());
+        std::iter::once(AttackTarget::Player(opponent)).chain(targets.filter_map(move |id| {
+            let types = &board.view(id).types;
+            let permanent = self.live_permanent(id);
+            let attackable = if types.is_battle() {
+                permanent.controller == player
+            } else {
+                types.is_planeswalker() && permanent.controller == opponent
+            };
+            attackable.then_some(AttackTarget::Permanent(permanent.object))
+        }))
     }
 
     /// The player protecting this battle (CR 310.8). Gaining control of a

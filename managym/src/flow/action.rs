@@ -1824,7 +1824,17 @@ impl Game {
             }
         }
         if sorcery_timing && !locked {
-            self.append_door_unlocks(player, &mut actions);
+            debug_assert!(
+                self.pool_has_rooms
+                    || !self
+                        .iter_battlefield_permanents(player)
+                        .any(|id| self.state[self.live_permanent(id).object]
+                            .copiable_face()
+                            .is_room_card())
+            );
+            if self.pool_has_rooms {
+                self.append_door_unlocks(player, &mut actions);
+            }
         }
         if let Some(object) = self.take_companion_offer(player) {
             actions.push(Action::TakeCompanion { player, object });
