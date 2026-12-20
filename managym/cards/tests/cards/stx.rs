@@ -2556,3 +2556,37 @@ mod sedgemoor_witch {
         s.assert_life(0, 21);
     }
 }
+
+mod killian_ink_duelist {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::castable_with_pool,
+    };
+
+    const KILLIAN: &str = "Killian, Ink Duelist";
+
+    #[test]
+    fn spells_that_target_a_creature_cost_two_less() {
+        for (killian, pacifism_with_w, divination_with_u) in
+            [(false, false, false), (true, true, false)]
+        {
+            let mut s = five_color_setup(&[KILLIAN, "Pacifism", "Divination", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if killian {
+                s.force_permanent_on_battlefield(0, KILLIAN);
+            }
+            let pacifism = move_to_hand(&mut s, "Pacifism");
+            let divination = move_to_hand(&mut s, "Divination");
+            assert_eq!(
+                castable_with_pool(&mut s, "W", pacifism),
+                pacifism_with_w,
+                "killian={killian}"
+            );
+            assert_eq!(
+                castable_with_pool(&mut s, "U", divination),
+                divination_with_u,
+                "killian={killian}: a spell without a creature target is not reduced"
+            );
+        }
+    }
+}

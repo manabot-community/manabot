@@ -2411,6 +2411,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 (false, false, false, None) if plot => generic,
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
+                (false, true, _, Some(_)) => matching && !floor,
                 (true, _, _, Some(_)) => matching && if own_ability { generic } else { !floor },
                 (false, false, true, Some(target)) => equip && target == "This" && generic,
                 _ => false,

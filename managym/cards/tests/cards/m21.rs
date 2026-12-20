@@ -1197,3 +1197,40 @@ fn gadrak_stays_attacking_after_the_artifacts_leave() {
     s.advance_to_step(StepKind::End);
     s.assert_life(1, 15);
 }
+
+mod jolrael_mwonvuli_recluse {
+    use super::*;
+    use crate::support::game::clear_hand;
+    use crate::support::play::resolve_top;
+
+    const JOLRAEL: &str = "Jolrael, Mwonvuli Recluse";
+
+    #[test]
+    fn second_card_drawn_each_turn_makes_one_cat() {
+        let mut s = five_color_setup(&[JOLRAEL, "Divination"]);
+        s.force_permanent_on_battlefield(0, JOLRAEL);
+        cast(&mut s, "Divination");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 1);
+    }
+
+    #[test]
+    fn activation_sets_base_power_and_toughness_to_hand_size() {
+        let mut s = five_color_setup(&[JOLRAEL, "Gray Ogre"]);
+        let jolrael = s.force_permanent_on_battlefield(0, JOLRAEL);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        for _ in 0..3 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        activate(&mut s, jolrael, 0);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        for id in [jolrael, ogre] {
+            let c = s.game().characteristics(id);
+            assert_eq!((c.power, c.toughness), (3, 3));
+        }
+    }
+}

@@ -655,6 +655,64 @@
     "text_box": "Whenever you tap a Forest for mana, add an additional {G}.\n+1: Put three +1/+1 counters on up to one target noncreature land you control. Untap it. It becomes a 0/0 Elemental creature with vigilance and haste that's still a land.\n−8: You get an emblem with \"Lands you control have indestructible.\" Search your library for any number of Forest cards, put them onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "war.niv_mizzet_reborn",
+    "scryfall_id": "56a2609d-b535-400b-81d9-72989a33c70f",
+    "name": "Niv-Mizzet Reborn",
+    "mana_cost": "{W}{U}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Avatar"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Reveal", "what": {"LibraryTop": 10}},
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 10},
+              "slots": [
+                {"min_colors": 2, "none_of": [{"colors_any": ["Black", "Red", "Green"]}]},
+                {"min_colors": 2, "none_of": [{"colors_any": ["Blue", "Red", "Green"]}]},
+                {"min_colors": 2, "none_of": [{"colors_any": ["Blue", "Black", "Green"]}]},
+                {"min_colors": 2, "none_of": [{"colors_any": ["Blue", "Black", "Red"]}]},
+                {"min_colors": 2, "none_of": [{"colors_any": ["White", "Red", "Green"]}]},
+                {"min_colors": 2, "none_of": [{"colors_any": ["White", "Black", "Green"]}]},
+                {"min_colors": 2, "none_of": [{"colors_any": ["White", "Black", "Red"]}]},
+                {"min_colors": 2, "none_of": [{"colors_any": ["White", "Blue", "Green"]}]},
+                {"min_colors": 2, "none_of": [{"colors_any": ["White", "Blue", "Red"]}]},
+                {"min_colors": 2, "none_of": [{"colors_any": ["White", "Blue", "Black"]}]}
+              ],
+              "min": 99,
+              "max": 10,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ],
+              "if_declined": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen Niv-Mizzet enters, reveal the top ten cards of your library. For each color pair, choose a card that's exactly those colors from among them. Put the chosen cards into your hand and the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "war.paradise_druid",
     "scryfall_id": "6ed8d9e7-cdad-450d-8329-fa653d387a63",
     "name": "Paradise Druid",

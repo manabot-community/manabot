@@ -2470,3 +2470,43 @@ fn feather_exiles_a_multi_target_spell_if_one_target_is_your_creature() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Hand));
 }
+
+mod niv_mizzet_reborn {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::hand,
+        play::{cast, settle, spend_colorless},
+    };
+
+    #[test]
+    fn takes_one_card_for_each_exact_color_pair_and_bottoms_the_rest() {
+        let mut s = five_color_setup(&[
+            "Niv-Mizzet Reborn",
+            "Dovin's Veto",
+            "Soul Manipulation",
+            "Fight to the Death",
+            "Mortify",
+            "Gray Ogre",
+        ]);
+        pin_library_top(
+            &mut s,
+            0,
+            &[
+                "Dovin's Veto",
+                "Soul Manipulation",
+                "Fight to the Death",
+                "Mortify",
+                "Gray Ogre",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+            ],
+        );
+        cast(&mut s, "Niv-Mizzet Reborn");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 4);
+    }
+}

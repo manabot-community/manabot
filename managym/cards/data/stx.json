@@ -605,6 +605,27 @@
     "text_box": "Igneous Inspiration deals 3 damage to any target.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.killian_ink_duelist",
+    "scryfall_id": "23ef4f09-2aa1-4a03-b2e2-66d1522f1e46",
+    "name": "Killian, Ink Duelist",
+    "mana_cost": "{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink", "menace"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "Any"},
+        "target": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Lifelink\nMenace (This creature can't be blocked except by two or more creatures.)\nSpells you cast that target a creature cost {2} less to cast."
+  },
+  {
     "key": "stx.lorehold_command",
     "scryfall_id": "e4f0885f-1049-4a19-853d-f4e6d4bec29e",
     "name": "Lorehold Command",

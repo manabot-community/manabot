@@ -4125,3 +4125,29 @@ mod kitsa_otterball_elite {
         assert_eq!(s.life(1), 14);
     }
 }
+
+mod lumra_bellow_of_the_woods {
+    use crate::support::{
+        game::{five_color_setup, force_lands, pin_library_top, plant_in_graveyard},
+        play::{cast, settle, spend_colorless},
+    };
+
+    const LUMRA: &str = "Lumra, Bellow of the Woods";
+
+    #[test]
+    fn entering_mills_four_then_returns_every_graveyard_land_tapped() {
+        let mut s = five_color_setup(&[LUMRA]);
+        force_lands(&mut s, 0, "Island", 2);
+        plant_in_graveyard(&mut s, 0, "Mountain");
+        pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest", "Forest"]);
+        cast(&mut s, LUMRA);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 4);
+        assert_eq!(s.battlefield_permanents_named(0, "Mountain").len(), 1);
+        assert_eq!(s.untapped_permanents_named(0, "Forest"), 0);
+        let lumra = s.battlefield_permanents_named(0, LUMRA)[0];
+        let c = s.game().characteristics(lumra);
+        assert_eq!((c.power, c.toughness), (7, 7));
+    }
+}
