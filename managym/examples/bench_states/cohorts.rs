@@ -64,4 +64,5 @@ cohorts! {
     cube_exile => "cube_exile.rs",
     cube_events => "cube_events.rs",
     cube_copies => "cube_copies.rs",
+    cube_utility_lands => "cube_utility_lands.rs",
 }
