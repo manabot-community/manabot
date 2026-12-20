@@ -3261,6 +3261,19 @@ impl Game {
                 .state
                 .monarch
                 .is_some_and(|monarch| who.includes(controller, monarch)),
+            Condition::AttachedControllerIsMonarch => {
+                self.state.monarch.is_some_and(|monarch| {
+                    source_permanent()
+                        .and_then(|source| source.attached_to)
+                        .and_then(|host| match host {
+                            crate::state::game_object::AttachmentTarget::Permanent(object) => {
+                                self.lookup_current_permanent(object).ok()
+                            }
+                            _ => None,
+                        })
+                        .is_some_and(|host| self.live_permanent(host).controller == monarch)
+                })
+            }
             Condition::HasMaxSpeed => {
                 self.state.players[controller.0].speed >= crate::state::player::MAX_SPEED
             }

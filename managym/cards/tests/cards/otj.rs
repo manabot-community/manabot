@@ -2101,7 +2101,11 @@ fn assimilation_aegis_copies_exiled_creature_while_attached() {
     cast_card(&mut s, disenchant);
     assert!(s.choose_target(Target::Permanent(aegis)));
     settle(&mut s);
-    assert_eq!(observed(&s, giant).power, 3, "host reverts when the Aegis dies");
+    assert_eq!(
+        observed(&s, giant).power,
+        3,
+        "host reverts when the Aegis dies"
+    );
     assert_eq!(
         s.battlefield_permanents_named(1, "Craw Wurm").len(),
         1,

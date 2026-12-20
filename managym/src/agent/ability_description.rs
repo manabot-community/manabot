@@ -1210,6 +1210,7 @@ fn attack_with_defender(
     match (attacked, attacked_kind) {
         (Actor::AnyPlayer, AttackedKind::Any) => attack,
         (Actor::AnyPlayer, AttackedKind::Monarch) => format!("{attack} the monarch"),
+        (_, AttackedKind::EnchantedPlayer) => format!("{attack} enchanted player"),
         (Actor::You, AttackedKind::Monarch) => format!("{attack} you while you're the monarch"),
         (Actor::Opponent, AttackedKind::Monarch) => {
             format!("{attack} an opponent who is the monarch")
@@ -1512,6 +1513,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::Monarch {
             who: Actor::AnyPlayer,
         } => "a player is the monarch".into(),
+        Condition::AttachedControllerIsMonarch => "that player is the monarch".into(),
         Condition::HasMaxSpeed => "your speed is 4".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
@@ -4994,6 +4996,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         GainLife { who: PlayerSelector::You, amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { who: PlayerSelector::You, amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
         GainLife { who, amount } => format!("{} gains {} life", capitalized(player_description(triggering, who)), value_description(triggering, amount)),
+        AttachToPlayer { player } => format!("Attach this Aura to {}", player_description(triggering, player)),
         BecomeMonarch { player: PlayerSelector::You } => "Become the monarch".into(),
         BecomeMonarch { player } => format!("{} becomes the monarch", player_description(triggering, player)),
         ChangeSpeed { player, delta, .. } if *delta >= 0 => format!("Increase {} speed by {delta}", possessive(&player_description(triggering, player))),

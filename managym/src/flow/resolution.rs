@@ -7007,6 +7007,11 @@ impl Game {
                 self.enter_room(frame.controller, *dungeon, *room);
                 None
             }
+            Effect::AttachToPlayer { player } => {
+                let who = self.selected_player(player, frame)?;
+                self.attach_source_to_player(frame, who);
+                None
+            }
             Effect::BecomeMonarch { player } => {
                 let who = self.selected_player(player, frame)?;
                 frame.batch = self.become_monarch(who);

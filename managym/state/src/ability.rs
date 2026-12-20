@@ -1450,6 +1450,9 @@ pub enum Condition {
     Monarch {
         who: Actor,
     },
+    /// "unless that player is the monarch" for the controller of the
+    /// permanent the source is attached to (CR 726.1, 303.4).
+    AttachedControllerIsMonarch,
 }
 
 /// "You've cast" serializes as its predicate alone, so definitions keep their
@@ -1656,6 +1659,8 @@ pub enum AttackedKind {
     Any,
     /// Only the player who is monarch at declaration (CR 508.3a, 726.1).
     Monarch,
+    /// Only the player the source Aura enchants (CR 508.3a, 303.4).
+    EnchantedPlayer,
 }
 
 impl AttackedKind {
@@ -1997,6 +2002,7 @@ impl Condition {
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
             | Self::Monarch { .. }
+            | Self::AttachedControllerIsMonarch
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
@@ -2103,6 +2109,7 @@ impl Condition {
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
             | Self::Monarch { .. }
+            | Self::AttachedControllerIsMonarch
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
@@ -5919,6 +5926,12 @@ pub enum Effect {
         who: PlayerSelector,
         amount: EffectValue,
     },
+    /// "Attach this Aura to [player]" without targeting (CR 303.4d, 701.3a):
+    /// the source Aura moves to `player` if it can enchant them, ignoring
+    /// hexproof; attaching to its current player does nothing (CR 701.3b).
+    AttachToPlayer {
+        player: PlayerSelector,
+    },
     /// CR 726.3
     BecomeMonarch {
         #[author(default = PlayerSelector::You)]
@@ -7854,6 +7867,7 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::BecomeMonarch { .. }
+            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8045,6 +8059,7 @@ impl Effect {
             | Self::RestoreController(_)
             | Self::BindColor { .. }
             | Self::BecomeMonarch { .. }
+            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8241,6 +8256,7 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::BecomeMonarch { .. }
+            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8432,6 +8448,7 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::BecomeMonarch { .. }
+            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8483,6 +8500,7 @@ impl Effect {
             | Self::GainLife { who, .. }
             | Self::SetLifeTotal { who, .. }
             | Self::BecomeMonarch { player: who, .. }
+            | Self::AttachToPlayer { player: who, .. }
             | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
@@ -8918,6 +8936,7 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::BecomeMonarch { .. }
+            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }

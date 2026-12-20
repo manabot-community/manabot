@@ -987,6 +987,7 @@ macro_rules! effect_variants {
 
 effect_variants! {
     Cloak,
+    AttachToPlayer,
     CreateTokenCopy,
     ExileMeldPair,
     MeldExiled,
@@ -1654,6 +1655,9 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::take_extra_turn(),
         Effect::Cloak,
+        Effect::AttachToPlayer {
+            player: PlayerSelector::TriggeringPlayer,
+        },
         Effect::BecomeMonarch {
             player: PlayerSelector::You,
         },
@@ -2200,6 +2204,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::HasCitysBlessing => "Condition::HasCitysBlessing",
         Condition::Monarch { .. } => "Condition::Monarch",
+        Condition::AttachedControllerIsMonarch => "Condition::AttachedControllerIsMonarch",
         Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
         Condition::CompletedDungeon => "Condition::CompletedDungeon",
         Condition::DayNight(_) => "Condition::DayNight",
@@ -2278,6 +2283,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::HasEnduringStory,
         Condition::HasCitysBlessing,
         Condition::Monarch { who: Actor::You },
+        Condition::AttachedControllerIsMonarch,
         Condition::HasMaxSpeed,
         Condition::CompletedDungeon,
         Condition::DayNight(DayNight::Day),
@@ -3605,6 +3611,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         AttackedKind::Player,
         AttackedKind::PlayerOrPlaneswalker,
         AttackedKind::Monarch,
+        AttackedKind::EnchantedPlayer,
     ] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::Remembered,

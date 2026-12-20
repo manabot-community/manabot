@@ -2150,6 +2150,9 @@ impl Game {
                     (AttackedKind::Monarch, AttackTarget::Player(player)) => {
                         self.state.monarch == Some(player)
                     }
+                    (AttackedKind::EnchantedPlayer, AttackTarget::Player(player)) => {
+                        self.enchanted_player(source_object) == Some(player)
+                    }
                     (
                         AttackedKind::Player | AttackedKind::PlayerOrPlaneswalker,
                         AttackTarget::Player(_),
@@ -2921,7 +2924,8 @@ impl Game {
             GameEvent::PermanentTurnedFaceUp { permanent } => self.state.permanents[*permanent]
                 .as_ref()
                 .map(|p| p.controller),
-            GameEvent::AttackersUnblocked { player, .. } => Some(*player),
+            GameEvent::AttackersUnblocked { player, .. }
+            | GameEvent::AttackersDeclared { player, .. } => Some(*player),
             GameEvent::BlocksAssigned(_) => match member {
                 TriggerMember::Combatant(id) => {
                     self.state.permanents[*id].as_ref().map(|p| p.controller)
