@@ -5950,3 +5950,41 @@ fn spymasters_vault_connives_for_each_creature_that_died_this_turn() {
         "no creature died: X is 0"
     );
 }
+
+/// Ruling 2024-06-07 (CR 701.50): with X > 0 the Vault's connive draws, then
+/// discards, then adds counters in one resolution; the nonland discard grants a
+/// counter and no player gets priority in between.
+#[test]
+fn spymasters_vault_connive_draws_discards_and_counts_atomically() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, move_card, pin_top},
+        inspect::{counters_of, hand},
+        play::activate,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Hill Giant", "Elixir"]);
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, vault);
+    let giant_object = s.game().state.permanents[giant].as_ref().unwrap().object;
+    move_card(&mut s, giant_object, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "B");
+    pin_top(&mut s, &["Elixir"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(hand(&s, 0).len(), 1, "drew before discarding");
+    s.step_action(0);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(hand(&s, 0).is_empty());
+}

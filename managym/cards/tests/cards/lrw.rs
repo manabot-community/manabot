@@ -1301,3 +1301,44 @@ fn shelldock_isle_is_enabled_by_the_opponents_small_library() {
     crate::support::play::settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
 }
+
+/// Hideaway 4 reminder text: look at the top four, exile one face down, put the
+/// rest on the bottom of the library. The opponent never sees the exiled card.
+#[test]
+fn shelldock_isle_hideaway_exiles_one_face_down_and_bottoms_the_other_three() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library, library_card, now, zone_of},
+        play::{pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir"]);
+    let top = pin_top(&mut s, &["Forest", "Gray Ogre", "Elixir", "Gray Ogre"]);
+    let entered = library_card(&s, 0, "Shelldock Isle");
+    move_card(&mut s, entered, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+    let bottom: Vec<_> = library(&s, 0).iter().take(3).copied().collect();
+    for other in &top[1..] {
+        assert!(
+            bottom.contains(&now(&s, *other)),
+            "unchosen card goes to the library bottom"
+        );
+    }
+    let id = s.game().state[now(&s, top[0])].id.0 as i32;
+    let shown = |viewer: usize| {
+        let view = Observation::for_player(s.game(), PlayerId(viewer));
+        view.agent_cards
+            .iter()
+            .chain(&view.opponent_cards)
+            .find(|card| card.id == id)
+            .map(|card| card.face_down)
+    };
+    assert_ne!(shown(1), Some(false), "opponent never sees the hidden card");
+}
