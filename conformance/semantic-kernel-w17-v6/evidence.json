@@ -76,7 +76,7 @@
       "commands": 153,
       "outcome": "terminal",
       "final_state_hash": "v61:af5b694f29384ada183caeb065242cd1519bb19b72f538d22664ac014fe79dc2",
-      "trace_sha256": "0631405fb71cf0aaa3b8aaf7e7fa455824ef49df0ec702405476ddf65d761852"
+      "trace_sha256": "ce850b9e7a5d06247b880180343e227ef89dca376978b7181dadf27531b023e3"
     },
     {
       "case_id": "sacrifice-163",
@@ -84,7 +84,7 @@
       "commands": 327,
       "outcome": "terminal",
       "final_state_hash": "v61:9480a5fcf985197ed409281f45da2740aa5b6aa539d3c75292a9ce18c0b82e27",
-      "trace_sha256": "131984e70e62faf76da2f624362d22131341647cfb13b2c046acdd5546fccc12"
+      "trace_sha256": "1af011f628f0047fec987946f2f20467cecb364a57ae08cf9b828fb20269234d"
     },
     {
       "case_id": "temur-163",
@@ -116,7 +116,7 @@
       "commands": 200,
       "outcome": "terminal",
       "final_state_hash": "v61:81caa7bc19fd166df49566ebf5f41b4c5d973025d176ae3c7a80ce69adb7fe20",
-      "trace_sha256": "1c607efbfd26715269dc007b1c08c8b7039959fc5a132d3b5732a7d5709915c1"
+      "trace_sha256": "cb6e58fc8249b2672193df62fbd06b3470a5b6ffec78855af46ce1bf44365c13"
     }
   ],
   "exercised_prompt_kinds": [
