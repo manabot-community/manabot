@@ -1337,14 +1337,12 @@ fn skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player() {
         inspect::has_action,
         play::{attack_with, choose, settle},
     };
-    use managym::{
-        agent::action::Action,
-        flow::turn::StepKind,
-        state::permanent::CounterKind,
-    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
     macro_rules! poison {
         ($s:expr, $p:expr) => {
-            $s.game().state.players[$p].counters.get(CounterKind::Poison)
+            $s.game().state.players[$p]
+                .counters
+                .get(CounterKind::Poison)
         };
     }
 
@@ -1357,12 +1355,17 @@ fn skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player() {
         attack_with(&mut s, skrelv);
         s.advance_to_active_step(0, StepKind::DeclareBlockers);
         if blocked {
-            choose(&mut s, |a| {
-                matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == ogre)
-            });
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == ogre),
+            );
         }
         s.advance_to_active_step(0, StepKind::PostcombatMain);
-        assert_eq!(poison!(s, 1), if blocked { 0 } else { 1 }, "blocked {blocked}");
+        assert_eq!(
+            poison!(s, 1),
+            if blocked { 0 } else { 1 },
+            "blocked {blocked}"
+        );
         s.assert_life(1, if blocked { 20 } else { 19 });
         assert_eq!(poison!(s, 0), 0);
     }
@@ -1379,4 +1382,53 @@ fn skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player() {
     assert!(!has_action(&s, |a| {
         matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == skrelv)
     }));
+}
+
+/// Skrelv's ability grants toxic 1 to another creature you control each time
+/// it resolves (CR 702.164b: toxic instances stack), and the chosen color
+/// stops creatures of that color from blocking it (CR 509.1b).
+#[test]
+fn skrelv_defector_mite_ability_stacks_toxic_and_restricts_blockers_by_chosen_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::has_action,
+        play::{activate, attack_with, choose_entry_value, pay_rest, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+
+    for (color, ogre_can_block) in [("Red", false), ("White", true)] {
+        let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+        let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+        let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ally);
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for _ in 0..2 {
+            activate(&mut s, skrelv, 0);
+            s.choose_target_named("Gray Ogre");
+            pay_rest(&mut s);
+            s.pass_priority();
+            s.pass_priority();
+            choose_entry_value(&mut s, color);
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ally);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        assert_eq!(
+            has_action(&s, |a| matches!(
+                a,
+                Action::DeclareBlocker { blocker: b, attacker: Some(_), .. } if *b == blocker
+            )),
+            ogre_can_block,
+            "{color}"
+        );
+        if !ogre_can_block {
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            assert_eq!(
+                s.game().state.players[1].counters.get(CounterKind::Poison),
+                2
+            );
+            s.assert_life(1, 18);
+        }
+    }
 }
