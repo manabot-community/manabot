@@ -1,0 +1,54 @@
+//! Tests for cards filed in `data/trc.json`, in card order.
+
+mod voq_torchbearer {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{keywords, zone_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{card::Keyword, zone::ZoneType};
+
+    const VOQ: &str = "Voq, Torchbearer";
+
+    #[test]
+    fn copies_a_graveyard_creature_and_adds_klingon_spy_and_menace() {
+        let mut s = five_color_setup(&[VOQ, "Craw Wurm"]);
+        let wurm = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+        s.set_player_mana_pool(0, "3B");
+        cast(&mut s, VOQ);
+        resolve_top(&mut s);
+        assert!(s.choose_target(managym::state::game_object::Target::GraveyardCard(wurm)));
+        settle(&mut s);
+        let voq = s.battlefield_permanents_named(0, "Craw Wurm");
+        assert_eq!(voq.len(), 1, "Voq entered as a Craw Wurm");
+        let c = s.game().characteristics(voq[0]);
+        assert_eq!((c.power, c.toughness), (6, 4));
+        for subtype in ["Wurm", "Klingon", "Spy"] {
+            assert!(c.subtypes.iter().any(|t| t == subtype), "{subtype}");
+        }
+        assert!(keywords(&s, voq[0]).has(Keyword::Menace));
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard), "the card stays");
+    }
+
+    #[test]
+    fn declining_keeps_the_printed_four_three() {
+        let mut s = five_color_setup(&[VOQ, "Craw Wurm"]);
+        plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        s.set_player_mana_pool(0, "3B");
+        cast(&mut s, VOQ);
+        resolve_top(&mut s);
+        let decline = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .expect("decline the copy");
+        s.step_action(decline);
+        settle(&mut s);
+        let voq = s.battlefield_permanents_named(0, VOQ);
+        let c = s.game().characteristics(voq[0]);
+        assert_eq!((c.power, c.toughness), (4, 3));
+        assert!(keywords(&s, voq[0]).has(Keyword::Menace));
+    }
+}

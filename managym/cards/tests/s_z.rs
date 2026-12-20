@@ -38,6 +38,8 @@ mod tmt;
 mod tor;
 #[path = "cards/trk.rs"]
 mod trk;
+#[path = "cards/trc.rs"]
+mod trc;
 #[path = "cards/tsp.rs"]
 mod tsp;
 #[path = "cards/uds.rs"]
