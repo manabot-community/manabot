@@ -1324,7 +1324,7 @@ impl ReadSet {
                 self.condition_history(condition);
             }
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
-            Condition::HasMaxSpeed | Condition::CompletedDungeon | Condition::IsMonarch { .. } => {
+            Condition::HasMaxSpeed | Condition::CompletedDungeon | Condition::Monarch { .. } => {
                 self.state.speed = true
             }
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
@@ -1352,7 +1352,6 @@ impl ReadSet {
             | Condition::Always { .. }
             | Condition::HasEnduringStory { .. }
             | Condition::HasCitysBlessing
-            | Condition::Monarch { .. }
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::SquadPaid

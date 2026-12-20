@@ -127,7 +127,7 @@
           "program": [
             {
               "effect": "If",
-              "condition": {"if": "IsMonarch"},
+              "condition": {"if": "Monarch", "who": "You"},
               "then": [
                 {
                   "effect": "SelectCards",
@@ -172,7 +172,7 @@
           "program": [
             {
               "effect": "If",
-              "condition": {"if": "IsMonarch"},
+              "condition": {"if": "Monarch", "who": "You"},
               "then": [{"effect": "CreateToken", "token": "token.angel_4_4_w_flying", "count": 1}],
               "otherwise": [{"effect": "CreateToken", "token": "token.flying_spirit", "count": 1}]
             }

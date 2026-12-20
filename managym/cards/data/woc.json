@@ -34,7 +34,7 @@
             },
             {
               "effect": "If",
-              "condition": {"if": "IsMonarch"},
+              "condition": {"if": "Monarch", "who": "You"},
               "then": [
                 {
                   "effect": "PutCountersFrom",

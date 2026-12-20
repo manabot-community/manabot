@@ -1507,11 +1507,6 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             who: Actor::AnyPlayer,
         } => "a player is the monarch".into(),
         Condition::HasMaxSpeed => "your speed is 4".into(),
-        Condition::IsMonarch { who } => match who {
-            Actor::You => "you're the monarch".into(),
-            Actor::Opponent => "an opponent is the monarch".into(),
-            Actor::AnyPlayer => "a player is the monarch".into(),
-        },
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
         Condition::Always => "always".into(),
