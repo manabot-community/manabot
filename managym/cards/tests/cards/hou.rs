@@ -468,6 +468,78 @@ fn earthshaker_khenra_targets_power_at_most_its_own_and_stops_that_block() {
     assert_eq!(blocks, [(big, vec![khenra])]);
 }
 
+/// Earthshaker Khenra's trigger on the stack with its target chosen; returns
+/// the attacker, the target, and the Khenra after letting the opponent respond
+/// via `respond`, then blockers the opponent has against `attacker`.
+fn khenra_block_after(
+    respond: impl FnOnce(
+        &mut crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+    ),
+) -> Vec<(
+    managym::state::game_object::PermanentId,
+    Vec<managym::state::game_object::PermanentId>,
+)> {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::play::{attack_with, cast, pay_rest, resolve_top, settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre", "Hill Giant"]);
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, attacker);
+    cast(&mut s, "Earthshaker Khenra");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(target)));
+    let khenra = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
+    respond(&mut s, khenra, target);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    crate::walk_block_declaration(&mut s)
+}
+
+/// CR 608.2b: raising the target's power above the source's in response makes
+/// it illegal on resolution, so it can still block.
+#[test]
+fn earthshaker_khenra_trigger_fizzles_when_target_outgrows_it() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let blocks = khenra_block_after(|s, _, target| {
+        set_counters(s, target, CounterKind::PlusOnePlusOne, 1);
+    });
+    assert_eq!(blocks.len(), 1, "the 3/3 Ogre may block");
+}
+
+/// CR 608.2h: with the Khenra gone, a still-legal target is checked against
+/// the Khenra's last known power, so it can't block.
+#[test]
+fn earthshaker_khenra_uses_last_known_power_after_it_leaves() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+    let blocks = khenra_block_after(|s, khenra, _| {
+        let card = s.game().state.permanents[khenra].as_ref().unwrap().object;
+        move_card(s, card, ZoneType::Graveyard);
+    });
+    assert!(blocks.is_empty(), "power 2 <= last known power 2");
+}
+
+/// CR 608.2h: a target outgrowing the Khenra's last known power is illegal.
+#[test]
+fn earthshaker_khenra_last_known_power_still_rejects_larger_targets() {
+    use crate::support::game::{move_card, set_counters};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let blocks = khenra_block_after(|s, khenra, target| {
+        set_counters(s, target, CounterKind::PlusOnePlusOne, 1);
+        let card = s.game().state.permanents[khenra].as_ref().unwrap().object;
+        move_card(s, card, ZoneType::Graveyard);
+    });
+    assert_eq!(blocks.len(), 1);
+}
+
 /// Eternalize makes a 4/4 token whose own enter trigger compares against
 /// power 4, so a power-3 creature is now a legal target.
 #[test]
