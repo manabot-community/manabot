@@ -371,6 +371,7 @@ impl Game {
                 delayed_triggers: Vec::new(),
                 exile_links: Vec::new(),
                 madness_fallbacks: None,
+                graveyard_static_entries: None,
                 object_counters: Default::default(),
                 effects: crate::state::effect::EffectRecords::default(),
                 cast_permissions: Default::default(),

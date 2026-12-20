@@ -289,6 +289,7 @@ impl Game {
                                 format!("with warp for {price}")
                             }
                             (_, _, Some(PlayKeyword::Escape)) => "with escape".into(),
+                            (_, _, Some(PlayKeyword::Blitz)) => "with blitz".into(),
                             (_, _, Some(PlayKeyword::Harmonize)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with harmonize for {}", cost_description(cost))
@@ -598,6 +599,9 @@ impl Game {
                         ),
                         AlternativeCost::Evoke(cost) => {
                             format!("Evoke {}", payment_description(cost))
+                        }
+                        AlternativeCost::Blitz(cost) => {
+                            format!("Blitz {}", payment_description(cost))
                         }
                         AlternativeCost::Dash(cost) => {
                             format!("Dash {}", cost_description(cost))
@@ -1050,6 +1054,13 @@ impl Game {
                 (AdditionalCost::AnyNumber(PaymentCost::ExileFromHand(predicate)), _) => {
                     let noun = if mode == 1 { "card" } else { "cards" };
                     format!("Exile {mode} {}", predicate_description(predicate, noun))
+                }
+                (AdditionalCost::AnyNumber(PaymentCost::Sacrifice(cost)), _) => {
+                    let noun = if mode == 1 { "permanent" } else { "permanents" };
+                    format!(
+                        "Sacrifice {mode} {}",
+                        predicate_description(&cost.predicate, noun)
+                    )
                 }
                 (AdditionalCost::Multikicker(_), 0) => "Don't kick".into(),
                 (AdditionalCost::Multikicker(cost), 1) => {

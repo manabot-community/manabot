@@ -3010,6 +3010,7 @@ fn rejects_modification_without_a_layer_and_a_conditional_cda() {
         scope: StaticScope::This,
         condition: Some(Condition::YourTurn),
         characteristic_defining: true,
+        in_zone: None,
         modifications: vec![Modification::CantGainLife],
     })];
     assert_eq!(
@@ -3165,6 +3166,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
             "Phelia, Exuberant Shepherd",
+            "Priest of Fell Rites",
             "Push the Limit",
             "Random Encounter",
             "Reflection of Kiki-Jiki",
@@ -3470,7 +3472,11 @@ fn any_number_costs_have_one_supported_payment_per_face() {
         for cost in &face.additional_costs {
             if let AdditionalCost::AnyNumber(payment) = cost {
                 assert!(
-                    !seen && matches!(payment, PaymentCost::ExileFromHand(_)),
+                    !seen
+                        && matches!(
+                            payment,
+                            PaymentCost::ExileFromHand(_) | PaymentCost::Sacrifice(_)
+                        ),
                     "unsupported repeated cost on {}",
                     face.name
                 );

@@ -1406,3 +1406,34 @@ fn lupine_prototype_attacks_only_when_a_player_has_no_cards_in_hand() {
     s.force_card_in_hand(1, "Gray Ogre");
     assert!(crate::support::inspect::tapped(&s, wolf), "still attacking");
 }
+
+mod selfless_spirit {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, now, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+
+    /// Sacrificing it makes the creatures you control at resolution indestructible
+    /// until end of turn; one entering later does not get it.
+    #[test]
+    fn locks_in_creatures_that_exist_at_resolution() {
+        let mut s = five_color_setup(&[
+            "Selfless Spirit",
+            "Gray Ogre",
+            "Hill Giant",
+            "Day of Judgment",
+        ]);
+        let spirit = s.force_permanent_on_battlefield(0, "Selfless Spirit");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, spirit);
+        activate(&mut s, spirit, 0);
+        resolve_top(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+        let late = s.force_permanent_on_battlefield(0, "Hill Giant");
+        assert!(!keywords(&s, late).has(Keyword::Indestructible));
+        settle(&mut s);
+        let _ = (now, zone_of, ZoneType::Graveyard);
+    }
+}

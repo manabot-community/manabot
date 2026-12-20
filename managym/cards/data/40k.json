@@ -66,6 +66,62 @@
     "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThree Autostubs — Whenever another source you control deals exactly 1 damage to a permanent or player, Ghyrson Starn deals 2 damage to that permanent or player."
   },
   {
+    "key": "40k.mawloc",
+    "scryfall_id": "bbec97ff-bb84-4496-9e09-d4fc1570c516",
+    "name": "Mawloc",
+    "mana_cost": "{X}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Tyranid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"if": "Compare", "left": "X", "op": "Ge", "right": 5},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {"ClauseTarget": 0},
+                  "modification": {
+                    "Replacement": {
+                      "replace": "GraveyardInstead",
+                      "what": "ThisPermanent",
+                      "to": "Exile"
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "Fight", "first": "This", "second": {"ClauseTarget": 0}}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Ravenous (This creature enters with X +1/+1 counters on it. If X is 5 or more, draw a card when it enters.)\nTerror from the Deep — When this creature enters, it fights up to one target creature an opponent controls. If that creature would die this turn, exile it instead."
+  },
+  {
     "key": "40k.old_one_eye",
     "scryfall_id": "b5aaaee0-9a61-45df-821e-cce516f8de6a",
     "name": "Old One Eye",

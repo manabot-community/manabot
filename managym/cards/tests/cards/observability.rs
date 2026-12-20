@@ -2951,6 +2951,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "ecl",
             "catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed",
         ),
+        AlternativeCost::Blitz(_) => witnessed(
+            "AlternativeCost::Blitz",
+            Seen::Actions("the cast offers a yes-or-no blitz cost taken rather than the mana cost; the blitzed permanent has haste and is sacrificed at the next end step"),
+            "Caldaia Guardian",
+            "ncc",
+            "blitzed_guardian_attacks_then_is_sacrificed_and_draws",
+        ),
         AlternativeCost::Sneak(_) => witnessed(
             "AlternativeCost::Sneak",
             Seen::Actions("the cast is offered at its caster's declare blockers step while they control an unblocked attacker; paying returns that attacker, a receipt reference"),
@@ -3064,6 +3071,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             scope: StaticScope::This,
             condition: None,
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(2),
                 toughness: EffectValue::Fixed(2),
@@ -3280,6 +3288,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
 fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
     vec![
         AlternativeCost::Evoke(PaymentCost::Mana(ManaCost::parse("{2}{W}"))),
+        AlternativeCost::Blitz(PaymentCost::Mana(ManaCost::parse("{2}{G}"))),
         AlternativeCost::Sneak(ManaCost::parse("{1}{B}{B}")),
         AlternativeCost::exile_from_hand_off_turn(CardPredicate::default()),
         AlternativeCost::pay_mana(ManaCost::parse("{B}"), Condition::Always),

@@ -1317,6 +1317,13 @@ impl Game {
                     apply_static_rule(ability, controller, object, record_id, slot);
                 }
             }
+            if let Some(entries) = self.state.graveyard_static_entries.as_deref() {
+                for &source in entries.keys() {
+                    for (_, ability) in self.graveyard_continuous_statics(source) {
+                        arithmetic.add_static(ability);
+                    }
+                }
+            }
             for (_, object) in self.functioning_command_objects(None) {
                 for replacement in &self.state[object].replacement_effects {
                     arithmetic.add_replacement(replacement);
@@ -3852,6 +3859,7 @@ mod cache_tests {
                 scope,
                 condition,
                 characteristic_defining: false,
+                in_zone: None,
                 modifications: vec![Modification::ModifyPt {
                     power: EffectValue::Fixed(bonus),
                     toughness: EffectValue::Fixed(bonus),
@@ -5588,6 +5596,7 @@ mod cache_tests {
                     count: 3,
                 }])),
                 characteristic_defining: false,
+                in_zone: None,
                 modifications: vec![Modification::ModifyPt {
                     power: EffectValue::Fixed(2),
                     toughness: EffectValue::Fixed(2),
@@ -5638,6 +5647,7 @@ mod cache_tests {
                     2,
                 )),
                 characteristic_defining: false,
+                in_zone: None,
                 modifications: vec![Modification::ModifyPt {
                     power: EffectValue::Fixed(1),
                     toughness: EffectValue::Fixed(0),
@@ -5752,6 +5762,7 @@ mod cache_tests {
                     condition: (!in_scope)
                         .then(|| Condition::AnyOf(vec![Condition::SourceMatches(tapped)])),
                     characteristic_defining: false,
+                    in_zone: None,
                     modifications: vec![Modification::ModifyPt {
                         power: EffectValue::Fixed(2),
                         toughness: EffectValue::Fixed(2),

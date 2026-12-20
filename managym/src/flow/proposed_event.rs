@@ -6945,6 +6945,7 @@ mod tests {
                 scope: StaticScope::you_control(CardPredicate::creature()),
                 condition: None,
                 characteristic_defining: false,
+                in_zone: None,
                 modifications: vec![Modification::pump(1, 1)],
             }));
         let land = game
@@ -7042,6 +7043,7 @@ mod tests {
                     2,
                 )),
                 characteristic_defining: false,
+                in_zone: None,
                 modifications: vec![Modification::AddTypes(vec![CardType::Creature])],
             }));
         assert!(!game.permanent_is_battlefield_creature(land));

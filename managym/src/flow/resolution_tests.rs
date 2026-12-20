@@ -5862,6 +5862,41 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
 }
 
 #[test]
+fn repeated_sacrifices_require_distinct_eligible_permanents() {
+    use crate::flow::payment::CostComponent;
+    use crate::state::{card::SacrificeCost, payment::Toward};
+
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let ogres = [0; 4].map(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    let source = game.live_permanent(ogres[0]).object;
+    let cost = SacrificeCost {
+        count: 2,
+        predicate: CardPredicate::creature(),
+        another: false,
+        attached_to_source: false,
+    };
+    for another in [false, true] {
+        let cost = SacrificeCost {
+            another,
+            ..cost.clone()
+        };
+        let sacrifice = CostComponent::Sacrifice(cost.clone(), Toward::Printed);
+        let bounce = CostComponent::ReturnToHand(cost, Toward::Printed);
+        // A return with the same candidates exercises the general matcher.
+        for second in [sacrifice.clone(), bounce] {
+            assert_eq!(
+                game.nonmana_parts_payable(player, source, [&sacrifice, &second], None),
+                !another
+            );
+        }
+    }
+}
+
+#[test]
 fn counter_removal_preserves_a_later_component_and_offers_counter_kinds() {
     use crate::flow::decision::{Decision, EffectFrame, SuspendedResolution};
     use crate::flow::payment::{CostComponent, PaymentProgress};

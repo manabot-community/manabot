@@ -1963,6 +1963,16 @@ impl Game {
         }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
+        // CR 118.10: identical sacrifices share one set of distinct candidates.
+        // Only mixed costs need to match competing claims on the same object.
+        let first = parts[0].borrow();
+        if let CostComponent::Sacrifice(cost, _) = first {
+            if parts.len() > 1 && parts[1..].iter().all(|part| part.borrow() == first) {
+                let candidates =
+                    self.cost_objects(player, Some(source), &frame, first, &receipt, &[]);
+                return candidates.len() >= cost.count.saturating_mul(parts.len());
+            }
+        }
         let mut departures = Vec::new();
         let mut hand_slots = Vec::new();
         for part in &parts {
