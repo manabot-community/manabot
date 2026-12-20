@@ -1248,7 +1248,7 @@ fn sunken_ruins_filters_hybrid_fee_into_two_mana() {
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(0, "Sunken Ruins");
         let culler = move_to_hand(&mut s, "Timeline Culler");
-        assert_eq!(castable(&mut s, culler), false, "Ruins alone pays {{C}}");
+        assert!(!castable(&mut s, culler), "Ruins alone pays {{C}}");
         s.force_permanent_on_battlefield(0, basic);
         assert_eq!(castable(&mut s, culler), expected, "{basic} + Ruins for BB");
     }

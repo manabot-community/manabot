@@ -1710,7 +1710,7 @@ fn hall_of_storm_giants_gains_one_ward_per_activation() {
 
 /// Ruling 2021-07-23: animated twice, Hall of Storm Giants has two instances
 /// of ward {3}, each triggering separately, so a targeting spell must pay {3}
-/// twice (CR 702.21a/c) or be countered.
+/// twice (CR 702.21a/b) or be countered.
 #[test]
 fn hall_of_storm_giants_animated_twice_triggers_ward_twice() {
     use crate::support::{
