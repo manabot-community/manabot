@@ -128,6 +128,10 @@ impl BoardArithmeticProfile {
         match ability {
             Continuous(effect) => {
                 reads.scope(&effect.scope, effect.condition.as_ref());
+                if effect.in_zone == Some(ZoneType::Graveyard) {
+                    // CR 113.6m: the static functions only while its source sits in a graveyard.
+                    reads.state.graveyard.any = true;
+                }
                 inert_keywords = !effect.modifications.is_empty();
                 for modification in &effect.modifications {
                     reads.modification(modification);

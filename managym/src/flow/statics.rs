@@ -1317,6 +1317,16 @@ impl Game {
                     apply_static_rule(ability, controller, object, record_id, slot);
                 }
             }
+            if let Some(entries) = self.state.graveyard_static_entries.as_deref() {
+                for &source in entries.keys() {
+                    for (_, ability) in self.functioning_object_statics_indexed(source) {
+                        if matches!(ability, StaticAbility::Continuous(c) if c.in_zone == Some(ZoneType::Graveyard))
+                        {
+                            arithmetic.add_static(ability);
+                        }
+                    }
+                }
+            }
             for (_, object) in self.functioning_command_objects(None) {
                 for replacement in &self.state[object].replacement_effects {
                     arithmetic.add_replacement(replacement);
