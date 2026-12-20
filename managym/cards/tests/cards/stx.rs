@@ -2593,3 +2593,96 @@ mod blade_historian {
         assert!(!keywords(&s, giant).has(Keyword::DoubleStrike));
     }
 }
+
+mod bookwurm {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, shorten_library},
+        inspect::{library, now, zone_of},
+        play::{activate_card, enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Entering gains 3 life and draws a card.
+    #[test]
+    fn entering_gains_three_and_draws_one() {
+        let mut s = five_color_setup(&["Bookwurm"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Bookwurm");
+        assert_eq!(s.life(0), 23);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// From the graveyard it goes third from the top of the library.
+    #[test]
+    fn graveyard_ability_puts_it_third_from_the_top() {
+        let mut s = five_color_setup(&["Bookwurm"]);
+        let wurm = plant_in_graveyard(&mut s, 0, "Bookwurm");
+        s.set_player_mana_pool(0, "2G");
+        activate_card(&mut s, wurm, 0);
+        settle(&mut s);
+        let wurm = now(&s, wurm);
+        let lib = library(&s, 0);
+        assert_eq!(lib.iter().position(|o| *o == wurm), Some(lib.len() - 3));
+    }
+
+    /// With fewer than two cards in the library it goes on the bottom.
+    #[test]
+    fn a_short_library_takes_it_on_the_bottom() {
+        let mut s = five_color_setup(&["Bookwurm"]);
+        let wurm = plant_in_graveyard(&mut s, 0, "Bookwurm");
+        shorten_library(&mut s, 0, 1);
+        s.set_player_mana_pool(0, "2G");
+        activate_card(&mut s, wurm, 0);
+        settle(&mut s);
+        let wurm = now(&s, wurm);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Library));
+        assert_eq!(library(&s, 0).first(), Some(&wurm), "bottom of the library");
+    }
+}
+
+mod dragonsguard_elite {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{counters_of, permanent_named},
+        play::{activate, bolt, enter_and_settle, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    /// Magecraft: casting an instant puts a +1/+1 counter on it.
+    #[test]
+    fn casting_an_instant_adds_a_counter() {
+        let mut s = five_color_setup(&["Dragonsguard Elite", "Hill Giant", "Lightning Bolt"]);
+        let elite = s.force_permanent_on_battlefield(0, "Dragonsguard Elite");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Casting a creature spell is not an instant or sorcery.
+    #[test]
+    fn a_creature_spell_adds_nothing() {
+        let mut s = five_color_setup(&["Dragonsguard Elite", "Hill Giant"]);
+        let elite = s.force_permanent_on_battlefield(0, "Dragonsguard Elite");
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 0);
+        let _ = permanent_named(&s, "Hill Giant");
+    }
+
+    /// {4}{G}{G} doubles the +1/+1 counters; with none it adds none.
+    #[test]
+    fn doubling_doubles_the_counters() {
+        let mut s = five_color_setup(&["Dragonsguard Elite"]);
+        let elite = s.force_permanent_on_battlefield(0, "Dragonsguard Elite");
+        clear_summoning_sickness(&mut s, elite);
+        s.set_player_mana_pool(0, "4GG");
+        activate(&mut s, elite, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 0);
+        set_counters(&mut s, elite, CounterKind::PlusOnePlusOne, 3);
+        s.set_player_mana_pool(0, "4GG");
+        activate(&mut s, elite, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 6);
+    }
+}

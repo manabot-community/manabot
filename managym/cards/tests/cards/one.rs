@@ -1326,3 +1326,70 @@ fn archfiend_of_the_dross_oil_checks_wait_for_the_upkeep_ability_and_use_lki() {
         assert_eq!(s.game().is_game_over(), loses, "oil {oil}");
     }
 }
+
+mod armored_scrapgorger {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, move_card, plant_in_graveyard, set_counters,
+        },
+        inspect::{card_of, counters_of, zone_of},
+        play::{attack_with, resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    fn ready_scrapgorger(
+        s: &mut crate::support::game::Scenario,
+    ) -> managym::state::game_object::PermanentId {
+        let scrap = s.force_permanent_on_battlefield(0, "Armored Scrapgorger");
+        clear_summoning_sickness(s, scrap);
+        scrap
+    }
+
+    /// Becoming tapped (here by attacking) exiles a graveyard card and adds an oil counter.
+    #[test]
+    fn attacking_exiles_a_graveyard_card_and_adds_oil() {
+        let mut s = five_color_setup(&["Armored Scrapgorger", "Hill Giant"]);
+        let scrap = ready_scrapgorger(&mut s);
+        let dead = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, scrap);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::GraveyardCard(dead)));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
+        assert_eq!(counters_of(&s, scrap, CounterKind::Oil), 1);
+    }
+
+    /// 2023-02-04: if the target leaves the graveyard first, the trigger
+    /// is countered on resolution and no oil counter is added.
+    #[test]
+    fn no_oil_when_the_target_has_left_the_graveyard() {
+        let mut s = five_color_setup(&["Armored Scrapgorger", "Hill Giant"]);
+        let scrap = ready_scrapgorger(&mut s);
+        let dead = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, scrap);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::GraveyardCard(dead)));
+        }
+        move_card(&mut s, dead, ZoneType::Hand);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, scrap, CounterKind::Oil), 0);
+    }
+
+    /// With three or more oil counters it gets +3/+0.
+    #[test]
+    fn three_oil_counters_give_plus_three_power() {
+        let mut s = five_color_setup(&["Armored Scrapgorger"]);
+        let scrap = ready_scrapgorger(&mut s);
+        assert_eq!(s.game().characteristics(scrap).pt(), (0, 3));
+        set_counters(&mut s, scrap, CounterKind::Oil, 2);
+        assert_eq!(s.game().characteristics(scrap).pt(), (0, 3));
+        set_counters(&mut s, scrap, CounterKind::Oil, 3);
+        assert_eq!(s.game().characteristics(scrap).pt(), (3, 3));
+        let _ = card_of(&s, scrap);
+    }
+}

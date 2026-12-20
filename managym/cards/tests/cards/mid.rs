@@ -1291,3 +1291,39 @@ mod augur_of_autumn {
         assert!(can_cast(&s, top), "powers 1, 2, 3 are three values");
     }
 }
+
+mod briarbridge_tracker {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{keywords, permanent_named},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::card::Keyword;
+
+    /// Investigating makes a Clue, a token, so it is a 4/3 from the moment
+    /// it resolves; it has vigilance.
+    #[test]
+    fn its_own_clue_makes_it_a_four_three_vigilance() {
+        let mut s = five_color_setup(&["Briarbridge Tracker"]);
+        enter_and_settle(&mut s, "Briarbridge Tracker");
+        let tracker = permanent_named(&s, "Briarbridge Tracker");
+        assert_eq!(s.game().characteristics(tracker).pt(), (4, 3));
+        assert!(keywords(&s, tracker).has(Keyword::Vigilance));
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// With the last token gone it shrinks back to 2/3.
+    #[test]
+    fn it_drops_to_two_three_when_the_last_token_leaves() {
+        let mut s = five_color_setup(&["Briarbridge Tracker"]);
+        enter_and_settle(&mut s, "Briarbridge Tracker");
+        let tracker = permanent_named(&s, "Briarbridge Tracker");
+        let clue = permanent_named(&s, "Clue Token");
+        clear_summoning_sickness(&mut s, tracker);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, clue, 0);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+        assert_eq!(s.game().characteristics(tracker).pt(), (2, 3));
+    }
+}
