@@ -2804,6 +2804,13 @@ impl Game {
                 return self.permanent_or_lki(hit.source).map(Target::Permanent);
             }
             TriggerMember::CombatHit(_) => return None,
+            // A declared batch is one player's attack (CR 508.1), so its first
+            // attacker names the triggering controller.
+            TriggerMember::AttackBatch(matching) if reads_triggering => {
+                if let Some(&id) = matching.first() {
+                    return Some(Target::Permanent(id));
+                }
+            }
             TriggerMember::CombatTotal(source, _) => {
                 return self.permanent_or_lki(*source).map(Target::Permanent);
             }

@@ -1644,6 +1644,66 @@ fn phyrexian_dragon_engine_draws_three_only_when_entering_from_your_graveyard() 
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
 }
 
+mod miserys_shadow {
+    //! Opposing creatures that would die are exiled instead and never die, so
+    //! Blood Artist does not see them; your own creatures die normally.
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{bolt, settle_targeting_opponent},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn exiles_opposing_creatures_and_hides_their_deaths() {
+        let mut s = five_color_setup(&[
+            "Misery's Shadow",
+            "Blood Artist",
+            "Savannah Lions",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Misery's Shadow");
+        s.force_permanent_on_battlefield(0, "Blood Artist");
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let card = card_of(&s, lions);
+        bolt(&mut s, lions);
+        settle_targeting_opponent(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn leaves_its_controllers_creatures_dying_normally() {
+        let mut s = five_color_setup(&["Misery's Shadow", "Savannah Lions", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Misery's Shadow");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let card = card_of(&s, lions);
+        bolt(&mut s, lions);
+        crate::support::play::settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    #[test]
+    fn pumps_for_one_mana_repeatedly() {
+        let mut s = five_color_setup(&["Misery's Shadow"]);
+        let shadow = s.force_permanent_on_battlefield(0, "Misery's Shadow");
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..2 {
+            s.set_player_mana_pool(0, "1");
+            crate::support::play::activate(&mut s, shadow, 0);
+            crate::support::play::resolve_top(&mut s);
+        }
+        assert_eq!(s.game().characteristics(shadow).pt(), (4, 4));
+    }
+}
+
 mod gixs_command_tests {
     use super::*;
     use crate::support::{

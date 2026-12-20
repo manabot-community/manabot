@@ -1144,7 +1144,8 @@ mod tests {
                                 | PlayKeyword::Harmonize
                                 | PlayKeyword::BeamMeUp
                                 | PlayKeyword::Aftermath
-                                | PlayKeyword::Escape,
+                                | PlayKeyword::Escape
+                                | PlayKeyword::Blitz,
                             ),
                             PlayLimit::Unlimited,
                         ) => 9,

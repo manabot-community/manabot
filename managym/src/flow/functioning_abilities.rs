@@ -121,6 +121,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(effect) if effect.characteristic_defining => {
             FunctionZones::AllZones
         }
+        StaticAbility::Continuous(effect) => effect
+            .in_zone
+            .map_or(FunctionZones::Default, FunctionZones::InZone),
         StaticAbility::PlayPermission(play) => match play.from {
             PlayScope::ThisCard(zone) => FunctionZones::InZone(zone),
             PlayScope::AnyOf(ref places) => {
@@ -163,8 +166,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::FlashWithCleanupSacrifice
         | StaticAbility::CantSpendManaToCast
         | StaticAbility::CastOnlyIf(_) => FunctionZones::Casting,
-        StaticAbility::Continuous(_)
-        | StaticAbility::HexproofFrom(_)
+        StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::CantBeTargetedBy { .. }
         | StaticAbility::Protection(_)
@@ -473,6 +475,15 @@ impl Game {
             self.object_function_context(object),
             &self.state[object].statics,
         )
+    }
+
+    pub(super) fn graveyard_continuous_statics(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = (usize, &StaticAbility)> + '_ {
+        self.functioning_object_statics_indexed(object).filter(|(_, ability)| {
+            matches!(ability, StaticAbility::Continuous(effect) if effect.in_zone == Some(ZoneType::Graveyard))
+        })
     }
 
     pub(crate) fn trigger_condition_functions(

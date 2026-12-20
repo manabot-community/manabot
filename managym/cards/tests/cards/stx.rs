@@ -2513,3 +2513,46 @@ mod baleful_mastery {
         assert_eq!(hand(&s, 1).len(), 1);
     }
 }
+
+mod sedgemoor_witch {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    #[test]
+    fn magecraft_makes_a_pest_for_each_instant_or_sorcery_cast_only() {
+        let mut s = five_color_setup(&["Sedgemoor Witch", "Lightning Bolt", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Sedgemoor Witch");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Pest Token").is_empty());
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Pest Token").len(), 1);
+    }
+
+    #[test]
+    fn a_pest_gains_one_life_when_it_dies() {
+        let mut s = five_color_setup(&["Sedgemoor Witch", "Lightning Bolt"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Sedgemoor Witch");
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        let pest = s.battlefield_permanents_named(0, "Pest Token")[0];
+        crate::support::play::bolt(&mut s, pest);
+        settle(&mut s);
+        s.assert_life(0, 21);
+    }
+}

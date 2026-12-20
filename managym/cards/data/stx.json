@@ -841,6 +841,40 @@
     "text_box": "Exile target creature. Exile up to one target instant or sorcery card from a graveyard.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.sedgemoor_witch",
+    "scryfall_id": "e900c1eb-968b-4046-b824-c167a7a5b682",
+    "name": "Sedgemoor Witch",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              {
+                "when": "CopiesSpell",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.pest_1_1_bg", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Life": 3}}],
+    "text_box": "Menace\nWard—Pay 3 life. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays 3 life.)\nMagecraft — Whenever you cast or copy an instant or sorcery spell, create a 1/1 black and green Pest creature token with \"When this token dies, you gain 1 life.\""
+  },
+  {
     "key": "stx.sparring_regimen",
     "scryfall_id": "ab7c80d3-3e0c-4510-9ed0-bb9fe39d838f",
     "name": "Sparring Regimen",

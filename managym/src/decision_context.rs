@@ -810,6 +810,7 @@ impl Game {
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Emerge { cost, from })) => format!("Choose whether to emerge: pay {} and sacrifice {} rather than pay the mana cost; its mana value reduces the generic cost.", cost_description(cost), crate::agent::ability_description::with_indefinite_article(
                     &crate::agent::ability_description::predicate_description(from, "permanent"),
                 )),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Blitz(cost))) => format!("Choose whether to blitz. Blitz cost: {}. If blitzed, the creature has haste and \"When this creature dies, draw a card,\" and is sacrificed at the beginning of the next end step.", payment_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_,
@@ -820,7 +821,7 @@ impl Game {
                 Some(CastCostPrompt::Conspire(_, grant)) => format!("Choose whether to conspire with {} #{} by tapping two untapped creatures you control that share a color with this spell. The copy triggers if the grant still applies when cast.", self.observed_object_name(grant.source), self.observed_object_id(grant.source).0),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. An instant or sorcery gives it before its other effects; a permanent gives it when it enters.", gift.name()),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Buyback(cost))) => format!("Pay the buyback cost {} to return this spell to its owner's hand as it resolves?", payment_description(cost)),
@@ -1046,6 +1047,7 @@ impl Game {
             Some(PendingChoice::CastCostChoice { .. }) => ("additional_cost", cast_option.as_str()),
             Some(PendingChoice::AnnounceAdditionalCount { object, cast, slot, .. }) => ("additional_cost", match cast.spell(&self.state[*object]).additional_costs[*slot] {
                 AdditionalCost::Multikicker(_) => "Choose how many times to kick this spell.",
+                AdditionalCost::AnyNumber(crate::state::ability::PaymentCost::Sacrifice(_)) => "Choose how many permanents to sacrifice to reduce the cost.",
                 AdditionalCost::AnyNumber(_) => "Choose how many cards to exile from your hand to reduce the cost.",
                 AdditionalCost::Squad(_) => "Choose how many times to pay the squad cost.",
                 _ => "Choose how many times to pay the additional cost.",

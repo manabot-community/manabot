@@ -1020,6 +1020,90 @@
     "text_box": "At the beginning of your end step, if an opponent lost life this turn, put a +1/+1 counter on target Vampire you control."
   },
   {
+    "key": "mid.sungold_sentinel",
+    "scryfall_id": "e7e1afd0-49d4-4657-ab75-98b0bfbfb245",
+    "name": "Sungold Sentinel",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{W}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "property": "Power",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 3
+          }
+        },
+        "effects": [
+          {
+            "effect": "ChooseValue",
+            "kind": "Color",
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"GrantStatic": {"HexproofFrom": "ChosenColor"}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantStatic": {
+                    "BlockRestriction": {
+                      "CantBeBlockedBy": {
+                        "source_relation": "ChosenColor",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this creature enters or attacks, exile up to one target card from a graveyard.\nCoven — {1}{W}: Choose a color. This creature gains hexproof from that color until end of turn and can't be blocked by creatures of that color this turn. Activate only if you control three or more creatures with different powers."
+  },
+  {
     "key": "mid.the_meathook_massacre",
     "scryfall_id": "08950015-eee5-4327-888c-82dfd13bb9ad",
     "name": "The Meathook Massacre",

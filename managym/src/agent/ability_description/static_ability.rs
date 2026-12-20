@@ -159,6 +159,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             condition,
             // Only orders the layers (CR 604.3); it has no words of its own.
             characteristic_defining: _,
+            in_zone,
             modifications,
         }) => {
             let (subject, affected) = scope_subject(scope);
@@ -176,7 +177,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 })
                 .collect::<Vec<_>>()
                 .join("; ");
-            while_condition(condition.as_ref(), sentences)
+            let sentences = while_condition(condition.as_ref(), sentences);
+            match in_zone {
+                Some(ZoneType::Graveyard) => {
+                    format!("While this card is in your graveyard: {sentences}")
+                }
+                Some(_) | None => sentences,
+            }
         }
         StaticAbility::GraveyardCardsHaveScavenge => {
             "Each creature card in your graveyard has scavenge. The scavenge cost is equal to its mana cost.".into()
@@ -483,6 +490,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 AlternativeCost::Surge(cost) => format!("have surge {}", cost_description(cost)),
                 AlternativeCost::Evoke(cost) => format!("have evoke {}", payment_description(cost)),
                 AlternativeCost::Dash(cost) => format!("have dash {}", cost_description(cost)),
+                AlternativeCost::Blitz(cost) => format!("have blitz {}", payment_description(cost)),
                 AlternativeCost::Sneak(cost) => format!("have sneak {}", cost_description(cost)),
                 AlternativeCost::WebSlinging(cost) => {
                     format!("have web-slinging {}", cost_description(cost))

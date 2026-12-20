@@ -4077,6 +4077,7 @@ fn olivia_asks_which_defender_the_returned_creature_attacks() {
                 subtypes: Vec::new(),
             }],
             characteristic_defining: false,
+            in_zone: None,
         }));
     clear_summoning_sickness(&mut s, olivia);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);

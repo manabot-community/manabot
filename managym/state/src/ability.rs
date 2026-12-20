@@ -9,6 +9,7 @@ use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
 use super::zone::{ZoneSet, ZoneType};
+use crate::card::GiftKind;
 
 #[derive(
     managym_state_derive::Authoring,
@@ -148,6 +149,34 @@ impl Ability {
                 crate::permission::PlayKeyword::Evoke,
             )),
             program: vec![Effect::sacrifice_this()].into(),
+        }
+    }
+
+    /// The triggered ability a blitzed creature gains (CR 702.152a): "When
+    /// this creature dies, draw a card."
+    pub fn blitz_dies() -> Self {
+        Self::Triggered {
+            condition: TriggerCondition::dies(TriggerSubject::This),
+            intervening_if: None,
+            program: vec![Effect::draw_cards(1.into())].into(),
+        }
+    }
+
+    /// CR 702.174b: a permanent spell's gift is delivered by a triggered
+    /// ability: "When this permanent enters, if the gift was promised, [the
+    /// promised opponent gets the gift]."
+    pub fn gift_enters(gift: GiftKind, player: PlayerSelector) -> Self {
+        Self::Triggered {
+            condition: TriggerCondition::EntersTheBattlefield {
+                subject: TriggerSubject::This,
+                per: Per::Object,
+            },
+            intervening_if: Some(Condition::GiftPromised),
+            program: vec![Effect::ForPlayer {
+                player,
+                effects: vec![gift.delivery_effect()],
+            }]
+            .into(),
         }
     }
 

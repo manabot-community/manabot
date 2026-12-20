@@ -3645,6 +3645,10 @@ pub struct StaticContinuous {
     pub scope: StaticScope,
     pub condition: Option<Condition>,
     pub characteristic_defining: bool,
+    /// The one zone other than the battlefield where this ability functions
+    /// because its card says so (CR 113.6m); `None` is the default zones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub in_zone: Option<ZoneType>,
     pub modifications: Vec<crate::effect::Modification<EffectValue>>,
 }
 
@@ -4699,6 +4703,7 @@ impl StaticAbility {
             scope,
             condition,
             characteristic_defining: false,
+            in_zone: None,
             modifications,
         })
     }
@@ -4709,6 +4714,7 @@ impl StaticAbility {
             scope: StaticScope::This,
             condition: None,
             characteristic_defining: true,
+            in_zone: None,
             modifications,
         })
     }
@@ -4918,6 +4924,15 @@ pub enum AlternativeCost {
         cost: ManaCost,
         from: Box<crate::predicate::CardPredicate>,
     },
+    /// Blitz (CR 702.152a): "You may cast this card by paying [cost] rather
+    /// than its mana cost." A blitzed creature has haste and "When this
+    /// creature dies, draw a card," and is sacrificed at the beginning of the
+    /// next end step; the engine grants all three as the permanent enters.
+    /// The cost may carry non-mana parts (Tenacious Underdog: "Blitz—{2}{B}{B}
+    /// and 2 life").
+    #[serde(serialize_with = "serialize_mana_bare")]
+    #[author(mana_bare)]
+    Blitz(PaymentCost),
 }
 
 /// A keyword whose alternative cost also changes the spell's text (CR 612.1).
@@ -4979,7 +4994,9 @@ impl AlternativeCost {
     pub fn mana(&self) -> ManaCost {
         match self {
             Self::Pay { cost, .. } => cost.mana().unwrap_or_default(),
-            Self::Evoke(cost) | Self::Bestow(cost) => cost.mana().unwrap_or_default(),
+            Self::Evoke(cost) | Self::Bestow(cost) | Self::Blitz(cost) => {
+                cost.mana().unwrap_or_default()
+            }
             Self::Emerge { cost, .. } => cost.clone(),
             Self::Dash(cost)
             | Self::Sneak(cost)
@@ -5008,7 +5025,7 @@ impl AlternativeCost {
             })),
             Self::Sneak(_) => Some(Self::creature_return()),
             Self::Pay { cost, .. } => cost.without_mana(),
-            Self::Evoke(cost) | Self::Bestow(cost) => cost.without_mana(),
+            Self::Evoke(cost) | Self::Bestow(cost) | Self::Blitz(cost) => cost.without_mana(),
             _ => None,
         }
     }
@@ -5030,7 +5047,7 @@ impl AlternativeCost {
     pub fn exile_from_hand(&self) -> Option<&crate::predicate::CardPredicate> {
         let cost = match self {
             Self::Pay { cost, .. } => cost.as_ref(),
-            Self::Evoke(cost) => cost,
+            Self::Evoke(cost) | Self::Blitz(cost) => cost,
             _ => return None,
         };
         let parts = match cost {
@@ -5084,6 +5101,7 @@ impl AlternativeCost {
             Self::Sneak(_) => Some(PlayKeyword::Sneak),
             Self::Evoke(_) => Some(PlayKeyword::Evoke),
             Self::Dash(_) => Some(PlayKeyword::Dash),
+            Self::Blitz(_) => Some(PlayKeyword::Blitz),
             Self::Surge(_) => Some(PlayKeyword::Surge),
             Self::Bestow(_) => Some(PlayKeyword::Bestow),
             Self::Impending(_) => Some(PlayKeyword::Impending),
@@ -5098,7 +5116,7 @@ impl AlternativeCost {
         let spends = |cost: &ManaCost| cost.mana_value > 0 || cost.x > 0;
         match self {
             Self::Pay { cost, .. } => cost.may_spend_mana(),
-            Self::Evoke(cost) | Self::Bestow(cost) => cost.may_spend_mana(),
+            Self::Evoke(cost) | Self::Bestow(cost) | Self::Blitz(cost) => cost.may_spend_mana(),
             Self::Emerge { cost, .. } => spends(cost),
             Self::Dash(cost)
             | Self::Sneak(cost)

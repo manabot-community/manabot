@@ -109,6 +109,57 @@
     "text_box": "Choose one. If you control a commander as you cast this spell, you may choose both instead.\n• Creatures you control gain flying, vigilance, and double strike until end of turn.\n• Creatures you control gain lifelink, indestructible, and protection from each color until end of turn."
   },
   {
+    "key": "cmr.emberwilde_captain",
+    "scryfall_id": "362850cd-d33c-4f61-9b3a-5de748adee7c",
+    "name": "Emberwilde Captain",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Djinn", "Pirate"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "BecomeMonarch"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"if": "Monarch", "who": "You"},
+            "condition": {
+              "when": "Attacks",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "Opponent"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              },
+              "per": "Batch",
+              "attackers": "Any",
+              "attacked": "You",
+              "attacked_kind": "Player"
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Player",
+                "who": "TriggeringController",
+                "quantity": "CardsInHand"
+              },
+              "what": {"Players": "TriggeringController"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you become the monarch.\nWhenever an opponent attacks you while you're the monarch, this creature deals damage to that player equal to the number of cards in their hand."
+  },
+  {
     "key": "cmr.hullbreacher",
     "scryfall_id": "4df8aabc-7fcb-4b7b-980b-18f499e6c170",
     "name": "Hullbreacher",

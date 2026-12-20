@@ -3237,6 +3237,7 @@ impl Game {
                                         .then(|| frame.spent.clone()),
                                     cast_from,
                                     cast_keyword: frame.spent.cast_keyword(),
+                                    gift_recipient: stack_spell.gift_recipient,
                                 };
                                 (
                                     ZoneType::Battlefield,

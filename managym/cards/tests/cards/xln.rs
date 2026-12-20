@@ -1178,3 +1178,60 @@ fn hostage_taker_exile_removes_auras_and_counters_from_the_returning_card() {
     assert_eq!(counters_of(&s, back, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(zone_of(&s, now(&s, pacifism)), Some(ZoneType::Graveyard));
 }
+
+mod kitesail_freebooter {
+    //! The Freebooter reveals the hand and takes a noncreature, nonland card
+    //! until it leaves the battlefield.
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::{now, zone_of},
+        play::{enter_until_target, select_card, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    #[test]
+    fn exiles_only_a_noncreature_nonland_card_until_it_leaves() {
+        let mut s = five_color_setup(&["Kitesail Freebooter", "Gray Ogre", "Shock", "Forest"]);
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+        let shock = force_new_card_in_hand(&mut s, 1, "Shock");
+        let freebooter = enter_until_target(&mut s, "Kitesail Freebooter");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.pass_priority();
+        s.pass_priority();
+        // Only Shock is eligible, so it is the only card offered.
+        assert_eq!(crate::support::inspect::offered_cards(&s), vec![shock]);
+        select_card(&mut s, shock);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, shock)), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+        let current = now(&s, freebooter);
+        move_card(&mut s, current, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, shock)), Some(ZoneType::Hand));
+    }
+
+    /// Ruling 2017-09-29: if it leaves first, the hand is still revealed but
+    /// nothing is exiled.
+    #[test]
+    fn exiles_nothing_when_it_left_before_the_ability_resolved() {
+        let mut s = five_color_setup(&["Kitesail Freebooter", "Shock"]);
+        let shock = force_new_card_in_hand(&mut s, 1, "Shock");
+        let freebooter = enter_until_target(&mut s, "Kitesail Freebooter");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let current = now(&s, freebooter);
+        move_card(&mut s, current, ZoneType::Graveyard);
+        s.pass_priority();
+        s.pass_priority();
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, shock);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, shock), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+}

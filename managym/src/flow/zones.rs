@@ -1920,6 +1920,7 @@ impl Game {
                     payment: self.spell_was_cast(&spell).then(|| lki.spent.clone()),
                     cast_from: spell.cast_from,
                     cast_keyword: lki.spent.cast_keyword(),
+                    gift_recipient: spell.gift_recipient,
                 });
                 let object = spell.object;
                 self.retain_departed_spell(spell);
@@ -2115,6 +2116,10 @@ impl Game {
             // CR 702.62a, 702.109a: copies aren't cast, and only a creature
             // spell gains haste.
             let cast_keyword = cast.as_ref().and_then(|cast| cast.cast_keyword);
+            // CR 702.152a, 707.10: a blitzed creature spell and a copy of
+            // one both enter blitzed; a copy of the permanent does not.
+            let blitzed = cast_keyword == Some(PlayKeyword::Blitz)
+                && self.state[object_id].types.is_creature();
             let hasty_cast = self.state[object_id].types.is_creature()
                 && cast.as_ref().is_some_and(|cast| {
                     cast.payment.is_some()
@@ -2157,6 +2162,19 @@ impl Game {
                     EffectDuration::WhileYouControlAffected
                 };
                 self.grant_cast_haste(object_id, holder, duration);
+            }
+            if blitzed {
+                self.grant_cast_haste(object_id, holder, EffectDuration::Indefinite);
+                self.apply_continuous(
+                    None,
+                    holder,
+                    [Affected::Object(object_id)],
+                    Modification::GrantTriggered(Box::new(
+                        crate::state::ability::Ability::blitz_dies(),
+                    )),
+                    EffectDuration::Indefinite,
+                );
+                self.schedule_blitz_sacrifice(object_id, holder);
             }
             let printed_land = self.state[object_id].types.is_land();
             let is_land = entry_modifications
