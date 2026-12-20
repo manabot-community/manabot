@@ -1207,6 +1207,7 @@ fn breach_the_multiverse_takes_milled_cards_and_phyrexian_follows_creature_statu
     assert!(!s.game().characteristics(factory).is_creature());
     assert!(!s.game().characteristics(factory).has_subtype("Phyrexian"));
     // Ruling 4cdc6da98e40: animating it again makes it a Phyrexian again.
+    s.advance_to_active_step(0, StepKind::Upkeep);
     animate_land(&mut s, factory, 0, "1");
     assert!(s.game().characteristics(factory).is_creature());
     assert!(s.game().characteristics(factory).has_subtype("Phyrexian"));

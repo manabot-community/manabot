@@ -1292,7 +1292,7 @@ fn gamble_tutors_then_discards_at_random_from_the_whole_hand() {
 fn gamble_search_is_mandatory_and_private_and_an_empty_library_finds_nothing() {
     use crate::support::{
         game::move_card,
-        inspect::library,
+        inspect::{hand, library},
         play::{cast, resolve_top, search_select, settle},
     };
     use managym::{
@@ -1317,11 +1317,12 @@ fn gamble_search_is_mandatory_and_private_and_an_empty_library_finds_nothing() {
     assert!(theirs.opponent.known_library.is_empty());
 
     let mut s = five_color_setup(&["Gamble"]);
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Gamble");
     for card in library(&s, 0) {
         move_card(&mut s, card, Graveyard);
     }
     let graveyard = s.zone_size(0, Graveyard);
-    cast(&mut s, "Gamble");
+    crate::support::play::cast_card(&mut s, spell);
     resolve_top(&mut s);
     settle(&mut s);
     assert!(hand(&s, 0).is_empty());

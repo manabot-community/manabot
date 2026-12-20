@@ -541,17 +541,19 @@ fn demonic_consultation_with_a_short_library_or_an_absent_name_exiles_everything
     use managym::state::zone::ZoneType::{Exile, Library};
 
     let mut s = five_color_setup(&["Demonic Consultation", "Gray Ogre"]);
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Demonic Consultation");
     let all = library(&s, 0);
     for &card in &all[..all.len() - 3] {
         move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
     }
     let before = hand(&s, 0).len();
-    cast(&mut s, "Demonic Consultation");
+    let exiled = s.zone_size(0, Exile);
+    crate::support::play::cast_card(&mut s, spell);
     resolve_top(&mut s);
     choose_entry_value(&mut s, "Lightning Bolt");
     settle(&mut s);
     assert_eq!(s.zone_size(0, Library), 0);
-    assert_eq!(s.zone_size(0, Exile), 3);
+    assert_eq!(s.zone_size(0, Exile), exiled + 3);
     assert_eq!(
         hand(&s, 0).len(),
         before - 1,

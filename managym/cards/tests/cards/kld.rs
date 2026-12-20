@@ -2354,9 +2354,7 @@ fn paradoxical_outcome_with_no_targets_or_only_a_token_draws_nothing() {
         !s.choose_target(Target::Permanent(token)),
         "tokens are not targets"
     );
-    crate::support::play::choose(&mut s, |a| {
-        matches!(a, managym::agent::action::Action::Decline { .. })
-    });
+    crate::support::play::choose_mode(&mut s, 0);
     spend_colorless(&mut s);
     let before = s.zone_size(0, ZoneType::Hand);
     resolve_top(&mut s);
