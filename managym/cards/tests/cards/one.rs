@@ -1326,3 +1326,57 @@ fn archfiend_of_the_dross_oil_checks_wait_for_the_upkeep_ability_and_use_lki() {
         assert_eq!(s.game().is_game_over(), loses, "oil {oil}");
     }
 }
+
+/// Toxic 1 (CR 702.164c, CR 120.3g): combat damage Skrelv deals to a player
+/// also gives that player a poison counter; damage to a creature, or an
+/// attack that is blocked, gives none. Skrelv cannot block (CR 509.1b).
+#[test]
+fn skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::has_action,
+        play::{attack_with, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        flow::turn::StepKind,
+        state::permanent::CounterKind,
+    };
+    macro_rules! poison {
+        ($s:expr, $p:expr) => {
+            $s.game().state.players[$p].counters.get(CounterKind::Poison)
+        };
+    }
+
+    for blocked in [false, true] {
+        let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+        let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+        clear_summoning_sickness(&mut s, skrelv);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, skrelv);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        if blocked {
+            choose(&mut s, |a| {
+                matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == ogre)
+            });
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(poison!(s, 1), if blocked { 0 } else { 1 }, "blocked {blocked}");
+        s.assert_life(1, if blocked { 20 } else { 19 });
+        assert_eq!(poison!(s, 0), 0);
+    }
+
+    // Skrelv cannot block.
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+    let skrelv = s.force_permanent_on_battlefield(1, "Skrelv, Defector Mite");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert!(!has_action(&s, |a| {
+        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == skrelv)
+    }));
+}
