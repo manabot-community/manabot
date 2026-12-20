@@ -1331,37 +1331,30 @@ fn aftermath_analyst_returns_only_your_land_cards_tapped() {
         .is_empty());
 }
 
-/// Ward—Collect evidence 4 (CR 702.21a, 701.59a): an opponent's spell aimed at
-/// Axebane Ferox is countered unless that player exiles graveyard cards with
-/// total mana value 4 or more. Too little evidence, or declining, counters it.
-#[test]
-fn axebane_ferox_ward_collect_evidence_counters_unless_four_is_exiled() {
+mod axebane_ferox {
+    use super::*;
     use crate::support::{
         game::{clear_hand, five_color_unfunded_setup, force_lands, plant_in_graveyard},
         inspect::permanent,
         play::cast_only,
     };
-    use managym::agent::action::ActionType;
-    // (graveyard of the opponent, whether they pay, bolt resolves)
-    let cases: [(&[&str], bool, bool); 4] = [
-        (&["Bear Cub"], false, false),
-        (&["Hill Giant"], true, true),
-        (&["Bear Cub", "Bear Cub"], true, true),
-        (&["Hill Giant"], false, false),
-    ];
-    for (graveyard, pay, resolves) in cases {
+    use managym::{agent::action::ActionType, state::game_object::PermanentId};
+
+    fn resolve_ward(graveyard: &[&str]) -> (Scenario, PermanentId, Vec<ObjectId>) {
         let mut s = five_color_unfunded_setup(&[
             "Axebane Ferox",
             "Lightning Strike",
             "Bear Cub",
             "Hill Giant",
+            "Dredger's Insight",
         ]);
         let ferox = s.force_permanent_on_battlefield(0, "Axebane Ferox");
+        s.force_permanent_on_battlefield(1, "Dredger's Insight");
         force_lands(&mut s, 1, "Mountain", 4);
         clear_hand(&mut s, 0);
         clear_hand(&mut s, 1);
         s.force_card_in_hand(1, "Lightning Strike");
-        let cards: Vec<_> = graveyard
+        let cards = graveyard
             .iter()
             .map(|name| plant_in_graveyard(&mut s, 1, name))
             .collect();
@@ -1370,10 +1363,36 @@ fn axebane_ferox_ward_collect_evidence_counters_unless_four_is_exiled() {
         s.choose_target_named("Axebane Ferox");
         s.pass_priority();
         s.pass_priority();
-        if pay {
+        (s, ferox, cards)
+    }
+
+    #[test]
+    fn insufficient_evidence_counters_without_asking() {
+        let (mut s, ferox, _) = resolve_ward(&["Bear Cub"]);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ferox).damage, 0);
+    }
+
+    #[test]
+    fn declining_ward_counters_the_spell() {
+        let (mut s, ferox, cards) = resolve_ward(&["Hill Giant"]);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&s, ferox).damage, 0);
+    }
+
+    /// CR 701.59a: the cards leave together, so Dredger's Insight triggers once.
+    #[test]
+    fn collecting_four_mana_value_exiles_together_and_lets_the_spell_resolve() {
+        for graveyard in [&["Hill Giant"][..], &["Bear Cub", "Bear Cub"]] {
+            let (mut s, ferox, cards) = resolve_ward(graveyard);
+            let life = s.life(1);
             assert_eq!(s.action_space().player, Some(PlayerId(1)));
-            for card in &cards {
-                select_card(&mut s, *card);
+            for &card in &cards {
+                select_card(&mut s, card);
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
             }
             let prompt = s.game().decision_context(PlayerId(1)).unwrap();
             assert!(
@@ -1383,62 +1402,12 @@ fn axebane_ferox_ward_collect_evidence_counters_unless_four_is_exiled() {
                 prompt.instruction
             );
             choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-            for card in &cards {
-                assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+            for &card in &cards {
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
             }
-        } else if graveyard == ["Hill Giant"] {
-            assert!(s.take_action_by_type(ActionType::DeclineChoice));
-        } else {
-            // Total mana value 2 can't pay: ward counters the spell unasked.
-            assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            settle(&mut s);
+            assert_eq!(permanent(&s, ferox).damage, 3);
+            assert_eq!(s.life(1), life + 1);
         }
-        settle(&mut s);
-        assert_eq!(
-            permanent(&s, ferox).damage,
-            if resolves { 3 } else { 0 },
-            "{graveyard:?} pay={pay}"
-        );
     }
-}
-
-/// CR 701.59a: collect evidence exiles the chosen cards together, so each card
-/// stays in the graveyard until the payment finishes and Dredger's Insight
-/// ("one or more cards leave your graveyard") gains life once, not per card.
-#[test]
-fn axebane_ferox_ward_exiles_the_evidence_together_and_triggers_once() {
-    use crate::support::{
-        game::{clear_hand, five_color_unfunded_setup, force_lands, plant_in_graveyard},
-        play::cast_only,
-    };
-    let mut s = five_color_unfunded_setup(&[
-        "Axebane Ferox",
-        "Dredger's Insight",
-        "Lightning Strike",
-        "Bear Cub",
-    ]);
-    s.force_permanent_on_battlefield(0, "Axebane Ferox");
-    s.force_permanent_on_battlefield(1, "Dredger's Insight");
-    force_lands(&mut s, 1, "Mountain", 4);
-    clear_hand(&mut s, 0);
-    clear_hand(&mut s, 1);
-    s.force_card_in_hand(1, "Lightning Strike");
-    let cards: Vec<_> = (0..2)
-        .map(|_| plant_in_graveyard(&mut s, 1, "Bear Cub"))
-        .collect();
-    s.advance_to_active_step(1, StepKind::Main);
-    cast_only(&mut s);
-    s.choose_target_named("Axebane Ferox");
-    s.pass_priority();
-    s.pass_priority();
-    let life = s.life(1);
-    select_card(&mut s, cards[0]);
-    // The first card is only reserved: it has not left the graveyard.
-    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
-    select_card(&mut s, cards[1]);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    settle(&mut s);
-    for card in &cards {
-        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
-    }
-    assert_eq!(s.life(1), life + 1);
 }

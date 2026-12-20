@@ -1,5 +1,18 @@
 //! Hour of Devastation card behavior.
 
+use crate::support::game::{
+    clear_summoning_sickness, five_color_setup, move_card, plant_in_graveyard, set_counters,
+    Scenario,
+};
+use crate::support::inspect::{card_of, visible_permanent, zone_of};
+use crate::support::play::{activate_card, attack_with, cast, pay_rest, resolve_top, settle};
+use managym::flow::turn::StepKind;
+use managym::state::{
+    game_object::{PermanentId, Target},
+    permanent::CounterKind,
+    zone::ZoneType,
+};
+
 #[test]
 fn foundations_spell_abrade() {
     use crate::support::game::five_color_setup;
@@ -446,11 +459,6 @@ fn ramunap_excavator_graveyard_land_uses_the_land_drop_without_activations() {
 /// most its own (CR 608.2b); the chosen creature can't block, others can.
 #[test]
 fn earthshaker_khenra_targets_power_at_most_its_own_and_stops_that_block() {
-    use crate::support::game::{clear_summoning_sickness, five_color_setup};
-    use crate::support::play::{attack_with, cast, pay_rest, resolve_top, settle};
-    use managym::flow::turn::StepKind;
-    use managym::state::game_object::Target;
-
     let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre", "Hill Giant"]);
     let stopped = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let big = s.force_permanent_on_battlefield(1, "Hill Giant");
@@ -461,31 +469,13 @@ fn earthshaker_khenra_targets_power_at_most_its_own_and_stops_that_block() {
     assert!(s.choose_target(Target::Permanent(stopped)), "power 2 <= 2");
     settle(&mut s);
     let khenra = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
-    clear_summoning_sickness(&mut s, khenra);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, khenra);
     let blocks = crate::walk_block_declaration(&mut s);
     assert_eq!(blocks, [(big, vec![khenra])]);
 }
 
-/// Earthshaker Khenra's trigger on the stack with its target chosen; returns
-/// the attacker, the target, and the Khenra after letting the opponent respond
-/// via `respond`, then blockers the opponent has against `attacker`.
-fn khenra_block_after(
-    respond: impl FnOnce(
-        &mut crate::support::game::Scenario,
-        managym::state::game_object::PermanentId,
-        managym::state::game_object::PermanentId,
-    ),
-) -> Vec<(
-    managym::state::game_object::PermanentId,
-    Vec<managym::state::game_object::PermanentId>,
-)> {
-    use crate::support::game::{clear_summoning_sickness, five_color_setup};
-    use crate::support::play::{attack_with, cast, pay_rest, resolve_top, settle};
-    use managym::flow::turn::StepKind;
-    use managym::state::game_object::Target;
-
+fn ogre_can_block_after(respond: impl FnOnce(&mut Scenario, PermanentId, PermanentId)) -> bool {
     let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre", "Hill Giant"]);
     let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
@@ -499,57 +489,45 @@ fn khenra_block_after(
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, attacker);
-    crate::walk_block_declaration(&mut s)
+    !crate::walk_block_declaration(&mut s).is_empty()
 }
 
 /// CR 608.2b: raising the target's power above the source's in response makes
 /// it illegal on resolution, so it can still block.
 #[test]
 fn earthshaker_khenra_trigger_fizzles_when_target_outgrows_it() {
-    use crate::support::game::set_counters;
-    use managym::state::permanent::CounterKind;
-    let blocks = khenra_block_after(|s, _, target| {
+    let can_block = ogre_can_block_after(|s, _, target| {
         set_counters(s, target, CounterKind::PlusOnePlusOne, 1);
     });
-    assert_eq!(blocks.len(), 1, "the 3/3 Ogre may block");
+    assert!(can_block, "the 3/3 Ogre may block");
 }
 
 /// CR 608.2h: with the Khenra gone, a still-legal target is checked against
 /// the Khenra's last known power, so it can't block.
 #[test]
 fn earthshaker_khenra_uses_last_known_power_after_it_leaves() {
-    use crate::support::game::move_card;
-    use managym::state::zone::ZoneType;
-    let blocks = khenra_block_after(|s, khenra, _| {
-        let card = s.game().state.permanents[khenra].as_ref().unwrap().object;
+    let can_block = ogre_can_block_after(|s, khenra, _| {
+        let card = card_of(s, khenra);
         move_card(s, card, ZoneType::Graveyard);
     });
-    assert!(blocks.is_empty(), "power 2 <= last known power 2");
+    assert!(!can_block, "power 2 <= last known power 2");
 }
 
 /// CR 608.2h: a target outgrowing the Khenra's last known power is illegal.
 #[test]
 fn earthshaker_khenra_last_known_power_still_rejects_larger_targets() {
-    use crate::support::game::{move_card, set_counters};
-    use managym::state::{permanent::CounterKind, zone::ZoneType};
-    let blocks = khenra_block_after(|s, khenra, target| {
+    let can_block = ogre_can_block_after(|s, khenra, target| {
         set_counters(s, target, CounterKind::PlusOnePlusOne, 1);
-        let card = s.game().state.permanents[khenra].as_ref().unwrap().object;
+        let card = card_of(s, khenra);
         move_card(s, card, ZoneType::Graveyard);
     });
-    assert_eq!(blocks.len(), 1);
+    assert!(can_block);
 }
 
 /// Eternalize makes a 4/4 token whose own enter trigger compares against
 /// power 4, so a power-3 creature is now a legal target.
 #[test]
-fn earthshaker_khenra_eternalized_token_uses_power_four() {
-    use crate::support::game::{five_color_setup, plant_in_graveyard};
-    use crate::support::inspect::zone_of;
-    use crate::support::play::{activate_card, pay_rest, resolve_top, settle};
-    use managym::state::game_object::Target;
-    use managym::state::zone::ZoneType;
-
+fn earthshaker_khenra_eternalize_exiles_immediately_and_the_token_triggers() {
     let mut s = five_color_setup(&["Earthshaker Khenra", "Hill Giant"]);
     let big = s.force_permanent_on_battlefield(1, "Hill Giant");
     let card = plant_in_graveyard(&mut s, 0, "Earthshaker Khenra");
@@ -560,42 +538,17 @@ fn earthshaker_khenra_eternalized_token_uses_power_four() {
     assert!(s.choose_target(Target::Permanent(big)), "power 3 <= 4");
     settle(&mut s);
     let token = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
-    assert_eq!(s.game().characteristics(token).pt(), (4, 4));
-}
-
-/// Eternalize Khenra from the graveyard (ability 0) and answer its entry
-/// trigger by targeting `target`, if any is given.
-fn eternalize_khenra(
-    s: &mut crate::support::game::Scenario,
-    card: managym::state::game_object::ObjectId,
-) {
-    use crate::support::play::{activate_card, pay_rest};
-    activate_card(s, card, 0);
-    pay_rest(s);
-}
-
-/// 2017-07-14: the eternalize cost exiles the card at once, and the token
-/// copy's own "enters" trigger fires and can target.
-#[test]
-fn earthshaker_khenra_eternalize_exiles_immediately_and_the_token_triggers() {
-    use crate::support::game::{five_color_setup, plant_in_graveyard};
-    use crate::support::inspect::zone_of;
-    use crate::support::play::{resolve_top, settle};
-    use managym::state::{game_object::Target, zone::ZoneType};
-
-    let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre"]);
-    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let card = plant_in_graveyard(&mut s, 0, "Earthshaker Khenra");
-    eternalize_khenra(&mut s, card);
-    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile), "exiled as a cost");
-    resolve_top(&mut s);
-    assert!(
-        s.choose_target(Target::Permanent(target)),
-        "the token's enter trigger asks for a target"
+    let c = s.game().characteristics(token);
+    assert_eq!(c.pt(), (4, 4));
+    let view = managym::agent::observation::Observation::for_player(
+        s.game(),
+        managym::state::game_object::PlayerId(0),
     );
-    settle(&mut s);
-    let token = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
-    assert_eq!(s.game().characteristics(token).pt(), (4, 4));
+    let row = visible_permanent(s.game(), &view, token);
+    assert_eq!(row.mana_value(), 0, "no mana cost");
+    for t in ["Zombie", "Jackal", "Warrior"] {
+        assert!(c.has_subtype(t), "{t}");
+    }
 }
 
 /// 2017-07-14: a creature card with eternalize put into the graveyard in a
@@ -603,16 +556,13 @@ fn earthshaker_khenra_eternalize_exiles_immediately_and_the_token_triggers() {
 /// exile it.
 #[test]
 fn earthshaker_khenra_can_eternalize_with_priority_right_after_dying() {
-    use crate::support::game::{five_color_setup, move_card};
-    use crate::support::inspect::zone_of;
-    use managym::state::zone::ZoneType;
-
     let mut s = five_color_setup(&["Earthshaker Khenra"]);
     let khenra = s.force_permanent_on_battlefield(0, "Earthshaker Khenra");
-    let card = crate::support::inspect::card_of(&s, khenra);
+    let card = card_of(&s, khenra);
     let grave = move_card(&mut s, card, ZoneType::Graveyard);
     s.game_mut().scenario_refresh_priority().unwrap();
-    eternalize_khenra(&mut s, grave);
+    activate_card(&mut s, grave, 0);
+    pay_rest(&mut s);
     assert_eq!(zone_of(&s, grave), Some(ZoneType::Exile));
 }
 
@@ -620,10 +570,6 @@ fn earthshaker_khenra_can_eternalize_with_priority_right_after_dying() {
 /// larger creature.
 #[test]
 fn earthshaker_khenra_counts_static_power_boosts_when_targeting() {
-    use crate::support::game::five_color_setup;
-    use crate::support::play::{cast, pay_rest, resolve_top};
-    use managym::state::game_object::Target;
-
     let mut s = five_color_setup(&["Earthshaker Khenra", "Hill Giant", "Wedding Festivity"]);
     let big = s.force_permanent_on_battlefield(1, "Hill Giant");
     s.force_permanent_on_battlefield(0, "Wedding Festivity");
@@ -637,59 +583,9 @@ fn earthshaker_khenra_counts_static_power_boosts_when_targeting() {
 /// after resolution doesn't let the creature block.
 #[test]
 fn earthshaker_khenra_target_still_cannot_block_after_it_grows() {
-    use crate::support::game::{clear_summoning_sickness, set_counters};
-    use managym::state::permanent::CounterKind;
-    let blocks_after = |grow: bool| {
-        use crate::support::game::five_color_setup;
-        use crate::support::play::{attack_with, cast, pay_rest, resolve_top, settle};
-        use managym::{flow::turn::StepKind, state::game_object::Target};
-        let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre", "Hill Giant"]);
-        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
-        clear_summoning_sickness(&mut s, attacker);
-        cast(&mut s, "Earthshaker Khenra");
-        pay_rest(&mut s);
-        resolve_top(&mut s);
-        assert!(s.choose_target(Target::Permanent(target)));
-        settle(&mut s);
-        if grow {
-            set_counters(&mut s, target, CounterKind::PlusOnePlusOne, 2);
-        }
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with(&mut s, attacker);
-        crate::walk_block_declaration(&mut s)
-    };
-    assert!(blocks_after(false).is_empty());
-    assert!(blocks_after(true).is_empty());
-}
-
-/// The eternalized token is a 4/4 black Zombie Jackal Warrior with no mana
-/// cost (mana value 0).
-#[test]
-fn earthshaker_khenra_eternalized_token_has_mana_value_zero_and_zombie_jackal_warrior() {
-    use crate::support::game::{five_color_setup, plant_in_graveyard};
-    use crate::support::play::{activate_card, pay_rest, resolve_top, settle};
-
-    let mut s = five_color_setup(&["Earthshaker Khenra"]);
-    let card = plant_in_graveyard(&mut s, 0, "Earthshaker Khenra");
-    activate_card(&mut s, card, 0);
-    pay_rest(&mut s);
-    resolve_top(&mut s);
-    settle(&mut s);
-    let token = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
-    let c = s.game().characteristics(token);
-    let id = s.game().state.permanents[token].as_ref().unwrap().id.0 as i32;
-    let view = managym::agent::observation::Observation::for_player(
-        s.game(),
-        managym::state::game_object::PlayerId(0),
-    );
-    let row = view
-        .agent_permanents
-        .iter()
-        .find(|row| row.id == id)
-        .unwrap();
-    assert_eq!(row.mana_value(), 0, "no mana cost");
-    for t in ["Zombie", "Jackal", "Warrior"] {
-        assert!(c.has_subtype(t), "{t}");
-    }
+    let can_block = ogre_can_block_after(|s, _, target| {
+        settle(s);
+        set_counters(s, target, CounterKind::PlusOnePlusOne, 2);
+    });
+    assert!(!can_block);
 }
