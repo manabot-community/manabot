@@ -1744,19 +1744,6 @@ fn simian_simulacrum_puts_two_counters_on_a_creature_you_control_when_it_enters(
 }
 
 #[test]
-fn simian_simulacrum_unearths_with_haste_and_is_exiled_when_it_would_die() {
-    use crate::support::play::settle;
-    let mut s = five_color_setup(&["Simian Simulacrum"]);
-    let object = plant_in_graveyard(&mut s, 0, "Simian Simulacrum");
-    s.set_player_mana_pool(0, "2GG");
-    activate_card(&mut s, object, 0);
-    spend_colorless(&mut s);
-    settle(&mut s);
-    let body = permanent_named(&s, "Simian Simulacrum");
-    assert!(s.game().characteristics(body).keywords.has(Keyword::Haste));
-}
-
-#[test]
 fn razorlash_transmogrant_cant_block() {
     let mut s = five_color_setup(&["Razorlash Transmogrant"]);
     let body = s.force_permanent_on_battlefield(0, "Razorlash Transmogrant");
@@ -1787,8 +1774,6 @@ fn razorlash_transmogrant_costs_four_less_against_four_nonbasic_lands() {
     assert_eq!(counters_of(&s, body, CounterKind::PlusOnePlusOne), 1);
 }
 
-/// The cost reduction is exactly one per opponent nonbasic land: three
-/// nonbasic lands (or four basics) leave `{B}{B}` short.
 #[test]
 fn razorlash_transmogrant_is_not_activatable_below_four_nonbasic_lands() {
     use crate::support::inspect::has_action;
@@ -1821,6 +1806,7 @@ fn unearthed_simian_simulacrum_is_exiled_instead_of_dying() {
     spend_colorless(&mut s);
     settle(&mut s);
     let body = permanent_named(&s, "Simian Simulacrum");
+    assert!(s.game().characteristics(body).keywords.has(Keyword::Haste));
     s.set_player_mana_pool(0, "R");
     cast(&mut s, "Lightning Bolt");
     settle_targeting(&mut s, Target::Permanent(body));

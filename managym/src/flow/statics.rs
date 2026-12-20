@@ -197,18 +197,15 @@ pub struct Characteristics {
     pub(super) details: Arc<CharacteristicDetails>,
 }
 
-impl Characteristics {
-    /// Total toxic value (CR 702.164b): the sum of every Toxic N it has.
-    pub(crate) fn toxic_value(&self) -> i32 {
-        self.details
-            .static_abilities
-            .iter()
-            .map(|ability| match ability {
-                StaticAbility::Toxic(n) => i32::from(*n),
-                _ => 0,
-            })
-            .sum()
-    }
+/// CR 702.164b sums all instances of Toxic N.
+pub(crate) fn toxic_value(abilities: &[StaticAbility]) -> i32 {
+    abilities
+        .iter()
+        .map(|ability| match ability {
+            StaticAbility::Toxic(n) => i32::from(*n),
+            _ => 0,
+        })
+        .sum()
 }
 
 impl Default for Characteristics {
@@ -247,6 +244,10 @@ fn default_characteristics_slot() -> &'static Arc<Characteristics> {
 }
 
 impl Characteristics {
+    pub(crate) fn toxic_value(&self) -> i32 {
+        toxic_value(&self.static_abilities)
+    }
+
     #[inline]
     /// Activations (printed or fixed mana taps) that a price can change.
     pub(super) fn has_activations(&self) -> bool {

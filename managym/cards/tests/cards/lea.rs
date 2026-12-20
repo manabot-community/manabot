@@ -3346,18 +3346,7 @@ fn winter_orb_untaps_one_chosen_land_and_everything_else() {
     for id in lands.iter().copied().chain([ogre]) {
         s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
     }
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_until(
-        |s| {
-            s.active_player() == 0
-                && s.current_step() == StepKind::Untap
-                && s.action_space()
-                    .actions
-                    .iter()
-                    .any(|a| matches!(a, Action::SelectCard { .. }))
-        },
-        "Winter Orb should ask which land untaps".to_string(),
-    );
+    winter_orb_untap_choice(&mut s);
     let offered = s
         .action_space()
         .actions
@@ -3573,18 +3562,7 @@ fn two_winter_orbs_ask_once_and_untap_one_land() {
     for &id in &lands {
         s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
     }
-    s.advance_to_active_step(1, StepKind::Main);
-    s.advance_until(
-        |s| {
-            s.active_player() == 0
-                && s.current_step() == StepKind::Untap
-                && s.action_space()
-                    .actions
-                    .iter()
-                    .any(|a| matches!(a, Action::SelectCard { .. }))
-        },
-        "Winter Orb should ask which land untaps".to_string(),
-    );
+    winter_orb_untap_choice(&mut s);
     let chosen = s.game().permanent_object(lands[2]).unwrap();
     select_card(&mut s, chosen);
     assert!(

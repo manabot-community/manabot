@@ -538,10 +538,8 @@ impl Game {
         self.suspended_decision_action_space()
     }
 
-    /// CR 502.3, 101.2: when a permanent's `UntapLimit` holds, ask `player`
-    /// which of their tapped permanents it covers untap, if more than its
-    /// limit could. The rest get a record that they don't untap this step.
-    /// Chosen ones stay eligible, so the step re-enters with nothing to ask.
+    /// CR 502.3. Restrict unchosen permanents for this step so the same
+    /// limit is already satisfied when the untap step resumes.
     pub(crate) fn ask_untap_limit(
         &mut self,
         player: PlayerId,
@@ -549,7 +547,6 @@ impl Game {
         use super::statics::Asker;
         use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
         use crate::state::card::Restriction;
-        use crate::state::effect::{EffectDuration, Modification};
         use crate::state::{
             ability::{Effect, ObjectSelector},
             predicate::CardPredicate,
@@ -604,32 +601,25 @@ impl Game {
                 })
                 .filter_map(|id| self.permanent_object(id))
                 .collect();
-            if eligible.len() <= usize::from(max) {
+            let max = usize::from(max);
+            if eligible.len() <= max {
                 continue;
             }
+            let duration = EffectDuration::YourNextUntapStep;
             if max == 0 {
-                // Nothing can be chosen, so nothing is asked: every covered
-                // permanent just stays tapped (an empty `SelectObjects`
-                // would offer candidates `step` then rejects).
+                // A zero-slot SelectObjects would still offer the candidates.
                 self.apply_continuous(
                     Some(source),
                     player,
-                    eligible
-                        .into_iter()
-                        .map(crate::state::effect::Affected::Object),
+                    eligible.into_iter().map(Affected::Object),
                     Modification::Restriction(Restriction::DoesntUntap),
-                    EffectDuration::YourNextUntapStep,
+                    duration,
                 );
                 continue;
             }
             let mut frame = EffectFrame::new(player, Vec::new());
             frame.completion = FrameCompletion::Continue;
             frame.bind_source(Some(source), Some(source));
-            let restrict = vec![Effect::ApplyContinuous {
-                affected: ObjectSelector::Unselected,
-                modification: Modification::Restriction(Restriction::DoesntUntap),
-                duration: EffectDuration::YourNextUntapStep,
-            }];
             *self.state.suspended_decision_mut() = Some(SuspendedResolution {
                 frame,
                 decision: Decision::SelectObjects {
@@ -642,12 +632,16 @@ impl Game {
                     selected: Vec::new(),
                     max_total_mana_value: None,
                     slots: None,
-                    min: usize::from(max),
-                    max: usize::from(max),
+                    min: max,
+                    max,
                     distinct_names: false,
                     may: false,
                     walk: None,
-                    effects: restrict.clone(),
+                    effects: vec![Effect::ApplyContinuous {
+                        affected: ObjectSelector::Unselected,
+                        modification: Modification::Restriction(Restriction::DoesntUntap),
+                        duration,
+                    }],
                     if_declined: Vec::new(),
                 },
             });

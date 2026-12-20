@@ -343,7 +343,6 @@ fn synth_eradicator_pays_three_energy_to_deal_three_damage() {
     use crate::support::game::{clear_summoning_sickness, five_color_setup};
     use crate::support::play::{activate, settle, settle_targeting_opponent};
     use managym::state::permanent::CounterKind;
-    let _ = CounterKind::Nest;
     let mut s = five_color_setup(&["Synth Eradicator"]);
     let synth = s.force_permanent_on_battlefield(0, "Synth Eradicator");
     clear_summoning_sickness(&mut s, synth);

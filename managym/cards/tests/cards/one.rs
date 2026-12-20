@@ -1,5 +1,8 @@
 //! Phyrexia: All Will Be One.
 
+use crate::support::game::Scenario;
+use managym::state::game_object::PermanentId;
+
 #[test]
 fn foundations_5e_offer_immortality() {
     use managym::state::card::Keyword;
@@ -1338,13 +1341,6 @@ fn skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player() {
         play::{attack_with, choose, settle},
     };
     use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
-    macro_rules! poison {
-        ($s:expr, $p:expr) => {
-            $s.game().state.players[$p]
-                .counters
-                .get(CounterKind::Poison)
-        };
-    }
 
     for blocked in [false, true] {
         let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
@@ -1362,12 +1358,15 @@ fn skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player() {
         }
         s.advance_to_active_step(0, StepKind::PostcombatMain);
         assert_eq!(
-            poison!(s, 1),
+            s.game().state.players[1].counters.get(CounterKind::Poison),
             if blocked { 0 } else { 1 },
             "blocked {blocked}"
         );
         s.assert_life(1, if blocked { 20 } else { 19 });
-        assert_eq!(poison!(s, 0), 0);
+        assert_eq!(
+            s.game().state.players[0].counters.get(CounterKind::Poison),
+            0
+        );
     }
 
     // Skrelv cannot block.
@@ -1409,6 +1408,18 @@ fn skrelv_defector_mite_toxic_ignores_doubled_combat_damage() {
     );
 }
 
+fn grant_toxic(s: &mut Scenario, skrelv: PermanentId, target: PermanentId, color: &str) {
+    use crate::support::play::{activate, choose_entry_value, pay_rest, settle};
+    use managym::state::game_object::Target;
+    activate(s, skrelv, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(s, color);
+    settle(s);
+}
+
 /// Skrelv's ability grants toxic 1 to another creature you control each time
 /// it resolves (CR 702.164b: toxic instances stack), and the chosen color
 /// stops creatures of that color from blocking it (CR 509.1b).
@@ -1417,7 +1428,7 @@ fn skrelv_defector_mite_ability_stacks_toxic_and_restricts_blockers_by_chosen_co
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
         inspect::has_action,
-        play::{activate, attack_with, choose_entry_value, pay_rest, settle},
+        play::attack_with,
     };
     use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
 
@@ -1429,13 +1440,7 @@ fn skrelv_defector_mite_ability_stacks_toxic_and_restricts_blockers_by_chosen_co
         clear_summoning_sickness(&mut s, ally);
         let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
         for _ in 0..2 {
-            activate(&mut s, skrelv, 0);
-            s.choose_target_named("Gray Ogre");
-            pay_rest(&mut s);
-            s.pass_priority();
-            s.pass_priority();
-            choose_entry_value(&mut s, color);
-            settle(&mut s);
+            grant_toxic(&mut s, skrelv, ally, color);
             // Stand in for an untap effect (Voltaic Key) so Skrelv can activate again.
             s.game_mut().state.permanents[skrelv]
                 .as_mut()
@@ -1472,7 +1477,7 @@ fn skrelv_defector_mite_grants_hexproof_only_from_the_chosen_color() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
         inspect::offered_targets,
-        play::{activate, cast, choose_entry_value, pay_rest, settle},
+        play::cast,
     };
     use managym::{flow::turn::StepKind, state::game_object::Target};
 
@@ -1485,13 +1490,7 @@ fn skrelv_defector_mite_grants_hexproof_only_from_the_chosen_color() {
         let skrelv = s.force_permanent_on_battlefield(1, "Skrelv, Defector Mite");
         clear_summoning_sickness(&mut s, skrelv);
         let ally = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        activate(&mut s, skrelv, 0);
-        s.choose_target_named("Gray Ogre");
-        pay_rest(&mut s);
-        s.pass_priority();
-        s.pass_priority();
-        choose_entry_value(&mut s, "Red");
-        settle(&mut s);
+        grant_toxic(&mut s, skrelv, ally, "Red");
         s.pass_priority();
         s.set_player_mana_pool(0, mana);
         cast(&mut s, spell);
@@ -1530,7 +1529,7 @@ fn skrelv_defector_mite_ability_cannot_target_itself() {
 fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
-        play::{activate, attack_with, choose_entry_value, pay_rest, settle},
+        play::attack_with,
     };
     use managym::{flow::turn::StepKind, state::permanent::CounterKind};
 
@@ -1539,13 +1538,7 @@ fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
     clear_summoning_sickness(&mut s, skrelv);
     let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
     clear_summoning_sickness(&mut s, hawk);
-    activate(&mut s, skrelv, 0);
-    s.choose_target_named("Vampire Nighthawk");
-    pay_rest(&mut s);
-    s.pass_priority();
-    s.pass_priority();
-    choose_entry_value(&mut s, "Red");
-    settle(&mut s);
+    grant_toxic(&mut s, skrelv, hawk, "Red");
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, hawk);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
@@ -1565,7 +1558,7 @@ fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
 fn skrelv_defector_mite_noncombat_damage_gives_no_poison() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
-        play::{activate, choose_entry_value, pay_rest, settle},
+        play::{activate, settle},
     };
     use managym::state::{
         game_object::{PlayerId, Target},
@@ -1578,13 +1571,7 @@ fn skrelv_defector_mite_noncombat_damage_gives_no_poison() {
     let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
     clear_summoning_sickness(&mut s, firebrand);
     let firebrand_obj = s.game().permanent_object(firebrand).unwrap();
-    activate(&mut s, skrelv, 0);
-    s.choose_target_named("Fanatical Firebrand");
-    pay_rest(&mut s);
-    s.pass_priority();
-    s.pass_priority();
-    choose_entry_value(&mut s, "Red");
-    settle(&mut s);
+    grant_toxic(&mut s, skrelv, firebrand, "Red");
 
     activate(&mut s, firebrand, 0);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
