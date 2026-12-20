@@ -2336,3 +2336,38 @@ fn assimilation_aegis_without_an_exiled_creature_copies_nothing() {
     settle(&mut s);
     assert_eq!(observed(&s, host).power, 3, "Hill Giant stays itself");
 }
+
+/// The host copies only the printed exiled creature, keeps its own counters, and
+/// never leaves the battlefield, so it is the same permanent afterwards
+/// (2024-04-12 rulings).
+#[test]
+fn assimilation_aegis_copy_keeps_counters_and_the_same_permanent() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::observed,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Assimilation Aegis", "Craw Wurm", "Hill Giant"]);
+    let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target_aegis(&mut s);
+    set_counters(&mut s, host, CounterKind::PlusOnePlusOne, 1);
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    assert_eq!(observed(&s, host).power, 7, "printed 6 plus the host's counter");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Hill Giant")[0],
+        host,
+        "same permanent: no zone change"
+    );
+}
+
+fn enter_until_target_aegis(s: &mut Scenario) {
+    crate::support::play::enter_until_target(s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    settle(s);
+}
