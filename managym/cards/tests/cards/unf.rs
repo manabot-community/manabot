@@ -250,4 +250,97 @@ mod comet {
             "chosen on resolution, so hexproof is irrelevant"
         );
     }
+
+    /// Fixed-cost loyalty ability supplied by another effect (Layer 6).
+    fn granted_loyalty_ability() -> Modification {
+        use managym::state::{
+            ability::PaymentCost,
+            card::{ActivatedAbilityDefinition, LoyaltyCost},
+        };
+        Modification::GrantActivated(Box::new(ActivatedAbilityDefinition {
+            costs: vec![PaymentCost::Loyalty(LoyaltyCost::Fixed(0))],
+            ..Default::default()
+        }))
+    }
+
+    #[test]
+    fn six_does_not_cover_a_loyalty_ability_another_effect_supplies() {
+        use crate::support::game::until_end_of_turn;
+        let (mut s, walker) = rolling(6, &[]);
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        assert!(can_activate(&s, walker), "the printed ability is covered");
+        until_end_of_turn(&mut s, walker, Modification::LoseAllAbilities);
+        until_end_of_turn(&mut s, walker, granted_loyalty_ability());
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_activate(&s, walker),
+            "a granted ability gets only the one activation"
+        );
+    }
+
+    #[test]
+    fn six_covers_a_copy_of_comet() {
+        use crate::support::play::{cast, resolve_top, spend_colorless};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[COMET, "Clever Impersonator"]);
+        let original = s.force_permanent_on_battlefield(1, COMET);
+        crate::support::game::set_counters(&mut s, original, CounterKind::Loyalty, 5);
+        let seed = (0..10_000u64)
+            .find(|&seed| ChaCha8Rng::seed_from_u64(seed).gen_range(1..=6u8) == 6)
+            .unwrap();
+        s.game_mut().reseed(seed);
+        cast(&mut s, "Clever Impersonator");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(original)));
+        settle(&mut s);
+        let copy = s.battlefield_permanents_named(0, COMET)[0];
+        activate(&mut s, copy, 0);
+        settle(&mut s);
+        for _ in 0..2 {
+            assert!(can_activate(&s, copy), "copied ability is printed to it");
+            activate(&mut s, copy, 0);
+            settle(&mut s);
+        }
+        assert!(!can_activate(&s, copy));
+    }
+
+    #[test]
+    fn chained_sixes_stack_extra_activations() {
+        use crate::support::game::until_end_of_turn;
+        let (mut s, walker) = rolling(6, &[]);
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        until_end_of_turn(&mut s, walker, Modification::ExtraLoyaltyActivations(2));
+        for _ in 0..4 {
+            assert!(can_activate(&s, walker));
+            activate(&mut s, walker, 0);
+            settle(&mut s);
+        }
+        assert!(!can_activate(&s, walker), "1 + 2 + 2 activations in all");
+    }
+
+    #[test]
+    fn used_activations_survive_a_same_turn_control_change() {
+        use managym::state::{effect::EffectDuration, game_object::PlayerId};
+        let (mut s, walker) = rolling(6, &[]);
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        let affected = s.game().affected_permanent(walker).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(1),
+            [affected],
+            Modification::Control,
+            EffectDuration::EndOfTurn,
+        );
+        let permanent = s.game().state.permanents[walker].as_ref().unwrap();
+        assert_eq!(permanent.controller, PlayerId(1));
+        assert!(permanent.loyalty_activated_this_turn);
+        assert!(s.game().effects_on(walker).any(|effect| matches!(
+            effect.modification,
+            Modification::ExtraLoyaltyActivations(2)
+        )));
+    }
 }
