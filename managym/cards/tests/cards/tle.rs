@@ -1841,3 +1841,99 @@ mod water_whip_and_whirlwind_technique {
             .all(|o| crate::support::inspect::tapped(&s, *o)));
     }
 }
+
+mod katara_waterbending_master {
+    use super::*;
+    use managym::state::permanent::CounterKind;
+
+    const KATARA: &str = "Katara, Waterbending Master";
+
+    fn experience(s: &Scenario) -> i32 {
+        s.game().state.players[0]
+            .counters
+            .get(CounterKind::Experience)
+    }
+
+    fn cast_bolt_at_opponent(s: &mut Scenario) {
+        crate::support::play::cast(s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(s);
+    }
+
+    #[test]
+    fn experience_comes_only_from_spells_cast_on_an_opponents_turn() {
+        let mut s = five_color_setup(&[KATARA, "Lightning Bolt", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, KATARA);
+        cast_bolt_at_opponent(&mut s);
+        assert_eq!(experience(&s), 0);
+
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        while s.action_space().player != Some(PlayerId(0))
+            || s.action_space().kind != ActionSpaceKind::Priority
+        {
+            s.advance_default_action();
+        }
+        s.set_player_mana_pool(0, "R");
+        cast_bolt_at_opponent(&mut s);
+        assert_eq!(experience(&s), 1);
+    }
+
+    fn attack_and_answer(s: &mut Scenario, katara: PermanentId, accept: bool) {
+        clear_summoning_sickness(s, katara);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(s, katara);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                s.pass_priority();
+            }
+        }
+        choose_mode(s, if accept { 0 } else { 1 });
+        settle(s);
+    }
+
+    fn hand_len(s: &Scenario) -> usize {
+        crate::support::inspect::hand(s, 0).len()
+    }
+
+    #[test]
+    fn attacking_draws_per_experience_counter_then_discards_one() {
+        let mut s = five_color_setup(&[KATARA]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Experience, 2);
+        let before = hand_len(&s);
+        attack_and_answer(&mut s, katara, true);
+        if s.action_space().kind == ActionSpaceKind::Discard {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            settle(&mut s);
+        }
+        assert_eq!(hand_len(&s), before + 1);
+        assert_eq!(experience(&s), 2);
+    }
+
+    #[test]
+    fn accepting_with_no_experience_draws_nothing_but_still_discards() {
+        let mut s = five_color_setup(&[KATARA]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        let before = hand_len(&s);
+        attack_and_answer(&mut s, katara, true);
+        if s.action_space().kind == ActionSpaceKind::Discard {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            settle(&mut s);
+        }
+        assert_eq!(hand_len(&s), before.saturating_sub(1));
+    }
+
+    #[test]
+    fn declining_draws_and_discards_nothing() {
+        let mut s = five_color_setup(&[KATARA]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Experience, 2);
+        let before = hand_len(&s);
+        attack_and_answer(&mut s, katara, false);
+        assert_eq!(hand_len(&s), before);
+    }
+}

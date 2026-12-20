@@ -6412,6 +6412,8 @@ impl Game {
                 tapped,
                 base_pt,
                 attach_to,
+                attacking,
+                blocking,
             } => {
                 let count = self.effect_value(count, frame).max(0);
                 // Nothing to attach to once the named object or player is
@@ -6432,9 +6434,18 @@ impl Game {
                         self.effect_value(toughness, frame),
                     )
                 });
+                // CR 509.5g: the named creature must still be attacking;
+                // otherwise the token is created not blocking.
+                let blocked_attacker = blocking
+                    .as_ref()
+                    .and_then(|attacker| self.select_one_or_lki(attacker, frame))
+                    .filter(|&attacker| {
+                        self.lookup_current_permanent(attacker)
+                            .is_ok_and(|id| self.live_permanent(id).attacking)
+                    });
                 frame.batch = Some(self.event_batch(
                     EventBinding::Created {
-                        attacking: *tapped_and_attacking,
+                        attacking: *tapped_and_attacking || *attacking,
                     },
                     [ProposedEvent::CreateTokens {
                         definition: Box::new(TokenSource::Registered {
@@ -6446,6 +6457,8 @@ impl Game {
                         added: None,
                         entry: ZoneEntry {
                             tapped: *tapped || *tapped_and_attacking,
+                            enters_attacking: *attacking,
+                            blocked_attacker,
                             attached_to,
                             ..Default::default()
                         },
@@ -6477,6 +6490,8 @@ impl Game {
                     tapped: false,
                     base_pt: Some(Box::new((size.clone(), size.clone()))),
                     attach_to: None,
+                    attacking: false,
+                    blocking: None,
                 }];
                 // "You" is the enduring permanent's controller (CR 701.63a).
                 frame
@@ -6498,6 +6513,8 @@ impl Game {
                     tapped: false,
                     base_pt: None,
                     attach_to: None,
+                    attacking: false,
+                    blocking: None,
                 }];
                 // CR 113.8: the triggered ability's controller makes the choice.
                 self.resolve_counters_or_tokens(frame, object, amount, servos)

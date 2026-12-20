@@ -277,3 +277,77 @@ fn satyr_wayfinder_takes_a_land_and_mills_the_rest() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 }
+
+mod brimaz {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::PermanentId,
+    };
+
+    const BRIMAZ: &str = "Brimaz, King of Oreskos";
+    const CAT: &str = "Cat Soldier Token";
+
+    fn attacking(s: &crate::support::game::Scenario, id: PermanentId) -> bool {
+        s.game().state.permanents[id].as_ref().unwrap().attacking
+    }
+
+    #[test]
+    fn brimaz_attacking_makes_an_untapped_attacking_cat_soldier() {
+        let mut s = five_color_setup(&[BRIMAZ]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        clear_summoning_sickness(&mut s, brimaz);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, brimaz);
+        settle(&mut s);
+        let cats = s.battlefield_permanents_named(0, CAT);
+        assert_eq!(cats.len(), 1);
+        assert!(attacking(&s, cats[0]));
+        assert!(!crate::support::inspect::tapped(&s, cats[0]));
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 20 - 3 - 1);
+    }
+
+    fn block_with(
+        s: &mut crate::support::game::Scenario,
+        blocker: PermanentId,
+        attacker: PermanentId,
+    ) {
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            choose(s, |a| match a {
+                Action::DeclareBlocker {
+                    blocker: b,
+                    attacker: chosen,
+                    ..
+                } if *b == blocker => *chosen == Some(attacker),
+                Action::DeclareBlocker { attacker: None, .. } => true,
+                _ => false,
+            });
+        }
+    }
+
+    #[test]
+    fn brimaz_blocking_makes_a_cat_soldier_blocking_the_same_attacker() {
+        let mut s = five_color_setup(&[BRIMAZ, "Gray Ogre"]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        block_with(&mut s, brimaz, ogre);
+        settle(&mut s);
+        let cats = s.battlefield_permanents_named(0, CAT);
+        assert_eq!(cats.len(), 1);
+        let combat = s.game().state.combat.as_ref().unwrap();
+        let blockers = &combat.attacker_to_blockers[&ogre];
+        assert!(blockers.contains(&brimaz) && blockers.contains(&cats[0]));
+    }
+}

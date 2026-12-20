@@ -765,6 +765,53 @@
     "text_box": "Lifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhen Katara enters, put a +1/+1 counter on each other creature you control."
   },
   {
+    "key": "tle.katara_waterbending_master",
+    "scryfall_id": "02d07692-9a18-434a-876f-7311349178c2",
+    "name": "Katara, Waterbending Master",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior", "Ally"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "YourTurn"},
+            "condition": {"when": "Casts", "who": "You"}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "experience", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Player",
+                    "who": "You",
+                    "quantity": {"Counters": "experience"}
+                  }
+                },
+                {"effect": "Discard"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell during an opponent's turn, you get an experience counter.\nWhenever Katara attacks, you may draw a card for each experience counter you have. If you do, discard a card."
+  },
+  {
     "key": "tle.kindly_customer",
     "scryfall_id": "84332812-367a-4ac4-9be5-2adc57562c9d",
     "name": "Kindly Customer",
