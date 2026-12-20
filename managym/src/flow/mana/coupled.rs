@@ -293,12 +293,20 @@ impl<'a> CoupledPayment<'a> {
         obligations: &[Obligation],
     ) -> bool {
         if self.game.state.suspended_decision.is_some()
-            || self.game.pending_choice.is_some()
             || self.game.life_to_mana_permission(self.player).is_some()
             // Pending production is absent from both the pool and remaining sources.
             || obligations.iter().any(|o| matches!(o, Obligation::Output { .. }))
         {
             return false;
+        }
+        // CR 601.2b. Announcing X precedes payment, so this choice
+        // holds no unfinished activation or mana production.
+        if let Some(choice) = &self.game.pending_choice {
+            return matches!((choice, obligations),
+                (PendingChoice::AnnounceX { .. }, [Obligation::Pay { cost, taps: Taps::None }])
+                    if Self::net_shortfall(sources, pool, cost)
+                        && self.fixed_sources(Self::fixed_mana_ability)
+            );
         }
         if let [Obligation::Helped(helped)] = obligations {
             if self.waterbend_shortfall(sources, pool, helped) {
@@ -318,15 +326,41 @@ impl<'a> CoupledPayment<'a> {
         }) && self.fixed_sources(Self::fixed_mana_ability)
     }
 
+    /// CR 601.2g-h. On a fixed board each tap can fund at most one mode.
+    /// A filter spends its input even when another filter produced it.
+    /// Count restricted mana too, since only a shortfall proves anything.
+    fn net_shortfall(sources: &[ManaSource], pool: &Mana, cost: &ManaCost) -> bool {
+        let owed = u64::from(cost.mana_value.saturating_sub(cost.phyrexian_pips()));
+        let mut supply = u64::from(pool.total());
+        for source in sources {
+            if supply >= owed {
+                return false;
+            }
+            let fixed = source
+                .fixed
+                .as_ref()
+                .map_or(0, |mana| u64::from(mana.total()));
+            supply += source
+                .abilities
+                .iter()
+                .map(ManaActivation::max_net)
+                .fold(fixed, u64::max);
+        }
+        supply < owed
+    }
+
     fn fixed_mana_ability(ability: &ActivatedAbilityDefinition) -> bool {
         let Some((output, suffix)) = ability.mana_parts() else {
             return true;
         };
-        // Layers materialize fixed entry choices before scanning sources.
+        // Entry choices and fixed-size combinations are concrete in the source scan.
         let fixed_output = !ability.has_dynamic_mana_output()
             || matches!(
                 output,
-                Effect::AddOneColorManaValue {
+                Effect::AddManaCombination {
+                    amount: EffectValue::Fixed(_),
+                    ..
+                } | Effect::AddOneColorManaValue {
                     amount: EffectValue::Fixed(_),
                     ..
                 }
@@ -337,10 +371,15 @@ impl<'a> CoupledPayment<'a> {
                 [Effect::LoseLife { .. } | Effect::DealDamage { .. } | Effect::GainLife { .. }]
             );
 
-        // The scan includes gross outputs before activation fees. Timing
-        // and usage limits cannot open a new tap during this payment.
+        // Removing this source's counters and sacrificing it after the tap
+        // can only remove supply. fixed_sources excludes returns, replacement
+        // effects on those actions and rules that could unlock another tap.
+        let sacrifices_self = matches!(suffix,
+            [Effect::If { then, otherwise, .. }] if otherwise.is_empty()
+                && matches!(then.as_slice(), [Effect::Sacrifice { what: ObjectSelector::This, .. }])
+        );
         fixed_output
-            && safe_suffix
+            && (safe_suffix || sacrifices_self)
             && ability.taps_source()
             && ability.restrictions.condition.is_none()
             && ability.cost_modifications.is_empty()
@@ -348,6 +387,10 @@ impl<'a> CoupledPayment<'a> {
                 matches!(
                     cost,
                     PaymentCost::Life(_)
+                        | PaymentCost::RemoveCounters {
+                            from: ObjectSelector::This,
+                            ..
+                        }
                         | PaymentCost::Object {
                             what: ObjectSelector::This,
                             how: How::Tapped | How::Sacrificed

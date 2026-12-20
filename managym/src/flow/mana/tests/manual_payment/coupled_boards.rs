@@ -4333,3 +4333,78 @@ fn phyrexian_revoker_sacrifice_unlocks_mana_during_payment() {
     game.activate_ability_action(PAYER, revoker, 0).unwrap();
     game.activate_ability_action(PAYER, ring, 0).unwrap();
 }
+
+#[test]
+fn coupled_filter_counts_one_net_mana_per_tap_in_the_x_menu() {
+    let spell = "Mimeoplasm, Revered One";
+    let mut game = payment_game(
+        367,
+        [
+            ("Forest", 35),
+            ("Island", 1),
+            ("Sunken Ruins", 1),
+            ("Gemstone Mine", 1),
+            ("Heartbeat of Spring", 1),
+            (spell, 1),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    let spell = only_card_in_main(&mut game, PAYER, spell);
+    let forest = put(&mut game, "Forest");
+    put(&mut game, "Island");
+    put(&mut game, "Sunken Ruins");
+    let mine = put(&mut game, "Gemstone Mine");
+    game.state.change_counters(mine, CounterKind::Mining, 1);
+
+    let mut exact = compare_color_offers(&mut game, forest, spell, true, "filter");
+    let cast = |g: &mut Game| {
+        let before = g.payment_cache.borrow().coupled.states;
+        g.step(cast_offer(g, spell).unwrap()).unwrap();
+        g.payment_cache.borrow().coupled.states - before
+    };
+    let visited = cast(&mut game);
+    assert!(visited < cast(&mut exact));
+    assert_eq!(game.action_space(), exact.action_space());
+    let modes = |g: &Game| {
+        g.action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .filter_map(|action| match action {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(modes(&game), [0, 1]);
+    let mut bonus = game.clone();
+    for g in [&mut game, &mut exact] {
+        let last = g
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::ChooseMode { mode: 1, .. }))
+            .unwrap();
+        g.step(last).unwrap();
+    }
+    assert_eq!(game.action_space(), exact.action_space());
+
+    put(&mut bonus, "Heartbeat of Spring");
+    // A triggered mana ability makes the first excluded X affordable.
+    let Some(super::PendingChoice::AnnounceX { object, cast, .. }) = &bonus.pending_choice else {
+        panic!("expected the X menu");
+    };
+    assert_eq!(
+        bonus
+            .legal_x_values(
+                PAYER,
+                *object,
+                cast,
+                crate::flow::play::XAnnouncements::Scan(2..=2)
+            )
+            .next(),
+        Some(2)
+    );
+}
