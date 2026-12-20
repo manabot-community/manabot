@@ -1259,3 +1259,38 @@ fn chandra_hopes_beacon_minus_x_hits_two_targets_and_plus_one_exiles_five() {
         Some(ZoneType::Battlefield)
     );
 }
+
+/// Chandra +1 ruling 0c4e00807b2a: the spell cast from the exiled cards must
+/// be an instant or sorcery, but the exiled card may be a creature card whose
+/// Adventure half is the instant.
+#[test]
+fn chandra_hopes_beacon_plus_one_casts_an_adventure_half_of_an_exiled_creature_card() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{card_of, zone_of},
+        play::{activate, cast_profile, cast_profiles, enter_and_settle, settle},
+    };
+    use managym::{
+        state::{card::SpellProfile, game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon", "Bonecrusher Giant", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Chandra, Hope's Beacon");
+    let chandra = crate::support::inspect::permanent_named(&s, "Chandra, Hope's Beacon");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let giant = pin_top(&mut s, &["Bonecrusher Giant"])[0];
+
+    activate(&mut s, chandra, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+
+    // Only the instant Adventure half is offered; the creature half is not.
+    let profiles = cast_profiles(&mut s, giant);
+    assert!(profiles.contains(&SpellProfile::Adventure), "{profiles:?}");
+    assert!(!profiles.contains(&SpellProfile::Front), "{profiles:?}");
+    cast_profile(&mut s, giant, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
