@@ -4826,7 +4826,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 (min, Some(max)) if min == max => value_description(triggering, min),
                 (_, Some(max)) => format!("up to {}", value_description(triggering, max)),
             },
-            if let Some(subtypes) = subtypes {
+            if let Some(subtypes) = subtypes.as_ref().filter(|subtypes| !subtypes.is_empty()) {
                 format!(" for each of {}", subtypes.join(", "))
             } else if card_types.is_empty() {
                 String::new()
