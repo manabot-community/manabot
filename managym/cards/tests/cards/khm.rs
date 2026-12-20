@@ -1589,6 +1589,52 @@ fn valki_exiles_a_creature_card_and_x_makes_it_a_copy() {
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
 }
 
+/// Valki: effects already applying to Valki survive its becoming a copy, and a
+/// Clone copying the copied Valki becomes the exiled creature (rulings
+/// 2021-02-05).
+#[test]
+fn valki_copy_keeps_prior_effects_and_a_clone_of_it_copies_the_creature() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::permanent_of,
+        play::{cast, cast_card, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant", "Giant Growth", "Clone"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    crate::support::game::force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+
+    s.set_player_mana_pool(0, "3GR");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(valki_permanent)));
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "WWWW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    settle(&mut s);
+    let view = s.game().characteristics(valki_permanent);
+    assert_eq!(view.name, "Hill Giant");
+    assert_eq!(view.pt(), (6, 6));
+
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(valki_permanent)));
+    settle(&mut s);
+    let copy = permanent_of(&s, clone).expect("Clone entered");
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Hill Giant");
+    assert_eq!(view.pt(), (3, 3));
+}
+
 /// Tibalt, Cosmic Impostor: the emblem made as it enters keeps the cards its
 /// +2 exiled playable, with mana of any color, after Tibalt has left.
 #[test]
