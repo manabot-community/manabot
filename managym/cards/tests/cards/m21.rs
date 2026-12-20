@@ -1233,4 +1233,73 @@ mod jolrael_mwonvuli_recluse {
             assert_eq!((c.power, c.toughness), (3, 3));
         }
     }
+
+    #[test]
+    fn the_trigger_fires_only_once_each_turn() {
+        let mut s = five_color_setup(&[JOLRAEL, "Divination", "Divination"]);
+        s.force_permanent_on_battlefield(0, JOLRAEL);
+        for _ in 0..2 {
+            cast(&mut s, "Divination");
+            crate::support::play::spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 1);
+    }
+
+    #[test]
+    fn x_is_fixed_as_the_ability_resolves() {
+        let mut s = five_color_setup(&[JOLRAEL, "Gray Ogre"]);
+        let jolrael = s.force_permanent_on_battlefield(0, JOLRAEL);
+        clear_hand(&mut s, 0);
+        for _ in 0..2 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        activate(&mut s, jolrael, 0);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let c = s.game().characteristics(jolrael);
+        assert_eq!((c.power, c.toughness), (2, 2));
+    }
+
+    /// Later set-to-value effects overwrite Jolrael's; modifiers and counters
+    /// apply on top regardless of when they began (CR 613.4b, 613.4c).
+    #[test]
+    fn later_set_effects_overwrite_while_counters_and_modifiers_still_apply() {
+        use crate::support::game::{set_counters, until_end_of_turn};
+        use managym::state::{effect::Modification, permanent::CounterKind};
+        let mut s = five_color_setup(&[JOLRAEL, "Gray Ogre"]);
+        let jolrael = s.force_permanent_on_battlefield(0, JOLRAEL);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        for _ in 0..3 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::ModifyPt {
+                power: 1,
+                toughness: 0,
+            },
+        );
+        activate(&mut s, jolrael, 0);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (5, 4), "3/3 base + counter + pump");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::SetBasePt {
+                power: Some(6),
+                toughness: Some(6),
+            },
+        );
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (8, 7), "later set overwrites 3/3");
+    }
 }

@@ -2589,4 +2589,46 @@ mod killian_ink_duelist {
             );
         }
     }
+
+    #[test]
+    fn the_reduction_never_removes_a_colored_requirement() {
+        let mut s = five_color_setup(&[KILLIAN, "Pacifism", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, KILLIAN);
+        let pacifism = move_to_hand(&mut s, "Pacifism");
+        assert!(!castable_with_pool(&mut s, "2", pacifism));
+    }
+
+    #[test]
+    fn the_reduction_applies_to_the_alternative_cost() {
+        for (killian, castable) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[KILLIAN, "Baleful Mastery", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if killian {
+                s.force_permanent_on_battlefield(0, KILLIAN);
+            }
+            let mastery = move_to_hand(&mut s, "Baleful Mastery");
+            assert_eq!(
+                castable_with_pool(&mut s, "B", mastery),
+                castable,
+                "killian={killian}"
+            );
+        }
+    }
+
+    #[test]
+    fn cost_increases_apply_before_the_reduction() {
+        let mut s = five_color_setup(&[
+            KILLIAN,
+            "Pacifism",
+            "Gray Ogre",
+            "Thalia, Guardian of Thraben",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, KILLIAN);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        let pacifism = move_to_hand(&mut s, "Pacifism");
+        // {1}{W} + {1} (Thalia) - {2} (Killian) = {W}; reducing first would leave {1}{W}.
+        assert!(castable_with_pool(&mut s, "W", pacifism));
+    }
 }
