@@ -173,6 +173,11 @@ def test_only_characteristic_defining_set_base_pt_renders_a_star(
     )
 
 
+def test_power_toughness_sums_compare_regardless_of_operand_order() -> None:
+    assert check.compare_faces({"toughness": "1+*"}, {"toughness": "*+1"}) == []
+    assert check.compare_faces({"toughness": "2+*"}, {"toughness": "*+1"}) != []
+
+
 @pytest.mark.parametrize("extra", [{}, {"cleave": definition("Cleaved")}])
 def test_single_face_checks_set_and_printing_but_cleave_is_not_a_face(
     extra: dict,

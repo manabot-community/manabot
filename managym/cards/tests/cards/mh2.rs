@@ -3944,3 +3944,329 @@ fn yavimaya_cradle_of_growth_makes_every_land_a_forest() {
     }
     assert!(s.game().characteristics(theirs).has_subtype("Island"));
 }
+
+/// Murktide Regent delves five cards, but only the instant and sorcery cards
+/// it exiled become counters; later an instant leaving the graveyard grows it
+/// once per card.
+#[test]
+fn murktide_regent_counts_exiled_instants_and_sorceries_and_grows_when_they_leave() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{can_cast, counters_of, now, permanent_named, top_spell, zone_of},
+        play::{cast_card, select_card, settle},
+    };
+    use managym::state::{
+        payment::{How, Toward},
+        permanent::CounterKind,
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    let names = [
+        "Lightning Bolt",
+        "Counterspell",
+        "Divination",
+        "Hill Giant",
+        "Gray Ogre",
+        "Giant Growth",
+        "Shock",
+    ];
+    let mut deck = vec!["Murktide Regent"];
+    deck.extend(names);
+    let mut s = five_color_unfunded_setup(&deck);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU");
+    let murktide = force_new_card_in_hand(&mut s, 0, "Murktide Regent");
+    let graveyard: Vec<_> = names
+        .into_iter()
+        .map(|name| {
+            let card = plant_in_graveyard(&mut s, 0, name);
+            now(&s, card)
+        })
+        .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, murktide));
+    cast_card(&mut s, murktide);
+    for card in &graveyard {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::PayOrNot {
+            break;
+        }
+        select_card(&mut s, *card);
+    }
+    let spell = top_spell(&s);
+    assert_eq!(
+        spell.spent.contributed(How::Exiled, Toward::Delve).count(),
+        5
+    );
+    assert_eq!(s.game().state[spell.object].mana_value_with_x(spell.x), 7);
+    settle(&mut s);
+    let regent = permanent_named(&s, "Murktide Regent");
+    // Bolt, Counterspell and Divination count; the two creatures do not.
+    assert_eq!(counters_of(&s, regent, CounterKind::PlusOnePlusOne), 3);
+    assert_eq!(s.game().characteristics(regent).pt(), (6, 6));
+
+    for (i, card) in graveyard[5..].iter().enumerate() {
+        let object = now(&s, *card);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+        crate::support::play::move_and_settle(&mut s, object, ZoneType::Exile);
+        assert_eq!(
+            counters_of(&s, regent, CounterKind::PlusOnePlusOne),
+            3 + (i as i32 + 1)
+        );
+    }
+}
+
+/// CR 707.10: a copy of a delved Murktide Regent spell paid no delve cost, so
+/// it enters without counters while the original keeps its own.
+#[test]
+fn murktide_regent_spell_copy_has_no_delve_counters() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters_of, now},
+        play::{cast_card, copy_creature_spell, select_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    let mut s = five_color_unfunded_setup(&[
+        "Murktide Regent",
+        "Choreographed Sparks",
+        "Lightning Bolt",
+        "Shock",
+        "Hill Giant",
+        "Gray Ogre",
+        "Bear Cub",
+        "Serra Angel",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "UU");
+    let murktide = force_new_card_in_hand(&mut s, 0, "Murktide Regent");
+    force_new_card_in_hand(&mut s, 0, "Choreographed Sparks");
+    let graveyard: Vec<_> = [
+        "Lightning Bolt",
+        "Shock",
+        "Hill Giant",
+        "Gray Ogre",
+        "Bear Cub",
+        "Serra Angel",
+    ]
+    .into_iter()
+    .map(|name| {
+        let card = plant_in_graveyard(&mut s, 0, name);
+        now(&s, card)
+    })
+    .collect();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, murktide);
+    for card in &graveyard {
+        if s.action_space().kind != managym::agent::action::ActionSpaceKind::PayOrNot {
+            break;
+        }
+        select_card(&mut s, *card);
+    }
+    let spell = crate::support::inspect::top_spell(&s).object;
+    s.set_player_mana_pool(0, "RRRRUUUUUU");
+    copy_creature_spell(&mut s, spell);
+    settle(&mut s);
+    let mut counts: Vec<_> = s
+        .battlefield_permanents_named(0, "Murktide Regent")
+        .into_iter()
+        .map(|p| counters_of(&s, p, CounterKind::PlusOnePlusOne))
+        .collect();
+    counts.sort();
+    assert_eq!(counts, [0, 2]);
+}
+
+/// Timeless Dragon plainscycles for a Plains without drawing, and
+/// eternalizes from the graveyard into a 4/4 black Zombie Dragon token with no
+/// mana cost.
+#[test]
+fn timeless_dragon_plainscycles_and_eternalizes() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{card_of, hand, now, zone_of},
+        play::{activate_card, choose, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Timeless Dragon", "Plains", "Hill Giant"]);
+    let dragon = force_new_card_in_hand(&mut s, 0, "Timeless Dragon");
+    s.set_player_mana_pool(0, "2");
+    let hand_before = hand(&s, 0).len();
+    activate_card(&mut s, dragon, 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, dragon)), Some(ZoneType::Graveyard));
+    assert_eq!(
+        hand(&s, 0).len(),
+        hand_before,
+        "dragon out, Plains in, no draw"
+    );
+    assert!(hand(&s, 0)
+        .iter()
+        .any(|c| s.game().state[*c].name == "Plains"));
+
+    let mut s = five_color_setup(&["Timeless Dragon"]);
+    let card = plant_in_graveyard(&mut s, 0, "Timeless Dragon");
+    s.set_player_mana_pool(0, "2WW");
+    activate_card(&mut s, card, 1);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    settle(&mut s);
+    let copies = s.battlefield_permanents_named(0, "Timeless Dragon");
+    assert_eq!(copies.len(), 1);
+    let copy = &s.game().state[card_of(&s, copies[0])];
+    assert_eq!(
+        copy.colors(),
+        [managym::state::mana::Color::Black].into_iter().collect()
+    );
+    assert!(copy.has_subtype("Zombie") && copy.has_subtype("Dragon"));
+    assert!(copy.mana_cost.is_none());
+    assert_eq!(s.game().characteristics(copies[0]).pt(), (4, 4));
+}
+
+/// Priest of Fell Rites reanimates by sacrificing itself (it cannot target
+/// itself), and unearths from the graveyard with haste, to be exiled at end
+/// of turn.
+#[test]
+fn priest_of_fell_rites_reanimates_and_unearths() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        play::{activate, activate_card, pay_rest, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Priest of Fell Rites", "Hill Giant"]);
+    let priest = s.force_permanent_on_battlefield(0, "Priest of Fell Rites");
+    clear_summoning_sickness(&mut s, priest);
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let life = s.life(0);
+    activate(&mut s, priest, 0);
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Priest of Fell Rites")
+        .is_empty());
+
+    let card = plant_in_graveyard(&mut s, 0, "Priest of Fell Rites");
+    s.set_player_mana_pool(0, "3WB");
+    activate_card(&mut s, card, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let [back] = s.battlefield_permanents_named(0, "Priest of Fell Rites")[..] else {
+        panic!("unearthed");
+    };
+    assert!(s.game().characteristics(back).keywords.has(Keyword::Haste));
+}
+
+/// Unearth is an activated ability, not a cast (ruling 2021-06-18): the card
+/// never reaches the stack, and a creature it returns is exiled instead of
+/// going to the graveyard.
+#[test]
+fn priest_of_fell_rites_unearth_is_not_a_cast_and_exiles_if_it_would_die() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, top_activation, zone_of},
+        play::{activate_card, bolt, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Priest of Fell Rites", "Lightning Bolt"]);
+    let card = plant_in_graveyard(&mut s, 0, "Priest of Fell Rites");
+    s.set_player_mana_pool(0, "3WB");
+    activate_card(&mut s, card, 1);
+    pay_rest(&mut s);
+    let _ = top_activation(&s);
+    assert!(
+        s.game()
+            .state
+            .stack_objects
+            .iter()
+            .all(|object| object.ability_kind().is_some()),
+        "only the unearth ability is on the stack, no spell"
+    );
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    let [priest] = s.battlefield_permanents_named(0, "Priest of Fell Rites")[..] else {
+        panic!("unearthed");
+    };
+    bolt(&mut s, priest);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Priest of Fell Rites")
+        .is_empty());
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+}
+
+/// Eternalize is activatable right after a main-phase death (ruling
+/// 2021-06-18): the owner has priority before anyone can exile the card.
+#[test]
+fn timeless_dragon_eternalizes_with_priority_after_a_main_phase_death() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{activate_card, pay_rest, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Timeless Dragon"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let dragon = s.force_permanent_on_battlefield(0, "Timeless Dragon");
+    let card_object = crate::support::inspect::card_of(&s, dragon);
+    crate::support::play::move_and_settle(&mut s, card_object, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, now(&s, card_object)), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "2WW");
+    activate_card(&mut s, card_object, 1);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Timeless Dragon").len(),
+        1
+    );
+}
+
+mod master_of_death {
+    //! Surveil 2 on entering; recurs from the graveyard at its owner's upkeep
+    //! for 1 life.
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{pass_until, pay_or_decline, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    fn upkeep_with_master_in_graveyard(
+        pay: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+    ) {
+        let mut s = five_color_setup(&["Master of Death"]);
+        let master = plant_in_graveyard(&mut s, 0, "Master of Death");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, pay);
+        settle(&mut s);
+        (s, master)
+    }
+
+    #[test]
+    fn pays_one_life_at_upkeep_to_return_to_hand() {
+        let (s, master) = upkeep_with_master_in_graveyard(true);
+        assert_eq!(zone_of(&s, now(&s, master)), Some(ZoneType::Hand));
+        s.assert_life(0, 19);
+    }
+
+    #[test]
+    fn declining_keeps_it_in_the_graveyard() {
+        let (s, master) = upkeep_with_master_in_graveyard(false);
+        assert_eq!(zone_of(&s, now(&s, master)), Some(ZoneType::Graveyard));
+        s.assert_life(0, 20);
+    }
+}

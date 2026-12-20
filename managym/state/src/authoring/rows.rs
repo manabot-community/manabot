@@ -12,6 +12,7 @@ use crate::{
     mana::{Mana, ManaClass, ManaRestriction, SpendPredicate},
     permission::{PlayCost, PlayTerms},
     walk::{Visitor, Walk},
+    zone::ZoneType,
 };
 
 /// A row of a data file: a definition and the authoring notes beside it.
@@ -165,9 +166,18 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
                     .any(|trigger| face.abilities.contains(&trigger))
                     .then_some("a keyword static adds its own triggers; remove them from abilities")
             } else if let Some(effect) = node.downcast_ref::<StaticContinuous>() {
-                (effect.characteristic_defining
-                    && (effect.scope != StaticScope::This || effect.condition.is_some()))
-                .then_some("a characteristic-defining ability applies to This, without a condition")
+                if effect
+                    .in_zone
+                    .is_some_and(|zone| zone != ZoneType::Graveyard)
+                {
+                    Some("a static ability that works outside the battlefield names the graveyard")
+                } else {
+                    (effect.characteristic_defining
+                        && (effect.scope != StaticScope::This || effect.condition.is_some()))
+                    .then_some(
+                        "a characteristic-defining ability applies to This, without a condition",
+                    )
+                }
             } else if let Some(terms) = node.downcast_ref::<PlayTerms>() {
                 matches!(terms.cost, PlayCost::PayCountersManaValue(_))
                     .then_some("counter pricing requires a CastWindow")

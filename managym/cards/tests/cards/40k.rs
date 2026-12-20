@@ -172,6 +172,46 @@ fn sicarian_infiltrator_draws_for_each_arrival_including_spell_copies() {
     }
 }
 
+/// Mawloc fights up to one opposing creature as it enters; a creature that
+/// would die from the fight is exiled instead.
+#[test]
+fn mawloc_fights_and_exiles_the_creature_it_kills() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Mawloc", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    enter_until_target(&mut s, "Mawloc");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
+
+/// Ravenous: Mawloc enters with X counters, and draws only when X is 5 or more.
+#[test]
+fn mawloc_ravenous_draws_only_when_x_is_five_or_more() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, hand, permanent_named},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    for x in [4, 5] {
+        let mut s = five_color_setup(&["Mawloc", "Gray Ogre", "Hill Giant"]);
+        cast(&mut s, "Mawloc");
+        choose_mode(&mut s, x);
+        spend_colorless(&mut s);
+        let before = hand(&s, 0).len();
+        settle(&mut s);
+        let mawloc = permanent_named(&s, "Mawloc");
+        assert_eq!(counters(&s, mawloc), x as i32);
+        assert_eq!(hand(&s, 0).len(), before + usize::from(x >= 5), "X={x}");
+    }
+}
+
 fn pass_until_selection(s: &mut crate::support::game::Scenario) {
     for _ in 0..5 {
         if crate::support::inspect::has_action(s, |a| {

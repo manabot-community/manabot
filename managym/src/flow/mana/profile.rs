@@ -128,6 +128,10 @@ impl BoardArithmeticProfile {
         match ability {
             Continuous(effect) => {
                 reads.scope(&effect.scope, effect.condition.as_ref());
+                if effect.in_zone == Some(ZoneType::Graveyard) {
+                    // CR 113.6m: the static functions only while its source sits in a graveyard.
+                    reads.state.graveyard.any = true;
+                }
                 inert_keywords = !effect.modifications.is_empty();
                 for modification in &effect.modifications {
                     reads.modification(modification);
@@ -139,7 +143,9 @@ impl BoardArithmeticProfile {
                     );
                 }
                 if profile.writes_non_pt
-                    && (effect.condition.is_some() || !static_scope_reads_only_types(&effect.scope))
+                    && (effect.condition.is_some()
+                        || effect.in_zone.is_some()
+                        || !static_scope_reads_only_types(&effect.scope))
                 {
                     profile.dynamic_writes_non_pt = true;
                 }
@@ -1067,6 +1073,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
         }),
         condition: None,
         characteristic_defining: false,
+        in_zone: None,
         modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
     });
     let unconditional = BoardArithmeticProfile::for_static(&unconditional_land_types).unwrap();
@@ -1087,6 +1094,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
             },
         }),
         characteristic_defining: false,
+        in_zone: None,
         modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
     });
     let conditional = BoardArithmeticProfile::for_static(&conditional_land_types).unwrap();

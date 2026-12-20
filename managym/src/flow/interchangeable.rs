@@ -332,6 +332,7 @@ impl<'a> ReferenceCensus<'a> {
             delayed_triggers,
             exile_links,
             madness_fallbacks,
+            graveyard_static_entries,
             object_counters,
             effects,
             cast_permissions,
@@ -503,6 +504,12 @@ impl<'a> ReferenceCensus<'a> {
             for &object in arrivals.iter() {
                 self.mark_object(object);
             }
+        }
+        for &object in graveyard_static_entries
+            .iter()
+            .flat_map(|entries| entries.keys())
+        {
+            self.mark_object(object);
         }
         for &object in object_counters.keys() {
             self.mark_object(object);
@@ -1936,6 +1943,7 @@ impl<'a> ReferenceCensus<'a> {
                 payment,
                 cast_from: _,
                 cast_keyword: _,
+                gift_recipient: _,
             } = spell;
             if let Some(receipt) = payment {
                 receipt.visit_referenced_objects(|obj| self.mark_object(obj));
@@ -2386,7 +2394,8 @@ impl<'a> ReferenceCensus<'a> {
 }
 
 /// Settled permanent `spell_entry` summary: whether it was paid, its
-/// announced costs, its announced X, and the zone it was cast from.
+/// announced costs, its announced X, the zone it was cast from, its cast
+/// keyword, and any promised gift recipient.
 fn settled_spell_entry_key(
     entry: Option<&SpellEntry>,
 ) -> (
@@ -2395,21 +2404,24 @@ fn settled_spell_entry_key(
     u8,
     Option<ZoneType>,
     Option<crate::state::permission::PlayKeyword>,
+    Option<PlayerId>,
 ) {
     match entry {
-        None => (false, &[], 0, None, None),
+        None => (false, &[], 0, None, None, None),
         Some(SpellEntry {
             announced_costs,
             x,
             payment,
             cast_from,
             cast_keyword,
+            gift_recipient,
         }) => (
             payment.is_some(),
             announced_costs.entries(),
             *x,
             *cast_from,
             *cast_keyword,
+            *gift_recipient,
         ),
     }
 }
@@ -3626,7 +3638,7 @@ impl Game {
             loyalty_activated_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
-        let has_settled_entry = settled_entry != (false, &[], 0, None, None);
+        let has_settled_entry = settled_entry != (false, &[], 0, None, None, None);
         let mut hasher = FnvHasher(FnvHasher::OFFSET);
         let flags = u64::from(*tapped)
             | u64::from(*attacking) << 1

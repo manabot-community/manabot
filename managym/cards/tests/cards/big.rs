@@ -741,3 +741,50 @@ fn collectors_cage_counts_powers_after_its_counter_and_bottoms_the_rest() {
         .iter()
         .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == exiled)));
 }
+
+mod hostile_investigator {
+    //! Discarding by either player investigates once, at most once each turn.
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, enter_until_target, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    fn enter_with_opponent_holding(cards: &[&str]) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Hostile Investigator", "Duress", "Gray Ogre", "Shock"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        for name in cards {
+            force_new_card_in_hand(&mut s, 1, name);
+        }
+        enter_until_target(&mut s, "Hostile Investigator");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn its_own_enters_discard_investigates() {
+        let s = enter_with_opponent_holding(&["Gray Ogre"]);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn a_second_discard_the_same_turn_makes_no_second_clue() {
+        let mut s = enter_with_opponent_holding(&["Gray Ogre", "Shock"]);
+        s.set_player_mana_pool(0, "B");
+        cast(&mut s, "Duress");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            0,
+            "both cards were discarded"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+}
