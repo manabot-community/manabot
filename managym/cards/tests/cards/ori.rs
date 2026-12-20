@@ -1712,3 +1712,53 @@ fn gideon_battle_forged_makes_a_creature_attack_him_next_turn() {
     let (forced, optional) = attack_requirements(&mut s);
     assert_eq!((forced, optional), (vec![ogre], vec![]));
 }
+
+fn gideon_in_postcombat_main() -> (crate::support::game::Scenario, managym::state::game_object::PermanentId) {
+    use crate::support::play::resolve_top;
+    let mut s = kytheon_attacks_with(2);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    let gideon = crate::support::inspect::permanent_named(&s, GIDEON);
+    (s, gideon)
+}
+
+/// Gideon's +1 gives a creature indestructible and untaps it.
+#[test]
+fn gideon_battle_forged_plus_one_untaps_and_grants_indestructible() {
+    use crate::support::{
+        inspect::{keywords, tapped},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let (mut s, gideon) = gideon_in_postcombat_main();
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    activate(&mut s, gideon, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// Gideon's 0 makes him a 4/4 indestructible creature that's still a planeswalker.
+#[test]
+fn gideon_battle_forged_zero_becomes_a_creature_planeswalker() {
+    use crate::support::{
+        inspect::keywords,
+        play::{activate, resolve_top},
+    };
+    use managym::state::card::{CardType, Keyword};
+    let (mut s, gideon) = gideon_in_postcombat_main();
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(gideon);
+    assert!(c.types.types.contains(&CardType::Creature));
+    assert!(c.types.types.contains(&CardType::Planeswalker));
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(keywords(&s, gideon).has(Keyword::Indestructible));
+}

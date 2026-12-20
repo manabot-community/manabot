@@ -853,10 +853,11 @@
           "mana_cost": "{0}",
           "effects": [
             {
-              "effect": "Move",
-              "what": {"select": "ZoneOf", "player": "EachPlayer", "zone": "Graveyard"},
-              "to": "Exile",
-              "linked": "WithSource"
+              "effect": "ForPlayer",
+              "player": "EachPlayer",
+              "effects": [
+                {"effect": "Move", "what": {"Zone": "Graveyard"}, "to": "Exile", "linked": "WithSource"}
+              ]
             },
             {"effect": "AddMana", "mana": "{R}{R}{R}"}
           ]

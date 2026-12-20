@@ -1676,3 +1676,95 @@ fn birgi_lets_boast_twice_and_keeps_cast_mana_through_the_turn() {
     s.advance_to_active_step(0, StepKind::End);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
+
+/// Cast `front`'s back face from hand with `mana` and return its permanent.
+fn cast_back_face(
+    s: &mut crate::support::game::Scenario,
+    front: &str,
+    mana: &str,
+) -> managym::state::game_object::PermanentId {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::permanent_of,
+        play::{cast_profiles, command},
+    };
+    use managym::{agent::action::Action, state::card::SpellProfile};
+    let card = move_to_hand(s, front);
+    s.set_player_mana_pool(0, mana);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(cast_profiles(s, card).contains(&SpellProfile::BackFace));
+    command(s, |action| {
+        matches!(action, Action::CastSpell { object, profile, .. }
+            if *object == card && *profile == SpellProfile::BackFace)
+    });
+    settle(s);
+    permanent_of(s, card).expect("back face on the battlefield")
+}
+
+/// Tibalt's −3 exiles a target creature; −8 exiles every graveyard and adds
+/// {R}{R}{R}.
+#[test]
+fn tibalt_minus_three_exiles_a_creature_and_minus_eight_exiles_graveyards() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, set_counters},
+        inspect::{now, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let tibalt = cast_back_face(&mut s, "Valki, God of Lies", "BBBBBBR");
+    set_counters(&mut s, tibalt, CounterKind::Loyalty, 8);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, tibalt, 1);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let tibalt = crate::support::inspect::permanent_named(&s, "Tibalt, Cosmic Impostor");
+    set_counters(&mut s, tibalt, CounterKind::Loyalty, 8);
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, tibalt, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+}
+
+/// Harnfel: discarding a card exiles the top two cards, playable this turn.
+#[test]
+fn harnfel_discards_to_exile_two_cards_playable_this_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{can_cast, now, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Birgi, God of Storytelling", "Hill Giant", "Gray Ogre"]);
+    let harnfel = cast_back_face(&mut s, "Birgi, God of Storytelling", "4R");
+    let top = pin_library_top(&mut s, 0, &["Hill Giant", "Gray Ogre"]);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, harnfel, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RRRRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    for card in top {
+        let card = now(&s, card);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert!(can_cast(&s, card));
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}
