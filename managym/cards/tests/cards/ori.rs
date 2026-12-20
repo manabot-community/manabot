@@ -1640,8 +1640,15 @@ const KYTHEON: &str = "Kytheon, Hero of Akros";
 const GIDEON: &str = "Gideon, Battle-Forged";
 
 fn kytheon_attacks_with(others: usize) -> crate::support::game::Scenario {
+    kytheon_attacks_with_extras(others, &[])
+}
+
+/// `kytheon_attacks_with` with more cards in the deck for the witness to use.
+fn kytheon_attacks_with_extras(others: usize, extras: &[&str]) -> crate::support::game::Scenario {
     use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
-    let mut s = five_color_setup(&[KYTHEON, "Gray Ogre"]);
+    let mut deck = vec![KYTHEON, "Gray Ogre"];
+    deck.extend_from_slice(extras);
+    let mut s = five_color_setup(&deck);
     s.game_mut().skip_trivial = false;
     let kytheon = s.force_permanent_on_battlefield(0, KYTHEON);
     clear_summoning_sickness(&mut s, kytheon);
@@ -1717,8 +1724,17 @@ fn gideon_in_postcombat_main() -> (
     crate::support::game::Scenario,
     managym::state::game_object::PermanentId,
 ) {
+    gideon_in_postcombat_main_with(&[])
+}
+
+fn gideon_in_postcombat_main_with(
+    extras: &[&str],
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
     use crate::support::play::resolve_top;
-    let mut s = kytheon_attacks_with(2);
+    let mut s = kytheon_attacks_with_extras(2, extras);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     if !crate::support::inspect::stack_text(&s).is_empty() {
         resolve_top(&mut s);
@@ -1867,4 +1883,161 @@ fn gideon_forced_attack_skips_a_tapped_creature() {
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
     let (forced, _) = attack_requirements(&mut s);
     assert!(forced.is_empty());
+}
+
+/// Ruling 2015-06-22 (7ad40f): Gideon becoming a creature is not entering the
+/// battlefield, so Impact Tremors does not trigger.
+#[test]
+fn gideon_becoming_a_creature_does_not_trigger_enter_abilities() {
+    use crate::support::play::{activate, resolve_top};
+    let (mut s, gideon) = gideon_in_postcombat_main_with(&["Impact Tremors"]);
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let before = s.life(1);
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().characteristics(gideon).is_creature());
+    s.assert_life(1, before);
+    // The trigger is live: an actual creature entering pings the opponent.
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, before - 1);
+}
+
+/// Ruling 2015-06-22 (10f4ff): damage to an animated Gideon is marked as damage
+/// to a creature and also removes that many loyalty counters. His prevention
+/// shield is switched off by Stomp (damage can't be prevented this turn).
+#[test]
+fn damage_to_an_animated_planeswalker_is_marked_and_removes_loyalty() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{activate, cast_profile, resolve_top},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, permanent::CounterKind};
+    let (mut s, gideon) = gideon_in_postcombat_main_with(&["Bonecrusher Giant"]);
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let giant = crate::support::game::force_new_card_in_hand(&mut s, 0, "Bonecrusher Giant");
+    s.set_player_mana_pool(0, "2R");
+    cast_profile(&mut s, giant, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(gideon)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, gideon, CounterKind::Loyalty), 1);
+    assert_eq!(
+        s.game().state.permanents[gideon].as_ref().unwrap().damage,
+        2
+    );
+}
+
+/// Ruling 2015-06-22 (7c3164): Kytheon counts creatures declared as attackers,
+/// not creatures put onto the battlefield attacking. Kari Zev's Ragavan makes a
+/// third attacker, but only Kari Zev was declared besides Kytheon.
+#[test]
+fn kytheon_does_not_count_a_token_put_onto_the_battlefield_attacking() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with_group, resolve_top},
+    };
+    let mut s = five_color_setup(&[KYTHEON, "Kari Zev, Skyship Raider"]);
+    s.game_mut().skip_trivial = false;
+    let kytheon = s.force_permanent_on_battlefield(0, KYTHEON);
+    let kari = s.force_permanent_on_battlefield(0, "Kari Zev, Skyship Raider");
+    clear_summoning_sickness(&mut s, kytheon);
+    clear_summoning_sickness(&mut s, kari);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[kytheon, kari]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, KYTHEON).len(), 1);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+}
+
+/// Ruling 2015-06-22 (7c3164): a declared attacker that has since left the
+/// battlefield still counts.
+#[test]
+fn kytheon_counts_a_declared_attacker_that_left_the_battlefield() {
+    use crate::support::{
+        inspect::permanent_named,
+        play::{cast, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    let mut s = kytheon_attacks_with_extras(2, &["Lightning Bolt"]);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, KYTHEON).is_empty());
+    permanent_named(&s, GIDEON);
+}
+
+/// Ruling 2015-06-22 (d7f7c3): an animated Gideon controlled by an opponent can
+/// be attacked and can block in the same combat.
+#[test]
+fn an_animated_gideon_you_gave_away_is_attacked_and_blocks_at_once() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::{activate, cast_card, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::game_object::{AttackTarget, PlayerId, Target},
+    };
+    let (mut s, gideon) = gideon_in_postcombat_main_with(&["Harmless Offering"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    for ogre in &ogres {
+        clear_summoning_sickness(&mut s, *ogre);
+    }
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let offering = force_new_card_in_hand(&mut s, 0, "Harmless Offering");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, offering);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(gideon)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[gideon]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let game = s.game().state.clone();
+    let attacker = s
+        .action_space()
+        .actions
+        .iter()
+        .find_map(|a| match a {
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(AttackTarget::Permanent(o)),
+                ..
+            } if game.permanent_of(*o) == Some(gideon) => Some(*permanent),
+            _ => None,
+        })
+        .expect("the opponent's animated Gideon can be attacked");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == attacker && game.permanent_of(*o) == Some(gideon)),
+    );
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(t), .. } if *blocker == gideon && *t == attacker),
+    );
 }
