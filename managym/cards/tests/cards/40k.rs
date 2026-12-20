@@ -172,53 +172,86 @@ fn sicarian_infiltrator_draws_for_each_arrival_including_spell_copies() {
     }
 }
 
+fn pass_until_selection(s: &mut crate::support::game::Scenario) {
+    for _ in 0..5 {
+        if crate::support::inspect::has_action(s, |a| {
+            matches!(a, managym::agent::action::Action::SelectCard { .. })
+        }) {
+            return;
+        }
+        s.pass_priority();
+    }
+}
+
 /// Chaos Defiler's Battle Cannon fires on entering and on dying; the
-/// destroyed permanent is chosen, so protection from targeting is irrelevant
-/// and lands are never offered.
+/// destroyed permanent is chosen, so hexproof is irrelevant and lands are
+/// never offered.
 #[test]
 fn chaos_defiler_destroys_a_chosen_nonland_permanent_on_enter_and_die() {
     use crate::support::{
-        game::five_color_setup,
-        inspect::zone_of,
+        game::{five_color_setup, move_card, until_end_of_turn},
+        inspect::{library_card, offered_cards},
         play::{select_card, settle},
     };
-    use managym::state::zone::ZoneType;
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+        zone::ZoneType,
+    };
 
     let mut s = five_color_setup(&["Chaos Defiler", "Gray Ogre", "Hill Giant", "Sol Ring"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
     let island = s.force_permanent_on_battlefield(1, "Island");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let card = crate::support::inspect::library_card(&s, 0, "Chaos Defiler");
-    crate::support::game::move_card(&mut s, card, ZoneType::Battlefield);
-    s.game_mut().scenario_refresh_priority().unwrap();
-    for _ in 0..5 {
-        if crate::support::inspect::has_action(&s, |a| {
-            matches!(a, managym::agent::action::Action::SelectCard { .. })
-        }) {
-            break;
-        }
-        s.pass_priority();
+    for hexproof in [ogre, giant] {
+        until_end_of_turn(
+            &mut s,
+            hexproof,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        );
     }
     let object = |s: &crate::support::game::Scenario,
                   p: managym::state::game_object::PermanentId| {
         s.game().state.permanents[p].as_ref().map(|p| p.object)
     };
-    let offered: Vec<_> = crate::support::inspect::offered_cards(&s);
-    assert!(
-        !offered.contains(&object(&s, island).unwrap()),
-        "lands are not offered"
-    );
+    let island_object = object(&s, island).unwrap();
+    let ogre_object = object(&s, ogre).unwrap();
     let giant_object = object(&s, giant).unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let card = library_card(&s, 0, "Chaos Defiler");
+    move_card(&mut s, card, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until_selection(&mut s);
+    let offered = offered_cards(&s);
+    assert!(!offered.contains(&island_object), "lands are not offered");
+    assert!(offered.contains(&giant_object), "hexproof does not hide it");
     select_card(&mut s, giant_object);
     settle(&mut s);
     assert!(s.game().state.permanents[giant].is_none());
     assert!(s.game().state.permanents[ogre].is_some());
     assert!(s.game().state.permanents[ring].is_some());
     assert!(s.game().state.permanents[island].is_some());
-    let _ = zone_of;
-    let _ = ZoneType::Graveyard;
+
+    let defiler = s
+        .battlefield_permanents_named(0, "Chaos Defiler")
+        .into_iter()
+        .next()
+        .unwrap();
+    s.game_mut().state.permanents[defiler]
+        .as_mut()
+        .unwrap()
+        .damage = 20;
+    pass_until_selection(&mut s);
+    assert!(s.game().state.permanents[defiler].is_none());
+    let offered = offered_cards(&s);
+    assert!(!offered.contains(&island_object), "lands are not offered");
+    assert!(offered.contains(&ogre_object), "hexproof does not hide it");
+    select_card(&mut s, ogre_object);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert!(s.game().state.permanents[ring].is_some());
+    assert!(s.game().state.permanents[island].is_some());
 }
 
 /// Player 0's first main phase with Old One Eye in the graveyard and exactly
