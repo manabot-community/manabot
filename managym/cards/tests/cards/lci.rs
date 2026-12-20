@@ -1670,3 +1670,38 @@ fn trumpeting_carnosaur_discover_bottoms_split_and_casts_only_adventure_front() 
     assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
     assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Battlefield));
 }
+
+/// Fathomless descent counts permanent cards (not instants) in your own
+/// graveyard.
+#[test]
+fn souls_of_the_lost_counts_permanent_cards_in_your_graveyard() {
+    let mut s = five_color_setup(&["Souls of the Lost", "Gray Ogre", "Forest", "Shock"]);
+    let souls = s.force_permanent_on_battlefield(0, "Souls of the Lost");
+    assert_eq!(s.game().characteristics(souls).pt(), (0, 1));
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Forest");
+    plant_in_graveyard(&mut s, 0, "Shock");
+    assert_eq!(s.game().characteristics(souls).pt(), (2, 3));
+}
+
+/// The additional cost is a discard or a sacrifice; with neither a card in
+/// hand nor another permanent, the spell cannot be cast.
+#[test]
+fn souls_of_the_lost_needs_a_discard_or_a_sacrifice_to_cast() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&["Souls of the Lost", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "1B");
+    force_new_card_in_hand(&mut s, 0, "Souls of the Lost");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let castable = |s: &Scenario| {
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::CastSpell { .. }))
+    };
+    assert!(!castable(&s), "no discard or sacrifice is available");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&s), "a permanent to sacrifice enables the cast");
+}
