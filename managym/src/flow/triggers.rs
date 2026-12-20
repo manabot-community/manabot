@@ -1314,6 +1314,13 @@ impl Game {
         }
     }
 
+    pub(super) fn emit_permanent_attached(&mut self, attachment: PermanentId, host: PermanentId) {
+        let kind = EventKind::PermanentAttached;
+        if self.may_watch(EventKinds::of(kind)) || self.delayed_watches(kind) {
+            self.emit_trigger_event(GameEvent::PermanentAttached { attachment, host });
+        }
+    }
+
     pub(super) fn emit_attackers_unblocked(&mut self) {
         let kind = EventKind::AttackersUnblocked;
         if !self.watches(EventKinds::of(kind)) && !self.delayed_watches(kind) {
@@ -1886,7 +1893,9 @@ impl Game {
                                 reads_cast_origin: rule.reads(ContextRead::SourceCastOrigin),
                                 context,
                                 remembered,
-                                player: self.event_player(leaf, event, &member),
+                                player: self.event_player(leaf, event, &member, || {
+                                    rule.reads(ContextRead::TriggeringEventValue)
+                                }),
                                 amount: event_amount(event, &member),
                                 limit,
                                 follows_departure: self.trigger_follows_departure(
@@ -2926,13 +2935,14 @@ impl Game {
         leaf: &TriggerCondition,
         event: &GameEvent,
         member: &TriggerMember,
+        reads_event_value: impl FnOnce() -> bool,
     ) -> Option<PlayerId> {
         match event {
             GameEvent::PermanentTurnedFaceUp { permanent } => self.state.permanents[*permanent]
                 .as_ref()
                 .map(|p| p.controller),
-            GameEvent::AttackersUnblocked { player, .. }
-            | GameEvent::AttackersDeclared { player, .. } => Some(*player),
+            GameEvent::AttackersUnblocked { player, .. } => Some(*player),
+            GameEvent::AttackersDeclared { player, .. } if reads_event_value() => Some(*player),
             GameEvent::BlocksAssigned(_) => match member {
                 TriggerMember::Combatant(id) => {
                     self.state.permanents[*id].as_ref().map(|p| p.controller)
@@ -3388,7 +3398,9 @@ impl Game {
                                     event,
                                     reads_remembered,
                                 ),
-                                player: self.event_player(leaf, event, &member),
+                                player: self.event_player(leaf, event, &member, || {
+                                    program.reads(ContextRead::TriggeringEventValue)
+                                }),
                                 amount: event_amount(event, &member),
                                 follows_departure: trigger.source_ref().is_some_and(|source| {
                                     self.trigger_follows_departure(
@@ -3964,7 +3976,7 @@ impl Game {
                     let Ability::Triggered {
                         condition: full @ TriggerCondition::InGraveyard { condition },
                         intervening_if,
-                        ..
+                        program,
                     } = ability
                     else {
                         continue;
@@ -4013,8 +4025,16 @@ impl Game {
                                 // The triggering object ("a 1/1 creature you
                                 // control enters") binds like a battlefield
                                 // trigger's (CR 603.4).
-                                let context = self.trigger_context(leaf, true, &member, event);
-                                let player = self.event_player(leaf, event, &member);
+                                let context = self.trigger_context(
+                                    leaf,
+                                    program.reads(ContextRead::TriggeringObject),
+                                    &member,
+                                    event,
+                                );
+                                let player = program
+                                    .reads(ContextRead::TriggeringEventValue)
+                                    .then(|| self.event_player(leaf, event, &member, || true))
+                                    .flatten();
                                 (cause, context, player)
                             });
                         },

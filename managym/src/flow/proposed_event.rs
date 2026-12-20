@@ -2288,13 +2288,18 @@ impl Game {
     }
 
     /// The card entering face down: manifested (CR 701.40a) or cloaked
-    /// (CR 701.58a). The permanent is `Moved` for what follows (CR 608.2c).
+    /// (CR 701.58a). Bind the cloaked permanent for the following instruction.
     pub(super) fn face_down_batch(
         &self,
         object: ObjectId,
         entry: ZoneEntry,
         library_departure: LibraryDeparture,
     ) -> EventBatch {
+        let binding = if entry.face == EntryFace::Cloaked {
+            EventBinding::moved()
+        } else {
+            EventBinding::None
+        };
         let event = self.zone_move_proposal(
             object,
             ZoneType::Battlefield,
@@ -2303,7 +2308,7 @@ impl Game {
                 ..entry
             },
         );
-        self.event_batch(EventBinding::moved(), [event])
+        self.event_batch(binding, [event])
     }
 
     /// A draw or connive inside replacement instructions inherits the replacements

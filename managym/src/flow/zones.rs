@@ -1755,10 +1755,7 @@ impl Game {
             entered_attached_to
         {
             if let Ok(host) = self.lookup_current_permanent(host_object) {
-                self.emit_trigger_event(GameEvent::PermanentAttached {
-                    attachment: id,
-                    host,
-                });
+                self.emit_permanent_attached(id, host);
             }
         }
         id

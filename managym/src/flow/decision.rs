@@ -5655,11 +5655,9 @@ impl Game {
                         },
                     )
                 });
-                // The manifest runs in the resumed frame so `Moved` names the
-                // face-down permanent for what follows (CR 608.2c).
-                suspended.frame.batch = Some(manifest);
+                suspended.frame.batch = Some(self.event_batch(EventBinding::None, milled));
                 self.run_frame(EffectFrame {
-                    batch: Some(self.event_batch(EventBinding::None, milled)),
+                    batch: Some(manifest),
                     completion: FrameCompletion::Frame(Box::new(suspended.frame)),
                     ..EffectFrame::new(player, Vec::new())
                 });

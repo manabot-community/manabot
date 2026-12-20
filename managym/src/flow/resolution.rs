@@ -7172,8 +7172,10 @@ impl Game {
                 self.remember_library_objects(player, &looked);
                 match looked.as_slice() {
                     [] => {
-                        frame.moved.clear();
-                        frame.moved_from = Default::default();
+                        if entry.face == EntryFace::Cloaked {
+                            frame.moved.clear();
+                            frame.moved_from = Default::default();
+                        }
                     }
                     [only] => {
                         frame.batch =
@@ -8500,7 +8502,7 @@ impl Game {
             }
             if let AttachmentTarget::Permanent(host_object) = host {
                 if let Ok(host) = self.lookup_current_permanent(host_object) {
-                    self.emit_trigger_event(GameEvent::PermanentAttached { attachment, host });
+                    self.emit_permanent_attached(attachment, host);
                 }
             }
         }
