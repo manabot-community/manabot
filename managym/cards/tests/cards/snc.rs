@@ -1311,11 +1311,7 @@ fn clever_impersonator_copying_the_casualty_copy_is_legendary_again() {
             ) == 5
         })
         .expect("casualty copy");
-    assert!(!s
-        .game()
-        .characteristics(copy)
-        .supertypes
-        .contains(&managym::state::card::Supertype::Legendary));
+    assert!(!s.game().characteristics(copy).is_legendary);
     s.set_player_mana_pool(0, "2UU");
     cast_owned(&mut s, "Clever Impersonator");
     resolve_top(&mut s);
