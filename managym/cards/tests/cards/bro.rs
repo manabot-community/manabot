@@ -1787,6 +1787,30 @@ fn razorlash_transmogrant_costs_four_less_against_four_nonbasic_lands() {
     assert_eq!(counters_of(&s, body, CounterKind::PlusOnePlusOne), 1);
 }
 
+/// The cost reduction is exactly one per opponent nonbasic land: three
+/// nonbasic lands (or four basics) leave `{B}{B}` short.
+#[test]
+fn razorlash_transmogrant_is_not_activatable_below_four_nonbasic_lands() {
+    use crate::support::inspect::has_action;
+    use managym::agent::action::Action;
+    for (nonbasic, basic) in [(3, 0), (0, 4)] {
+        let mut s = five_color_setup(&["Razorlash Transmogrant", "Stomping Ground", "Mountain"]);
+        for _ in 0..nonbasic {
+            s.force_permanent_on_battlefield(1, "Stomping Ground");
+        }
+        for _ in 0..basic {
+            s.force_permanent_on_battlefield(1, "Mountain");
+        }
+        plant_in_graveyard(&mut s, 0, "Razorlash Transmogrant");
+        s.set_player_mana_pool(0, "BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !has_action(&s, |a| matches!(a, Action::ActivateCardAbility { .. })),
+            "{nonbasic} nonbasic, {basic} basic"
+        );
+    }
+}
+
 #[test]
 fn unearthed_simian_simulacrum_is_exiled_instead_of_dying() {
     use crate::support::play::settle;
