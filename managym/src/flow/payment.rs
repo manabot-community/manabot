@@ -1873,9 +1873,11 @@ impl Game {
             | CostComponent::ExileFromGraveyardSymbols { predicate, .. }
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
+                .filter(|object| !is_reserved_graveyard_exile(receipt, *object))
                 .collect(),
             CostComponent::CollectEvidence { .. } => self
                 .graveyard_exile_matches(player, source, None, &CardPredicate::default())
+                .filter(|object| !is_reserved_graveyard_exile(receipt, *object))
                 .collect(),
             CostComponent::Behold { predicate, .. } => self
                 .behold_candidates(player, source, predicate)
@@ -2091,18 +2093,10 @@ impl Game {
                 receipt.contribute(paid, How::Exiled, Toward::Printed);
                 true
             }
+            // CR 701.59a, CR 601.2h: the chosen cards leave together when
+            // the payment finishes, so they stay in the graveyard until then.
             CostComponent::ExileFromGraveyard { remaining, .. } => {
-                let Some(exiled) = self
-                    .latest_appearance(object)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
-                else {
-                    return false;
-                };
-                receipt.contribute(
-                    exiled.arrival.into_id(),
-                    How::Exiled,
-                    Toward::GraveyardExile,
-                );
+                receipt.contribute(object, How::Exiled, Toward::GraveyardExile);
                 *remaining -= 1;
                 *remaining == 0
             }
@@ -2110,17 +2104,7 @@ impl Game {
             // finishes with `PayCost` once the total reaches the threshold.
             CostComponent::CollectEvidence { value, .. } => {
                 let gained = u16::from(self.object_mana_value(object));
-                let Some(exiled) = self
-                    .latest_appearance(object)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
-                else {
-                    return false;
-                };
-                receipt.contribute(
-                    exiled.arrival.into_id(),
-                    How::Exiled,
-                    Toward::GraveyardExile,
-                );
+                receipt.contribute(object, How::Exiled, Toward::GraveyardExile);
                 *value = value.saturating_add(gained);
                 false
             }
@@ -2361,6 +2345,7 @@ impl Game {
                     let count = usize::from(*remaining);
                     if self
                         .graveyard_exile_matches(payment.player, source, None, predicate)
+                        .filter(|object| !is_reserved_graveyard_exile(&payment.receipt, *object))
                         .take(count)
                         .count()
                         < count
@@ -2370,7 +2355,9 @@ impl Game {
                 }
                 CostComponent::CollectEvidence { min_value, value } => {
                     if !self.has_evidence(
-                        self.graveyard_objects(payment.player),
+                        self.graveyard_objects(payment.player).filter(|object| {
+                            !is_reserved_graveyard_exile(&payment.receipt, *object)
+                        }),
                         min_value.saturating_sub(*value),
                     ) {
                         return false;
@@ -2517,9 +2504,12 @@ impl Game {
         }
         let counters = self.removed_counter_events(payment.player, &payment.receipt);
         debug_assert!(counters.is_ok());
+        let exiles = self.reserved_exile_proposals(&payment.receipt);
+        debug_assert!(exiles.is_ok());
         let cost_events: Vec<_> = counters
             .unwrap_or_default()
             .into_iter()
+            .chain(exiles.unwrap_or_default())
             .chain(
                 payment
                     .receipt
@@ -5293,6 +5283,10 @@ impl Game {
         receipt.contribute(object, How::Tapped, paid.toward);
         Ok(())
     }
+}
+
+fn is_reserved_graveyard_exile(receipt: &PaymentReceipt, object: ObjectId) -> bool {
+    reserved_graveyard_exiles(receipt).any(|paid| paid == object)
 }
 
 /// The cards forage exiles from a graveyard (CR 701.61a).

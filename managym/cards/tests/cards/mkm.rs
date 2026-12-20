@@ -1393,3 +1393,45 @@ fn axebane_ferox_ward_collect_evidence_counters_unless_four_is_exiled() {
         );
     }
 }
+
+/// CR 701.59a: collect evidence exiles the chosen cards together, so each card
+/// stays in the graveyard until the payment finishes and Dredger's Insight
+/// ("one or more cards leave your graveyard") gains life once, not per card.
+#[test]
+fn axebane_ferox_ward_exiles_the_evidence_together_and_triggers_once() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands, plant_in_graveyard},
+        play::cast_only,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Axebane Ferox",
+        "Dredger's Insight",
+        "Lightning Strike",
+        "Bear Cub",
+    ]);
+    s.force_permanent_on_battlefield(0, "Axebane Ferox");
+    s.force_permanent_on_battlefield(1, "Dredger's Insight");
+    force_lands(&mut s, 1, "Mountain", 4);
+    clear_hand(&mut s, 0);
+    clear_hand(&mut s, 1);
+    s.force_card_in_hand(1, "Lightning Strike");
+    let cards: Vec<_> = (0..2)
+        .map(|_| plant_in_graveyard(&mut s, 1, "Bear Cub"))
+        .collect();
+    s.advance_to_active_step(1, StepKind::Main);
+    cast_only(&mut s);
+    s.choose_target_named("Axebane Ferox");
+    s.pass_priority();
+    s.pass_priority();
+    let life = s.life(1);
+    select_card(&mut s, cards[0]);
+    // The first card is only reserved: it has not left the graveyard.
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+    select_card(&mut s, cards[1]);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    for card in &cards {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+    assert_eq!(s.life(1), life + 1);
+}
