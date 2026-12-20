@@ -447,6 +447,9 @@ pub struct SpellEntry {
     /// never cast and keeps no payment, but still copies this choice
     /// (CR 707.10, 702.74a).
     pub cast_keyword: Option<crate::permission::PlayKeyword>,
+    /// The opponent promised the gift as the spell was cast (CR 702.174a);
+    /// a stack copy keeps it (CR 707.10).
+    pub gift_recipient: Option<PlayerId>,
 }
 
 impl SpellEntry {
@@ -495,6 +498,9 @@ fn serialize_spell_entry<S: serde::Serializer>(
         if let Some(keyword) = entry.cast_keyword {
             map.serialize_entry("copied_cast_keyword", &keyword)?;
         }
+    }
+    if let Some(recipient) = entry.gift_recipient {
+        map.serialize_entry("gift_recipient", &recipient)?;
     }
     map.end()
 }

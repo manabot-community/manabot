@@ -12,7 +12,10 @@ use crate::support::{
     },
 };
 use managym::{
-    agent::{action::Action, observation::Observation},
+    agent::{
+        action::{Action, ActionSpaceKind},
+        observation::Observation,
+    },
     flow::event::GameEvent,
     state::{
         card::ReplacementEffect,
@@ -3583,6 +3586,452 @@ fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
         .characteristics(mice[0])
         .keywords
         .has(Keyword::Trample));
+}
+
+fn cast_scrapshooter(s: &mut Scenario, promise: bool) -> ObjectId {
+    let scrapshooter = crate::support::game::force_new_card_in_hand(s, 0, "Scrapshooter");
+    cast_card(s, scrapshooter);
+    pay_or_decline(s, promise);
+    spend_colorless(s);
+    top_spell_object(s)
+}
+
+fn top_spell_object(s: &Scenario) -> ObjectId {
+    crate::support::inspect::top_spell(s).object
+}
+
+/// CR 702.174b: a permanent spell's gift is delivered by a trigger when it
+/// enters, and the destroy trigger beside it needs the promise too.
+#[test]
+fn scrapshooter_promised_gift_draws_on_entry_and_destroys_an_artifact() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Scrapshooter", "Sol Ring"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_scrapshooter(&mut s, true);
+    assert_eq!(hand(&s, 1).len(), 0, "nothing is drawn while it is a spell");
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0, "the gift waits for the entry trigger");
+    settle(&mut s);
+    // Two triggers: the gift and the destroy.
+    for _ in 0..3 {
+        if s.choose_target(Target::Permanent(ring)) {
+            break;
+        }
+        resolve_top(&mut s);
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 1, "the opponent drew the promised card");
+    assert!(
+        s.game().state.permanents[ring].is_none(),
+        "Sol Ring was destroyed"
+    );
+}
+
+/// Ruling: with no artifact or enchantment to destroy the gift still draws.
+#[test]
+fn scrapshooter_promised_gift_draws_with_no_target_to_destroy() {
+    use crate::support::inspect::{hand, permanent_named};
+
+    let mut s = five_color_setup(&["Scrapshooter"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    cast_scrapshooter(&mut s, true);
+    resolve_top(&mut s);
+    settle(&mut s);
+    permanent_named(&s, "Scrapshooter");
+    assert_eq!(hand(&s, 1).len(), 1);
+}
+
+#[test]
+fn scrapshooter_without_the_gift_gives_and_destroys_nothing() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Scrapshooter", "Sol Ring"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_scrapshooter(&mut s, false);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0);
+    assert!(s.game().state.permanents[ring].is_some());
+}
+
+/// Ruling: a countered gifted permanent spell never gives its gift.
+#[test]
+fn scrapshooter_countered_gives_no_gift() {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand};
+
+    let mut s = five_color_setup(&["Scrapshooter", "Counterspell"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let spell = cast_scrapshooter(&mut s, true);
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0);
+}
+
+/// CR 707.10: a copy of a gifted permanent spell enters with the gift
+/// promised, so both the copy and the original give it.
+#[test]
+fn scrapshooter_spell_copy_inherits_the_promised_gift() {
+    use crate::support::{inspect::hand, play::copy_creature_spell};
+
+    let mut s = five_color_setup(&["Scrapshooter", "Choreographed Sparks"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let spell = cast_scrapshooter(&mut s, true);
+    copy_creature_spell(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Scrapshooter").len(), 2);
+    assert_eq!(hand(&s, 1).len(), 2, "the copy and the original each gift");
+}
+
+/// Ruling: a Clone entering as a copy of a gifted Scrapshooter was never cast,
+/// so its gift was not promised.
+#[test]
+fn scrapshooter_clone_copy_has_no_promised_gift() {
+    use crate::support::{inspect::hand, play::cast_clone_as};
+
+    let mut s = five_color_setup(&["Scrapshooter", "Clone", "Sol Ring"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    cast_scrapshooter(&mut s, true);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 1);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let scrapshooter = permanent_named(&s, "Scrapshooter");
+    cast_clone_as(&mut s, scrapshooter);
+    assert_eq!(hand(&s, 1).len(), 1, "the Clone draws nothing more");
+    assert!(
+        s.game().state.permanents[ring].is_some(),
+        "the Clone's destroy trigger needs a promised gift"
+    );
+}
+
+/// Dress Down on the battlefield strips the entering creature's printed
+/// triggers (CR 603.6a), gift included.
+#[test]
+fn scrapshooter_entering_under_dress_down_gives_no_gift() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Scrapshooter", "Dress Down", "Sol Ring"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(0, "Dress Down");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_scrapshooter(&mut s, true);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0);
+    assert!(s.game().state.permanents[ring].is_some());
+}
+
+fn count_options(s: &mut Scenario) -> Vec<usize> {
+    s.action_space()
+        .actions
+        .iter()
+        .map(|action| match action {
+            Action::ChooseMode { mode, .. } => *mode,
+            other => panic!("expected count, got {other:?}"),
+        })
+        .collect()
+}
+
+/// CR 601.2b: a fully funded cast can decline every optional sacrifice.
+#[test]
+fn rottenmouth_viper_funded_cast_includes_zero_sacrifices() {
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    assert_eq!(count_options(&mut s), vec![0, 1, 2, 3]);
+}
+
+/// CR 601.2b, 601.2h: the sacrificed nonland permanents reduce the cost by
+/// {1} each; lands are never offered.
+#[test]
+fn rottenmouth_viper_sacrifices_nonland_permanents_to_cost_less() {
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre", "Forest"]);
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.set_player_mana_pool(0, "3B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    assert_eq!(
+        count_options(&mut s),
+        vec![1, 2, 3],
+        "the Forest never counts and one sacrifice is needed to pay"
+    );
+    choose_mode(&mut s, 2);
+    for _ in 0..2 {
+        assert!(!s.action_space().actions.is_empty());
+        s.step_action(0);
+    }
+    settle(&mut s);
+    let sacrificed = ogres
+        .iter()
+        .filter(|&&ogre| s.game().state.permanents[ogre].is_none())
+        .count();
+    assert_eq!(sacrificed, 2);
+    assert!(s.game().state.permanents[forest].is_some(), "lands stay");
+}
+
+/// CR 601.2g, 601.2h: a Treasure sacrificed for {B} while paying mana is gone
+/// before costs are paid, so it cannot also be one of the sacrificed
+/// permanents. With 4 floating, three Ogres and a Treasure, 4 sacrifices would
+/// need the Treasure twice and is never offered.
+#[test]
+fn rottenmouth_viper_treasure_cannot_pay_mana_and_count_as_a_sacrifice() {
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.set_player_mana_pool(0, "4");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    assert_eq!(
+        count_options(&mut s),
+        vec![1, 2, 3],
+        "zero is unaffordable and four needs the Treasure for both {{B}} and the sacrifice"
+    );
+}
+
+/// 2024-07-26 rulings: the opponent chooses everything first, then the
+/// discards and life losses happen together; each unpaid counter costs 4.
+#[test]
+fn rottenmouth_viper_trigger_discards_or_loses_four_life() {
+    use crate::support::inspect::{hand, zone_of};
+
+    for discard in [true, false] {
+        let mut s = five_color_setup(&["Rottenmouth Viper", "Lightning Bolt"]);
+        s.game_mut().scenario_clear_hand(PlayerId(1));
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(0, "5B");
+        let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+        cast_card(&mut s, viper);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        if discard {
+            let pick = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. }))
+                .expect("the hand card is offered");
+            s.step_action(pick);
+        } else {
+            let decline = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::Decline { .. }))
+                .expect("the opponent may decline");
+            s.step_action(decline);
+        }
+        settle(&mut s);
+        s.assert_life(1, if discard { 20 } else { 16 });
+        assert_eq!(
+            zone_of(&s, bolt),
+            Some(if discard {
+                ZoneType::Graveyard
+            } else {
+                ZoneType::Hand
+            })
+        );
+        let _ = hand(&s, 1);
+    }
+}
+
+/// CR 101.2, 701.21a: a permanent that can't be sacrificed isn't offered, so
+/// choosing it can't dodge the four life; a sacrificeable one still is.
+#[test]
+fn rottenmouth_viper_trigger_never_offers_permanents_that_cant_be_sacrificed() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{Restriction, StaticAbility, StaticScope},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let protected = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let legal = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert_ne!(protected, legal);
+    let ability = StaticAbility::restriction(StaticScope::This, Restriction::CantBeSacrificed);
+    until_end_of_turn(
+        &mut s,
+        protected,
+        Modification::GrantStatic(Box::new(ability)),
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let protected_object = s.game().state.permanents[protected]
+        .as_ref()
+        .unwrap()
+        .object;
+    let legal_object = s.game().state.permanents[legal].as_ref().unwrap().object;
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        offered.contains(&legal_object),
+        "a sacrificeable Ogre is offered"
+    );
+    assert!(
+        !offered.contains(&protected_object),
+        "the protected Ogre is not offered"
+    );
+    let pick = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { object, .. } if *object == legal_object))
+        .unwrap();
+    s.step_action(pick);
+    settle(&mut s);
+    assert!(s.game().state.permanents[protected].is_some());
+    assert!(s.game().state.permanents[legal].is_none());
+    s.assert_life(1, 20);
+}
+
+/// CR 101.2, 701.9a, 701.21a: Tamiyo, Collector of Tales stops the Viper's
+/// controller from making her controller sacrifice or discard, so nothing is
+/// offered and the four life is lost.
+#[test]
+fn rottenmouth_viper_trigger_offers_nothing_under_tamiyo_collector_of_tales() {
+    use crate::support::inspect::zone_of;
+
+    let mut s = five_color_setup(&[
+        "Rottenmouth Viper",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Tamiyo, Collector of Tales",
+    ]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(1, "Tamiyo, Collector of Tales");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    s.assert_life(1, 16);
+}
+
+/// 2024-07-26 rulings: one simultaneous commit mixes a token sacrifice, a
+/// nontoken sacrifice and a hand discard; the fourth blight counter goes
+/// unpaid and costs 4 life. The opponent's hand stays hidden from the
+/// Viper's controller while the choice is pending.
+#[test]
+fn rottenmouth_viper_mixed_commit_sacrifices_token_and_card_and_discards() {
+    use crate::support::{game::set_counters, inspect::zone_of};
+    use managym::{agent::observation::Observation, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let token = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(1))
+        .unwrap();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let [permanent] = s.battlefield_permanents_named(0, "Rottenmouth Viper")[..] else {
+        panic!("the Viper entered with its trigger on the stack");
+    };
+    set_counters(&mut s, permanent, CounterKind::Blight, 3);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let hidden = Observation::for_player(s.game(), PlayerId(0))
+        .opponent_cards
+        .iter()
+        .filter(|card| card.zone == ZoneType::Hand)
+        .count();
+    assert_eq!(hidden, 0, "the pending discard choice stays private");
+    let token_object = s.game().state.permanents[token].as_ref().unwrap().object;
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    for object in [Some(token_object), Some(ogre_object), None] {
+        let pick = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| match (a, object) {
+                (Action::SelectCard { object: o, .. }, Some(want)) => *o == want,
+                (Action::SelectCard { object: o, .. }, None) => {
+                    *o != token_object && *o != ogre_object
+                }
+                _ => false,
+            })
+            .expect("the next card is offered");
+        s.step_action(pick);
+    }
+    let finish = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| !matches!(a, Action::SelectCard { .. }))
+        .expect("the opponent may stop choosing");
+    s.step_action(finish);
+    settle(&mut s);
+    assert!(s.game().state.permanents[token].is_none());
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 16);
+}
+
+/// 2024-07-26 ruling: when the Viper leaves before its trigger resolves, the
+/// blight counters it last had on the battlefield set the number of choices.
+#[test]
+fn rottenmouth_viper_uses_last_known_blight_counters_when_it_leaves() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Rottenmouth Viper"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let [permanent] = s.battlefield_permanents_named(0, "Rottenmouth Viper")[..] else {
+        panic!("the Viper entered with its trigger on the stack");
+    };
+    set_counters(&mut s, permanent, CounterKind::Blight, 2);
+    move_card(&mut s, viper, ZoneType::Graveyard);
+    settle(&mut s);
+    s.assert_life(1, 12);
 }
 
 mod kitsa_otterball_elite {

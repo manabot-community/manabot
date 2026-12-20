@@ -1272,6 +1272,190 @@
     "text_box": "Destroy target creature with power or toughness 4 or greater."
   },
   {
+    "key": "blb.rottenmouth_viper",
+    "scryfall_id": "735e79b1-a3a9-4ddf-8bbc-f756c8a0452b",
+    "name": "Rottenmouth Viper",
+    "mana_cost": "{5}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Snake"],
+    "power": 6,
+    "toughness": 6,
+    "additional_costs": [
+      {"AnyNumber": {"cost": "Sacrifice", "predicate": {"none_of": [{"card_type": "Land"}]}}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "blight", "amount": 1},
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "Union": [
+                      {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "none_of": [{"card_type": "Land"}]
+                        }
+                      },
+                      {"Zone": "Hand"}
+                    ]
+                  },
+                  "max": {"value": "Property", "of": "This", "property": {"Counters": "blight"}},
+                  "effects": [
+                    {
+                      "effect": "Simultaneously",
+                      "effects": [
+                        {
+                          "effect": "Sacrifice",
+                          "what": {
+                            "select": "Matching",
+                            "of": "Selected",
+                            "in_zone": "Battlefield"
+                          }
+                        },
+                        {
+                          "effect": "DiscardCards",
+                          "what": {"select": "Matching", "of": "Selected", "in_zone": "Hand"}
+                        },
+                        {
+                          "effect": "Repeat",
+                          "count": {
+                            "value": "Arithmetic",
+                            "op": "Sub",
+                            "left": {
+                              "value": "Property",
+                              "of": "This",
+                              "property": {"Counters": "blight"}
+                            },
+                            "right": {"value": "Objects", "of": "Selected"}
+                          },
+                          "then": {"effect": "LoseLife", "player": "You", "amount": 4}
+                        }
+                      ]
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Repeat",
+                      "count": {
+                        "value": "Property",
+                        "of": "This",
+                        "property": {"Counters": "blight"}
+                      },
+                      "then": {"effect": "LoseLife", "player": "You", "amount": 4}
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "blight", "amount": 1},
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "Union": [
+                      {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "none_of": [{"card_type": "Land"}]
+                        }
+                      },
+                      {"Zone": "Hand"}
+                    ]
+                  },
+                  "max": {"value": "Property", "of": "This", "property": {"Counters": "blight"}},
+                  "effects": [
+                    {
+                      "effect": "Simultaneously",
+                      "effects": [
+                        {
+                          "effect": "Sacrifice",
+                          "what": {
+                            "select": "Matching",
+                            "of": "Selected",
+                            "in_zone": "Battlefield"
+                          }
+                        },
+                        {
+                          "effect": "DiscardCards",
+                          "what": {"select": "Matching", "of": "Selected", "in_zone": "Hand"}
+                        },
+                        {
+                          "effect": "Repeat",
+                          "count": {
+                            "value": "Arithmetic",
+                            "op": "Sub",
+                            "left": {
+                              "value": "Property",
+                              "of": "This",
+                              "property": {"Counters": "blight"}
+                            },
+                            "right": {"value": "Objects", "of": "Selected"}
+                          },
+                          "then": {"effect": "LoseLife", "player": "You", "amount": 4}
+                        }
+                      ]
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Repeat",
+                      "count": {
+                        "value": "Property",
+                        "of": "This",
+                        "property": {"Counters": "blight"}
+                      },
+                      "then": {"effect": "LoseLife", "player": "You", "amount": 4}
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": 1,
+                "right": "TimesAdditionalCostPaid"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may sacrifice any number of nonland permanents. This spell costs {1} less to cast for each permanent sacrificed this way.\nWhenever this creature enters or attacks, put a blight counter on it. Then for each blight counter on it, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card."
+  },
+  {
     "key": "blb.savor",
     "scryfall_id": "1397f689-dca1-4d35-864b-92c5606afb9a",
     "name": "Savor",
@@ -1407,6 +1591,42 @@
       }
     ],
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more creatures you control die, create a Food token. This ability triggers only once each turn.\n{1}{B}: Level 2\nWhenever you sacrifice a permanent, target player mills two cards.\n{2}{B}: Level 3\nAt the beginning of your end step, you may sacrifice three other nonland permanents. If you do, return a creature card from your graveyard to the battlefield with a finality counter on it."
+  },
+  {
+    "key": "blb.scrapshooter",
+    "scryfall_id": "c42ab407-e72d-4c48-9a9e-2055b5e71c69",
+    "name": "Scrapshooter",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Raccoon", "Archer"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "additional_costs": [{"Gift": "Card"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "GiftPromised",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Enchantment"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, when it enters, they draw a card.)\nReach\nWhen this creature enters, if the gift was promised, destroy target artifact or enchantment an opponent controls."
   },
   {
     "key": "blb.stargaze",

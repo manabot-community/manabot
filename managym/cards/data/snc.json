@@ -455,6 +455,31 @@
     "text_box": "({T}: Add {G}, {W}, or {U}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)"
   },
   {
+    "key": "snc.tenacious_underdog",
+    "scryfall_id": "9b6a6d00-3e00-4827-8420-13343ac3d0fd",
+    "name": "Tenacious Underdog",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 3,
+    "toughness": 2,
+    "alternative_costs": [{"Blitz": {"All": [{"Mana": "{2}{B}{B}"}, {"Life": 2}]}}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Blitz",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{2}{B}{B}"},
+          "additional_costs": [{"Life": 2}]
+        }
+      }
+    ],
+    "text_box": "Blitz—{2}{B}{B}, Pay 2 life. (If you cast this spell for its blitz cost, it gains haste and \"When this creature dies, draw a card.\" Sacrifice it at the beginning of the next end step.)\nYou may cast this card from your graveyard using its blitz ability."
+  },
+  {
     "key": "snc.unlicensed_hearse",
     "scryfall_id": "93ee60f7-31dd-4bc6-b71f-57a1a0d19d20",
     "name": "Unlicensed Hearse",

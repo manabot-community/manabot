@@ -301,6 +301,7 @@ impl PaymentReceipt {
     }
 
     /// CR 707.10: a spell copy carries the original's contributing objects
+    /// (not its Delve exiles: it exiled nothing to be cast)
     /// and whether its mayhem cost was paid, but was never cast, so it keeps
     /// neither the original's mana nor its web-slinging payment.
     pub fn without_mana(&self) -> Self {
@@ -308,7 +309,7 @@ impl PaymentReceipt {
         for paid in self.contributions().iter().filter(|paid| {
             !matches!(
                 paid.toward,
-                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile
+                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile | Toward::Delve
             )
         }) {
             receipt.contribute(paid.object, paid.how, paid.toward);

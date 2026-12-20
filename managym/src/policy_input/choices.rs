@@ -2910,8 +2910,11 @@ impl<'game> Projection<'game> {
                             if price.warped {
                                 terms.extend(program(&PlayKeyword::Warp)?);
                             }
-                            if let Some(keyword @ (PlayKeyword::Escape | PlayKeyword::Harmonize)) =
-                                price.keyword
+                            if let Some(
+                                keyword @ (PlayKeyword::Escape
+                                | PlayKeyword::Harmonize
+                                | PlayKeyword::Blitz),
+                            ) = price.keyword
                             {
                                 terms.extend(program(&keyword)?);
                             } else if price.leave_stack == LeaveStack::Exile {

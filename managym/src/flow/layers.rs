@@ -342,6 +342,9 @@ impl StateReads {
 struct NodeSource {
     object: ObjectId,
     permanent: Option<PermanentId>,
+    /// The zone a non-battlefield source's ability functions in; its holder
+    /// is the source's controller (CR 108.4, 113.6m).
+    zone: ZoneType,
 }
 
 impl NodeSource {
@@ -355,14 +358,21 @@ impl NodeSource {
         Self {
             object,
             permanent: Some(id),
+            zone: ZoneType::Battlefield,
         }
     }
 
     #[inline]
     fn command(object: ObjectId) -> Self {
+        Self::in_zone(object, ZoneType::Command)
+    }
+
+    #[inline]
+    fn in_zone(object: ObjectId, zone: ZoneType) -> Self {
         Self {
             object,
             permanent: None,
+            zone,
         }
     }
 }
@@ -2379,36 +2389,53 @@ pub(super) fn evaluate_board<T>(
             }
         }
     }
+    let mut add_static = |source: NodeSource, stamp: Timestamp, index, ability: &StaticAbility| {
+        let object = source.object;
+        let entry = StaticEntry {
+            origin: AbilityOrigin::Object(object),
+            key: NodeKey::from_3(usize::MAX, index, object.slot()),
+            ability: ability.clone(),
+        };
+        if source.zone == ZoneType::Graveyard {
+            reads.graveyard.any = true;
+        }
+        if let Some(node) = build_dynamic_node(
+            source,
+            &game.state[object],
+            None,
+            &entry,
+            EffectTimestamp::new(stamp, stamp),
+        ) {
+            reads.merge(node.reads().state);
+            active_layers |= node.layers();
+            nodes.push(EvalNode::Dynamic(node));
+        }
+    };
     if game.state.zones.size(ZoneType::Command, PlayerId(0)) > 0
         || game.state.zones.size(ZoneType::Command, PlayerId(1)) > 0
     {
         for (seat, source) in game.functioning_command_objects(None) {
             let mut has_static = false;
-            let emblem_id = game.state[source].id;
+            let stamp = Timestamp::entered_at(game.state[source].id);
             for (index, ability) in game.functioning_object_statics_indexed(source) {
                 has_static = true;
-                let entry = StaticEntry {
-                    origin: AbilityOrigin::Object(source),
-                    key: NodeKey::from_3(usize::MAX, index, source.slot()),
-                    ability: ability.clone(),
-                };
-                if let Some(node) = build_dynamic_node(
-                    NodeSource::command(source),
-                    &game.state[source],
-                    None,
-                    &entry,
-                    EffectTimestamp::new(
-                        Timestamp::entered_at(emblem_id),
-                        Timestamp::entered_at(emblem_id),
-                    ),
-                ) {
-                    reads.merge(node.reads().state);
-                    active_layers |= node.layers();
-                    nodes.push(EvalNode::Dynamic(node));
-                }
+                add_static(NodeSource::command(source), stamp, index, ability);
             }
             if has_static {
                 command_static_sources[seat.0].push(source);
+            }
+        }
+    }
+    // CR 613.7d: use the timestamp of this graveyard appearance.
+    if let Some(entries) = game.state.graveyard_static_entries.as_deref() {
+        for (&source, &stamp) in entries {
+            for (index, ability) in game.graveyard_continuous_statics(source) {
+                add_static(
+                    NodeSource::in_zone(source, ZoneType::Graveyard),
+                    stamp,
+                    index,
+                    ability,
+                );
             }
         }
     }
@@ -2719,6 +2746,10 @@ fn build_seed(
         .iter()
         .enumerate()
         .filter_map(|(i, ability)| {
+            // CR 113.6m: an ability that works only in another zone is idle here.
+            if matches!(ability, StaticAbility::Continuous(c) if c.in_zone.is_some()) {
+                return None;
+            }
             Some(StaticEntry {
                 origin: AbilityOrigin::Own,
                 key: NodeKey::from_2(id.0, i),
@@ -2761,6 +2792,25 @@ fn build_seed(
         permanent.chosen.as_deref(),
     );
     let mut view = view.into_owned();
+    // CR 702.174b, 707.10: a permanent spell's gift is a printed trigger that
+    // fires only if this permanent was cast with it promised; a stack copy
+    // keeps the original's recipient.
+    if let Some(gift) = source.gift().filter(|_| source.types.is_permanent()) {
+        let player = match permanent
+            .spell_entry
+            .as_deref()
+            .and_then(|s| s.gift_recipient)
+        {
+            Some(recipient) if recipient == controller => PlayerSelector::You,
+            _ => PlayerSelector::EachOpponent,
+        };
+        view.details_mut()
+            .triggered_abilities
+            .push(EffectiveTrigger::printed(
+                source.abilities.len(),
+                Ability::gift_enters(gift, player),
+            ));
+    }
     if !view.triggered_abilities.is_empty() || !view.activated_abilities.is_empty() {
         // The catalog can rule out source-history readers on a shared face.
         // Copies with exceptions and edited faces have their own programs.
@@ -3763,7 +3813,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         None => {
                             debug_assert_eq!(
                                 self.input.game().state.zones.zone_of(d.source.object),
-                                Some(ZoneType::Command)
+                                Some(d.source.zone)
                             );
                             true
                         }
@@ -4054,8 +4104,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .game()
                     .state
                     .zones
-                    .holder_in(source.object, ZoneType::Command)
-                    .expect("live command-zone source")
+                    .holder_in(source.object, source.zone)
+                    .expect("live off-battlefield source")
             },
             |id| self.controller(id),
         )
@@ -4073,11 +4123,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         };
         // A characteristic-defining ability is its own source in every zone
         // (CR 604.3), though off the battlefield it has no permanent.
-        let source = NodeSource {
-            object,
-            permanent: None,
-        };
-        let read = |value| self.layer_value(value, card.owner, Some(source), Some(object));
+        let source = self
+            .input
+            .game()
+            .state
+            .zones
+            .zone_of(object)
+            .map(|zone| NodeSource::in_zone(object, zone));
+        let read = |value| self.layer_value(value, card.owner, source, Some(object));
         (
             power.map_or(printed.0, read),
             toughness.map_or(printed.1, read),

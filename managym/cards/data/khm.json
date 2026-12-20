@@ -25,6 +25,25 @@
     "text_box": "{T}: Target creature gains haste until end of turn. (It can attack and {T} this turn.)"
   },
   {
+    "key": "khm.clarion_spirit",
+    "scryfall_id": "86a4c348-1012-4339-960a-c7bc7fd84fbb",
+    "name": "Clarion Spirit",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "nth": 2},
+          "program": [{"effect": "CreateToken", "token": "token.flying_spirit", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast your second spell each turn, create a 1/1 white Spirit creature token with flying."
+  },
+  {
     "key": "khm.dragonkin_berserker",
     "scryfall_id": "e7f22fe4-2390-4c3d-8b5e-0cf398d97f6a",
     "name": "Dragonkin Berserker",

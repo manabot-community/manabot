@@ -8258,6 +8258,7 @@ fn oviya_counts_the_permanent_that_arrives_not_the_card() {
                     condition: None,
                     modifications: vec![Modification::AddTypes(vec![CardType::Artifact])],
                     characteristic_defining: false,
+                    in_zone: None,
                 }));
         }
         let card = move_to_hand(&mut s, OGRE);
