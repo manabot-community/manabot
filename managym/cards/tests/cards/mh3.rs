@@ -6212,6 +6212,7 @@ mod eladamri_korvecdal {
         let top = pin_top(&mut s, &["Dryad Arbor"]);
         s.set_player_mana_pool(0, "G");
         assert!(!castable(&mut s, top[0]));
+        assert!(!crate::support::inspect::can_play_land(&s, top[0]));
         assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
     }
 
@@ -6265,6 +6266,60 @@ mod eladamri_korvecdal {
     #[test]
     fn revealing_a_noncreature_from_the_top_leaves_it_there() {
         assert_eq!(reveal_top("Forest"), Some(ZoneType::Library));
+    }
+
+    /// Option 0 of the modal choice: reveal a card from hand. With both hand
+    /// and library nonempty the mode is offered; a creature enters, a
+    /// noncreature stays in hand.
+    fn reveal_from_hand(card: &str) -> Option<ZoneType> {
+        use crate::support::{
+            game::move_card,
+            play::{choose_mode, pass_until, select_card},
+        };
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear", card]);
+        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
+        clear_summoning_sickness(&mut s, eladamri);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let revealed = pin_top(&mut s, &[card])[0];
+        move_card(&mut s, revealed, ZoneType::Hand);
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, eladamri, 0);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.step_action(0);
+        }
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        select_card(&mut s, revealed);
+        settle(&mut s);
+        zone_of(&s, now(&s, revealed))
+    }
+
+    #[test]
+    fn revealing_a_creature_from_hand_puts_it_onto_the_battlefield() {
+        assert_eq!(reveal_from_hand("Hill Giant"), Some(ZoneType::Battlefield));
+    }
+
+    #[test]
+    fn revealing_a_noncreature_from_hand_leaves_it_there() {
+        assert_eq!(reveal_from_hand("Forest"), Some(ZoneType::Hand));
+    }
+
+    /// "Activate only during your turn": the ability is not offered on the
+    /// opponent's turn.
+    #[test]
+    fn can_only_be_activated_during_your_turn() {
+        use crate::support::play::offers_ability;
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear"]);
+        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
+        clear_summoning_sickness(&mut s, eladamri);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        s.set_player_mana_pool(0, "G");
+        assert!(offers_ability(&mut s, eladamri, 0), "offered on your turn");
+        crate::support::play::next_precombat_main_of(&mut s, 1);
+        s.set_player_mana_pool(0, "G");
+        assert!(!offers_ability(&mut s, eladamri, 0), "not on their turn");
     }
 }
 

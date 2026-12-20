@@ -2974,13 +2974,26 @@ impl Game {
         // CR 608.2d: a mandatory selection from a zone holding fewer than
         // `min` cards, or a reveal from an empty library, can't be chosen.
         match first {
+            // A search of a library or graveyard may find nothing (CR 701.23a),
+            // so only a hand selection is dropped when it can't be filled.
             Effect::SelectObjects {
-                from: from @ ObjectSelector::Zone(_),
+                from: from @ ObjectSelector::Zone(ZoneType::Hand),
+                predicate,
+                slots,
                 min,
+                may: false,
                 random: false,
                 ..
-            } if *min > 0 => {
-                return self.select(from, frame).len() >= *min;
+            } if *min > 0 && slots.is_empty() => {
+                let predicate = self.captured_selection_predicate(predicate, frame);
+                return self
+                    .select(from, frame)
+                    .into_iter()
+                    .filter(|&object| {
+                        self.matches_selection_predicate(from, frame, object, &predicate)
+                    })
+                    .count()
+                    >= *min;
             }
             Effect::RevealLibraryTop => {
                 return self.state.zones.size(ZoneType::Library, frame.controller) > 0;

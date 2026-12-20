@@ -2416,6 +2416,23 @@ fn feather_exiles_a_spell_on_your_creature_and_returns_it_at_end_step() {
     assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Hand));
 }
 
+/// CR 400.7: a spell that has left exile since Feather exiled it is a new
+/// object, so the stale end-step trigger does not return it.
+#[test]
+fn feathers_delayed_return_misses_a_card_that_left_exile() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    resolve_everything(&mut s);
+    let exiled = now(&s, bolt);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    let departed = move_card(&mut s, exiled, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, departed)), Some(ZoneType::Graveyard));
+}
+
 /// Only a spell that targets one of your creatures is exiled; a bolt at the
 /// opponent goes to the graveyard and stays there.
 #[test]

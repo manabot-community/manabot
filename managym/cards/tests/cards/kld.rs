@@ -2526,17 +2526,44 @@ mod gonti_lord_of_luxury {
     }
 
     /// The look-at permission belongs to the player who exiled the card: when
-    /// another player gains control of Gonti the face-down card stays hidden
-    /// from them, and the exiling player still sees and casts it.
+    /// another player gains control of Gonti (Agent of Treachery, a real
+    /// control-change effect) the face-down card stays hidden from them and
+    /// uncastable by them, and the exiling player still sees and casts it.
     #[test]
     fn a_new_controller_of_gonti_does_not_see_or_gain_the_exiled_card() {
-        use crate::support::play::castable;
-        let (mut s, card, gonti) = exiled_hill_giant();
-        s.game_mut().state.permanents[gonti]
-            .as_mut()
-            .unwrap()
-            .controller = PlayerId(1);
-        s.game_mut().scenario_refresh_priority().unwrap();
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{castable, next_precombat_main_of, resolve_everything},
+        };
+        use managym::state::game_object::Target;
+        let mut s =
+            five_color_setup(&["Gonti, Lord of Luxury", "Hill Giant", "Agent of Treachery"]);
+        let top = pin_library_top(&mut s, 1, &["Hill Giant", "Forest", "Forest", "Forest"]);
+        enter_until_target(&mut s, "Gonti, Lord of Luxury");
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        let card = top[0];
+        let gonti = s.battlefield_permanents_named(0, "Gonti, Lord of Luxury")[0];
+        let agent = force_new_card_in_hand(&mut s, 1, "Agent of Treachery");
+        next_precombat_main_of(&mut s, 1);
+        s.set_player_mana_pool(1, "5UU");
+        cast_card(&mut s, agent);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(
+            s.choose_target(Target::Permanent(gonti)),
+            "{:?}",
+            s.action_space()
+        );
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gonti, Lord of Luxury")
+                .len(),
+            1
+        );
+        s.set_player_mana_pool(1, "BBBB");
+        assert!(!castable(&mut s, card), "the new controller can't cast it");
         let thief = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
         assert!(
             !thief.contains("Hill Giant"),
@@ -2547,6 +2574,7 @@ mod gonti_lord_of_luxury {
             owner.contains("Hill Giant"),
             "the exiling player still looks"
         );
+        next_precombat_main_of(&mut s, 0);
         s.set_player_mana_pool(0, "BBBB");
         assert!(castable(&mut s, card));
     }

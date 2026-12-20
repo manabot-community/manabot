@@ -2562,6 +2562,7 @@ mod killian_ink_duelist {
         game::{five_color_setup, move_to_hand},
         play::castable_with_pool,
     };
+    use managym::state::game_object::Target;
 
     const KILLIAN: &str = "Killian, Ink Duelist";
 
@@ -2633,30 +2634,55 @@ mod killian_ink_duelist {
     }
 
     /// An any-target spell is reduced by a creature target only: `{R}` pays
-    /// for Lightning Strike under Killian, `{1}{R}` is needed without.
+    /// for Lightning Strike under Killian, `{1}{R}` is needed without, and
+    /// the reduced cast offers creature targets while a player target would
+    /// not have been reduced.
     #[test]
     fn an_any_target_spell_is_reduced_when_it_can_target_a_creature() {
+        use crate::support::{inspect::offered_targets, play::cast_card};
         for (killian, with_r) in [(false, false), (true, true)] {
             let mut s = five_color_setup(&[KILLIAN, "Lightning Strike", "Gray Ogre"]);
-            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
             if killian {
                 s.force_permanent_on_battlefield(0, KILLIAN);
             }
             let strike = move_to_hand(&mut s, "Lightning Strike");
             assert_eq!(castable_with_pool(&mut s, "R", strike), with_r);
             assert!(castable_with_pool(&mut s, "RR", strike));
+            if killian {
+                s.set_player_mana_pool(0, "R");
+                cast_card(&mut s, strike);
+                let targets = offered_targets(&s);
+                assert!(targets.contains(&Target::Permanent(ogre)));
+                assert!(
+                    targets.iter().all(|t| matches!(t, Target::Permanent(_))),
+                    "only creature targets are offered at the reduced price: {targets:?}"
+                );
+            }
         }
     }
 
-    /// Arc Trail's second target does not reduce the cost a second time.
+    /// Two creature targets reduce the cost by {2} once (the multi-target
+    /// spell has {3} generic, so a doubled reduction would leave {W}).
     #[test]
     fn two_creature_targets_reduce_the_cost_by_only_two() {
-        let mut s = five_color_setup(&[KILLIAN, "Arc Trail", "Gray Ogre"]);
+        use crate::support::play::{cast_card, settle};
+        let mut s = five_color_setup(&[KILLIAN, "Morningtide's Light", "Gray Ogre"]);
         s.force_permanent_on_battlefield(0, KILLIAN);
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let trail = move_to_hand(&mut s, "Arc Trail");
-        assert!(castable_with_pool(&mut s, "R", trail));
-        assert!(!castable_with_pool(&mut s, "", trail));
+        let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let light = move_to_hand(&mut s, "Morningtide's Light");
+        assert!(castable_with_pool(&mut s, "1W", light));
+        assert!(!castable_with_pool(&mut s, "W", light));
+        s.set_player_mana_pool(0, "1W");
+        cast_card(&mut s, light);
+        assert!(s.choose_target(Target::Permanent(first)));
+        assert!(s.choose_target(Target::Permanent(second)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            0,
+            "both targets together cost {{1}}{{W}}, not {{W}}"
+        );
     }
 }
