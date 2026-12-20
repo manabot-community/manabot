@@ -1273,17 +1273,54 @@ mod invasion_of_gobakhan {
         );
     }
 
-    /// Lightshield Array puts a +1/+1 counter on each creature you control
-    /// at your end step.
+    /// Lightshield Array puts a +1/+1 counter on each creature that attacked
+    /// this turn, not on creatures that stayed home.
     #[test]
-    fn lightshield_array_counters_each_creature_at_end_step() {
+    fn lightshield_array_counters_only_creatures_that_attacked() {
         let mut s = combat_priority_setup(&[ARRAY, "Gray Ogre"]);
+        s.game_mut().skip_trivial = false;
         s.force_permanent_on_battlefield(0, ARRAY);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let idle = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == attacker))
+            .expect("the ogre can attack");
+        s.step_action(index);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
-        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, attacker, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, idle, CounterKind::PlusOnePlusOne), 0);
     }
+
+    /// Looking at the hand is its own instruction: an opponent's all-land hand
+    /// is still looked at though nothing can be exiled.
+    #[test]
+    fn etb_looks_at_an_all_land_hand() {
+        use crate::support::game::{force_new_card_in_hand, move_card};
+        use managym::{
+            agent::observation::Observation,
+            state::{game_object::PlayerId, zone::ZoneType},
+        };
+        let mut s = combat_priority_setup(&[SIEGE, "Forest"]);
+        force_new_card_in_hand(&mut s, 1, "Forest");
+        let siege_object = crate::support::inspect::library_card(&s, 0, SIEGE);
+        move_card(&mut s, siege_object, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::resolve_everything(&mut s);
+        let known = Observation::for_player(s.game(), PlayerId(0))
+            .opponent
+            .known_hand;
+        assert_eq!(known.values().sum::<u32>(), 1, "the Forest was looked at");
+    }
+
     /// Sacrificing Lightshield Array gives each creature you control hexproof
     /// and indestructible until end of turn.
     #[test]

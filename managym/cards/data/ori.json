@@ -404,11 +404,11 @@
           "condition": {"when": "BeginningOf", "step": "EndOfCombat"},
           "intervening_if": {
             "AllOf": [
-              {"if": "AttackedThisCombat", "named": "Kytheon, Hero of Akros"},
+              {"if": "AttackedThisCombat", "source_relation": "This", "card_type": "Creature"},
               {
                 "if": "AttackedThisCombatAtLeast",
-                "count": 3,
-                "predicate": {"card_type": "Creature"}
+                "count": 2,
+                "predicate": {"source_relation": "Other", "card_type": "Creature"}
               }
             ]
           },
@@ -488,7 +488,7 @@
                   "effect": "ApplyContinuous",
                   "affected": "Target",
                   "modification": {"AddKeywords": ["indestructible"]},
-                  "duration": "EndOfTurn"
+                  "duration": "UntilYourNextTurn"
                 },
                 {"effect": "Untap", "what": "Target"}
               ]
@@ -539,7 +539,7 @@
           ]
         }
       ],
-      "text_box": "+2: Up to one target creature an opponent controls attacks Gideon, Battle-Forged during its controller's next turn if able.\n+1: Until end of turn, target creature gains indestructible. Untap that creature.\n0: Until end of turn, Gideon, Battle-Forged becomes a 4/4 Human Soldier creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn."
+      "text_box": "+2: Up to one target creature an opponent controls attacks Gideon, Battle-Forged during its controller's next turn if able.\n+1: Until your next turn, target creature gains indestructible. Untap that creature.\n0: Until end of turn, Gideon, Battle-Forged becomes a 4/4 Human Soldier creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn."
     }
   },
   {

@@ -5065,7 +5065,14 @@ impl Game {
         limits: ActivationLimits,
     ) -> bool {
         let key = self.activation_key(permanent, ability);
-        let uses_allowed = 1 + u8::from(ability.restrictions.boast && limits.extra_boast);
+        // CR 702.142a: only creatures get the extra boast activation.
+        let extra_boast = ability.restrictions.boast
+            && limits.extra_boast
+            && self
+                .state
+                .permanent_of(permanent.object)
+                .is_some_and(|id| self.characteristics(id).is_creature());
+        let uses_allowed = 1 + u8::from(extra_boast);
         let used_this_turn =
             ability.restrictions.once_each_turn && self.once_each_turn_reached(key, uses_allowed);
         permanent.activation_used((key.set, key.slot), ability, limits, used_this_turn)

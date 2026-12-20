@@ -295,12 +295,14 @@ impl Game {
         self.permanent_object(permanent_id).map(Affected::Object)
     }
 
-    /// Records affecting the permanent's current incarnation, in timestamp
-    /// order.
+    /// Records binding the permanent's current incarnation, in timestamp
+    /// order. "During its controller's next turn" records bind nothing until
+    /// that turn begins (CR 611.2a).
     pub fn effects_on(&self, permanent_id: PermanentId) -> impl Iterator<Item = &ContinuousEffect> {
         self.permanent_object(permanent_id)
             .into_iter()
             .flat_map(|object| self.state.effects.on(object))
+            .filter(|effect| effect.duration != EffectDuration::ControllersNextTurn)
     }
 
     /// The definition whose activated and triggered abilities the permanent

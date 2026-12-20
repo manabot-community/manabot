@@ -1747,6 +1747,48 @@ fn gideon_battle_forged_plus_one_untaps_and_grants_indestructible() {
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
 }
 
+/// Gideon's +1 lasts "until your next turn": indestructible survives the
+/// opponent's turn and ends when your next turn begins.
+#[test]
+fn gideon_battle_forged_plus_one_lasts_until_your_next_turn() {
+    use crate::support::{
+        inspect::keywords,
+        play::{activate, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let (mut s, gideon) = gideon_in_postcombat_main();
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    activate(&mut s, gideon, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// CR 201.5: "Kytheon and at least two other creatures" needs Kytheon himself
+/// among the attackers; three other attackers alone do not transform him.
+#[test]
+fn kytheon_needs_to_attack_himself() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let mut s = five_color_setup(&[KYTHEON, "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, KYTHEON);
+    let mut attackers = vec![];
+    for _ in 0..3 {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        attackers.push(ogre);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.battlefield_permanents_named(0, KYTHEON).len(), 1);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+}
+
 /// Gideon's 0 makes him a 4/4 indestructible creature that's still a planeswalker.
 #[test]
 fn gideon_battle_forged_zero_becomes_a_creature_planeswalker() {

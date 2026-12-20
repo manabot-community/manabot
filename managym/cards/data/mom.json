@@ -304,6 +304,10 @@
               "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
               "effects": [
                 {
+                  "effect": "LookAt",
+                  "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+                },
+                {
                   "effect": "SelectCards",
                   "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
                   "predicate": {"none_of": [{"card_type": "Land"}]},
@@ -355,8 +359,8 @@
                   "select": "Each",
                   "clause": {
                     "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Creature"
+                    "card_type": "Creature",
+                    "attacked_this_turn": true
                   }
                 },
                 "kind": "plus_one_plus_one",
@@ -387,7 +391,7 @@
           ]
         }
       ],
-      "text_box": "At the beginning of your end step, put a +1/+1 counter on each creature you control.\nSacrifice Lightshield Array: Creatures you control gain hexproof and indestructible until end of turn."
+      "text_box": "At the beginning of your end step, put a +1/+1 counter on each creature that attacked this turn.\nSacrifice Lightshield Array: Creatures you control gain hexproof and indestructible until end of turn."
     }
   },
   {
