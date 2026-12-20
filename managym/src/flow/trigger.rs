@@ -213,9 +213,6 @@ impl DelayedTriggerEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExileReturn {
     Never,
-    /// A `Never` link whose source a command-zone emblem names (CR 114.4):
-    /// the emblem keeps reading it after the source leaves.
-    Retained,
     UntilSourceLeaves {
         to: ZoneType,
     },
@@ -230,7 +227,6 @@ impl serde::Serialize for ExileReturn {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Never => serializer.serialize_bool(false),
-            Self::Retained => serializer.serialize_str("retained"),
             Self::UntilSourceLeaves { to } => to.serialize(serializer),
             Self::UntilOpponentBecomesMonarch { holder, to } => {
                 use serde::ser::SerializeStruct;
@@ -278,7 +274,7 @@ impl ExileLink {
     pub fn held_by_source(&self) -> bool {
         !matches!(
             self.returns,
-            ExileReturn::UntilOpponentBecomesMonarch { .. } | ExileReturn::Retained
+            ExileReturn::UntilOpponentBecomesMonarch { .. }
         )
     }
 

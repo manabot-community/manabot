@@ -36,6 +36,7 @@ input_words!(AnswerLabel {
     Crewed => field("crewed"),
     Damage => field("damage"),
     Damaged => field("damaged"),
+    DamagedByController => field("damaged_by_controller"),
     DealtCombatDamageTo => field("dealt_combat_damage_to"),
     Defender => field("defender"),
     DiscardController => field("discard_controller"),

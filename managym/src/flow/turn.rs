@@ -693,8 +693,9 @@ pub struct TurnState {
     /// The controller of the source at the moment it dealt each positive
     /// damage to a permanent (CR 608.2h), read by "dealt damage this turn by
     /// a source you controlled". Derived from the same events as
-    /// `damage_pairs`, so it stays out of the digest.
-    #[serde(skip)]
+    /// `damage_pairs`, recorded only when a card in the match reads it
+    /// (`HistoryReads::DAMAGE_CONTROLLERS`).
+    #[serde(default, skip_serializing_if = "EcoVec::is_empty")]
     pub damage_controllers: EcoVec<(PlayerId, ObjectId)>,
     /// Each distinct appearance of a source dealing combat damage to a
     /// player this turn, in the order dealt.

@@ -565,7 +565,7 @@ impl<'a> ReferenceCensus<'a> {
             drawn_this_turn,
             entered_this_turn: _, // gated in `same_permanent_state_cheap`
             damage_pairs,
-            damage_controllers: _, // recipients are in `damage_pairs`
+            damage_controllers,
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
@@ -627,6 +627,11 @@ impl<'a> ReferenceCensus<'a> {
         }
         if reads.reads(HistoryReads::DAMAGE_PAIRS) {
             damage_pairs.visit_objects(|obj| self.mark_object(obj));
+        }
+        if reads.reads(HistoryReads::DAMAGE_CONTROLLERS) {
+            for &(_, recipient) in damage_controllers {
+                self.mark_object(recipient);
+            }
         }
         if reads.reads(HistoryReads::COMBAT_HITS) {
             for hit in combat_hit_sources {

@@ -1200,6 +1200,16 @@ impl Projection<'_> {
                         AnswerLabel::Damaged,
                     );
                 }
+                if self.reads.reads(HistoryReads::DAMAGE_CONTROLLERS)
+                    && !turn.damage_controllers.is_empty()
+                {
+                    for &(by, hit) in &turn.damage_controllers {
+                        if hit == permanent.object {
+                            let player = self.targets[&Target::Player(by)];
+                            self.edge(source, player, answer(AnswerLabel::DamagedByController));
+                        }
+                    }
+                }
                 if self.reads.reads(HistoryReads::CREWED) && !turn.crewed_this_turn.is_empty() {
                     self.permanent_edges(
                         source,

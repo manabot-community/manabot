@@ -1850,11 +1850,13 @@ impl TrackedState {
                 keep
             });
             let links_before = self.state.exile_links.len();
+            let named: Vec<ObjectId> = self.emblem_named_objects().collect();
             let zones = &self.state.zones;
             self.state.exile_links.retain(|link| {
                 zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
                     && (!link.held_by_source()
                         || zones.zone_of(link.source) == Some(ZoneType::Battlefield)
+                        || named.contains(&link.source)
                         || still_watched(link.source))
             });
             if released || self.state.exile_links.len() != links_before {
@@ -2245,10 +2247,6 @@ impl TrackedState {
             .copied()
     }
 
-    fn emblem_names(&self, source: ObjectId) -> bool {
-        self.emblem_named_objects().any(|named| named == source)
-    }
-
     /// Link `exiled_object` to `source` (CR 607.2a), stamped with this turn.
     pub(crate) fn link_exile(
         &mut self,
@@ -2258,12 +2256,6 @@ impl TrackedState {
         returns: crate::flow::trigger::ExileReturn,
     ) {
         let turn = self.turn.turn_number;
-        let returns = match returns {
-            crate::flow::trigger::ExileReturn::Never if self.emblem_names(source) => {
-                crate::flow::trigger::ExileReturn::Retained
-            }
-            returns => returns,
-        };
         self.exile_links_mut()
             .push(crate::flow::trigger::ExileLink {
                 source,

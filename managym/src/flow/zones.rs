@@ -1749,7 +1749,7 @@ impl Game {
         );
         self.state.permanents.push(Some(permanent));
         self.state.object_to_permanent[object.slot()] = Some(id);
-        self.create_entry_emblems(object, controller);
+        self.create_entry_emblems(id, object, controller);
         // Only a creature enters attacking (CR 506.3, 508.4): a noncreature
         // copy of an animated permanent stays out of combat.
         if let Some(target) = target {
@@ -1769,10 +1769,11 @@ impl Game {
     /// CR 614.1c, 114.1: "as this enters, you get an emblem". The emblem
     /// names the entering object (CR 114.4), so its abilities read what that
     /// object exiled even after it leaves.
-    fn create_entry_emblems(&mut self, object: ObjectId, controller: PlayerId) {
-        let emblems: Vec<String> = self
-            .copiable_printed(object)
-            .replacement_effects
+    fn create_entry_emblems(&mut self, id: PermanentId, object: ObjectId, controller: PlayerId) {
+        // CR 614.12: an object that enters without its abilities makes no emblem.
+        let view = self.characteristics(id);
+        let emblems: Vec<String> = view
+            .printed_replacements(self.copiable_printed(object))
             .iter()
             .filter_map(|effect| match effect {
                 ReplacementEffect::AsEntersCreateEmblem { emblem } => Some(emblem.clone()),
@@ -2604,7 +2605,7 @@ impl Game {
             .collect();
         for link in ended {
             let to = match link.returns {
-                ExileReturn::Never | ExileReturn::Retained => continue,
+                ExileReturn::Never => continue,
                 ExileReturn::UntilSourceLeaves { to }
                 | ExileReturn::UntilOpponentBecomesMonarch { to, .. } => to,
             };
