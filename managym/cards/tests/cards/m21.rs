@@ -1197,3 +1197,59 @@ fn gadrak_stays_attacking_after_the_artifacts_leave() {
     s.advance_to_step(StepKind::End);
     s.assert_life(1, 15);
 }
+
+mod conclave_mentor {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters, Scenario},
+        inspect::{card_of, counters_of, permanent_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    fn setup() -> Scenario {
+        five_color_setup(&["Conclave Mentor", "Voldaren Thrillseeker"])
+    }
+
+    /// CR 614.1c: each +1/+1 counter placement gets one more; Backup 2 puts
+    /// three on the entering creature, and the Mentor does not boost itself
+    /// entering with none.
+    #[test]
+    fn adds_one_counter_to_each_placement() {
+        let mut s = setup();
+        let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let thrill = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(thrill)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, thrill, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(counters_of(&s, mentor, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Two Mentors add two extra counters.
+    #[test]
+    fn two_mentors_stack() {
+        let mut s = setup();
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let thrill = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(thrill)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, thrill, CounterKind::PlusOnePlusOne), 4);
+    }
+
+    /// CR 608.2h: the dies trigger gains life equal to last known power.
+    #[test]
+    fn dies_gains_life_equal_to_last_known_power() {
+        let mut s = setup();
+        let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        set_counters(&mut s, mentor, CounterKind::PlusOnePlusOne, 3);
+        let card = card_of(&s, mentor);
+        let before = s.life(0);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.life(0), before + 5);
+    }
+}

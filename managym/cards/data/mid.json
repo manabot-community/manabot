@@ -61,6 +61,52 @@
     "text_box": "Vigilance\nAdeline's power is equal to the number of creatures you control.\nWhenever you attack, for each opponent, create a 1/1 white Human creature token that's tapped and attacking that player or a planeswalker they control."
   },
   {
+    "key": "mid.augur_of_autumn",
+    "scryfall_id": "6aa98767-ae27-4cf0-98ea-93e659f160f4",
+    "name": "Augur of Autumn",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {
+          "predicate": {"card_type": "Creature"},
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "property": "Power",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 3
+          }
+        }
+      }
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may play lands from the top of your library.\nCoven — As long as you control three or more creatures with different powers, you may cast creature spells from the top of your library."
+  },
+  {
     "key": "mid.bloodthirsty_adversary",
     "scryfall_id": "196e21ed-6523-40a5-9d53-5864c7dca2cf",
     "name": "Bloodthirsty Adversary",
@@ -84,7 +130,12 @@
                   "effect": "WhenYouDo",
                   "x": "TimesPaid",
                   "program": [
-                    {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": "X"},
+                    {
+                      "effect": "PutCounters",
+                      "on": "This",
+                      "kind": "plus_one_plus_one",
+                      "amount": "X"
+                    },
                     {
                       "effect": "TargetClause",
                       "requirement": {
@@ -94,7 +145,6 @@
                           "card_types_any": ["Instant", "Sorcery"],
                           "max_mana_value": 3
                         },
-                        "min": 0,
                         "max_x": true
                       },
                       "effects": [

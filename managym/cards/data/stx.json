@@ -102,6 +102,29 @@
     "text_box": "You may pay {1}{B} rather than pay this spell's mana cost.\nIf the {1}{B} cost was paid, an opponent draws a card.\nExile target creature or planeswalker."
   },
   {
+    "key": "stx.blade_historian",
+    "scryfall_id": "a46d64ec-aca4-428e-bce6-66cd755c8cc3",
+    "name": "Blade Historian",
+    "mana_cost": "{R/W}{R/W}{R/W}{R/W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"in_combat": true, "card_type": "Creature"}
+          }
+        },
+        "modifications": [{"AddKeywords": ["double_strike"]}]
+      }
+    ],
+    "text_box": "Attacking creatures you control have double strike."
+  },
+  {
     "key": "stx.burrog_befuddler",
     "scryfall_id": "6040c573-cd8c-4593-8ade-d9922482035c",
     "name": "Burrog Befuddler",

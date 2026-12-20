@@ -1243,3 +1243,51 @@ mod sungold_sentinel_graveyard_exile {
         assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
     }
 }
+
+mod augur_of_autumn {
+    use crate::support::{
+        game::{five_color_setup, pin_top, Scenario},
+        inspect::{can_cast, can_play_land},
+    };
+
+    fn setup() -> Scenario {
+        let mut s = five_color_setup(&[
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Forest",
+        ]);
+        s.force_permanent_on_battlefield(0, "Augur of Autumn");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s
+    }
+
+    /// Lands on top of the library are playable; creatures are not without
+    /// Coven.
+    #[test]
+    fn plays_lands_but_not_creatures_from_the_top_without_coven() {
+        let mut s = setup();
+        let land = pin_top(&mut s, &["Forest"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, land));
+        let giant = pin_top(&mut s, &["Hill Giant"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, giant));
+    }
+
+    /// Coven needs three distinct powers: 2, 2, 3 fails; adding a 1 passes.
+    #[test]
+    fn coven_needs_three_different_powers() {
+        let mut s = setup();
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let top = pin_top(&mut s, &["Hill Giant"])[0];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, top), "powers 2, 3, 2 are only two values");
+        s.force_permanent_on_battlefield(0, "Voldaren Thrillseeker");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, top), "powers 1, 2, 3 are three values");
+    }
+}

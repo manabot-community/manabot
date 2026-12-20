@@ -6063,3 +6063,54 @@ fn birthing_ritual_needs_a_creature_to_trigger_and_to_resolve_and_counts_x_as_ze
         "entered, then died as a 0/0"
     );
 }
+
+mod accursed_marauder {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library_card, offered_cards, zone_of},
+        play::{pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    /// Each player sacrifices a nontoken creature of their own choice,
+    /// the active player choosing first; both leave together.
+    #[test]
+    fn each_player_chooses_and_sacrifices_a_nontoken_creature() {
+        let mut s = five_color_setup(&["Accursed Marauder", "Hill Giant", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let mine = crate::support::inspect::card_of(&s, mine);
+        let theirs = crate::support::inspect::card_of(&s, theirs);
+        let marauder = library_card(&s, 0, "Accursed Marauder");
+        move_card(&mut s, marauder, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&mine));
+        assert!(!offered.contains(&theirs), "only your own creatures");
+        assert_eq!(offered.len(), 2, "Hill Giant or the Marauder itself");
+        select_card(&mut s, mine);
+        // The opponent's lone nontoken creature is a trivial choice.
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Accursed Marauder").len(), 1);
+    }
+
+    /// Alone on the battlefield with no other nontoken creature, the
+    /// Marauder must sacrifice itself.
+    #[test]
+    fn the_marauder_sacrifices_itself_when_it_is_the_only_choice() {
+        let mut s = five_color_setup(&["Accursed Marauder"]);
+        let marauder = library_card(&s, 0, "Accursed Marauder");
+        move_card(&mut s, marauder, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Accursed Marauder").is_empty());
+    }
+}
