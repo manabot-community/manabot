@@ -1284,4 +1284,23 @@ mod invasion_of_gobakhan {
         settle(&mut s);
         assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
     }
+    /// Sacrificing Lightshield Array gives each creature you control hexproof
+    /// and indestructible until end of turn.
+    #[test]
+    fn lightshield_array_sacrifice_grants_hexproof_and_indestructible() {
+        use managym::state::card::Keyword;
+        let mut s = combat_priority_setup(&[ARRAY, "Gray Ogre"]);
+        let array = s.force_permanent_on_battlefield(0, ARRAY);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == array),
+        );
+        settle(&mut s);
+        let keywords = &s.game().characteristics(ogre).keywords;
+        assert!(keywords.has(Keyword::Hexproof));
+        assert!(keywords.has(Keyword::Indestructible));
+        assert_eq!(s.battlefield_permanents_named(0, ARRAY).len(), 0);
+    }
 }
