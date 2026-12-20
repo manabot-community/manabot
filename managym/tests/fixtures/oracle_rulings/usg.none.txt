@@ -7,3 +7,4 @@ usg.gaeas_cradle
 usg.phyrexian_tower
 usg.telepathy
 usg.tolarian_academy
+usg.serras_sanctum
