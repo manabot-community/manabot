@@ -718,6 +718,55 @@
     "text_box": "When this artifact enters, each opponent sacrifices three creatures of their choice.\nAt the beginning of your upkeep, put target creature card from a graveyard onto the battlefield under your control. It's a Phyrexian in addition to its other types."
   },
   {
+    "key": "bro.razorlash_transmogrant",
+    "scryfall_id": "e021e750-74f3-466a-b670-f5cd9cebb84a",
+    "name": "Razorlash Transmogrant",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Zombie"],
+    "power": 3,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "none_of": [{"supertype": "basic"}],
+                    "card_type": "Land"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 4
+            },
+            "change": {"Reduce": {"amount": {"Generic": 4}}}
+          }
+        ],
+        "zone": "Graveyard",
+        "mana_cost": "{4}{B}{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "with_counters": [{"kind": "plus_one_plus_one"}]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "This creature can't block.\n{4}{B}{B}: Return this card from your graveyard to the battlefield with a +1/+1 counter on it. This ability costs {4} less to activate if an opponent controls four or more nonbasic lands."
+  },
+  {
     "key": "bro.scrapwork_mutt",
     "scryfall_id": "4742800a-4872-4c2d-b884-01e0ba16950c",
     "notes": [
@@ -780,6 +829,71 @@
       }
     ],
     "text_box": "When this creature enters, you may discard a card. If you do, draw a card.\nUnearth {1}{R} ({1}{R}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
+  },
+  {
+    "key": "bro.simian_simulacrum",
+    "scryfall_id": "036eee90-b002-4d9a-a72e-56cef7cc8648",
+    "name": "Simian Simulacrum",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Ape"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 2}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{2}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, put two +1/+1 counters on target creature you control.\nUnearth {2}{G}{G} ({2}{G}{G}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
   },
   {
     "key": "bro.the_mightstone_and_weakstone",

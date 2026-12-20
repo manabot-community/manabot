@@ -1367,7 +1367,10 @@ fn voltaic_key_untaps_any_artifact_including_itself() {
     assert!(s.choose_target(Target::Permanent(key)));
     spend_colorless(&mut s);
     settle(&mut s);
-    assert!(!tapped(&s, key), "it untapped itself, tapped as a cost first");
+    assert!(
+        !tapped(&s, key),
+        "it untapped itself, tapped as a cost first"
+    );
 
     activate(&mut s, key, 0);
     assert!(s.choose_target(Target::Permanent(ring)));

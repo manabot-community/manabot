@@ -78,6 +78,49 @@
     "text_box": "Create two 1/1 red Goblin creature tokens."
   },
   {
+    "key": "ala.relic_of_progenitus",
+    "scryfall_id": "90c41192-64ef-43aa-9af0-75f0d3f56688",
+    "name": "Relic of Progenitus",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "EachPlayerChooses",
+                "from": {"Zone": "Graveyard"},
+                "own": true,
+                "chooser": {"TargetClause": 0},
+                "min": 1,
+                "max": 1,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Each", "clause": {"zones": ["Graveyard"]}},
+            "to": "Exile"
+          },
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "{T}: Target player exiles a card from their graveyard.\n{1}, Exile this artifact: Exile all graveyards. Draw a card."
+  },
+  {
     "key": "ala.tidehollow_sculler",
     "scryfall_id": "1abecc77-07f2-43e4-8585-0a8199cdcf01",
     "name": "Tidehollow Sculler",

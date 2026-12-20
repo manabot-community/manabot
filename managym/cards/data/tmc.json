@@ -1,0 +1,35 @@
+[
+  {
+    "key": "tmc.roadkill_rodney",
+    "scryfall_id": "3fc23e7a-5059-4c8d-85bd-224f4c1bfc1c",
+    "name": "Roadkill Rodney",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["deathtouch"],
+    "additional_costs": [{"Squad": {"Mana": "{3}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "SquadPaid",
+          "program": [{"effect": "CreateTokenCopy", "count": "TimesSquadPaid", "of": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.mutagen", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Squad {3} (As an additional cost to cast this spell, you may pay {3} any number of times. When this creature enters, create that many tokens that are copies of it.)\nDeathtouch\nWhenever this creature deals combat damage to a player, create a Mutagen token."
+  }
+]

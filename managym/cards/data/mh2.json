@@ -1739,6 +1739,84 @@
     "text_box": "Domain — Territorial Kavu's power and toughness are each equal to the number of basic land types among lands you control.\nWhenever this creature attacks, choose one —\n• Discard a card. If you do, draw a card.\n• Exile up to one target card from a graveyard."
   },
   {
+    "key": "mh2.the_underworld_cookbook",
+    "scryfall_id": "039d62b0-3309-4424-a2ea-5a0d88d4bd72",
+    "name": "The Underworld Cookbook",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Book"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"cost": "DiscardMatching"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Discard a card: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{4}, {T}, Sacrifice this artifact: Return target creature card from your graveyard to your hand."
+  },
+  {
+    "key": "mh2.thought_monitor",
+    "scryfall_id": "55c98ef7-be05-4bcf-be4b-62a437297330",
+    "name": "Thought Monitor",
+    "mana_cost": "{6}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\nWhen this creature enters, draw two cards."
+  },
+  {
     "key": "mh2.timeless_dragon",
     "scryfall_id": "96fe8889-0ec8-421a-83a4-5d00ab4804db",
     "name": "Timeless Dragon",

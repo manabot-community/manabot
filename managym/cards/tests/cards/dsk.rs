@@ -3039,7 +3039,9 @@ fn twitching_doll_counts_nests_and_makes_spiders_at_sorcery_speed() {
     activate(&mut s, doll, 1);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Spider Token").len(), 3);
-    assert!(s.battlefield_permanents_named(0, "Twitching Doll").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Twitching Doll")
+        .is_empty());
 }
 
 #[test]
@@ -3051,4 +3053,42 @@ fn twitching_doll_without_counters_makes_no_spiders() {
     activate(&mut s, doll, 1);
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Spider Token").is_empty());
+}
+
+#[test]
+fn unidentified_hovership_exiles_a_small_creature_and_its_owner_manifests_dread_on_leaving() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{target::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Unidentified Hovership", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "1WW");
+    cast(&mut s, "Unidentified Hovership");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    let ship = s.battlefield_permanents_named(0, "Unidentified Hovership")[0];
+    let ship_card = card_of(&s, ship);
+    move_card(&mut s, ship_card, ZoneType::Graveyard);
+    for _ in 0..20 {
+        let idle =
+            s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty();
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            if idle {
+                break;
+            }
+            s.pass_priority();
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert_eq!(s.zone_size(1, ZoneType::Battlefield), 1, "manifested dread");
 }

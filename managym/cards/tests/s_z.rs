@@ -28,6 +28,8 @@ mod stx;
 mod thb;
 #[path = "cards/ths.rs"]
 mod ths;
+#[path = "cards/tmc.rs"]
+mod tmc;
 #[path = "cards/tmp.rs"]
 mod tmp;
 #[path = "cards/tmt.rs"]

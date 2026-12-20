@@ -30,6 +30,8 @@ mod dsk;
 mod dst;
 #[path = "cards/dtk.rs"]
 mod dtk;
+#[path = "cards/ecc.rs"]
+mod ecc;
 #[path = "cards/ecl.rs"]
 mod ecl;
 #[path = "cards/eld.rs"]

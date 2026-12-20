@@ -545,9 +545,12 @@ impl Game {
     ) -> Option<crate::agent::action::ActionSpace> {
         use super::statics::Asker;
         use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
-        use crate::state::{ability::{Effect, ObjectSelector}, predicate::CardPredicate};
         use crate::state::card::Restriction;
         use crate::state::effect::{EffectDuration, Modification};
+        use crate::state::{
+            ability::{Effect, ObjectSelector},
+            predicate::CardPredicate,
+        };
         if !self.may_have_board_feature(super::statics::BoardFeature::UntapLimit) {
             return None;
         }

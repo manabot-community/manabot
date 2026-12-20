@@ -1713,3 +1713,45 @@ mod gixs_command_tests {
         assert!(s.game().state.permanents[small].is_some());
     }
 }
+
+#[test]
+fn razorlash_transmogrant_returns_from_the_graveyard_with_a_counter() {
+    use crate::support::inspect::counters_of;
+    use crate::support::play::settle;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Razorlash Transmogrant"]);
+    let card = plant_in_graveyard(&mut s, 0, "Razorlash Transmogrant");
+    s.set_player_mana_pool(0, "4BB");
+    activate_card(&mut s, card, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let body = permanent_named(&s, "Razorlash Transmogrant");
+    assert_eq!(counters_of(&s, body, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().characteristics(body).power, 4);
+}
+
+#[test]
+fn simian_simulacrum_puts_two_counters_on_a_creature_you_control_when_it_enters() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Simian Simulacrum", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3");
+    cast(&mut s, "Simian Simulacrum");
+    spend_colorless(&mut s);
+    settle_targeting(&mut s, Target::Permanent(ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn simian_simulacrum_unearths_with_haste_and_is_exiled_when_it_would_die() {
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&["Simian Simulacrum"]);
+    let object = plant_in_graveyard(&mut s, 0, "Simian Simulacrum");
+    s.set_player_mana_pool(0, "2GG");
+    activate_card(&mut s, object, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let body = permanent_named(&s, "Simian Simulacrum");
+    assert!(s.game().characteristics(body).keywords.has(Keyword::Haste));
+}

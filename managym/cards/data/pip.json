@@ -108,5 +108,69 @@
       }
     ],
     "text_box": "Squad {3} (As an additional cost to cast this spell, you may pay {3} any number of times. When this creature enters, create that many tokens that are copies of it.)\nVigilance\nWhenever a creature token you control enters, put a +1/+1 counter on it."
+  },
+  {
+    "key": "pip.synth_eradicator",
+    "scryfall_id": "084d641b-7740-471f-bf93-671858ea720f",
+    "name": "Synth Eradicator",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Synth", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": {"Players": "You"},
+                    "kind": "energy",
+                    "amount": 2
+                  }
+                ],
+                [
+                  {
+                    "effect": "GrantPlay",
+                    "what": "Moved",
+                    "until": "ThisTurn",
+                    "terms": {"play_lands": true}
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "RemoveCounters", "from": {"Players": "You"}, "kind": "energy", "count": 3}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 3,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\nWhenever this creature attacks, exile the top card of your library. You may get {E}{E} (two energy counters). If you don't, you may play that card this turn.\n{T}, Pay {E}{E}{E}: This creature deals 3 damage to any target."
   }
 ]

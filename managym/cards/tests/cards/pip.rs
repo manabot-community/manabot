@@ -337,3 +337,27 @@ fn securitron_squadron_must_enter_but_can_leave_before_squad_resolves() {
         }
     }
 }
+
+#[test]
+fn synth_eradicator_pays_three_energy_to_deal_three_damage() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::play::{activate, settle, settle_targeting_opponent};
+    use managym::state::permanent::CounterKind;
+    let _ = CounterKind::Nest;
+    let mut s = five_color_setup(&["Synth Eradicator"]);
+    let synth = s.force_permanent_on_battlefield(0, "Synth Eradicator");
+    clear_summoning_sickness(&mut s, synth);
+    let life = s.game().state.players[1].life;
+    assert!(s.game().state.players[0].counters.get(CounterKind::Energy) == 0);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Energy, 3);
+    activate(&mut s, synth, 0);
+    settle_targeting_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, life - 3);
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Energy),
+        0
+    );
+}

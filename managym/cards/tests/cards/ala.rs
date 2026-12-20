@@ -209,3 +209,55 @@ fn tidehollow_sculler_leaving_first_exiles_the_card_for_good() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
+
+/// Relic of Progenitus: the targeted player (not Relic's controller) chooses
+/// which of their own graveyard cards to exile; the second ability exiles
+/// every graveyard and draws even when they are empty.
+#[test]
+fn relic_of_progenitus_exiles_one_card_from_the_targeted_players_graveyard() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{activate, settle, settle_targeting_opponent};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Relic of Progenitus", "Gray Ogre"]);
+    let relic = s.force_permanent_on_battlefield(0, "Relic of Progenitus");
+    let mine = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    activate(&mut s, relic, 0);
+    settle_targeting_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn relic_of_progenitus_second_ability_exiles_all_graveyards_and_draws_even_when_empty() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{activate, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Relic of Progenitus", "Gray Ogre"]);
+    let relic = s.force_permanent_on_battlefield(0, "Relic of Progenitus");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, relic, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Relic of Progenitus")
+        .is_empty());
+
+    let mut s = five_color_setup(&["Relic of Progenitus", "Gray Ogre"]);
+    let relic = s.force_permanent_on_battlefield(0, "Relic of Progenitus");
+    let a = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let b = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, relic, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, a), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, b), Some(ZoneType::Exile));
+}

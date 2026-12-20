@@ -328,11 +328,18 @@ fn shorikai_loots_for_a_pilot_that_crews_as_power_three() {
     settle(&mut s);
     assert!(!s.game().characteristics(shorikai).is_creature());
     assert!(tapped(&s, shorikai));
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "drew two, discarded one");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "drew two, discarded one"
+    );
     let pilots = s.battlefield_permanents_named(0, "Pilot Token");
     assert_eq!(pilots.len(), 1);
 
-    s.game_mut().state.permanents[shorikai].as_mut().unwrap().tapped = false;
+    s.game_mut().state.permanents[shorikai]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
     let ogres: Vec<_> = (0..3)
         .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
         .collect();
@@ -344,7 +351,10 @@ fn shorikai_loots_for_a_pilot_that_crews_as_power_three() {
         .characteristics(shorikai)
         .activated_abilities
         .iter()
-        .position(|a| a.costs.contains(&managym::state::ability::PaymentCost::crew(8)))
+        .position(|a| {
+            a.costs
+                .contains(&managym::state::ability::PaymentCost::crew(8))
+        })
         .expect("crew 8");
     activate(&mut s, shorikai, crew);
     for &p in pilots.iter().chain(&ogres) {

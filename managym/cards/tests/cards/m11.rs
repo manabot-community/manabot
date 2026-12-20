@@ -1238,7 +1238,12 @@ fn steel_overseer_pumps_each_artifact_creature_you_control_including_itself() {
     use crate::support::play::{activate, settle};
     use managym::state::permanent::CounterKind;
 
-    let mut s = five_color_setup(&["Steel Overseer", "Foreboding Statue", "Gray Ogre", "Sol Ring"]);
+    let mut s = five_color_setup(&[
+        "Steel Overseer",
+        "Foreboding Statue",
+        "Gray Ogre",
+        "Sol Ring",
+    ]);
     let overseer = s.force_permanent_on_battlefield(0, "Steel Overseer");
     let statue = s.force_permanent_on_battlefield(0, "Foreboding Statue");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -1247,9 +1252,8 @@ fn steel_overseer_pumps_each_artifact_creature_you_control_including_itself() {
     clear_summoning_sickness(&mut s, overseer);
     activate(&mut s, overseer, 0);
     settle(&mut s);
-    let plus = |s: &crate::support::game::Scenario, id| {
-        counters_of(s, id, CounterKind::PlusOnePlusOne)
-    };
+    let plus =
+        |s: &crate::support::game::Scenario, id| counters_of(s, id, CounterKind::PlusOnePlusOne);
     assert_eq!(plus(&s, overseer), 1);
     assert_eq!(plus(&s, statue), 1);
     assert_eq!(plus(&s, ogre), 0);

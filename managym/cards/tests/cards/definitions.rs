@@ -236,7 +236,10 @@ fn walk_values(
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | (
-                        "PlayerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime" | "UntapLimit",
+                        "PlayerHas"
+                        | "CastSpellsAsThoughFlash"
+                        | "TriggersAdditionalTime"
+                        | "UntapLimit",
                         "condition",
                     ) => Needs::SOURCE,
                     (
@@ -3179,6 +3182,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Scrapwork Mutt",
             "Shallow Grave",
             "Shock Brigade",
+            "Simian Simulacrum",
             "Sneak Attack",
             "Splinter Twin",
             "Stadium Headliner",
