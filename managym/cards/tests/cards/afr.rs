@@ -1707,3 +1707,57 @@ fn hall_of_storm_giants_gains_one_ward_per_activation() {
     animate_land(&mut s, land, 0, "5U");
     assert_eq!(wards(&s), 2);
 }
+
+/// Ruling 2021-07-23: animated twice, Hall of Storm Giants has two instances
+/// of ward {3}, each triggering separately, so a targeting spell must pay {3}
+/// twice (CR 702.21a/c) or be countered.
+#[test]
+fn hall_of_storm_giants_animated_twice_triggers_ward_twice() {
+    use crate::support::{
+        game::{clear_hand, force_lands},
+        play::{animate_land, cast_only, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    for (pool, destroyed) in [("6", true), ("3", false)] {
+        let mut s = five_color_setup(&["Hall of Storm Giants", "Beast Within"]);
+        let hall = s.force_permanent_on_battlefield(0, "Hall of Storm Giants");
+        force_lands(&mut s, 1, "Forest", 3);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Beast Within");
+        s.advance_to_active_step(0, StepKind::Main);
+        animate_land(&mut s, hall, 0, "5U");
+        animate_land(&mut s, hall, 0, "5U");
+        s.allow_priority_floats();
+        s.pass_priority();
+        cast_only(&mut s);
+        s.choose_target_named("Hall of Storm Giants");
+        s.set_player_mana_pool(1, pool);
+        let (mut ordered, mut prompts) = (false, 0);
+        for _ in 0..16 {
+            match s.action_space().kind {
+                ActionSpaceKind::OrderTriggers => {
+                    ordered = true;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::PayOrNot if ordered => {
+                    prompts += 1;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::PayOrNot => s.step_action(0),
+                ActionSpaceKind::Priority if !s.game().state.stack_objects.is_empty() => {
+                    s.pass_priority()
+                }
+                _ => break,
+            }
+        }
+        assert!(ordered, "two ward triggers wait to be ordered");
+        settle(&mut s);
+        assert_eq!(prompts, 2, "one prompt per ward trigger, pool {pool}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Hall of Storm Giants")
+                .is_empty(),
+            destroyed,
+            "pool {pool}"
+        );
+    }
+}
