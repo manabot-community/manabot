@@ -12250,7 +12250,13 @@ fn ring_choice_replays_for_both_viewers_and_layouts() {
 
 #[test]
 fn room_offers_one_distinct_program_per_locked_door() {
-    let mut game = priority_fixture(&["Spiked Corridor // Torture Pit", "Mountain", "Mountain", "Mountain", "Mountain"]);
+    let mut game = priority_fixture(&[
+        "Spiked Corridor // Torture Pit",
+        "Mountain",
+        "Mountain",
+        "Mountain",
+        "Mountain",
+    ]);
     game.scenario_force_battlefield(PlayerId(0), "Spiked Corridor // Torture Pit", true)
         .unwrap();
     for _ in 0..4 {

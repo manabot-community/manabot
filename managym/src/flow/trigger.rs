@@ -213,13 +213,8 @@ impl DelayedTriggerEvent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExileReturn {
     Never,
-    UntilSourceLeaves {
-        to: ZoneType,
-    },
-    UntilOpponentBecomesMonarch {
-        holder: PlayerId,
-        to: ZoneType,
-    },
+    UntilSourceLeaves { to: ZoneType },
+    UntilOpponentBecomesMonarch { holder: PlayerId, to: ZoneType },
 }
 
 // Preserve existing digest bytes. Battlefield returns omit the field entirely.

@@ -5920,6 +5920,120 @@ fn bridgeworks_battle_pumps_and_fights_an_opposing_creature() {
     assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
 }
 
+/// CR 614.12 (ruling 2024-06-07): the Vault checks the battlefield before a
+/// Swamp entering with it, so it enters tapped.
+#[test]
+fn spymasters_vault_entering_with_its_first_swamp_enters_tapped() {
+    use crate::support::{cards::resolve_genesis_wave_into, game::force_lands};
+    for existing in [0, 1] {
+        let mut s = five_color_setup(&["Spymaster's Vault", "Genesis Wave"]);
+        force_lands(&mut s, 0, "Swamp", existing);
+        s.set_player_mana_pool(0, "2GGG");
+        resolve_genesis_wave_into(&mut s, &["Spymaster's Vault", "Swamp"], 2);
+        let vault = s.battlefield_permanents_named(0, "Spymaster's Vault")[0];
+        assert_eq!(tapped(&s, vault), existing == 0, "{existing} Swamps before");
+    }
+}
+
+/// Spymaster's Vault connives X for the creatures that died this turn.
+#[test]
+fn spymasters_vault_connives_for_each_creature_that_died_this_turn() {
+    let mut s = five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Elixir", "Swamp"]);
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, vault);
+    s.set_player_mana_pool(0, "B");
+    pin_top(&mut s, &["Elixir", "Swamp"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+        0,
+        "no creature died: X is 0"
+    );
+}
+
+/// Ruling 2024-06-07 (CR 701.50): with X > 0 the Vault's connive draws, then
+/// discards, then adds counters in one resolution; the nonland discard grants a
+/// counter and no player gets priority in between.
+#[test]
+fn spymasters_vault_connive_draws_discards_and_counts_atomically() {
+    let mut s =
+        five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Hill Giant", "Elixir"]);
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, vault);
+    let giant_object = s.game().state.permanents[giant].as_ref().unwrap().object;
+    move_card(&mut s, giant_object, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "B");
+    pin_top(&mut s, &["Elixir"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(hand(&s, 0).len(), 1, "drew before discarding");
+    s.step_action(0);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(hand(&s, 0).is_empty());
+}
+
+/// CR 608.2b: with its only target gone, Spymaster's Vault's connive does not
+/// resolve at all: nothing is drawn or discarded.
+#[test]
+fn spymasters_vault_fizzles_when_its_creature_leaves() {
+    let mut s = five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Elixir", "Swamp"]);
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, vault);
+    s.set_player_mana_pool(0, "B");
+    let top = pin_top(&mut s, &["Elixir", "Swamp"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(hand(&s, 0).is_empty(), "no card drawn");
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    assert!(tapped(&s, vault), "the cost stays paid");
+}
+
+/// A type-setting effect removes Yavimaya's ability regardless of timestamp.
+#[test]
+fn magus_and_harbinger_turn_off_yavimaya_in_either_order() {
+    let land = "Yavimaya, Cradle of Growth";
+    for (creature, basic, replacement) in [
+        ("Magus of the Moon", "Island", "Mountain"),
+        ("Harbinger of the Seas", "Mountain", "Island"),
+    ] {
+        for order in [[creature, land], [land, creature]] {
+            let mut s = five_color_setup(&[land, creature, basic]);
+            let theirs = s.force_permanent_on_battlefield(1, basic);
+            for name in order {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            let yavimaya = permanent_named(&s, land);
+            assert_eq!(
+                s.game().characteristics(theirs).subtypes.as_slice(),
+                [basic],
+                "{order:?}"
+            );
+            assert_eq!(
+                s.game().characteristics(yavimaya).subtypes.as_slice(),
+                [replacement],
+                "{order:?}"
+            );
+        }
+    }
+}
+
 /// Birthing Ritual looks at seven cards, then sacrifices a creature to put a
 /// creature card with mana value at most 1 plus the sacrificed creature's from
 /// among them onto the battlefield; the rest go to the bottom. The limit reads

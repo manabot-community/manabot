@@ -615,10 +615,12 @@ impl Game {
                 && matches!(
                     inline.as_deref(),
                     Some(crate::state::ability::InlineTrigger {
-                        event: crate::state::ability::TriggerCarrier::Condition(TriggerCondition::LastCounterRemoved {
-                            subject: TriggerSubject::This,
-                            kind: CounterKind::Defense,
-                        }),
+                        event: crate::state::ability::TriggerCarrier::Condition(
+                            TriggerCondition::LastCounterRemoved {
+                                subject: TriggerSubject::This,
+                                kind: CounterKind::Defense,
+                            }
+                        ),
                         ..
                     })
                 )

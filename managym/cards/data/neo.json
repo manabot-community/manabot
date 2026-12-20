@@ -230,6 +230,57 @@
     "text_box": "Flying, ward {2}\nChannel — {2}{G}, Discard this card: Return target card from your graveyard to your hand.\nChannel — {1}{U}, Discard this card: Return target creature to its owner's hand."
   },
   {
+    "key": "neo.eiganjo_seat_of_the_empire",
+    "scryfall_id": "c375a022-5b57-496d-a802-e4ea8376e9e4",
+    "name": "Eiganjo, Seat of the Empire",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{2}{W}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 4,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "any_of": [{"attacking": true}, {"blocking": true}],
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}.\nChannel — {2}{W}, Discard this card: It deals 4 damage to target attacking or blocking creature. This ability costs {1} less to activate for each legendary creature you control."
+  },
+  {
     "key": "neo.experimental_synthesizer",
     "scryfall_id": "c47931c9-685d-4b83-8299-bc347224b4e8",
     "name": "Experimental Synthesizer",
@@ -1035,6 +1086,104 @@
     "mana_abilities": [{"mana": "{C}"}],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
     "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type."
+  },
+  {
+    "key": "neo.sokenzan_crucible_of_defiance",
+    "scryfall_id": "aa548dcd-c1dd-492d-a69f-c65dfeef0633",
+    "name": "Sokenzan, Crucible of Defiance",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{3}{R}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.plain_spirit", "count": 2},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "CreatedThisWay",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{R}"}],
+    "text_box": "{T}: Add {R}.\nChannel — {3}{R}, Discard this card: Create two 1/1 colorless Spirit creature tokens. They gain haste until end of turn. This ability costs {1} less to activate for each legendary creature you control."
+  },
+  {
+    "key": "neo.takenuma_abandoned_mire",
+    "scryfall_id": "499037cc-a577-41cb-8ca2-5e117945634f",
+    "name": "Takenuma, Abandoned Mire",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{3}{B}",
+        "effects": [
+          {"effect": "MillCards", "count": 3},
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Graveyard"},
+            "predicate": {"card_types_any": ["Creature", "Planeswalker"]},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "text_box": "{T}: Add {B}.\nChannel — {3}{B}, Discard this card: Mill three cards, then return a creature or planeswalker card from your graveyard to your hand. This ability costs {1} less to activate for each legendary creature you control."
   },
   {
     "key": "neo.tameshi_reality_architect",

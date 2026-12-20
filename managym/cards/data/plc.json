@@ -165,5 +165,20 @@
       }
     ],
     "text_box": "Destroy target creature. It can't be regenerated. Its controller creates a 3/3 green Ape creature token."
+  },
+  {
+    "key": "plc.urborg_tomb_of_yawgmoth",
+    "scryfall_id": "19e1224f-82cb-4f41-8739-f880cba61bbb",
+    "name": "Urborg, Tomb of Yawgmoth",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"predicate": {"card_type": "Land"}}},
+        "modifications": [{"AddSubtypes": ["Swamp"]}]
+      }
+    ],
+    "text_box": "Each land is a Swamp in addition to its other land types."
   }
 ]

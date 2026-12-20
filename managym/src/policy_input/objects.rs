@@ -100,7 +100,9 @@ impl Projection<'_> {
                     .iter()
             })
             .flat_map(|&emblem| match game.state[emblem].chosen_value() {
-                Some(crate::state::permanent::ValueChoice::Objects(named)) => named.iter().map(|&n| (emblem, n)).collect(),
+                Some(crate::state::permanent::ValueChoice::Objects(named)) => {
+                    named.iter().map(|&n| (emblem, n)).collect()
+                }
                 _ => Vec::new(),
             })
             .collect();

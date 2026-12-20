@@ -9,7 +9,7 @@ use crate::support::{
     play::{activate, castable, choose, choose_entry_value, choose_mode, offers_ability, settle},
 };
 use managym::{
-    agent::action::Action,
+    agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
         card::{CardType, CardTypes},
@@ -2221,4 +2221,138 @@ mod kumano_faces_kakkazan {
         settle(&mut s);
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
+}
+
+/// Eiganjo's Channel needs an attacking or blocking creature as a target
+/// before the land can be discarded; one legendary creature trims {1}.
+#[test]
+fn eiganjo_channel_deals_four_to_an_attacker_and_needs_a_target() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{has_action, now, zone_of},
+        play::{activate_card, attack_with},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Eiganjo, Seat of the Empire",
+        "Craw Wurm",
+        "Ragavan, Nimble Pilferer",
+    ]);
+    let eiganjo = move_to_hand(&mut s, "Eiganjo, Seat of the Empire");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !has_action(&s, channel_for(eiganjo)),
+        "no attacking or blocking creature to target"
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        has_action(&s, channel_for(eiganjo)),
+        "{:?}",
+        s.action_space()
+    );
+    activate_card(&mut s, eiganjo, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    assert_eq!(zone_of(&s, now(&s, eiganjo)), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+
+    // One legendary creature makes it cost {1}{W}; {W} alone is never enough.
+    let mut cheap = five_color_unfunded_setup(&[
+        "Eiganjo, Seat of the Empire",
+        "Craw Wurm",
+        "Ragavan, Nimble Pilferer",
+    ]);
+    let eiganjo = move_to_hand(&mut cheap, "Eiganjo, Seat of the Empire");
+    cheap.force_permanent_on_battlefield(0, "Ragavan, Nimble Pilferer");
+    let wurm = cheap.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut cheap, wurm);
+    cheap.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut cheap, wurm);
+    cheap.set_player_mana_pool(0, "1W");
+    cheap.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(&cheap, channel_for(eiganjo)));
+    cheap.set_player_mana_pool(0, "W");
+    cheap.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&cheap, channel_for(eiganjo)));
+}
+
+/// Sokenzan's Channel makes two hasty 1/1 colorless Spirits; the haste ends
+/// with the turn.
+#[test]
+fn sokenzan_channel_makes_two_spirits_with_haste_until_end_of_turn() {
+    use crate::support::{game::five_color_unfunded_setup, play::activate_card};
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Sokenzan, Crucible of Defiance"]);
+    let sokenzan = move_to_hand(&mut s, "Sokenzan, Crucible of Defiance");
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, sokenzan, 0);
+    settle(&mut s);
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(spirits.len(), 2);
+    for spirit in &spirits {
+        let view = s.game().characteristics(*spirit);
+        assert_eq!(view.pt(), (1, 1));
+        assert!(view.keywords.has(Keyword::Haste));
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s
+        .game()
+        .characteristics(spirits[0])
+        .keywords
+        .has(Keyword::Haste));
+}
+
+/// Takenuma mills three, then returns a creature or planeswalker from the
+/// whole graveyard - milled cards included - and does nothing harmful when
+/// there is none.
+#[test]
+fn takenuma_channel_mills_then_returns_a_creature_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top, plant_in_graveyard},
+        play::{activate_card, pass_until},
+    };
+    let mut s = five_color_unfunded_setup(&["Takenuma, Abandoned Mire", "Craw Wurm", "Forest"]);
+    let takenuma = move_to_hand(&mut s, "Takenuma, Abandoned Mire");
+    pin_top(&mut s, &["Forest", "Craw Wurm", "Forest"]);
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, takenuma, 0);
+    settle(&mut s);
+    // The only creature card is the milled one, so it is returned outright.
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    s.assert_zone_size(0, ZoneType::Graveyard, 3);
+
+    let mut two = five_color_unfunded_setup(&["Takenuma, Abandoned Mire", "Craw Wurm", "Forest"]);
+    let takenuma = move_to_hand(&mut two, "Takenuma, Abandoned Mire");
+    plant_in_graveyard(&mut two, 0, "Craw Wurm");
+    pin_top(&mut two, &["Forest", "Craw Wurm", "Forest"]);
+    two.set_player_mana_pool(0, "3B");
+    two.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut two, takenuma, 0);
+    pass_until(&mut two, ActionSpaceKind::LookAndSelect);
+    assert_eq!(
+        two.action_space().focus.len(),
+        2,
+        "planted and milled creature"
+    );
+    choose(&mut two, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut two);
+    two.assert_zone_size(0, ZoneType::Hand, 1);
+    two.assert_zone_size(0, ZoneType::Graveyard, 4);
+
+    let mut none = five_color_unfunded_setup(&["Takenuma, Abandoned Mire", "Forest"]);
+    let takenuma = move_to_hand(&mut none, "Takenuma, Abandoned Mire");
+    pin_top(&mut none, &["Forest", "Forest", "Forest"]);
+    none.set_player_mana_pool(0, "3B");
+    none.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut none, takenuma, 0);
+    settle(&mut none);
+    none.assert_zone_size(0, ZoneType::Graveyard, 4);
+    none.assert_zone_size(0, ZoneType::Hand, 0);
 }

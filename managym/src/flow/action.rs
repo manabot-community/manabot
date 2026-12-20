@@ -1931,11 +1931,7 @@ impl Game {
 
     /// The mana cost of a Room's locked `door` (CR 709.5, 116.2k), read from
     /// the combined card; `None` when the door is not a locked half.
-    pub(crate) fn locked_door_cost(
-        &self,
-        object: ObjectId,
-        door: RoomDoor,
-    ) -> Option<&ManaCost> {
+    pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<&ManaCost> {
         let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
         if permanent.has_designation(door.designation()) {
             return None;

@@ -739,7 +739,10 @@ mod tests {
             (HistoryReads::ATTACKS, "khm.varragoth_bloodsky_sire"),
             (HistoryReads::ENTRY, "fra.gallia_the_merrymaker"),
             (HistoryReads::DAMAGE_PAIRS, "dka.predator_ooze"),
-            (HistoryReads::DAMAGE_CONTROLLERS, "neo.kumano_faces_kakkazan"),
+            (
+                HistoryReads::DAMAGE_CONTROLLERS,
+                "neo.kumano_faces_kakkazan",
+            ),
             (HistoryReads::COMBAT_HITS, "fin.blitzball"),
             (HistoryReads::CREWED, "fin.balthier_and_fran"),
             (

@@ -2959,7 +2959,10 @@ fn toby_required_beast_needs_and_forces_company() {
 mod rooms {
     use super::*;
     use crate::support::play::cast_profile;
-    use managym::state::{card::SpellProfile, permanent::{Designation, RoomDoor}};
+    use managym::state::{
+        card::SpellProfile,
+        permanent::{Designation, RoomDoor},
+    };
 
     const ANNEX: &str = "Unholy Annex // Ritual Chamber";
 
@@ -3027,10 +3030,7 @@ mod rooms {
         s.game_mut().scenario_refresh_priority().unwrap();
         let room = permanent_of(&s, card).unwrap();
         assert_eq!(shown(&s, room), (String::new(), 0));
-        assert_eq!(
-            unlock_offers(&mut s),
-            vec![RoomDoor::Left, RoomDoor::Right]
-        );
+        assert_eq!(unlock_offers(&mut s), vec![RoomDoor::Left, RoomDoor::Right]);
         choose(&mut s, |a| {
             matches!(
                 a,

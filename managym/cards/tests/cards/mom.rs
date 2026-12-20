@@ -1308,9 +1308,11 @@ mod invasion_of_gobakhan {
         );
         settle(&mut s);
         s.advance_to_active_step(0, StepKind::DeclareBlockers);
-        assert!(!s.action_space().actions.iter().any(
-            |a| matches!(a, Action::DeclareBlocker { blocker, .. } if *blocker == siege)
-        ));
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::DeclareBlocker { blocker, .. } if *blocker == siege)));
     }
 
     /// Lightshield Array puts a +1/+1 counter on each creature that attacked
