@@ -535,6 +535,105 @@ impl Game {
         self.suspended_decision_action_space()
     }
 
+    /// CR 502.3, 101.2: when a permanent's `UntapLimit` holds, ask `player`
+    /// which of their tapped permanents it covers untap, if more than its
+    /// limit could. The rest get a record that they don't untap this step.
+    /// Chosen ones stay eligible, so the step re-enters with nothing to ask.
+    pub(crate) fn ask_untap_limit(
+        &mut self,
+        player: PlayerId,
+    ) -> Option<crate::agent::action::ActionSpace> {
+        use super::statics::Asker;
+        use crate::flow::decision::{Decision, EffectFrame, FrameCompletion, SuspendedResolution};
+        use crate::state::{ability::{Effect, ObjectSelector}, predicate::CardPredicate};
+        use crate::state::card::Restriction;
+        use crate::state::effect::{EffectDuration, Modification};
+        if !self.may_have_board_feature(super::statics::BoardFeature::UntapLimit) {
+            return None;
+        }
+        // Each distinct predicate keeps its smallest limit; a source ability
+        // whose condition fails (a tapped Winter Orb) limits nothing.
+        let mut limits: Vec<(CardPredicate, u8, ObjectId)> = Vec::new();
+        for seat in [PlayerId(0), PlayerId(1)] {
+            for (id, view) in self.layer_views(self.iter_battlefield_permanents(seat)) {
+                let Some(object) = self.permanent_object(id) else {
+                    continue;
+                };
+                for ability in view.static_abilities.iter() {
+                    let StaticAbility::UntapLimit {
+                        predicate,
+                        max,
+                        condition,
+                    } = ability
+                    else {
+                        continue;
+                    };
+                    if condition.as_ref().is_some_and(|condition| {
+                        !self.condition_holds(condition, seat, None, Some(object), None)
+                    }) {
+                        continue;
+                    }
+                    match limits.iter_mut().find(|(known, ..)| known == predicate) {
+                        Some(known) if known.1 <= *max => {}
+                        Some(known) => *known = (predicate.clone(), *max, object),
+                        None => limits.push((predicate.clone(), *max, object)),
+                    }
+                }
+            }
+        }
+        for (predicate, max, source) in limits {
+            let eligible: Vec<ObjectId> = self
+                .iter_battlefield_permanents(player)
+                .filter(|&id| {
+                    self.state.permanents[id]
+                        .as_ref()
+                        .is_some_and(|permanent| permanent.tapped)
+                        && !self.doesnt_untap(id)
+                        && !self.cant_become_untapped(id)
+                        && self.permanent_matches_predicate(
+                            id,
+                            &predicate,
+                            Asker::if_present(Some(source)),
+                        )
+                })
+                .filter_map(|id| self.permanent_object(id))
+                .collect();
+            if eligible.len() <= usize::from(max) {
+                continue;
+            }
+            let mut frame = EffectFrame::new(player, Vec::new());
+            frame.completion = FrameCompletion::Continue;
+            frame.bind_source(Some(source), Some(source));
+            *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+                frame,
+                decision: Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::Other,
+                    player,
+                    from: None,
+                    pool: eligible.clone(),
+                    look: None,
+                    candidates: eligible,
+                    selected: Vec::new(),
+                    max_total_mana_value: None,
+                    slots: None,
+                    min: usize::from(max),
+                    max: usize::from(max),
+                    distinct_names: false,
+                    may: false,
+                    walk: None,
+                    effects: vec![Effect::ApplyContinuous {
+                        affected: ObjectSelector::Unselected,
+                        modification: Modification::Restriction(Restriction::DoesntUntap),
+                        duration: EffectDuration::YourNextUntapStep,
+                    }],
+                    if_declined: Vec::new(),
+                },
+            });
+            return self.suspended_decision_action_space();
+        }
+        None
+    }
+
     /// Untap the other players' permanents that untap during each other
     /// player's untap step (Bender's Waterskin), unless they've lost that
     /// ability.

@@ -3330,3 +3330,74 @@ fn basalt_monolith_untaps_repeatedly_and_pays_automatically() {
         "Basalt Monolith's {{C}}{{C}}{{C}} pays {{2}}"
     );
 }
+
+/// CR 502.3, 101.2: Winter Orb lets the active player untap one land, chosen
+/// among their tapped lands; nonland permanents untap with it as usual.
+#[test]
+fn winter_orb_untaps_one_chosen_land_and_everything_else() {
+    let mut s = five_color_setup(&["Winter Orb", "Gray Ogre"]);
+    let orb = s.force_permanent_on_battlefield(0, "Winter Orb");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lands: Vec<_> = ["Mountain", "Island", "Forest"]
+        .into_iter()
+        .map(|name| s.force_permanent_on_battlefield(0, name))
+        .collect();
+    for id in lands.iter().copied().chain([ogre]) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_until(
+        |s| {
+            s.active_player() == 0
+                && s.current_step() == StepKind::Untap
+                && s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "Winter Orb should ask which land untaps".to_string(),
+    );
+    let offered = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::SelectCard { .. }))
+        .count();
+    assert_eq!(offered, 3, "each tapped land is offered");
+    let chosen = s.game().permanent_object(lands[1]).unwrap();
+    select_card(&mut s, chosen);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, lands[1]), "the chosen land untaps");
+    assert!(tapped(&s, lands[0]) && tapped(&s, lands[2]));
+    assert!(!tapped(&s, ogre), "nonland permanents untap normally");
+    assert!(!tapped(&s, orb));
+}
+
+/// A tapped Winter Orb applies no limit: it and every land untap together.
+#[test]
+fn winter_orb_tapped_as_the_step_begins_limits_nothing() {
+    let mut s = five_color_setup(&["Winter Orb"]);
+    let orb = s.force_permanent_on_battlefield(0, "Winter Orb");
+    let lands: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Mountain"))
+        .collect();
+    for id in lands.iter().copied().chain([orb]) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, orb));
+    assert!(lands.iter().all(|&id| !tapped(&s, id)));
+}
+
+/// A single tapped land is under the limit, so nothing is asked.
+#[test]
+fn winter_orb_asks_nothing_for_one_tapped_land() {
+    let mut s = five_color_setup(&["Winter Orb"]);
+    s.force_permanent_on_battlefield(0, "Winter Orb");
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, land));
+}

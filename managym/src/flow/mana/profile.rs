@@ -293,6 +293,7 @@ impl BoardArithmeticProfile {
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | MayNotUntap
+            | UntapLimit { .. }
             | MayExertAsAttacks { .. }
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }

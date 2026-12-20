@@ -654,6 +654,8 @@ pub(super) struct StaticKinds {
     pub(super) trigger_doubler: bool,
     /// Some permanent may be left tapped in its untap step (CR 502.3).
     pub(super) may_not_untap: bool,
+    /// Some permanent limits how many permanents untap (CR 502.3, 101.2).
+    pub(super) untap_limit: bool,
     /// Some creature may be exerted as it attacks (CR 701.43a).
     pub(super) may_exert_as_attacks: bool,
 }
@@ -677,6 +679,7 @@ impl StaticKinds {
             StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::MayNotUntap => self.may_not_untap = true,
+            StaticAbility::UntapLimit { .. } => self.untap_limit = true,
             StaticAbility::MayExertAsAttacks { .. } => self.may_exert_as_attacks = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>

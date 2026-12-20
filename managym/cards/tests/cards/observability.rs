@@ -2824,6 +2824,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "one",
             "skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player",
         ),
+        StaticAbility::UntapLimit { .. } => witnessed(
+            "StaticAbility::UntapLimit",
+            Seen::Actions("the active player picks which tapped land untaps as their untap step begins"),
+            "Winter Orb",
+            "lea",
+            "winter_orb_untaps_one_chosen_land_and_everything_else",
+        ),
         StaticAbility::TriggeredGrant(_) => witnessed(
             "StaticAbility::TriggeredGrant",
             Seen::Via("the granted ability's stack rows and their effects"),

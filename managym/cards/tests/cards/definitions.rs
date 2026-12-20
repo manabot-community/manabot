@@ -236,7 +236,7 @@ fn walk_values(
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | (
-                        "PlayerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime",
+                        "PlayerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime" | "UntapLimit",
                         "condition",
                     ) => Needs::SOURCE,
                     (

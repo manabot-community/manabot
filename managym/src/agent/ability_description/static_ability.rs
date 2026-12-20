@@ -445,6 +445,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::MayNotUntap => {
             "You may choose not to untap this during your untap step".into()
         }
+        StaticAbility::UntapLimit { predicate, max, condition } => while_condition(
+            condition.as_ref(),
+            format!(
+                "Players can't untap more than {max} {} during their untap steps",
+                predicate_description(predicate, "permanents")
+            ),
+        ),
         StaticAbility::UntapsDuringOtherUntapSteps => {
             "Untap this during each other player's untap step".into()
         }

@@ -1271,6 +1271,22 @@
     "text_box": "Each player discards their hand, then draws seven cards."
   },
   {
+    "key": "lea.winter_orb",
+    "scryfall_id": "9359f60c-9a27-4e53-b35b-964a121a6fba",
+    "name": "Winter Orb",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "statics": [
+      {
+        "static": "UntapLimit",
+        "predicate": {"card_type": "Land"},
+        "max": 1,
+        "condition": {"Not": "SourceTapped"}
+      }
+    ],
+    "text_box": "As long as Winter Orb is untapped, players can't untap more than one land during their untap steps."
+  },
+  {
     "key": "lea.wrath_of_god",
     "scryfall_id": "a2788d69-6a3a-42f0-8736-cc6b57755ecd",
     "name": "Wrath of God",
