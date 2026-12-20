@@ -67,3 +67,24 @@ fn roadkill_rodney_entering_under_dress_down_makes_no_squad_copies() {
         1
     );
 }
+
+/// Whenever Roadkill Rodney deals combat damage to a player, its controller
+/// creates a Mutagen token; a blocked Rodney deals no damage to a player.
+#[test]
+fn roadkill_rodney_combat_damage_to_a_player_creates_a_mutagen_token() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Roadkill Rodney"]);
+    let rodney = s.force_permanent_on_battlefield(0, "Roadkill Rodney");
+    clear_summoning_sickness(&mut s, rodney);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rodney);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Mutagen Token").is_empty());
+}
