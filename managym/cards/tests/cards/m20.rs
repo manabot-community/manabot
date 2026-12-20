@@ -2226,7 +2226,6 @@ fn field_of_the_dead_counts_and_triggers_for_lands_entering_simultaneously() {
         "two Fields each trigger for all eight lands"
     );
 }
-}
 
 /// Cavalier of Thorns puts one land from the revealed top five onto the
 /// battlefield and the other four into the graveyard.
