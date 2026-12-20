@@ -1394,6 +1394,44 @@ mod augur_of_autumn {
         assert!(s.take_action_by_type(ActionType::PayCost));
         assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     }
+
+    /// 2021-09-24: the top card is still in the library, so a card with
+    /// suspend can be cast from there but not suspended (CR 702.62a needs it
+    /// in hand).
+    #[test]
+    fn a_suspend_creature_on_top_is_cast_but_not_suspended() {
+        use crate::support::{game::five_color_unfunded_setup, play::cast_card};
+        use crate::support::inspect::zone_of;
+        use managym::{agent::action::Action, state::zone::ZoneType};
+        let mut s = five_color_unfunded_setup(&[
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+            "Greater Gargadon",
+        ]);
+        for n in [
+            "Augur of Autumn",
+            "Hill Giant",
+            "Gray Ogre",
+            "Voldaren Thrillseeker",
+        ] {
+            s.force_permanent_on_battlefield(0, n);
+        }
+        let top = pin_top(&mut s, &["Greater Gargadon"])[0];
+        s.set_player_mana_pool(0, "9R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Suspend { .. })),
+            "a library card cannot be suspended"
+        );
+        assert!(can_cast(&s, top), "castable as a creature spell");
+        cast_card(&mut s, top);
+        assert_eq!(zone_of(&s, top), Some(ZoneType::Stack));
+    }
 }
 
 mod briarbridge_tracker {
