@@ -7161,40 +7161,25 @@ impl Game {
                     bottom: Vec::new(),
                 })
             }
-            Effect::ManifestDread => {
+            Effect::ManifestDread | Effect::Cloak => {
                 let player = frame.controller;
-                let looked = self.library_top_objects(player, 2);
+                let (count, entry) = if matches!(effect, Effect::Cloak) {
+                    (1, ZoneEntry::cloaked(player))
+                } else {
+                    (2, ZoneEntry::manifested(player))
+                };
+                let looked = self.library_top_objects(player, count);
                 self.remember_library_objects(player, &looked);
                 match looked.as_slice() {
                     [] => {
                         frame.moved.clear();
                         frame.moved_from = Default::default();
-                        None
                     }
                     [only] => {
-                        frame.batch = Some(self.manifest_batch(
-                            *only,
-                            ZoneEntry::manifested(player),
-                            LibraryDeparture::Top,
-                        ));
-                        None
+                        frame.batch =
+                            Some(self.face_down_batch(*only, entry, LibraryDeparture::Top));
                     }
-                    _ => Some(Decision::ManifestDread { player, looked }),
-                }
-            }
-            Effect::Cloak => {
-                let player = frame.controller;
-                let looked = self.library_top_objects(player, 1);
-                self.remember_library_objects(player, &looked);
-                if let [top] = looked.as_slice() {
-                    frame.batch = Some(self.manifest_batch(
-                        *top,
-                        ZoneEntry::cloaked(player),
-                        LibraryDeparture::Top,
-                    ));
-                } else {
-                    frame.moved.clear();
-                    frame.moved_from = Default::default();
+                    _ => return Some(Decision::ManifestDread { player, looked }),
                 }
                 None
             }

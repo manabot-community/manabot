@@ -5640,7 +5640,7 @@ impl Game {
                     .filter(|other| *other != object)
                     .collect();
                 self.forget_public_library_prefix(player, looked_len);
-                let manifest = self.manifest_batch(
+                let manifest = self.face_down_batch(
                     object,
                     ZoneEntry::manifested(player),
                     LibraryDeparture::Inspected,

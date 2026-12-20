@@ -2289,7 +2289,7 @@ impl Game {
 
     /// The card entering face down: manifested (CR 701.40a) or cloaked
     /// (CR 701.58a). The permanent is `Moved` for what follows (CR 608.2c).
-    pub(super) fn manifest_batch(
+    pub(super) fn face_down_batch(
         &self,
         object: ObjectId,
         entry: ZoneEntry,

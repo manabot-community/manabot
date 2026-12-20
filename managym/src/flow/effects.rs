@@ -115,7 +115,19 @@ impl Game {
                 .map(|id| self.live_permanent(id))
         };
         let effect_source = source_object.or(source);
-        let affected: Vec<Affected> = affected.into_iter().collect();
+        let affected: Vec<Affected> = match duration {
+            // CR 611.2b: an effect bound to a counter never starts on an
+            // object that has none.
+            EffectDuration::WhileAffectedHasCounter(kind) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => present_permanent(object)
+                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
+                    _ => false,
+                })
+                .collect(),
+            _ => affected.into_iter().collect(),
+        };
         let source_object = match duration {
             EffectDuration::WhileYouControlSource
             | EffectDuration::WhileSourceOnBattlefield
@@ -156,19 +168,6 @@ impl Game {
                 Some(attachment)
             }
             _ => None,
-        };
-        let affected: Vec<Affected> = match duration {
-            // CR 611.2b: an effect bound to a counter never starts on an
-            // object that has none.
-            EffectDuration::WhileAffectedHasCounter(kind) => affected
-                .into_iter()
-                .filter(|affected| match *affected {
-                    Affected::Object(object) => present_permanent(object)
-                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
-                    _ => false,
-                })
-                .collect(),
-            _ => affected.into_iter().collect(),
         };
         if self.presentation.is_some() {
             if let Modification::Replacement(effect) = &modification {
