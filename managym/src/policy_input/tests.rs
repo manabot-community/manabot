@@ -12247,3 +12247,79 @@ fn ring_choice_replays_for_both_viewers_and_layouts() {
         }
     }
 }
+
+/// Winter Orb's suspended untap choice reports the `untap_limit` stage, not
+/// the generic card selection, in both viewers' context and the input.
+#[test]
+fn winter_orb_untap_choice_reports_the_untap_limit_stage() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Winter Orb", "Mountain", "Mountain"]);
+    game.scenario_force_battlefield(owner, "Winter Orb", true)
+        .unwrap();
+    for _ in 0..2 {
+        let land = game
+            .scenario_force_battlefield(owner, "Mountain", true)
+            .unwrap();
+        game.state.permanents[land].as_mut().unwrap().tapped = true;
+    }
+    for _ in 0..200 {
+        if game.state.suspended_decision.is_some() {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(game.state.suspended_decision.is_some());
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(game.decision_context(owner).unwrap().stage, "untap_limit");
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert_eq!(input.viewer, owner);
+        assert!(!ask_text(&input).is_empty());
+    }
+}
+
+/// Sundering Titan asks once per basic land type; the Mountain and Forest
+/// prompts must differ in the input's ask text under both layouts.
+#[test]
+fn sundering_titan_prompts_for_distinct_basic_land_types_differ_in_the_input() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Sundering Titan",
+        "Mountain",
+        "Mountain",
+        "Forest",
+        "Forest",
+    ]);
+    for name in ["Mountain", "Mountain", "Forest", "Forest"] {
+        game.scenario_force_battlefield(PlayerId(1), name, true)
+            .unwrap();
+    }
+    hand_card(&mut game, owner, "Sundering Titan");
+    game.state.mana_pool_mut(owner).add(&Mana::parse("8"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    let mut asks: [Vec<Vec<(u16, i32)>>; 2] = Default::default();
+    for _ in 0..2 {
+        for _ in 0..40 {
+            if game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        for (slot, card_frames) in [false, true].into_iter().enumerate() {
+            let input = admitted_input(&game, card_frames);
+            asks[slot].push(ask_text(&input).to_vec());
+        }
+        step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    for layout in &asks {
+        assert!(!layout[0].is_empty());
+        assert_ne!(layout[0], layout[1], "Mountain and Forest prompts differ");
+    }
+}
