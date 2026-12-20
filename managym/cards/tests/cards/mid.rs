@@ -1033,7 +1033,9 @@ fn cr_702_11d_sungold_sentinel_hexproof_from_red_refuses_an_opponents_red_spell_
 
 #[test]
 fn cr_509_1b_sungold_sentinel_bound_red_cant_be_blocked_by_red_creatures_only() {
-    use crate::support::game::{clear_summoning_sickness, combat_priority_setup, until_end_of_turn};
+    use crate::support::game::{
+        clear_summoning_sickness, combat_priority_setup, until_end_of_turn,
+    };
     use crate::support::play::{attack_with, pass_until};
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::{
@@ -1065,6 +1067,9 @@ fn cr_509_1b_sungold_sentinel_bound_red_cant_be_blocked_by_red_creatures_only() 
                 if *blocker == b && *at == sentinel)
         })
     };
-    assert!(!offered(red), "a red creature can't block the bound Sentinel");
+    assert!(
+        !offered(red),
+        "a red creature can't block the bound Sentinel"
+    );
     assert!(offered(green), "a non-red creature still can");
 }
