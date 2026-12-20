@@ -3101,6 +3101,22 @@ mod rooms {
             })
             .collect();
         assert_eq!(copy_offers, vec![RoomDoor::Left, RoomDoor::Right]);
+        let labels = crate::support::inspect::offer_labels(&s);
+        // The original Room offers only its locked right door; the copy offers both.
+        let count = |door: &str| labels.iter().filter(|l| l.starts_with(door)).count();
+        assert_eq!(count("Unlock Unholy Annex"), 1, "{labels:?}");
+        assert_eq!(count("Unlock Ritual Chamber"), 2, "{labels:?}");
+        let right = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::UnlockDoor { object, door: RoomDoor::Right, .. } if *object == copy_object))
+            .unwrap();
+        s.step_action(right);
+        settle(&mut s);
+        let permanent = s.game().state.permanents[copy].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert!(!permanent.has_designation(Designation::LeftDoorUnlocked));
     }
 
     #[test]
