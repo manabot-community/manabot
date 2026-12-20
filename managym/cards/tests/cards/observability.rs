@@ -986,6 +986,7 @@ macro_rules! effect_variants {
 }
 
 effect_variants! {
+    Cloak,
     CreateTokenCopy,
     ExileMeldPair,
     MeldExiled,
@@ -1652,6 +1653,7 @@ fn effect_witnesses() -> Vec<Effect> {
             extra_turn_after: false,
         },
         Effect::take_extra_turn(),
+        Effect::Cloak,
         Effect::BecomeMonarch {
             player: PlayerSelector::You,
         },
@@ -1783,6 +1785,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Prepared { .. } => "TriggerCondition::Prepared",
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
         TriggerCondition::TurnedFaceUp { .. } => "TriggerCondition::TurnedFaceUp",
+        TriggerCondition::BecomesAttached { .. } => "TriggerCondition::BecomesAttached",
         TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
         TriggerCondition::ControlChanged { .. } => "TriggerCondition::ControlChanged",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
@@ -1850,6 +1853,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         ]),
         TriggerCondition::YouCycleThis,
         TriggerCondition::TurnedFaceUp { subject: this() },
+        TriggerCondition::BecomesAttached { subject: this() },
         TriggerCondition::Transforms {
             subject: this(),
             into: Some(CardPredicate {

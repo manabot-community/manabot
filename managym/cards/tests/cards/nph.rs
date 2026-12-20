@@ -798,3 +798,48 @@ mod gitaxian_probe_tests {
             .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
     }
 }
+
+/// Batterskull's living weapon: the Germ is 4/4 with vigilance and lifelink,
+/// and the Equipment's {3} ability returns it to hand, killing the 0/0 Germ.
+#[test]
+fn batterskull_germ_is_four_four_and_bounces_for_three() {
+    use crate::support::{
+        inspect::{keywords, observed},
+        play::enter_and_settle,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Batterskull"]);
+    enter_and_settle(&mut s, "Batterskull");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
+    };
+    let row = observed(&s, germ);
+    assert_eq!((row.power, row.toughness), (4, 4));
+    assert!(keywords(&s, germ).has(Keyword::Vigilance));
+    assert!(keywords(&s, germ).has(Keyword::Lifelink));
+    let skull = s.battlefield_permanents_named(0, "Batterskull")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::activate(&mut s, skull, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Batterskull").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Germ Token")
+        .is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Doubling Season makes two Germs, but living weapon attaches Batterskull
+/// once (CR 701.3a): the equipped Germ is 4/4 and the other, a 0/0, dies.
+#[test]
+fn batterskull_with_doubling_season_equips_one_germ_and_the_other_dies() {
+    use crate::support::{inspect::observed, play::enter_and_settle};
+    let mut s = five_color_setup(&["Batterskull", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    enter_and_settle(&mut s, "Batterskull");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ survives");
+    };
+    assert_eq!(observed(&s, germ).power, 4);
+}

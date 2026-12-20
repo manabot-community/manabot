@@ -2058,3 +2058,34 @@ fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
         PlayerId(1)
     );
 }
+
+/// Assimilation Aegis (XMage flow): the entry trigger exiles a creature; each
+/// time the Aegis becomes attached, the host copies it for as long as it stays
+/// attached. Re-equipping reverts the old host and copies on the new one, and
+/// destroying the Aegis returns the exiled creature.
+#[test]
+fn assimilation_aegis_copies_exiled_creature_while_attached() {
+    use crate::support::{game::five_color_setup, inspect::observed, play::enter_until_target};
+    let mut s = five_color_setup(&["Assimilation Aegis", "Gray Ogre", "Hill Giant", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(observed(&s, ogre).power, 6, "Gray Ogre became a Craw Wurm");
+
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(observed(&s, ogre).power, 2, "old host reverts");
+    assert_eq!(observed(&s, giant).power, 6, "new host copies");
+}
