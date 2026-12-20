@@ -3084,6 +3084,30 @@ fn unstoppable_slasher_returns_stunned_only_if_it_died_without_counters() {
         .is_empty());
 }
 
+/// CR 603.10a + Oracle: a stolen Slasher that dies without counters returns
+/// under its owner's control, not the thief's.
+#[test]
+fn unstoppable_slasher_returns_under_its_owners_control_after_being_stolen() {
+    use crate::support::play::{bolt, settle};
+    use managym::state::effect::{Affected, EffectDuration, Modification};
+
+    let mut s = five_color_setup(&["Unstoppable Slasher", "Lightning Bolt"]);
+    let slasher = s.force_permanent_on_battlefield(0, "Unstoppable Slasher");
+    let card = crate::support::inspect::card_of(&s, slasher);
+    s.game_mut().apply_continuous(
+        None,
+        managym::state::game_object::PlayerId(1),
+        [Affected::Object(card)],
+        Modification::Control,
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(s.battlefield_permanents_named(1, "Unstoppable Slasher").len(), 1);
+    bolt(&mut s, slasher);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Unstoppable Slasher").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Unstoppable Slasher").len(), 1);
+}
+
 /// Combat damage to a player makes them lose half their life, rounded up.
 #[test]
 fn unstoppable_slasher_combat_damage_takes_half_life_rounded_up() {

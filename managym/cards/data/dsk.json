@@ -1249,11 +1249,11 @@
           "program": [
             {
               "effect": "LoseLife",
-              "player": "EachOpponent",
+              "player": "TriggeringPlayer",
               "amount": {
                 "value": "Arithmetic",
                 "op": "DivUp",
-                "left": {"value": "Player", "who": "EachOpponent", "quantity": "LifeTotal"},
+                "left": {"value": "Player", "who": "TriggeringPlayer", "quantity": "LifeTotal"},
                 "right": 2
               }
             }
