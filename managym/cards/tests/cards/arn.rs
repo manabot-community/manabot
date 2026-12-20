@@ -86,6 +86,30 @@ fn city_of_brass_deals_one_damage_through_the_stack_when_tapped() {
     s.assert_life(0, 19);
 }
 
+/// CR 603.2: City of Brass's trigger fires however it becomes tapped (ruling
+/// 2004-10-04), here by Rishadan Port's "tap target land" effect.
+#[test]
+fn city_of_brass_triggers_when_tapped_by_an_effect() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::tapped,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_unfunded_setup(&["City of Brass", "Rishadan Port"]);
+    let port = s.force_permanent_on_battlefield(0, "Rishadan Port");
+    let city = s.force_permanent_on_battlefield(0, "City of Brass");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, port, 0);
+    assert!(s.choose_target(Target::Permanent(city)));
+    s.assert_life(0, 20);
+    settle(&mut s);
+    assert!(tapped(&s, city));
+    s.assert_life(0, 19);
+}
+
 /// CR 608.2c: Bazaar draws two, then discards three; with an empty hand the
 /// drawn cards are discarded and the missing discard does nothing.
 #[test]

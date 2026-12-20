@@ -1259,3 +1259,45 @@ fn shelldock_isle_plays_the_hidden_land_only_when_a_library_is_small() {
     crate::support::play::settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
 }
+
+/// Ruling 2007-10-01: either player's library of twenty or fewer cards
+/// enables Shelldock Isle, and no library is chosen.
+#[test]
+fn shelldock_isle_is_enabled_by_the_opponents_small_library() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library, library_card, now, zone_of},
+        play::{activate, command, pass_until, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir"]);
+    let top = pin_top(&mut s, &["Forest", "Gray Ogre", "Elixir", "Gray Ogre"]);
+    let entered = library_card(&s, 0, "Shelldock Isle");
+    move_card(&mut s, entered, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    crate::support::play::settle(&mut s);
+    let isle = crate::support::inspect::permanent_of(&s, now(&s, entered)).unwrap();
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().state.permanents[isle].as_mut().unwrap().tapped = false;
+    assert!(library(&s, 0).len() > 20, "own library stays large");
+    while library(&s, 1).len() > 20 {
+        let card = *library(&s, 1).last().unwrap();
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    s.set_player_mana_pool(0, "UU");
+    activate(&mut s, isle, 0);
+    resolve_top(&mut s);
+    let exiled = now(&s, top[0]);
+    command(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+    );
+    crate::support::play::settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
+}
