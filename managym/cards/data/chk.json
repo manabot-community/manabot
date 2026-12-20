@@ -279,7 +279,7 @@
         ]
       }
     ],
-    "text_box": "{1}: Look at the top three cards of your library, then put them back in any order.\n{T}: Draw a card, then put Sensei's Divining Top on top of its owner's library."
+    "text_box": "{1}: Look at the top three cards of your library, then put them back in any order.\n{T}: Draw a card, then put this artifact on top of its owner's library."
   },
   {
     "key": "chk.shizo_deaths_storehouse",

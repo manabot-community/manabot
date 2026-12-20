@@ -2376,7 +2376,7 @@ fn paradoxical_outcome_does_not_count_a_permanent_you_do_not_own() {
 
 /// A melded permanent returns as both of its cards and draws one per card.
 #[test]
-#[ignore = "3b46735acbe2: draw count reads Moved objects, so a melded permanent counts once, not per component card"]
+#[ignore = "360802: draw count reads Moved objects, so a melded permanent counts once, not per component card"]
 fn paradoxical_outcome_draws_for_each_card_of_a_melded_permanent() {
     use crate::support::{cards::meld_chittering_host, play::resolve_top};
     use managym::state::{game_object::Target, zone::ZoneType};
