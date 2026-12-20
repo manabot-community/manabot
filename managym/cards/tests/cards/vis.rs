@@ -542,6 +542,24 @@ fn squandered_resources_pays_with_the_sacrificed_lands_types() {
     }
 }
 
+/// CR 605.3b: finalizing characteristics keeps the cost-dependent output
+/// instead of flattening it to a concrete `Add {0}`.
+#[test]
+fn squandered_resources_characteristics_keep_the_paid_types_output() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::ability::{Effect, ManaTypeSource};
+    let mut s = five_color_unfunded_setup(&["Squandered Resources"]);
+    let squandered = s.force_permanent_on_battlefield(0, "Squandered Resources");
+    let view = s.game().characteristics(squandered);
+    let (output, _) = view.activated_abilities[0].mana_parts().unwrap();
+    assert!(matches!(
+        output,
+        Effect::AddManaOfType {
+            of: ManaTypeSource::PaidCouldProduce(_)
+        }
+    ));
+}
+
 /// Oracle ruling (2004-10-04): a land that can't produce mana may still be
 /// sacrificed, and the ability adds nothing.
 #[test]

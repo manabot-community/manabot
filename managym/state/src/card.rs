@@ -2906,6 +2906,21 @@ impl ActivatedAbilityDefinition {
                 .any(|effect| effect.moves_library_card(false))
     }
 
+    /// CR 605.3b: a mana ability whose output is fixed by the cost paid when
+    /// it is activated (an exiled permanent, a sacrificed land's types), so
+    /// finalization must not replace it with a per-read concrete output.
+    pub fn output_depends_on_cost_paid(&self) -> bool {
+        self.mana_exile().is_some()
+            || self.mana_parts().is_some_and(|(output, _)| {
+                matches!(
+                    output,
+                    Effect::AddManaOfType {
+                        of: crate::ability::ManaTypeSource::PaidCouldProduce(_)
+                    }
+                )
+            })
+    }
+
     /// A mana ability whose output reads the game ("Add {G} for each Elf you
     /// control", a conditional branch, X mana of one color). Characteristics
     /// finalize it to concrete [`Self::mana_choices`] when they are read.

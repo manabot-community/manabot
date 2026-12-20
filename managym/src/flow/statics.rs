@@ -1907,7 +1907,7 @@ impl Game {
                 };
             let output = if ability.mana_cost.x == 0
                 && ability.has_dynamic_mana_output()
-                && ability.mana_exile().is_none()
+                && !ability.output_depends_on_cost_paid()
             {
                 let mut frame = EffectFrame::new(permanent.controller, Vec::new());
                 frame.bind_source(Some(permanent.object), Some(permanent.object));
