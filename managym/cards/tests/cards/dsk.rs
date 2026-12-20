@@ -3096,3 +3096,56 @@ fn dissection_tools_leaving_before_its_trigger_resolves_still_manifests_dread() 
     assert!(s.game().lookup_current_permanent(object).is_ok());
     assert!(s.game().state[object].is_face_down());
 }
+
+/// Any creature, including the equipped one, pays Dissection Tools's equip cost;
+/// sacrificing the equip target fizzles the ability and the Equipment stays put.
+#[test]
+fn dissection_tools_sacrificing_the_equipped_creature_or_the_target() {
+    use crate::support::{
+        inspect::{permanent, zone_of},
+        play::{activate, select_card},
+    };
+    use managym::state::{game_object::{AttachmentTarget, Target}};
+
+    let setup = || {
+        let mut s = five_color_setup(&["Dissection Tools", "Gray Ogre", "Hill Giant"]);
+        let tools = s.force_permanent_on_battlefield(0, "Dissection Tools");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        s.game_mut().state.permanents[tools]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(ogre_card));
+        s.advance_to_active_step(0, StepKind::Main);
+        (s, tools, ogre, giant)
+    };
+
+    // Sacrifice the equipped Ogre to equip the Giant.
+    let (mut s, tools, ogre, giant) = setup();
+    let (ogre_card, giant_object) = (
+        crate::support::inspect::card_of(&s, ogre),
+        permanent(&s, giant).object,
+    );
+    activate(&mut s, tools, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let sacrificed = permanent(&s, ogre).object;
+    select_card(&mut s, sacrificed);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, tools).attached_object(), Some(giant_object));
+
+    // Sacrifice the target itself: the ability fizzles and the Ogre keeps the Tools.
+    let (mut s, tools, ogre, giant) = setup();
+    let (ogre_object, giant_card) = (
+        permanent(&s, ogre).object,
+        crate::support::inspect::card_of(&s, giant),
+    );
+    activate(&mut s, tools, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let sacrificed = permanent(&s, giant).object;
+    select_card(&mut s, sacrificed);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, tools).attached_object(), Some(ogre_object));
+}
