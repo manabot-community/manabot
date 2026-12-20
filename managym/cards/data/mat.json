@@ -56,12 +56,13 @@
           },
           "program": [
             {
-              "effect": "MayOnceEachTurn",
-              "effects": [
-                {
-                  "effect": "CreateTokenCopy",
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
                   "of": {
-                    "select": "Chosen",
+                    "select": "Each",
                     "clause": {
                       "zones": ["Battlefield"],
                       "whose": {"controlled_by": "You"},
@@ -69,6 +70,27 @@
                       "card_type": "Enchantment"
                     }
                   }
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              "then": [
+                {
+                  "effect": "MayOnceEachTurn",
+                  "effects": [
+                    {
+                      "effect": "CreateTokenCopy",
+                      "of": {
+                        "select": "Chosen",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "none_of": [{"supertype": "Legendary"}],
+                          "card_type": "Enchantment"
+                        }
+                      }
+                    }
+                  ]
                 }
               ]
             }

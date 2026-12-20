@@ -222,6 +222,149 @@ fn calix_ignores_an_unenchanted_creature_connecting() {
     assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 1);
 }
 
+/// Pass priority through the damage step, reporting whether Calix ever
+/// offered its optional copy.
+fn calix_offers_copy(s: &mut crate::support::game::Scenario) -> bool {
+    use managym::agent::action::ActionSpaceKind;
+    for _ in 0..8 {
+        match s.action_space().kind {
+            ActionSpaceKind::PayOrNot => return true,
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    false
+}
+
+/// Oracle ruling (2023-05-12): "a nonlegendary enchantment you control" —
+/// Calix alone gives nothing to copy, so no offer is made and the
+/// once-each-turn cap stays unspent.
+#[test]
+fn calix_controlling_only_legendary_enchantments_offers_no_copy() {
+    use crate::support::game::five_color_setup;
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Calix, Guided by Fate"]);
+    let calix = s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
+    clear_summoning_sickness(&mut s, calix);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, calix);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert!(!calix_offers_copy(&mut s));
+}
+
+/// An equipped (not enchanted) creature is not "enchanted".
+#[test]
+fn calix_ignores_an_equipped_but_unenchanted_creature_connecting() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::game_object::AttachmentTarget};
+    let mut s = five_color_setup(&[
+        "Calix, Guided by Fate",
+        "Terrasymbiosis",
+        "Swiftfoot Boots",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
+    s.force_permanent_on_battlefield(0, "Terrasymbiosis");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    let donor = card_of(&s, ogre);
+    s.game_mut().state.permanents[boots]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(donor));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert!(!calix_offers_copy(&mut s));
+}
+
+/// An enchanted Calix is one source, so it triggers once.
+#[test]
+fn calix_enchanted_and_connecting_triggers_once() {
+    let (mut s, _) = calix_attack(Some(1), "Calix, Guided by Fate");
+    accept_calix_copy(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
+    assert!(!calix_offers_copy(&mut s));
+}
+
+/// Declining one of two simultaneous triggers leaves the other free to copy.
+#[test]
+fn calix_declining_one_simultaneous_trigger_lets_the_other_copy() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::{attack_with_group, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::AttachmentTarget,
+    };
+    let mut s = five_color_setup(&[
+        "Calix, Guided by Fate",
+        "Terrasymbiosis",
+        "Rancor",
+        "Gray Ogre",
+    ]);
+    let calix = s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
+    s.force_permanent_on_battlefield(0, "Terrasymbiosis");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for id in [calix, ogre] {
+        clear_summoning_sickness(&mut s, id);
+    }
+    let rancor = s.force_permanent_on_battlefield(1, "Rancor");
+    let donor = card_of(&s, ogre);
+    s.game_mut().state.permanents[rancor]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(donor));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[calix, ogre]);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    assert!(calix_offers_copy(&mut s));
+    choose(&mut s, |a| !matches!(a, Action::PayCost { .. }));
+    assert!(calix_offers_copy(&mut s), "the second trigger still offers");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        choose(&mut s, |_| true);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Terrasymbiosis").len(), 2);
+}
+
+/// CR 303.4f: a copied Aura attaches without targeting, so it works on a
+/// hexproof host.
+#[test]
+fn calix_copy_of_an_aura_attaches_without_targeting() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::game_object::AttachmentTarget};
+    let mut s = five_color_setup(&["Calix, Guided by Fate", "Rancor", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Calix, Guided by Fate");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let rancor = s.force_permanent_on_battlefield(0, "Rancor");
+    let donor = card_of(&s, ogre);
+    s.game_mut().state.permanents[rancor]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(donor));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    accept_calix_copy(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rancor").len(), 2);
+}
+
 /// Oracle ruling (2023-05-12): Calix is its own Constellation target when it
 /// enters.
 #[test]
