@@ -737,6 +737,30 @@ mod nomads_en_kor {
         );
     }
 
+    /// CR 615.12: redirection is not prevention, so Stomp's "damage can't be
+    /// prevented" does not stop the shield: 1 of 2 lands on the Wall.
+    #[test]
+    fn redirects_damage_that_cant_be_prevented() {
+        use crate::support::game::move_to_hand;
+        use crate::support::play::{cast_profile, pay_rest};
+        use managym::state::card::SpellProfile;
+        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Bonecrusher Giant"]);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let wall = permanent_named(&s, "Wall of Tears");
+        activate(&mut s, nomads, 0);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        let stomp = move_to_hand(&mut s, "Bonecrusher Giant");
+        cast_profile(&mut s, stomp, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
     /// CR 614.9: a destination that left the battlefield fails closed and
     /// the shield stays unspent.
     #[test]

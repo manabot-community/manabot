@@ -1399,8 +1399,9 @@ pub(crate) struct PendingEvent {
     /// Portions of this damage a depleting redirection moved to another
     /// permanent (CR 614.9, 615.7). The batch loop drains them into sibling
     /// members that keep this event's applied replacements (CR 614.5).
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    split_off: Vec<ProposedEvent>,
+    /// Boxed: `PendingEvent` is cloned per batch member (size-pinned in `game.rs`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    split_off: Option<Box<Vec<ProposedEvent>>>,
     /// The permanent healed by this replacement, even if a later replacement
     /// redirects the damage to a different recipient.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2460,7 +2461,7 @@ impl Game {
             regeneration: None,
             counter_gain: Vec::new(),
             retaliate_damage: None,
-            split_off: Vec::new(),
+            split_off: None,
             heal_prior: None,
             instead: None,
             reflexive: None,
@@ -2582,11 +2583,10 @@ impl Game {
                     );
                     continue;
                 }
-                let split = std::mem::take(&mut batch.events[member].split_off);
-                if !split.is_empty() {
+                if let Some(split) = batch.events[member].split_off.take() {
                     let ordinal = batch.events[member].ordinal;
                     let applied = batch.events[member].applied.clone();
-                    let siblings: Vec<_> = split
+                    let siblings: Vec<_> = (*split)
                         .into_iter()
                         .filter_map(|event| self.pending_event(ordinal, event))
                         .map(|mut sibling| {
@@ -6218,7 +6218,7 @@ impl Game {
                             *target = ProposedDamageTarget::Object(dest);
                         } else {
                             *amount -= moved as i32;
-                            pending.split_off.push(ProposedEvent::Damage {
+                            pending.split_off.get_or_insert_default().push(ProposedEvent::Damage {
                                 source: *dealer,
                                 amount: moved as i32,
                                 target: ProposedDamageTarget::Object(dest),
