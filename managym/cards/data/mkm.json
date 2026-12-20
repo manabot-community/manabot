@@ -36,6 +36,19 @@
     "text_box": "When this creature enters, mill three cards. (Put the top three cards of your library into your graveyard.)\n{3}{G}, Sacrifice this creature: Return all land cards from your graveyard to the battlefield tapped."
   },
   {
+    "key": "mkm.axebane_ferox",
+    "scryfall_id": "3ddd5e33-5a58-4321-8742-236d6cc6f4f4",
+    "name": "Axebane Ferox",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["haste", "deathtouch"],
+    "statics": [{"Ward": {"CollectEvidence": 4}}],
+    "text_box": "Deathtouch, haste\nWard—Collect evidence 4. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player exiles cards with total mana value 4 or greater from their graveyard.)"
+  },
+  {
     "key": "mkm.case_of_the_gateway_express",
     "scryfall_id": "0862bf07-8a76-4e80-bba2-20d22f8eee30",
     "notes": [

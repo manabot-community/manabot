@@ -1,5 +1,40 @@
 [
   {
+    "key": "uds.academy_rector",
+    "scryfall_id": "4367bc78-0912-4abd-8edd-bc792558d01a",
+    "name": "Academy Rector",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "May", "effects": [{"effect": "Move", "what": "This", "to": "Exile"}]},
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Enchantment"},
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                },
+                "ShuffleLibrary"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, you may exile it. If you do, search your library for an enchantment card, put that card onto the battlefield, then shuffle."
+  },
+  {
     "key": "uds.emperor_crocodile",
     "scryfall_id": "9ccba208-1e24-45bb-a556-a3eb936efb10",
     "name": "Emperor Crocodile",

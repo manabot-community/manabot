@@ -704,5 +704,53 @@
       }
     ],
     "text_box": "When Uro enters, sacrifice it unless it escaped.\nWhenever Uro enters or attacks, you gain 3 life and draw a card, then you may put a land card from your hand onto the battlefield.\nEscape—{G}{G}{U}{U}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
+    "key": "thb.woe_strider",
+    "scryfall_id": "05500b14-d36d-49b3-82b0-d0c533d4ec00",
+    "name": "Woe Strider",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Horror"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.goat_0_1_w", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Scry", "count": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{3}{B}{B}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 4}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": 2,
+        "condition": {"CastWithKeyword": "Escape"}
+      }
+    ],
+    "text_box": "When this creature enters, create a 0/1 white Goat creature token.\nSacrifice another creature: Scry 1.\nEscape—{3}{B}{B}, Exile four other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)\nThis creature escapes with two +1/+1 counters on it."
   }
 ]

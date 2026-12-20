@@ -4439,3 +4439,160 @@ fn caretakers_talent_draws_once_each_turn_copies_a_token_and_pumps_creature_toke
     let food = permanent_named(&s, "Food Token");
     assert_eq!(s.game().characteristics(food).pt(), (0, 0));
 }
+
+mod azure_beastbinder {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, Scenario},
+        inspect::keywords,
+        play::{attack_with, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PermanentId, Target},
+        },
+    };
+
+    fn attack(target_creature: &str) -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup(&["Azure Beastbinder", target_creature]);
+        let binder = s.force_permanent_on_battlefield(0, "Azure Beastbinder");
+        clear_summoning_sickness(&mut s, binder);
+        let victim = s.force_permanent_on_battlefield(1, target_creature);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, binder);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        (s, binder, victim)
+    }
+
+    /// The target loses all abilities and, as a creature, has base 2/2,
+    /// both until the controller's next turn.
+    #[test]
+    fn attack_trigger_strips_abilities_and_sets_base_two_two() {
+        let (mut s, _, victim) = attack("Vengevine");
+        assert!(s
+            .game()
+            .characteristics(victim)
+            .keywords
+            .has(Keyword::Haste));
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert!(!keywords(&s, victim).has(Keyword::Haste));
+        assert_eq!(s.game().characteristics(victim).pt(), (2, 2));
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert!(keywords(&s, victim).has(Keyword::Haste));
+        assert_eq!(s.game().characteristics(victim).pt(), (4, 3));
+    }
+
+    /// A noncreature artifact loses its abilities but is not given base 2/2.
+    #[test]
+    fn a_noncreature_artifact_loses_abilities_without_becoming_two_two() {
+        let (mut s, _, victim) = attack("Sol Ring");
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        let c = s.game().characteristics(victim);
+        assert!(c.types.is_artifact());
+        assert!(!c.types.is_creature(), "base 2/2 applies only to creatures");
+        assert!(c.abilities_lost, "Sol Ring loses its abilities");
+        assert_eq!(c.pt(), (0, 0));
+    }
+
+    /// "Up to one": declining the target changes nothing.
+    #[test]
+    fn the_target_is_optional() {
+        let (mut s, _, victim) = attack("Vengevine");
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(victim).pt(), (4, 3));
+    }
+
+    /// CR 509.1b: creatures with power 2 or greater can't block it, so the
+    /// opposing Hill Giant (3 power) leaves it unblocked.
+    #[test]
+    fn creatures_with_power_two_or_more_cannot_block_it() {
+        let (mut s, _, _) = attack("Hill Giant");
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(s.life(1), 19);
+    }
+    /// 2024-07-26: pump, counters, and later base-P/T and ability effects
+    /// all combine with the debuff by timestamp, regardless of start time.
+    #[test]
+    fn later_effects_layer_over_the_debuff() {
+        use crate::support::game::{set_counters, until_end_of_turn};
+        use managym::state::{card::Keywords, effect::Modification, permanent::CounterKind};
+        let (mut s, _, victim) = attack("Vengevine");
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(victim).pt(), (2, 2));
+        until_end_of_turn(
+            &mut s,
+            victim,
+            Modification::ModifyPt {
+                power: 2,
+                toughness: 0,
+            },
+        );
+        assert_eq!(s.game().characteristics(victim).pt(), (4, 2));
+        set_counters(&mut s, victim, CounterKind::PlusOnePlusOne, 1);
+        assert_eq!(s.game().characteristics(victim).pt(), (5, 3));
+        // It may gain abilities after losing them.
+        until_end_of_turn(
+            &mut s,
+            victim,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+        );
+        assert!(keywords(&s, victim).has(Keyword::Hexproof));
+        assert!(!keywords(&s, victim).has(Keyword::Haste));
+        // A base-P/T setting that starts later overwrites the 2/2.
+        until_end_of_turn(
+            &mut s,
+            victim,
+            Modification::SetBasePt {
+                power: Some(6),
+                toughness: Some(6),
+            },
+        );
+        assert_eq!(s.game().characteristics(victim).pt(), (9, 7));
+    }
+
+    /// 2024-07-26: once blocked, raising the blocker's power to 2 does not
+    /// unblock it.
+    #[test]
+    fn a_blocked_binder_stays_blocked_when_the_blocker_grows() {
+        use crate::support::game::set_counters;
+        use managym::{agent::action::Action, state::permanent::CounterKind};
+        let mut s = five_color_setup(&["Azure Beastbinder", "Llanowar Elves"]);
+        let binder = s.force_permanent_on_battlefield(0, "Azure Beastbinder");
+        clear_summoning_sickness(&mut s, binder);
+        let elf = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, binder);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        s.advance_until(
+            |s| {
+                s.action_space().actions.iter().any(|a| {
+                    matches!(
+                        a,
+                        Action::DeclareBlocker {
+                            attacker: Some(_),
+                            ..
+                        }
+                    )
+                })
+            },
+            "opponent offered a block".into(),
+        );
+        s.declare_block();
+        set_counters(&mut s, elf, CounterKind::PlusOnePlusOne, 1);
+        assert_eq!(s.game().characteristics(elf).pt().0, 2);
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(s.life(1), 20, "still blocked, no damage to the player");
+    }
+}

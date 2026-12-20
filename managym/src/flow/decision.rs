@@ -3919,6 +3919,7 @@ impl Game {
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::CollectEvidence { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -3939,6 +3940,7 @@ impl Game {
                         .map(|object| Action::SelectCard { player, object })
                         .collect();
                     if matches!(payment.current(), Some(CostComponent::SacrificePower { power }) if *power <= 0)
+                        || matches!(payment.current(), Some(component @ CostComponent::CollectEvidence { .. }) if component.check_graveyard_threshold().is_ok())
                     {
                         actions.push(Action::PayCost { player });
                     }
@@ -5087,6 +5089,7 @@ impl Game {
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::CollectEvidence { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -5097,8 +5100,7 @@ impl Game {
                 )
             ) =>
             {
-                let candidates = self.payment_object_choices(payment, &suspended.frame);
-                if !candidates.contains(object) {
+                if !self.can_select_payment_object(payment, &suspended.frame, *object) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
@@ -5300,6 +5302,17 @@ impl Game {
                         if power > 0 {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("more power is owed".into()));
+                        }
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
+                    }
+                    Some(component @ CostComponent::CollectEvidence { .. }) => {
+                        if let Err(msg) = component.check_graveyard_threshold() {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError(msg.into()));
                         }
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()

@@ -105,6 +105,58 @@
     "text_box": "Creatures you control gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nDraw a card."
   },
   {
+    "key": "hou.earthshaker_khenra",
+    "scryfall_id": "0d60eabe-b281-4eba-9c26-287364ed2067",
+    "name": "Earthshaker Khenra",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Jackal", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "source_relation": "PowerAtMostSource",
+                "card_type": "Creature"
+              },
+              "modification": {"Restriction": "CantBlock"},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{4}{R}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": {"Paid": "Exiled"},
+            "exceptions": [
+              {"SetColors": ["Black"]},
+              {"AddSubtypes": ["Zombie"]},
+              {"SetBasePt": {"power": 4, "toughness": 4}},
+              "NoManaCost"
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\nWhen this creature enters, target creature with power less than or equal to this creature's power can't block this turn.\nEternalize {4}{R}{R} ({4}{R}{R}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Jackal Warrior with no mana cost. Eternalize only as a sorcery.)"
+  },
+  {
     "key": "hou.endless_sands",
     "scryfall_id": "9ebd3e0a-30cc-4bc1-b9fa-6d65db9a6f5b",
     "name": "Endless Sands",

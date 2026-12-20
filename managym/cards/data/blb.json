@@ -76,6 +76,61 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever you cast a noncreature spell, you may discard a card. If you do, draw a card.\n{2}{R}: Level 2\nNoncreature spells you cast cost {1} less to cast.\n{2}{R}: Level 3\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead."
   },
   {
+    "key": "blb.azure_beastbinder",
+    "scryfall_id": "211af1bf-910b-41a5-b928-f378188d1871",
+    "name": "Azure Beastbinder",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Rogue"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Creature", "Planeswalker"]
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": "LoseAllAbilities",
+                  "duration": "UntilYourNextTurn"
+                },
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"card_type": "Creature"}},
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+                      "duration": "UntilYourNextTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"BlockRestriction": {"CantBeBlockedBy": {"min_power": 2, "card_type": "Creature"}}}
+    ],
+    "text_box": "Vigilance\nThis creature can't be blocked by creatures with power 2 or greater.\nWhenever this creature attacks, up to one target artifact, creature, or planeswalker an opponent controls loses all abilities until your next turn. If it's a creature, it also has base power and toughness 2/2 until your next turn."
+  },
+  {
     "key": "blb.bakersbane_duo",
     "scryfall_id": "5309354f-1ff4-4fa9-9141-01ea2f7588ab",
     "name": "Bakersbane Duo",

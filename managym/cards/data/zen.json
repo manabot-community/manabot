@@ -734,6 +734,31 @@
     "text_box": "This land enters tapped.\nWhenever a Mountain you control enters, if you control at least five other Mountains, you may have this land deal 3 damage to any target.\n{T}: Add {R}."
   },
   {
+    "key": "zen.vampire_hexmage",
+    "scryfall_id": "93d2c4d1-6205-404a-b03d-995b90a3a33a",
+    "name": "Vampire Hexmage",
+    "mana_cost": "{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Shaman"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["first_strike"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+            "effects": [{"effect": "RemoveAllCounters", "from": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "First strike\nSacrifice this creature: Remove all counters from target permanent."
+  },
+  {
     "key": "zen.vampire_nighthawk",
     "scryfall_id": "44f19fe3-7a17-4c45-adfa-590f73dfebfa",
     "name": "Vampire Nighthawk",

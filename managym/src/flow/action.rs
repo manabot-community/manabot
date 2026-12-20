@@ -683,6 +683,17 @@ impl Game {
                     }
                     _ => None,
                 },
+                None => match &self.state.suspended_decision.as_ref()?.decision {
+                    Decision::Payment(progress)
+                        if matches!(
+                            progress.owed.first(),
+                            Some(CostComponent::CollectEvidence { .. })
+                        ) =>
+                    {
+                        Some("Finish exiling cards".into())
+                    }
+                    _ => None,
+                },
                 _ => None,
             },
             Action::SelectCard {
