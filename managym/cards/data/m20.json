@@ -480,6 +480,33 @@
     "text_box": "Flying\nOther creatures you control with flying get +1/+1."
   },
   {
+    "key": "m20.field_of_the_dead",
+    "scryfall_id": "470ca3f4-29aa-4c4c-8ff2-8cdd70c69943",
+    "name": "Field of the Dead",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "intervening_if": {
+            "if": "ControlsDistinctNamesAtLeast",
+            "count": 7,
+            "predicate": {"card_type": "Land"}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 1}]
+        }
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {C}.\nWhenever this land or another land you control enters, if you control seven or more lands with different names, create a 2/2 black Zombie creature token."
+  },
+  {
     "key": "m20.gnarlback_rhino",
     "scryfall_id": "68a69558-aca0-413d-9762-2fa115b44abd",
     "name": "Gnarlback Rhino",

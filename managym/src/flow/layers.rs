@@ -1506,9 +1506,7 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             _ => {}
         }
     }
-    if !ability.pays_inline() {
-        return None;
-    }
+    let (output, suffix) = ability.mana_parts()?;
     let mut reads = ReadSet::default();
     if let Some(condition) = &ability.restrictions.condition {
         reads.condition(condition);
@@ -1522,8 +1520,13 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
     for modifier in &ability.cost_modifications {
         reads.cost_modification(modifier);
     }
-    for effect in ability.effects.all_effects() {
-        effect_reads(&mut reads, effect);
+    // The source scan accounts for its own last-counter departure.
+    // Only independent reads should couple different counter taps.
+    effect_reads(&mut reads, output);
+    if super::mana::last_counter_sacrifice(suffix).is_none() {
+        for effect in suffix {
+            effect_reads(&mut reads, effect);
+        }
     }
     Some(reads)
 }

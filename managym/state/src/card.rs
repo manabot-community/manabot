@@ -2172,7 +2172,16 @@ fn is_mana_suffix_effect(effect: &Effect) -> bool {
         | Effect::PutCounters {
             on: ObjectSelector::This,
             ..
+        }
+        // CR 605.3b: the suffix runs inline, so a land that sacrifices itself
+        // once its last counter is gone (Gemstone Mine) stays a mana ability.
+        | Effect::Sacrifice {
+            what: ObjectSelector::This,
+            ..
         } => true,
+        Effect::If {
+            then, otherwise, ..
+        } => then.iter().chain(otherwise).all(is_mana_suffix_effect),
         _ => effect.reads_produced_color(),
     };
     allowed_suffix && !effect.reads_target()

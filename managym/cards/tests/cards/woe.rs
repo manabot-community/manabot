@@ -3163,3 +3163,134 @@ mod the_huntsmans_redemption {
         let _ = counters_of;
     }
 }
+
+/// Every Restless land enters tapped and taps for either of its two colors;
+/// animated on the turn it entered it is summoning sick (ruling 2023-09-01).
+#[test]
+fn restless_cottage_fortress_and_spire_tap_for_either_color_and_catch_summoning_sickness() {
+    use crate::support::play::{manland_summoning_sickness, tapped_dual_land_pays_either_color};
+
+    tapped_dual_land_pays_either_color("Restless Cottage", "BG", |_, _| {});
+    tapped_dual_land_pays_either_color("Restless Fortress", "WB", |_, _| {});
+    tapped_dual_land_pays_either_color("Restless Spire", "UR", |_, _| {});
+    manland_summoning_sickness("Restless Cottage", 0, "2BG");
+    manland_summoning_sickness("Restless Fortress", 0, "2WB");
+    manland_summoning_sickness("Restless Spire", 0, "UR");
+}
+
+/// Cottage: Food, and exile of up to one graveyard card; the trigger does
+/// nothing at all when its only target has left the graveyard (CR 608.2b).
+#[test]
+fn restless_cottage_makes_food_and_exiles_up_to_one_graveyard_card() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card, plant_in_graveyard},
+        inspect::{offered_targets, zone_of},
+        play::{animate_land, attack_with, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Restless Cottage", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Cottage");
+    clear_summoning_sickness(&mut s, land);
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    animate_land(&mut s, land, 0, "2BG");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land() && view.has_subtype("Horror"));
+    assert_eq!(view.pt(), (4, 4));
+    drop(view);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(theirs)));
+
+    let mut none = s.clone();
+    let stop = none
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| !matches!(a, Action::ChooseTarget { .. }))
+        .expect("up to one target may choose none");
+    none.step_action(stop);
+    settle(&mut none);
+    assert_eq!(none.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(zone_of(&none, theirs), Some(ZoneType::Graveyard));
+
+    let mut fizzled = s.clone();
+    assert!(fizzled.choose_target(Target::GraveyardCard(theirs)));
+    move_card(&mut fizzled, theirs, ZoneType::Library);
+    settle(&mut fizzled);
+    assert!(fizzled
+        .battlefield_permanents_named(0, "Food Token")
+        .is_empty());
+
+    assert!(s.choose_target(Target::GraveyardCard(theirs)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+}
+
+/// Fortress: a 1/4 that drains the defending player for 2 when it attacks.
+#[test]
+fn restless_fortress_drains_two_when_it_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Fortress"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Fortress");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "2WB");
+    let view = s.game().characteristics(land);
+    assert!(view.has_subtype("Nightmare") && view.is_land());
+    assert_eq!(view.pt(), (1, 4));
+    drop(view);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (mine, theirs) = (s.life(0), s.life(1));
+    attack_with(&mut s, land);
+    settle(&mut s);
+    s.assert_life(0, mine + 2);
+    s.assert_life(1, theirs - 2);
+}
+
+/// Spire: first strike only during its controller's turn; scry 1 on attack.
+#[test]
+fn restless_spire_has_first_strike_only_on_its_controllers_turn_and_scries() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::keywords,
+        play::{animate_land, attack_with, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::card::Keyword};
+
+    let mut s = five_color_setup(&["Restless Spire"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Spire");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "UR");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.has_subtype("Elemental"));
+    assert_eq!(view.pt(), (2, 1));
+    drop(view);
+    assert!(keywords(&s, land).has(Keyword::FirstStrike), "my turn");
+
+    let mut theirs = five_color_setup(&["Restless Spire"]);
+    let land2 = theirs.force_permanent_on_battlefield(0, "Restless Spire");
+    clear_summoning_sickness(&mut theirs, land2);
+    theirs.advance_to_active_step(1, StepKind::DeclareAttackers);
+    theirs.pass_priority();
+    animate_land(&mut theirs, land2, 0, "UR");
+    assert!(theirs.game().characteristics(land2).is_creature());
+    assert!(
+        !keywords(&theirs, land2).has(Keyword::FirstStrike),
+        "opponent's turn"
+    );
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    pass_until(&mut s, ActionSpaceKind::Scry);
+}

@@ -3899,6 +3899,53 @@ mod hard_evidence_persist_tests {
     }
 }
 
+/// Silverbluff Bridge is an indestructible artifact land that enters tapped
+/// and taps for {U} or {R}.
+#[test]
+fn silverbluff_bridge_is_an_indestructible_artifact_land_for_blue_or_red() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::tapped,
+        play::{activate, choose_mode, play_land},
+    };
+    use managym::state::{
+        card::{CardType, Keyword},
+        mana::Mana,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Silverbluff Bridge"]);
+    s.allow_priority_floats();
+    let bridge = play_land(&mut s, "Silverbluff Bridge");
+    assert!(tapped(&s, bridge), "enters tapped");
+    let characteristics = s.game().characteristics(bridge);
+    assert!(characteristics.keywords.has(Keyword::Indestructible));
+    assert!(characteristics.types.types.contains(&CardType::Artifact));
+    for (mode, color) in [(0, "U"), (1, "R")] {
+        s.game_mut().state.permanents[bridge]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, bridge, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+    }
+}
+
+/// Yavimaya makes every land a Forest, including itself and opposing lands.
+#[test]
+fn yavimaya_cradle_of_growth_makes_every_land_a_forest() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Yavimaya, Cradle of Growth", "Island"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Island");
+    let yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+    for land in [theirs, yavimaya] {
+        assert!(s.game().characteristics(land).has_subtype("Forest"));
+    }
+    assert!(s.game().characteristics(theirs).has_subtype("Island"));
+}
+
 /// Murktide Regent delves five cards, but only the instant and sorcery cards
 /// it exiled become counters; later an instant leaving the graveyard grows it
 /// once per card.

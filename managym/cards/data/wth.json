@@ -47,6 +47,47 @@
     "text_box": "Creatures you control have haste. (They can attack and {T} as soon as they come under your control.)"
   },
   {
+    "key": "wth.gemstone_mine",
+    "scryfall_id": "09507f7f-c58f-4f57-b878-b39811a5b619",
+    "name": "Gemstone Mine",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "RemoveCounters", "from": "This", "kind": "mining", "count": 1}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "mining"}},
+              "op": "Eq",
+              "right": 0
+            },
+            "then": [{"effect": "Sacrifice", "what": "This"}]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "mining", "count": 3}
+    ],
+    "text_box": "This land enters with three mining counters on it.\n{T}, Remove a mining counter from this land: Add one mana of any color. If there are no mining counters on this land, sacrifice it."
+  },
+  {
     "key": "wth.mind_stone",
     "scryfall_id": "162e81d3-6cd4-4cb8-8ed8-cfbd8d34ca71",
     "name": "Mind Stone",

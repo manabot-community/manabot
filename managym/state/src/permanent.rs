@@ -173,6 +173,8 @@ pub enum CounterKind {
     Oil,
     /// No rules meaning of its own; The One Ring counts it.
     Burden,
+    /// No rules meaning of its own; cards count it (Gemstone Mine).
+    Mining,
 }
 
 impl CounterKind {
@@ -254,6 +256,7 @@ impl CounterKind {
             CounterKind::Fade => "fade",
             CounterKind::Oil => "oil",
             CounterKind::Burden => "burden",
+            CounterKind::Mining => "mining",
         }
     }
 
@@ -292,7 +295,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 75] = [
+    pub const ALL: [CounterKind; 76] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -368,6 +371,7 @@ impl CounterKind {
         CounterKind::Fade,
         CounterKind::Oil,
         CounterKind::Burden,
+        CounterKind::Mining,
     ];
 }
 
