@@ -1167,6 +1167,9 @@ impl ReplacementCandidate {
                 }
                 DamageTransform::PreventAll => "Prevent all damage".into(),
                 DamageTransform::PreventNext { .. } => "Prevent the next damage".into(),
+                DamageTransform::PreventNextAmount(amount) => {
+                    format!("Prevent the next {amount} damage")
+                }
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::Triple => "Triple the damage".into(),
@@ -2024,7 +2027,8 @@ fn duplicate_fold_key(
                 | PreventAndAddCounters { .. }
                 | PreventAndRemoveCounters { .. }
                 | PreventAndRetaliate
-                | PreventNext { .. } => None,
+                | PreventNext { .. }
+                | PreventNextAmount(_) => None,
             }
         }
         (
@@ -2116,7 +2120,8 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                     | PreventAndAddCounters { .. }
                     | PreventAndRemoveCounters { .. }
                     | PreventAndRetaliate
-                    | PreventNext { .. },
+                    | PreventNext { .. }
+                    | PreventNextAmount(_),
                 ) => true,
             }
         }),
@@ -6015,6 +6020,23 @@ impl Game {
                         self.state
                             .effects
                             .retain(|record| Some(record.timestamp) != identity.effect);
+                    }
+                }
+                DamageTransform::PreventNextAmount(remaining) => {
+                    // Damage reduced to zero is not dealt, so it does not
+                    // use the shield up (CR 615.7).
+                    if *amount > 0
+                        && !*cant_be_prevented
+                        && self.damage_can_be_prevented(*dealer, *combat)
+                    {
+                        let prevented =
+                            (*amount).min(i32::try_from(*remaining).unwrap_or(i32::MAX));
+                        *amount -= prevented;
+                        if let Some(effect) = identity.effect {
+                            self.state
+                                .effects
+                                .spend_prevention(effect, prevented as u32);
+                        }
                     }
                 }
                 DamageTransform::RedirectToSource => {

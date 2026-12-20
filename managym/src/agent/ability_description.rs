@@ -6075,6 +6075,9 @@ fn continuous_replacement_description(
             }
             text
         }
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventNextAmount(amount), .. } => {
+            format!("Prevent the next {amount} damage that would be dealt to {player}{until}")
+        }
         ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, source: DamageSource::This, .. } => format!(
             "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()

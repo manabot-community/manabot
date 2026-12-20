@@ -1207,6 +1207,10 @@ pub enum DamageTransform {
     PreventNext {
         then: Vec<Effect>,
     },
+    /// "Prevent the next N damage that would be dealt to [recipient]" (CR
+    /// 615.7): a prevention shield that each prevented point uses up. The
+    /// record keeps the remaining amount and ends at zero.
+    PreventNextAmount(u32),
     /// "Prevent all damage that sources would deal to [recipient]. This deals
     /// that much damage to the source, or to its controller if it isn't a
     /// creature" (CR 615.1, 615.5): the damage is dealt inline with the
@@ -1232,7 +1236,8 @@ impl DamageTransform {
             | Self::PreventAndRemoveCounters { .. }
             | Self::PreventAndAddCounters { .. }
             | Self::PreventAndRetaliate
-            | Self::PreventNext { .. } => true,
+            | Self::PreventNext { .. }
+            | Self::PreventNextAmount(_) => true,
             Self::Double
             | Self::Triple
             | Self::Add(_)

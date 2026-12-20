@@ -496,3 +496,49 @@ fn mox_diamond_entry_trigger_and_five_colors() {
         );
     }
 }
+
+#[test]
+fn bandage_prevents_one_damage_to_a_player_once_and_draws_at_resolution() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt", "Lightning Bolt"]);
+    let hand_before = hand(&s, 0).len();
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    // The draw is part of resolution, not a reaction to prevented damage.
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+
+    for expected_life in [18, 15] {
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        s.assert_life(0, expected_life);
+    }
+}
+
+#[test]
+fn bandage_shields_a_creature_but_only_for_one_point() {
+    use crate::support::inspect::permanent;
+
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, giant).damage, 2);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn bandage_expires_at_end_of_turn() {
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt"]);
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!s.game().state.effects.has_replacement());
+}

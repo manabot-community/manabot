@@ -719,6 +719,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         RedirectToAttached,
         PreventNext { then: vec![] },
+        PreventNextAmount(1),
         PreventAndRetaliate,
         ReplaceWithCounters(counter),
     );
