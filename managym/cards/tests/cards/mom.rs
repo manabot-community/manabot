@@ -1117,3 +1117,53 @@ fn rampaging_raptor_blocked_does_not_damage_the_planeswalker() {
     assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
     s.assert_life(1, 20);
 }
+
+/// "For each player, choose a creature or planeswalker card in that player's
+/// graveyard. Put those cards onto the battlefield under your control. Then
+/// each creature you control becomes a Phyrexian in addition to its other
+/// types." You choose for both players; a planeswalker enters but is not a
+/// creature, so it is no Phyrexian (CR 205.3d), and the grant is permanent
+/// for the creatures that were there.
+#[test]
+fn breach_the_multiverse_steals_one_from_each_graveyard_and_makes_your_creatures_phyrexian() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        play::{
+            cast_card, pass_until, pay_rest, resolve_everything, resolve_top, select_card,
+            spend_colorless,
+        },
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::PlayerId};
+    let mut s = five_color_setup(&[
+        "Breach the Multiverse",
+        "Hill Giant",
+        "Savannah Lions",
+        "Ajani Resolute",
+    ]);
+    let ally = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let enemy = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let ajani = plant_in_graveyard(&mut s, 1, "Ajani Resolute");
+    let spell = force_new_card_in_hand(&mut s, 0, "Breach the Multiverse");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    for chosen in [lions, ajani] {
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        select_card(&mut s, chosen);
+    }
+    resolve_everything(&mut s);
+    let [lions] = s.battlefield_permanents_named(0, "Savannah Lions")[..] else {
+        panic!("Lions enter under your control")
+    };
+    let [ajani] = s.battlefield_permanents_named(0, "Ajani Resolute")[..] else {
+        panic!("Ajani enters under your control")
+    };
+    for creature in [ally, lions] {
+        assert!(s.game().characteristics(creature).has_subtype("Phyrexian"));
+    }
+    assert!(!s.game().characteristics(ajani).has_subtype("Phyrexian"));
+    assert!(!s.game().characteristics(enemy).has_subtype("Phyrexian"));
+}

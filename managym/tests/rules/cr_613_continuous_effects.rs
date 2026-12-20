@@ -2918,3 +2918,53 @@ fn cr_613_pt_only_level_symbol_never_starts_if_removed_in_layer_six() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(s.game().characteristics(id).pt(), (4, 4));
 }
+
+/// CR 205.3d, 613.8a: an indefinite subtype grant goes with the card type
+/// whose list it is on. A land is not a Phyrexian until a later Layer 4 effect
+/// makes it a creature, and stops being one when that effect ends; a creature
+/// stripped of its type loses the subtype and regains it with the type.
+#[test]
+fn cr_205_3d_613_8a_a_creature_subtype_grant_depends_on_the_creature_type() {
+    use managym::state::card::CardType;
+
+    let (mut s, ogre) = ogre_scenario();
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let phyrexian = |s: &Scenario, id| s.game().characteristics(id).has_subtype("Phyrexian");
+    let grant = |s: &mut Scenario, id, modification, duration| {
+        let affected = s.game().affected_permanent(id).unwrap();
+        s.game_mut()
+            .apply_continuous(None, PlayerId(0), [affected], modification, duration);
+    };
+    let phyrexian_grant = || Modification::AddSubtypes(vec!["Phyrexian".into()]);
+    grant(&mut s, ogre, phyrexian_grant(), EffectDuration::Indefinite);
+    grant(
+        &mut s,
+        mountain,
+        phyrexian_grant(),
+        EffectDuration::Indefinite,
+    );
+    assert!(phyrexian(&s, ogre));
+    assert!(!phyrexian(&s, mountain));
+
+    // The later animation makes the earlier grant apply.
+    grant(
+        &mut s,
+        mountain,
+        Modification::BecomeCreature,
+        EffectDuration::EndOfTurn,
+    );
+    assert!(phyrexian(&s, mountain));
+
+    // Stripping the creature type, later still, removes it again.
+    grant(
+        &mut s,
+        ogre,
+        Modification::RemoveTypes(vec![CardType::Creature]),
+        EffectDuration::EndOfTurn,
+    );
+    assert!(!phyrexian(&s, ogre));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(phyrexian(&s, ogre));
+    assert!(!phyrexian(&s, mountain));
+}

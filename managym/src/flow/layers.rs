@@ -1650,6 +1650,13 @@ impl DynamicNode {
     fn reads(&self) -> ReadSet {
         match &self.kind {
             DynamicNodeKind::Granted { plan, .. } => plan.reads,
+            DynamicNodeKind::Resolved {
+                operation: Operation::Modify(Modification::AddSubtypes(_)),
+                ..
+            } => ReadSet {
+                fields: CARD_TYPES,
+                ..ReadSet::default()
+            },
             DynamicNodeKind::Resolved { .. } => ReadSet::default(),
         }
     }
@@ -1722,8 +1729,12 @@ impl EvalNode {
 
     #[inline]
     fn reads(&self, seeds: &[Option<Arc<SourceSeed>>]) -> ReadSet {
-        self.plan(seeds)
-            .map_or_else(ReadSet::default, |plan| plan.reads)
+        match self {
+            Self::Dynamic(d) if self.plan(seeds).is_none() => d.reads(),
+            _ => self
+                .plan(seeds)
+                .map_or_else(ReadSet::default, |plan| plan.reads),
+        }
     }
 
     #[inline]
@@ -1816,6 +1827,12 @@ impl EvalNode {
         }
         (writes, grants_static)
     }
+}
+
+/// CR 205.3d: a subtype of a known category is gained only with a card type
+/// on that list; subtypes outside the table are unconstrained.
+fn subtype_fits_types(subtype: &str, types: &crate::state::card::CardTypeSet) -> bool {
+    subtype_category(subtype).is_none() || types.iter().any(|t| subtype_corresponds_to(subtype, *t))
 }
 
 fn is_land_type(subtype: &str) -> bool {
@@ -3741,6 +3758,18 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     operation,
                 } => {
                     if *part_layer == layer {
+                        // CR 613.8a: a subtype grant has no instruction
+                        // until a Layer 4 effect gives a matching type.
+                        if let Operation::Modify(Modification::AddSubtypes(types)) = operation {
+                            let target = d
+                                .source
+                                .permanent
+                                .expect("resolved layer node has permanent");
+                            let have = &self.view(target).types.types;
+                            if !types.iter().any(|s| subtype_fits_types(s, have)) {
+                                return start..out.len();
+                            }
+                        }
                         let value = match operation {
                             Operation::Control(player) => ResolvedValue::Control(*player),
                             Operation::Modify(Modification::SetBasePt { power, toughness }) => {
@@ -4635,6 +4664,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Modification::AddSubtypes(types) => {
                     let view = self.view(id);
+                    // CR 205.3d: only subtypes of a type the object has.
+                    let kept: Vec<String> = types
+                        .iter()
+                        .filter(|s| subtype_fits_types(s, &view.types.types))
+                        .cloned()
+                        .collect();
+                    let types = &kept;
                     let gained = if view.is_land() {
                         intrinsic_mana_ability(|name| {
                             types.iter().any(|subtype| subtype == name)

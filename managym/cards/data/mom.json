@@ -1,5 +1,36 @@
 [
   {
+    "key": "mom.breach_the_multiverse",
+    "scryfall_id": "daf51a76-7a57-4462-ae18-a19e817e49e5",
+    "name": "Breach the Multiverse",
+    "mana_cost": "{5}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "MillCards", "player": "EachPlayer", "count": 10},
+      {
+        "effect": "EachPlayerChooses",
+        "from": {
+          "select": "Matching",
+          "of": {"Zone": "Graveyard"},
+          "predicate": {"any_of": [{"card_type": "Creature"}, {"card_type": "Planeswalker"}]}
+        },
+        "own": true,
+        "chooser": "EachPlayer",
+        "by_you": true,
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature", "whose": {"controlled_by": "You"}}},
+        "modification": {"AddSubtypes": ["Phyrexian"]},
+        "duration": "Indefinite"
+      }
+    ],
+    "text_box": "Each player mills ten cards. For each player, choose a creature or planeswalker card in that player's graveyard. Put those cards onto the battlefield under your control. Then each creature you control becomes a Phyrexian in addition to its other types."
+  },
+  {
     "key": "mom.chrome_host_seedshark",
     "scryfall_id": "febaaeae-5c0d-45fa-8169-b27b4996f18e",
     "name": "Chrome Host Seedshark",
