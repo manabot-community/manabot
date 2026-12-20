@@ -233,12 +233,12 @@ impl Game {
                         PermanentRestriction::CantBlockAlone,
                         Restriction::CantBlockAlone,
                     ),
-                    (
-                        PermanentRestriction::CantTurnFaceUp,
-                        Restriction::CantTurnFaceUp,
-                    ),
                 ]
                 .into_iter()
+                .chain(self.state[permanent.object].is_face_down().then_some((
+                    PermanentRestriction::CantTurnFaceUp,
+                    Restriction::CantTurnFaceUp,
+                )))
                 .flat_map(|(kind, rule)| {
                     self.displayed_restriction_sources(id, rule)
                         .into_iter()
@@ -250,11 +250,6 @@ impl Game {
                         })
                 })
                 .collect();
-                // "As long as enchanted creature is face down" (Unable to
-                // Scream): the restriction means nothing while it is face up.
-                if !self.state[permanent.object].is_face_down() {
-                    restrictions.retain(|rule| rule.kind != PermanentRestriction::CantTurnFaceUp);
-                }
                 if self.required_defender(id).is_some()
                     && !restrictions
                         .iter()

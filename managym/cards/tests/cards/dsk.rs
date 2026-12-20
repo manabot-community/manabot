@@ -3046,6 +3046,51 @@ fn dissection_tools_attach_to_the_manifested_card_not_the_milled_one() {
 }
 
 #[test]
+fn unable_to_scream_shows_its_turn_up_restriction_only_on_face_down_creatures() {
+    use managym::state::game_object::Target;
+
+    for cloak in [false, true] {
+        let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre", "Hill Giant", "Pacifism"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let up = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let card = pin_top(&mut s, &["Gray Ogre"])[0];
+        let object = if cloak {
+            s.game_mut().cloak(card, PlayerId(0))
+        } else {
+            s.game_mut().manifest(card, PlayerId(0))
+        };
+        let down = s.game().lookup_current_permanent(object).unwrap();
+        for (name, host) in [
+            ("Pacifism", up),
+            ("Unable to Scream", up),
+            ("Unable to Scream", down),
+        ] {
+            s.set_player_mana_pool(0, "2WU");
+            let aura = move_to_hand(&mut s, name);
+            cast_card(&mut s, aura);
+            assert!(s.choose_target(Target::Permanent(host)));
+            settle(&mut s);
+        }
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let details = s.game().permanent_details(viewer);
+            for (host, kind, source) in [
+                (up, PermanentRestriction::CantAttackOrBlock, "Pacifism"),
+                (
+                    down,
+                    PermanentRestriction::CantTurnFaceUp,
+                    "Unable to Scream",
+                ),
+            ] {
+                let rules = &details[&permanent(&s, host).id.0].restrictions;
+                assert_eq!(rules.len(), 1);
+                assert_eq!(rules[0].kind, kind);
+                assert_eq!(rules[0].source.as_deref(), Some(source));
+            }
+        }
+    }
+}
+
+#[test]
 fn unable_to_scream_stops_a_manifest_from_turning_face_up_and_ends_with_the_aura() {
     use crate::support::{inspect::now, play::cast};
 
