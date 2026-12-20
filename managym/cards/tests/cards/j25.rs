@@ -412,4 +412,22 @@ mod anep {
             assert_eq!(in_exile, exiled, "exert={exert}");
         }
     }
+    /// CR 305.1, 117.1: the exile permission does not change timing: an exiled
+    /// land is playable in a main phase with an empty stack, not during combat.
+    #[test]
+    fn an_exiled_land_can_be_played_only_in_a_main_phase() {
+        use crate::support::{game::pin_top, inspect::can_play_land};
+        let mut s = five_color_setup(&[ANEP, "Forest", "Hill Giant"]);
+        let anep = s.force_permanent_on_battlefield(0, ANEP);
+        clear_summoning_sickness(&mut s, anep);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let top = pin_top(&mut s, &["Forest", "Hill Giant"]);
+        exert_attack(&mut s, anep, true);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        assert!(!can_play_land(&s, top[0]), "not during combat");
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(can_play_land(&s, top[0]), "in the second main phase");
+    }
+
 }

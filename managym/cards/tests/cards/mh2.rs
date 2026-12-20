@@ -4323,4 +4323,25 @@ mod asmoranomardicadaistinaculdacar {
         assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
     }
+    /// The target creature is the damage source, so its lifelink applies to the
+    /// damage it deals itself (CR 120.3f).
+    #[test]
+    fn the_targeted_creature_is_the_source_so_its_lifelink_applies() {
+        let mut s = five_color_setup(&[ASMO, "Unlucky Cabbage Merchant", "Vampire Nighthawk"]);
+        let asmo = s.force_permanent_on_battlefield(0, ASMO);
+        crate::support::game::clear_summoning_sickness(&mut s, asmo);
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        let nighthawk = s.force_permanent_on_battlefield(1, "Vampire Nighthawk");
+        activate(&mut s, asmo, 0);
+        assert!(s.choose_target(Target::Permanent(nighthawk)));
+        for food in s.battlefield_permanents_named(0, "Food Token") {
+            let card = s.game().state.permanents[food].as_ref().unwrap().object;
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Vampire Nighthawk").is_empty());
+        s.assert_life(1, 20 + 6);
+    }
+
 }

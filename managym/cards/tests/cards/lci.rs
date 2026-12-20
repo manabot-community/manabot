@@ -1949,6 +1949,49 @@ fn kutzil_reads_base_power_after_layer_7b_but_before_layer_7c() {
     assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 1);
 }
 
+/// CR 604.3, 208.4: a characteristic-defining power is part of base power,
+/// so Tarmogoyf at 1 power is not "greater than its base power".
+#[test]
+fn kutzil_treats_a_characteristic_defining_power_as_base_power() {
+    use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Tarmogoyf", "Gray Ogre"]);
+    let kutzil = s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    let goyf = s.force_permanent_on_battlefield(0, "Tarmogoyf");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, kutzil);
+    clear_summoning_sickness(&mut s, goyf);
+    assert_eq!(s.game().characteristics(goyf).power, 1);
+    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, goyf]), 0);
+}
+
+/// A base 0/0 creature whose bonus raises its power has power greater than
+/// its base power, so it draws.
+#[test]
+fn kutzil_counts_a_zero_base_creature_whose_bonus_raises_its_power() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetBasePt {
+            power: Some(0),
+            toughness: Some(0),
+        },
+    );
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 2,
+        },
+    );
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 1);
+}
+
 mod anim_pakal {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
@@ -1986,4 +2029,29 @@ mod anim_pakal {
         assert_eq!(counters(&s, pakal), 1);
         assert_eq!(s.battlefield_permanents_named(0, GNOME).len(), 1);
     }
+    /// CR 608.2h: with Pakal gone, the trigger uses the counters it last had.
+    #[test]
+    fn gnomes_use_last_known_counters_when_pakal_left_before_the_trigger_resolved() {
+        let mut s = five_color_setup(&[PAKAL, "Gray Ogre"]);
+        let pakal = s.force_permanent_on_battlefield(0, PAKAL);
+        crate::support::game::set_counters(
+            &mut s,
+            pakal,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            2,
+        );
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        let pakal_object = s.game().state.permanents[pakal].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, pakal_object, managym::state::zone::ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, GNOME).len(),
+            2,
+            "two counters when it was last on the battlefield"
+        );
+    }
+
 }

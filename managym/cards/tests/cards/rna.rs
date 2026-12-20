@@ -910,4 +910,20 @@ mod judith {
             "one ping each for Judith and the Ogre"
         );
     }
+    /// CR 704.3: state-based actions are checked together before any trigger is
+    /// put on the stack, so the player at 0 life loses before Judith triggers.
+    #[test]
+    fn losing_at_zero_life_happens_before_judiths_trigger_goes_on_the_stack() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre", "Arc Trail"]);
+        s.force_permanent_on_battlefield(0, JUDITH);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.players[0].life = 1;
+        cast(&mut s, "Arc Trail");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+        settle(&mut s);
+        assert!(s.game().is_game_over());
+        assert_eq!(s.life(1), 20, "Judith's ping never happened");
+    }
+
 }
