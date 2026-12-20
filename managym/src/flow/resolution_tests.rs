@@ -2148,6 +2148,7 @@ fn hidden_selection_known_capture_pins_the_exact_copy_after_control_expires() {
         controller: viewer,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     let original = root.state.delayed_triggers[0].remembered[0].object;
     let mut frame = super::EffectFrame::new(player, Vec::new());
@@ -12651,6 +12652,63 @@ fn inline_mana_split_commits_the_complete_replaced_output_once() {
     let mut expected = Mana::parse("UU");
     expected.mana[Color::Green as usize] = 22;
     assert_eq!(game.state.players[0].mana_pool.mana(), &expected);
+}
+
+/// CR 726.2: "you're the monarch" / "an opponent is the monarch" / "there is a
+/// monarch" read the crown relative to the ability's controller, and the
+/// crown changing invalidates cached layer state.
+#[test]
+fn monarch_condition_reads_the_crown_relative_to_the_controller() {
+    let (me, them) = (PlayerId(0), PlayerId(1));
+    let (mut game, _, _) = fixture(me);
+    let holds = |game: &Game, who: Actor| {
+        game.check_condition(&crate::state::ability::Condition::Monarch { who }, me, None)
+    };
+    for who in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
+        assert!(!holds(&game, who), "no monarch yet: {who:?}");
+    }
+    game.become_monarch(me);
+    assert!(holds(&game, Actor::You));
+    assert!(!holds(&game, Actor::Opponent));
+    assert!(holds(&game, Actor::AnyPlayer));
+    let revision = game.state.revisions();
+    game.become_monarch(them);
+    assert!(!holds(&game, Actor::You));
+    assert!(holds(&game, Actor::Opponent));
+    assert!(holds(&game, Actor::AnyPlayer));
+    assert_ne!(
+        game.state.revisions(),
+        revision,
+        "crown change must invalidate layers"
+    );
+}
+
+/// CR 613 / 726.2: a layer-4 static gated on the crown follows
+/// `become_monarch`, for whoever holds it.
+#[test]
+fn monarch_condition_gates_a_static_layer_effect_as_the_crown_moves() {
+    use crate::state::{
+        ability::Condition,
+        card::{StaticAbility, StaticScope},
+    };
+    let (me, them) = (PlayerId(0), PlayerId(1));
+    let (mut game, _, _) = fixture(me);
+    let source = game
+        .scenario_force_battlefield(me, "Mountain", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::Monarch { who: Actor::You }),
+        vec![Modification::AddTypes(vec![CardType::Artifact])],
+    )];
+    assert!(!game.characteristics(source).types.is_artifact());
+    game.become_monarch(me);
+    assert!(game.characteristics(source).types.is_artifact());
+    game.become_monarch(them);
+    assert!(!game.characteristics(source).types.is_artifact());
+    game.become_monarch(me);
+    assert!(game.characteristics(source).types.is_artifact());
 }
 
 #[test]

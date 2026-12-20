@@ -1441,6 +1441,12 @@ pub enum Condition {
     SpellManaFrom(CardPredicate),
     /// CR 702.62b: this card is suspended.
     SourceSuspended,
+    /// "if you're the monarch" / "if an opponent is the monarch" (CR 726.1):
+    /// the one monarch, if any, is a player `who` selects relative to the
+    /// controller.
+    Monarch {
+        who: Actor,
+    },
 }
 
 /// "You've cast" serializes as its predicate alone, so definitions keep their
@@ -1987,6 +1993,7 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
+            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
@@ -2092,6 +2099,7 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
+            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
@@ -5479,6 +5487,11 @@ pub enum Effect {
     ControlPlayer {
         player: PlayerSelector,
         duration: PlayerControlDuration,
+        /// "That player takes an extra turn after this one" (CR 500.7): the
+        /// controlled player's extra turn is queued when the control begins.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        extra_turn_after: bool,
     },
     /// "Transform [what]" (CR 701.27): each selected permanent turns over and
     /// stays the same object (CR 701.27a). Nothing happens to a permanent that
@@ -7242,7 +7255,7 @@ impl ObjectSelector {
             Self::Chosen { clause, except } => {
                 Needs::FRAME.union(exclusion(except)).union(clause.needs())
             }
-            Self::ExiledWithSource => Needs::FRAME.union(Needs::SOURCE),
+            Self::ExiledWithSource => Needs::SOURCE,
             Self::Stack { .. } => Needs::FRAME,
             Self::Target(_)
             | Self::ClauseTarget(_)
@@ -10676,6 +10689,7 @@ mod tests {
             Effect::ControlPlayer {
                 player: target.clone(),
                 duration: PlayerControlDuration::NextTurn,
+                extra_turn_after: false,
             },
             Effect::EachPlayerChooses {
                 by_you: false,
@@ -10706,6 +10720,7 @@ mod tests {
         let triggering = Effect::ControlPlayer {
             player: PlayerSelector::TriggeringPlayer,
             duration: PlayerControlDuration::NextTurn,
+            extra_turn_after: false,
         };
         assert!(triggering.declared_target().is_none());
         assert!(triggering.reads(ContextRead::TriggeringEventValue));

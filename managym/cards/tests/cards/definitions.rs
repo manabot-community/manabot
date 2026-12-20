@@ -267,7 +267,8 @@ fn walk_values(
                     }
                     ("Continuous", "modifications") => {
                         if fields.get("characteristic_defining") == Some(&Value::Bool(true)) {
-                            Needs::AFFECTED
+                            // A CDA is its own source in every zone (CR 604.3).
+                            Needs::SOURCE.union(Needs::AFFECTED)
                         } else {
                             bindings.union(Needs::AFFECTED)
                         }

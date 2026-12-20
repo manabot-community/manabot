@@ -1499,6 +1499,13 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::CompletedDungeon => "you've completed a dungeon".into(),
         Condition::HasEnduringStory => "you have an enduring story".into(),
         Condition::HasCitysBlessing => "you have the city's blessing".into(),
+        Condition::Monarch { who: Actor::You } => "you are the monarch".into(),
+        Condition::Monarch {
+            who: Actor::Opponent,
+        } => "an opponent is the monarch".into(),
+        Condition::Monarch {
+            who: Actor::AnyPlayer,
+        } => "a player is the monarch".into(),
         Condition::HasMaxSpeed => "your speed is 4".into(),
         Condition::DayNight(DayNight::Day) => "it's day".into(),
         Condition::DayNight(DayNight::Night) => "it's night".into(),
@@ -4725,10 +4732,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Transform { what, may } => format!("{}ransform {}", if *may { "You may t" } else { "T" }, selector_description(triggering, what)),
         SetDayNight(DayNight::Day) => "It becomes day".into(),
         SetDayNight(DayNight::Night) => "It becomes night".into(),
-        ControlPlayer { player, duration } => format!("You control {} during their next {}", player_description(triggering, player), match duration {
+        ControlPlayer { player, duration, extra_turn_after } => format!("You control {} during their next {}{}", player_description(triggering, player), match duration {
             crate::state::ability::PlayerControlDuration::NextCombat => "combat phase",
             crate::state::ability::PlayerControlDuration::NextTurn => "turn",
-        }),
+        }, if *extra_turn_after { ". After that turn, that player takes an extra turn" } else { "" }),
         TakeExtraTurn { who, during } => {
             let turn = if who.is_you() {
                 "Take an extra turn after this one".to_string()

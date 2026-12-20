@@ -2996,7 +2996,8 @@ can skip. After cleanup and expiring player control end, a tapped Vault offers i
 controller a choice before each ordinary or extra turn (`ProposedEvent::BeginTurn`).
 Declining starts the turn with the Vault tapped. Accepting skips the turn
 without advancing turn counters, running `ExtraTurn.during`, or starting
-`PlayerControlDuration::NextTurn` (CR 614.10a).
+`PlayerControlDuration::NextTurn` (or queueing its `extra_turn_after`
+compensating turn; CR 614.10a, [Player control](#player-control)).
 
 The next turn that actually begins runs queued `then` actions in skip order,
 before extra-turn instructions or untap step actions (CR 614.10b). Each untap
@@ -3406,6 +3407,35 @@ gets no counters and triggers nothing.
   announced `X` from `BecomesMonstrous`, regardless of counters placed.
   At zero there are no targets. Each legal target takes its original share
   and deals damage equal to its own power back to Polukranos.
+
+### Player control
+
+`Effect::ControlPlayer` delegates decisions during the target's next combat
+phase (`NextCombat`) or turn (`NextTurn`). The target stays active and spends
+their own resources. The controller sees the target's permitted in-game
+information, including their hand and face-down cards, but never their
+sideboard. When control ends, inspection ends and learned card names remain.
+
+[Emrakul, the Promised End](../managym/cards/data/emn.json) sets
+`extra_turn_after: true` on its cast trigger. Countering the spell leaves the
+trigger on the stack. Once it resolves, the schedule follows three rules.
+
+- Skipped turns leave the control pending. At the target's next actual
+  untap step, each starting control clears its flag and pushes one ordinary
+  `ExtraTurn::plain` if the flag was set. The newest active control chooses,
+  even when several controls grant extra turns.
+- The stack runs newest first (CR 500.7). The compensating turn precedes
+  older extra turns and follows any created during the controlled turn.
+  It can itself be skipped.
+- Cleanup removes only active turn controls. A new control created during
+  that turn can therefore apply to the compensating turn.
+
+Card definitions, canonical state and `PlayerControlView` omit
+`extra_turn_after` when false. Continuation kind 13 encodes combat as 1
+and turn as 2, adding 4 for a pending extra turn. Emrakul's value drops
+from 6 to 2 at untap, when both `PolicyInput` layouts start reporting the
+scheduled turn through `TextTerm::ExtraTurn`.
+
 
 ### The Ring tempts you
 

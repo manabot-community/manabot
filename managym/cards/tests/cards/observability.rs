@@ -1649,6 +1649,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::ControlPlayer {
             player: PlayerSelector::target(TargetSpec::opponent()),
             duration: managym::state::ability::PlayerControlDuration::NextCombat,
+            extra_turn_after: false,
         },
         Effect::take_extra_turn(),
         Effect::BecomeMonarch {
@@ -2194,6 +2195,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::YourTurn => "Condition::YourTurn",
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::HasCitysBlessing => "Condition::HasCitysBlessing",
+        Condition::Monarch { .. } => "Condition::Monarch",
         Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
         Condition::CompletedDungeon => "Condition::CompletedDungeon",
         Condition::DayNight(_) => "Condition::DayNight",
@@ -2271,6 +2273,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::YourTurn,
         Condition::HasEnduringStory,
         Condition::HasCitysBlessing,
+        Condition::Monarch { who: Actor::You },
         Condition::HasMaxSpeed,
         Condition::CompletedDungeon,
         Condition::DayNight(DayNight::Day),
@@ -6896,6 +6899,7 @@ fn secret_of_bloodbending_control_reaches_tokens_and_continuation_frames() {
         controller: PlayerId(0),
         duration: PlayerControlDuration::NextCombat,
         active: false,
+        extra_turn_after: false,
     });
     let pending = observe(&s, 0).continuation;
     assert_ne!(pending, baseline);

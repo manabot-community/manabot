@@ -168,6 +168,9 @@ pub struct PlayerControl {
     pub controller: PlayerId,
     pub duration: PlayerControlDuration,
     pub active: bool,
+    /// Moves to the extra-turn schedule when this interval begins (CR 500.7).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub extra_turn_after: bool,
 }
 
 /// What one player has done this turn, for conditions that read turn history
@@ -1261,9 +1264,16 @@ impl TurnState {
                         PlayerControlDuration::NextTurn => StepKind::Untap,
                     }
         };
-        if self.player_controls.iter().any(begins) {
-            for control in self.player_controls.make_mut() {
-                control.active |= begins(control);
+        if !self.player_controls.iter().any(begins) {
+            return;
+        }
+        for control in self.player_controls.make_mut() {
+            if !begins(control) {
+                continue;
+            }
+            control.active = true;
+            if std::mem::take(&mut control.extra_turn_after) {
+                self.extra_turns.push(ExtraTurn::plain(control.player));
             }
         }
     }
@@ -1532,6 +1542,25 @@ mod schedule_tests {
         turn.extra_turns.push(ExtraTurn::plain(PlayerId(1)));
         turn.skip_next_turn();
         assert_eq!(turn.extra_turns_begun, [0, 0]);
+    }
+
+    #[test]
+    fn only_pending_controls_serialize_the_promised_turn() {
+        let mut turn = TurnState::new(PlayerId(1));
+        turn.player_controls.push(PlayerControl {
+            player: PlayerId(1),
+            controller: PlayerId(0),
+            duration: PlayerControlDuration::NextTurn,
+            active: false,
+            extra_turn_after: true,
+        });
+        let serialized = |turn: &TurnState| serde_json::to_value(&turn.player_controls[0]).unwrap();
+        assert_eq!(serialized(&turn)["extra_turn_after"], true);
+
+        turn.start_control_interval();
+        assert!(turn.player_controls[0].active);
+        assert!(serialized(&turn).get("extra_turn_after").is_none());
+        assert_eq!(turn.extra_turns.len(), 1);
     }
 
     #[test]

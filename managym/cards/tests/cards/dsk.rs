@@ -2702,6 +2702,28 @@ fn ghost_vacuum_hunter_draws_preserve_spirits_and_update_maro() {
     }
 }
 
+/// Splitskin Doll draws, then discards unless you control another creature
+/// with power 2 or less; the Doll does not count itself.
+#[test]
+fn splitskin_doll_discards_unless_another_small_creature() {
+    use crate::support::{
+        game::{enters_battlefield_with_triggers, five_color_setup},
+        inspect::hand,
+        play::settle,
+    };
+    for (other, net) in [(None, 0), (Some("Gray Ogre"), 1), (Some("Hill Giant"), 0)] {
+        let mut s = five_color_setup(&["Splitskin Doll", "Gray Ogre", "Hill Giant"]);
+        if let Some(name) = other {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        let before = hand(&s, 0).len() as i32;
+        enters_battlefield_with_triggers(&mut s, 0, "Splitskin Doll");
+        crate::support::play::stack_departures(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len() as i32 - before, net, "{other:?}");
+    }
+}
+
 #[allow(unused_imports)]
 mod exorcise_tests {
     use crate::support::{
@@ -2738,6 +2760,27 @@ mod exorcise_tests {
         resolve_everything(&mut s);
         assert!(s.battlefield_permanents_named(1, "Siege Rhino").is_empty());
     }
+}
+
+/// Splitskin Doll's draw and conditional discard are one resolution: after
+/// the draw, the next decision is the discard itself, with the trigger still
+/// on the stack and no priority window in between (ruling 2024-09-20).
+#[test]
+fn splitskin_doll_discard_follows_the_draw_without_priority() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        inspect::hand,
+        play::{resolve_top, stack_departures},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Splitskin Doll"]);
+    let before = hand(&s, 0).len();
+    enters_battlefield_with_triggers(&mut s, 0, "Splitskin Doll");
+    stack_departures(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "the draw has happened");
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert!(!s.game().state.stack_objects.is_empty());
 }
 
 const TOBY: &str = "Toby, Beastie Befriender";

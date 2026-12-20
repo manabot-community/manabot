@@ -32,6 +32,22 @@
     "text_box": "{1}{W}: Return target artifact card with mana value 1 or less from your graveyard to your hand."
   },
   {
+    "key": "5dn.crucible_of_worlds",
+    "scryfall_id": "312a6058-de08-487d-95bd-b3c56807fdd6",
+    "name": "Crucible of Worlds",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      }
+    ],
+    "text_box": "You may play lands from your graveyard."
+  },
+  {
     "key": "5dn.eternal_witness",
     "scryfall_id": "c7e10ca7-1e5d-4224-82cf-798a4d436d72",
     "name": "Eternal Witness",

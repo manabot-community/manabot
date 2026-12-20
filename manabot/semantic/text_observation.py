@@ -1076,9 +1076,12 @@ class _Renderer:
                 else "unavailable player"
             )
             if relation.kind == 13:
-                duration = "combat phase" if relation.decision == 1 else "turn"
+                duration = "combat phase" if relation.decision & 3 == 1 else "turn"
                 interval = "this" if relation.mode == 1 else "their next"
-                details.append(f"controls {player} during {interval} {duration}")
+                text = f"controls {player} during {interval} {duration}"
+                if relation.decision & 4:
+                    text += "; after that turn, that player takes an extra turn"
+                details.append(text)
             else:
                 details.append(f"chooses for {player} using that player's resources")
         elif relation.kind == 12:
