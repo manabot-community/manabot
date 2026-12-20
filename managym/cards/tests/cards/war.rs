@@ -2471,6 +2471,28 @@ fn feather_exiles_a_multi_target_spell_if_one_target_is_your_creature() {
     assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Hand));
 }
 
+/// Feather's replacement effect and delayed trigger are set up as the spell
+/// is cast (CR 603.7a, 608.2n): Feather leaving before the spell resolves
+/// changes neither.
+#[test]
+fn feather_leaving_before_the_spell_resolves_still_exiles_and_returns_it() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Arc Trail"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let arc = force_new_card_in_hand(&mut s, 0, "Arc Trail");
+    cast_card(&mut s, arc);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
+    move_card(&mut s, feather_object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Hand));
+}
+
 mod niv_mizzet_reborn {
     use crate::support::{
         game::{five_color_setup, pin_library_top},

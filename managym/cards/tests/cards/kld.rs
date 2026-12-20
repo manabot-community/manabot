@@ -2477,4 +2477,51 @@ mod gonti_lord_of_luxury {
         assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
         assert!(!can_play_land(&s, top[0]));
     }
+
+    /// Exile the opponent's top Hill Giant face down with Gonti and return the
+    /// scenario, the exiled card and Gonti's permanent.
+    fn exiled_hill_giant() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Gonti, Lord of Luxury", "Hill Giant"]);
+        let top = pin_library_top(&mut s, 1, &["Hill Giant", "Forest", "Forest", "Forest"]);
+        enter_until_target(&mut s, "Gonti, Lord of Luxury");
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        let gonti = s.battlefield_permanents_named(0, "Gonti, Lord of Luxury")[0];
+        (s, top[0], gonti)
+    }
+
+    /// Gonti grants permission to cast, not to ignore timing: a creature
+    /// without flash is castable in the main phase only.
+    #[test]
+    fn the_exiled_creature_still_needs_a_main_phase_to_be_cast() {
+        use crate::support::play::castable;
+        let (mut s, card, _) = exiled_hill_giant();
+        s.set_player_mana_pool(0, "BBBB");
+        assert!(castable(&mut s, card), "castable in the main phase");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "BBBB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!castable(&mut s, card), "not at beginning of combat");
+    }
+
+    /// The permission belongs to the player who exiled the card, not to Gonti.
+    #[test]
+    fn the_exiled_card_stays_castable_after_gonti_leaves() {
+        use crate::support::play::castable;
+        let (mut s, card, gonti) = exiled_hill_giant();
+        let gonti_object = s.game().state.permanents[gonti].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, gonti_object, ZoneType::Graveyard);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "BBBB");
+        assert!(castable(&mut s, card));
+        cast_card(&mut s, card);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
 }

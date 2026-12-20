@@ -35,6 +35,21 @@ mod voq_torchbearer {
         );
     }
 
+    /// Voq enters as the chosen card, so its "when this enters" ability works.
+    #[test]
+    fn the_copied_creatures_enter_trigger_fires() {
+        let mut s = five_color_setup(&[VOQ, "Wall of Omens"]);
+        let wall = plant_in_graveyard(&mut s, 1, "Wall of Omens");
+        s.set_player_mana_pool(0, "3B");
+        cast(&mut s, VOQ);
+        resolve_top(&mut s);
+        let before = crate::support::inspect::hand(&s, 0).len();
+        assert!(s.choose_target(managym::state::game_object::Target::GraveyardCard(wall)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Wall of Omens").len(), 1);
+        assert_eq!(crate::support::inspect::hand(&s, 0).len(), before + 1);
+    }
+
     #[test]
     fn declining_keeps_the_printed_four_three() {
         let mut s = five_color_setup(&[VOQ, "Craw Wurm"]);

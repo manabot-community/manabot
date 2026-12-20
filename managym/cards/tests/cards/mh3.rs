@@ -6203,6 +6203,18 @@ mod eladamri_korvecdal {
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     }
 
+    /// CR 305.9: a land creature is played, never cast, so Eladamri's
+    /// "cast creature spells" permission does not reach it.
+    #[test]
+    fn a_land_creature_on_top_cannot_be_played_with_eladamri() {
+        let mut s = five_color_setup(&[ELADAMRI, "Dryad Arbor"]);
+        s.force_permanent_on_battlefield(0, ELADAMRI);
+        let top = pin_top(&mut s, &["Dryad Arbor"]);
+        s.set_player_mana_pool(0, "G");
+        assert!(!castable(&mut s, top[0]));
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+
     /// Taps Eladamri and two other creatures, then reveals the pinned top
     /// card (the second mode) and reports where it ended up.
     fn reveal_top(top_card: &str) -> Option<ZoneType> {

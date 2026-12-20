@@ -4150,6 +4150,19 @@ mod lumra_bellow_of_the_woods {
         let c = s.game().characteristics(lumra);
         assert_eq!((c.power, c.toughness), (7, 7));
     }
+
+    /// CR 604.3: a characteristic-defining ability works in every zone.
+    #[test]
+    fn its_power_and_toughness_count_lands_while_in_hand_and_graveyard() {
+        let mut s = five_color_setup(&[LUMRA, LUMRA]);
+        force_lands(&mut s, 0, "Island", 3);
+        let in_hand = crate::support::game::force_new_card_in_hand(&mut s, 0, LUMRA);
+        let in_graveyard = plant_in_graveyard(&mut s, 0, LUMRA);
+        assert_eq!(s.game().object_pt(in_hand), (3, 3));
+        assert_eq!(s.game().object_pt(in_graveyard), (3, 3));
+        force_lands(&mut s, 0, "Forest", 1);
+        assert_eq!(s.game().object_pt(in_hand), (4, 4));
+    }
 }
 
 mod dragonhawk_fates_tempest {

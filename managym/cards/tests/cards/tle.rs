@@ -1878,6 +1878,26 @@ mod katara_waterbending_master {
         assert_eq!(experience(&s), 1);
     }
 
+    #[test]
+    fn experience_stays_on_the_player_after_katara_dies() {
+        let mut s = five_color_setup(&[KATARA, "Lightning Bolt"]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        while s.action_space().player != Some(PlayerId(0))
+            || s.action_space().kind != ActionSpaceKind::Priority
+        {
+            s.advance_default_action();
+        }
+        s.set_player_mana_pool(0, "R");
+        cast_bolt_at_opponent(&mut s);
+        assert_eq!(experience(&s), 1);
+        let katara_object = s.game().state.permanents[katara].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, katara_object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, KATARA).is_empty());
+        assert_eq!(experience(&s), 1, "the counter belongs to the player");
+    }
+
     fn attack_and_answer(s: &mut Scenario, katara: PermanentId, accept: bool) {
         clear_summoning_sickness(s, katara);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
