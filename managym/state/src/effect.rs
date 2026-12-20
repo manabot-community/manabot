@@ -28,7 +28,7 @@ use super::{
     },
     cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, Timestamp},
-    mana::{Color, Colors},
+    mana::{Color, Colors, ManaCost},
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
@@ -237,6 +237,16 @@ pub enum Modification<N = i32> {
     /// other than the effect's controller if able. Applied to both players, it
     /// binds creatures that enter later; it does not goad.
     EachCreatureAttacksAndAvoidsController,
+    /// Rules effect on a player's creatures (CR 508.1d, 611.2c): each
+    /// creature the affected player controls attacks each combat if able. It
+    /// binds creatures that enter later and, unlike a requirement, never
+    /// obliges paying an attack cost.
+    CreaturesAttackEachCombat,
+    /// Rules effect on the affected player (CR 508.1d, 508.1h, 611.2c):
+    /// creatures can't attack that player unless their controller pays this
+    /// cost for each of them. Never taxes attacks on their planeswalkers or
+    /// battles (CR 506.2).
+    AttackTax(ManaCost),
     /// One more land play for the affected player (CR 305.2).
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
@@ -437,6 +447,8 @@ impl<N> Modification<N> {
             | Self::NothingCanBeCountered
             | Self::AttackRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
+            | Self::CreaturesAttackEachCombat
+            | Self::AttackTax(_)
             | Self::AdditionalLandPlay
             | Self::UnlimitedLandPlays
             | Self::LoyaltyAtInstantSpeed(_)
@@ -538,6 +550,8 @@ impl<N> Modification<N> {
             | Self::NothingCanBeCountered
             | Self::AttackRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
+            | Self::CreaturesAttackEachCombat
+            | Self::AttackTax(_)
             | Self::AdditionalLandPlay
             | Self::UnlimitedLandPlays
             | Self::LoyaltyAtInstantSpeed(_)
@@ -696,6 +710,8 @@ impl<N> Modification<N> {
             Self::EachCreatureAttacksAndAvoidsController => {
                 Modification::EachCreatureAttacksAndAvoidsController
             }
+            Self::CreaturesAttackEachCombat => Modification::CreaturesAttackEachCombat,
+            Self::AttackTax(cost) => Modification::AttackTax(cost.clone()),
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
             Self::NextSpellHasStorm(p) => Modification::NextSpellHasStorm(p.clone()),
@@ -1385,6 +1401,7 @@ struct EffectRecordsInner {
     has_additional_trigger: bool,
     has_copy: bool,
     has_attack_requirement: bool,
+    has_attack_tax: bool,
     has_card_ability: bool,
     has_replacement: bool,
     /// A prevention shield watches one exact damage source (CR 615.12).
@@ -1424,7 +1441,10 @@ impl EffectRecordsInner {
         }
         match record.modification {
             Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
-            Modification::AttackRequirement(_) => self.has_attack_requirement = true,
+            Modification::AttackRequirement(_) | Modification::CreaturesAttackEachCombat => {
+                self.has_attack_requirement = true
+            }
+            Modification::AttackTax(_) => self.has_attack_tax = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::GrantActivated(ref ability)
                 if ability.zone != ActivationZone::Battlefield =>
@@ -1479,6 +1499,7 @@ impl EffectRecordsInner {
         self.has_additional_trigger = false;
         self.has_copy = false;
         self.has_attack_requirement = false;
+        self.has_attack_tax = false;
         self.has_card_ability = false;
         self.has_replacement = false;
         self.has_exact_damage_source = false;
@@ -1587,6 +1608,13 @@ impl EffectRecords {
         self.inner
             .as_deref()
             .is_some_and(|inner| inner.has_card_ability)
+    }
+
+    #[inline]
+    pub fn has_attack_tax(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_attack_tax)
     }
 
     #[inline]

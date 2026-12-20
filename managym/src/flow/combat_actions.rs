@@ -367,14 +367,30 @@ impl Game {
     /// sum of the attack taxes the defending player's permanents impose
     /// (CR 508.1d), `None` when attacking it is free. Planeswalkers and
     /// battles are never taxed by "can't attack you" (CR 506.2).
+    /// Whether a permanent's static or a player effect may tax attacks.
+    fn may_have_attack_tax(&self) -> bool {
+        self.may_have_board_feature(BoardFeature::AttackTax) || self.state.effects.has_attack_tax()
+    }
+
     pub(crate) fn attack_tax(&self, target: AttackTarget) -> Option<ManaCost> {
         let AttackTarget::Player(defender) = target else {
             return None;
         };
-        if !self.may_have_board_feature(BoardFeature::AttackTax) {
+        if !self.may_have_attack_tax() {
             return None;
         }
         let mut total: Option<ManaCost> = None;
+        if self.state.effects.has_attack_tax() {
+            for effect in self.player_effects(defender) {
+                if let crate::state::effect::Modification::AttackTax(cost) = &effect.modification {
+                    total = Some(
+                        total
+                            .as_ref()
+                            .map_or_else(|| cost.clone(), |t| t.plus(cost)),
+                    );
+                }
+            }
+        }
         let _ = self.try_for_each_functioning_static(Some(defender), |source, ability| {
             if let StaticAbility::AttackTax { cost, condition } = ability {
                 if condition.as_ref().is_none_or(|condition| {
@@ -403,7 +419,7 @@ impl Game {
     /// attacked for free.
     fn untaxed_attack_exists(&self) -> bool {
         let active = self.active_player();
-        !self.may_have_board_feature(BoardFeature::AttackTax)
+        !self.may_have_attack_tax()
             || self
                 .declaration_targets(active)
                 .any(|target| self.attack_tax(target).is_none())
@@ -414,7 +430,7 @@ impl Game {
     pub(crate) fn declared_attack_tax(&self) -> Option<ManaCost> {
         let combat = self.state.combat.as_ref()?;
         let declared = &combat.attack_targets[combat.already_attacking..];
-        if declared.is_empty() || !self.may_have_board_feature(BoardFeature::AttackTax) {
+        if declared.is_empty() || !self.may_have_attack_tax() {
             return None;
         }
         declared
@@ -448,7 +464,7 @@ impl Game {
         if !self.attack_permitted(attacker, target) {
             return false;
         }
-        if !self.may_have_board_feature(BoardFeature::AttackTax) {
+        if !self.may_have_attack_tax() {
             return true;
         }
         let owed = match (self.declared_attack_tax(), self.attack_tax(target)) {
@@ -487,9 +503,7 @@ impl Game {
         let Some(combat) = &self.state.combat else {
             return false;
         };
-        if combat.attackers_to_declare.is_empty()
-            || !self.may_have_board_feature(BoardFeature::AttackTax)
-        {
+        if combat.attackers_to_declare.is_empty() || !self.may_have_attack_tax() {
             return false;
         }
         let declared = &combat.attack_targets[combat.already_attacking..];

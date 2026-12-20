@@ -963,6 +963,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             Firebending, SetBasePt, SetLoyalty, ModifyPt, Saddled, LoseKeywords,
             KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, SourcesDamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
+            CreaturesAttackEachCombat, AttackTax,
             AdditionalLandPlay,
             UnlimitedLandPlays,
             NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,

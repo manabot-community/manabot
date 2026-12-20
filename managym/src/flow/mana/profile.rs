@@ -427,6 +427,8 @@ impl BoardArithmeticProfile {
             | NothingCanBeCountered
             | AttackRequirement(_)
             | EachCreatureAttacksAndAvoidsController
+            | CreaturesAttackEachCombat
+            | AttackTax(_)
             | AdditionalLandPlay
             | UnlimitedLandPlays
             | LoyaltyAtInstantSpeed(_)

@@ -681,6 +681,8 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "EachCreatureAttacksAndAvoidsController": (
             "each creature attacks a player other than the effect's controller if able"
         ),
+        "CreaturesAttackEachCombat": "creatures attack each combat if able",
+        "AttackTax": "creatures can't attack unless their controller pays the attack cost",
         "CantActivateAbilities": "its activated abilities can't be activated",
         "CantActivateNonmanaAbilities": "its nonmana abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",

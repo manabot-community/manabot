@@ -2998,12 +2998,23 @@ impl Game {
         self.has_restriction(attacker, Restriction::AttacksEachCombat)
             || self.required_defender(attacker).is_some()
             || self.attack_requirement_sources(attacker).next().is_some()
+            || self.creatures_attack_each_combat(attacker)
+    }
+
+    /// CR 508.1d, 611.2c: a resolved effect makes the controller's creatures
+    /// attack each combat if able, including ones that enter later.
+    fn creatures_attack_each_combat(&self, attacker: PermanentId) -> bool {
+        self.state.effects.has_attack_requirement()
+            && self
+                .player_effects(self.live_permanent(attacker).controller)
+                .any(|effect| effect.modification == Modification::CreaturesAttackEachCombat)
     }
 
     /// CR 508.1d: satisfy as many requirements as possible without forcing
     /// payment. A required player also satisfies "attacks each combat".
     pub(super) fn attack_requirement(&self, attacker: PermanentId) -> AttackObligation {
-        let mut any = self.has_restriction(attacker, Restriction::AttacksEachCombat);
+        let mut any = self.has_restriction(attacker, Restriction::AttacksEachCombat)
+            || self.creatures_attack_each_combat(attacker);
         let free =
             |target| self.attack_permitted(attacker, target) && self.attack_tax(target).is_none();
         if let Some(target) = self.required_defender(attacker) {

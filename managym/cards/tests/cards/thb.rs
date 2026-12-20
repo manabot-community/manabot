@@ -1039,3 +1039,133 @@ fn thassas_oracle_counts_a_blue_aura_you_control_on_an_opponents_permanent() {
     settle(&mut s);
     assert!(s.game().is_game_over(), "devotion 3 reaches library size 3");
 }
+
+mod the_akroan_war {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, set_counters,
+        },
+        inspect::{card_of, permanent_of},
+        play::{attack_offers, reach_chapter, resolve_everything, resolve_top, settle, tap},
+    };
+    use managym::{
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    #[test]
+    fn chapter_one_steals_only_while_the_saga_remains() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[ogre].as_ref().unwrap().controller,
+            PlayerId(0)
+        );
+    }
+
+    #[test]
+    fn chapter_two_forces_the_opponents_creatures_including_later_arrivals_until_my_next_turn() {
+        let mut s = five_color_unfunded_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        reach_chapter(&mut s, war, 2);
+        resolve_top(&mut s);
+        let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, late);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert_eq!(
+            attack_offers(&s),
+            vec![Some(AttackTarget::Player(PlayerId(0)))],
+            "no decline is offered"
+        );
+
+        let mut s = five_color_unfunded_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        reach_chapter(&mut s, war, 2);
+        resolve_top(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert_eq!(attack_offers(&s).len(), 2, "free again after my turn began");
+    }
+
+    /// CR 508.1d: a requirement never obliges paying an attack cost.
+    #[test]
+    fn an_attack_tax_excuses_the_requirement_unless_a_planeswalker_can_be_attacked_free() {
+        let mut s = five_color_unfunded_setup(&[
+            "Lightning Bolt",
+            "Chandra, Chill of Compliance",
+            "The Akroan War",
+            "Summon: Yojimbo",
+            "Gray Ogre",
+            "Plains",
+        ]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let yojimbo = s.force_permanent_on_battlefield(0, "Summon: Yojimbo");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.force_permanent_on_battlefield(1, "Plains");
+        s.force_permanent_on_battlefield(1, "Plains");
+        reach_chapter(&mut s, war, 2);
+        resolve_top(&mut s);
+        reach_chapter(&mut s, yojimbo, 2);
+        resolve_top(&mut s);
+        let mut free = s.clone();
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert!(
+            attack_offers(&s).contains(&None),
+            "paying {{2}} isn't forced"
+        );
+
+        let walker = free.force_permanent_on_battlefield(0, "Chandra, Chill of Compliance");
+        set_counters(&mut free, walker, CounterKind::Loyalty, 3);
+        free.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert_eq!(
+            attack_offers(&free),
+            vec![Some(AttackTarget::Permanent(card_of(&free, walker)))],
+            "the untaxed planeswalker must be attacked"
+        );
+    }
+
+    #[test]
+    fn chapter_three_has_each_tapped_creature_deal_its_power_to_itself() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "The Akroan War",
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+        ]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let (ogre_card, giant_card) = (card_of(&s, ogre), card_of(&s, giant));
+        tap(&mut s, ogre);
+        tap(&mut s, giant);
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        assert!(
+            permanent_of(&s, ogre_card).is_none(),
+            "2 damage kills the Ogre"
+        );
+        assert!(
+            permanent_of(&s, giant_card).is_none(),
+            "3 damage kills the Giant"
+        );
+        assert_eq!(
+            s.game().state.permanents[wurm].as_ref().unwrap().damage,
+            0,
+            "untapped"
+        );
+    }
+}

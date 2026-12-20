@@ -464,6 +464,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::OpponentEffectsCantCauseDiscard),
         (true, Modification::OpponentEffectsCantCauseSacrifice),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
+        (true, Modification::CreaturesAttackEachCombat),
+        (true, Modification::AttackTax(ManaCost::parse("{2}"))),
         permanent(Modification::replacement(
             ReplacementEffect::EntersWithCounters {
                 tapped_if: None,
@@ -1637,7 +1639,7 @@ fn effect_witnesses() -> Vec<Effect> {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
-            greatest_power: false,
+            greatest: None,
             card_types: Vec::new(),
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,

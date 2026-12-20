@@ -3222,6 +3222,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Summon: Fenrir",
             "Summon: G.F. Cerberus",
             "Summon: G.F. Cerberus",
+            "Summon: Good King Mog XII",
+            "Summon: Good King Mog XII",
             "Teach by Example",
             "The Clone Saga",
             "The Mirari Conjecture",

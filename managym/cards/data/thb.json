@@ -370,6 +370,68 @@
     "text_box": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)"
   },
   {
+    "key": "thb.the_akroan_war",
+    "scryfall_id": "28ea046b-1bbc-4430-a859-321602c9e928",
+    "name": "The Akroan War",
+    "mana_cost": "{3}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "WhileSourceOnBattlefield"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"Players": "EachOpponent"},
+              "modification": "CreaturesAttackEachCombat",
+              "duration": "UntilYourNextTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+              "what": "Affected",
+              "by": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Gain control of target creature for as long as this Saga remains on the battlefield.\nII — Until your next turn, creatures your opponents control attack each combat if able.\nIII — Each tapped creature deals damage to itself equal to its power."
+  },
+  {
     "key": "thb.underworld_breach",
     "scryfall_id": "0e51d796-7279-4c06-87f0-37adbdaa41df",
     "name": "Underworld Breach",

@@ -2284,6 +2284,26 @@ impl Whose {
     }
 }
 
+/// The characteristic whose greatest value narrows each chooser's pool to its
+/// ties in `Effect::EachPlayerChooses` (CR 101.4, 608.2d).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum GreatestProperty {
+    /// CR 208.1.
+    Power,
+    /// CR 202.3.
+    ManaValue,
+}
+
 /// Which damage a `TriggerCondition::DealsDamage` watches (CR 120.2a, b).
 #[derive(
     managym_state_derive::Authoring,
@@ -5421,9 +5441,9 @@ pub enum Effect {
         max: Option<EffectValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_power: Option<i32>,
-        /// Keep all ties for greatest power in each chooser's pool (CR 101.4, 608.2d).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        greatest_power: bool,
+        /// Keep all ties for the greatest value in each chooser's pool (CR 101.4, 608.2d).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        greatest: Option<GreatestProperty>,
         /// CR 101.4: each chooser makes a separate choice for each listed type.
         /// The same object may satisfy multiple choices.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -9086,7 +9106,7 @@ impl Effect {
             min: count.clone(),
             max: Some(count),
             max_total_power: None,
-            greatest_power: false,
+            greatest: None,
             card_types: Vec::new(),
             effects,
         }
@@ -10545,7 +10565,7 @@ mod tests {
                 min: x(),
                 max: None,
                 max_total_power: None,
-                greatest_power: false,
+                greatest: None,
                 card_types: Vec::new(),
                 effects: vec![],
             },
@@ -10559,7 +10579,7 @@ mod tests {
                 min: 0.into(),
                 max: Some(x()),
                 max_total_power: None,
-                greatest_power: false,
+                greatest: None,
                 card_types: Vec::new(),
                 effects: vec![],
             },
@@ -10724,7 +10744,7 @@ mod tests {
                 min: 0.into(),
                 max: None,
                 max_total_power: None,
-                greatest_power: false,
+                greatest: None,
                 card_types: Vec::new(),
                 effects: vec![],
             },

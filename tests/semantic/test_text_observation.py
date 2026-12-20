@@ -90,6 +90,11 @@ def test_every_native_decision_code_has_a_label() -> None:
             "EachCreatureAttacksAndAvoidsController",
             "each creature attacks a player other than the effect's controller if able",
         ),
+        ("CreaturesAttackEachCombat", "creatures attack each combat if able"),
+        (
+            "AttackTax",
+            "creatures can't attack unless their controller pays the attack cost",
+        ),
         ("CastOnlyFromHand", "can cast spells only from their hand"),
         (
             "CantCastOrActivateNonmana",

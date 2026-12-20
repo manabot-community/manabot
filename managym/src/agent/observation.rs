@@ -863,7 +863,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 118] = [
+pub const MODIFICATION_NAMES: [&str; 120] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -946,6 +946,8 @@ pub const MODIFICATION_NAMES: [&str; 118] = [
     "CantLoseAndOpponentsCantWin",
     "NextSpellCost",
     "EachCreatureAttacksAndAvoidsController",
+    "CreaturesAttackEachCombat",
+    "AttackTax",
     "SetChosenColor",
     "AddChosenColor",
     "FirstCoinFlipWins",
@@ -1222,7 +1224,9 @@ impl ContinuousEffectData {
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented(_)
             | Modification::NothingCanBeCountered
-            | Modification::EachCreatureAttacksAndAvoidsController => {}
+            | Modification::EachCreatureAttacksAndAvoidsController
+            | Modification::CreaturesAttackEachCombat
+            | Modification::AttackTax(_) => {}
         }
         data
     }

@@ -1,7 +1,7 @@
 //! Human descriptions derived from the same ability/effect definitions that resolve.
 //! Offers, public stack inspection and text capture share this projection. It never
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
-use crate::state::ability::{Program, TriggerCarrier, TriggerRuleBody};
+use crate::state::ability::{GreatestProperty, Program, TriggerCarrier, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword};
 
 use std::borrow::Cow;
@@ -4811,7 +4811,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             "Starting with you, each player votes for one of {}. For all tied for most votes: {}",
             selector_description(triggering, candidates), effects_description_in(triggering, effects)
         ),
-        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, greatest_power, card_types, effects } => format!(
+        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, greatest, card_types, effects } => format!(
             "{}{} chooses {}{}{} from among {}{}{}{}. Then: {}",
             if *by_you { "You choose for: " } else { "" },
             match (chooser, *starting_with_you) {
@@ -4833,7 +4833,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, from),
             if *own { " they control" } else { "" },
             max_total_power.map_or_else(String::new, |power| format!(" with total power {power} or less")),
-            if *greatest_power { " with the greatest power" } else { "" },
+            match greatest { Some(GreatestProperty::Power) => " with the greatest power", Some(GreatestProperty::ManaValue) => " with the greatest mana value", None => "" },
             effects_description_in(triggering, effects)
         ),
         GainControl { player, what, duration } => format!("{} control of {}{}", if *player == PlayerSelector::You { "You gain".into() } else { format!("{} gains", player_description(triggering, player)) }, selector_description(triggering, what), match duration { EffectDuration::EndOfTurn => " until end of turn", _ => "" }),
@@ -6054,6 +6054,15 @@ fn modification_sentence(
         Modification::EachCreatureAttacksAndAvoidsController => format!(
             "Each creature attacks each combat if able and attacks a player other than {} if able{until}",
             if affected.is_you() { "you" } else { "the effect's controller" }
+        ),
+        Modification::CreaturesAttackEachCombat => format!(
+            "Creatures {} control attack each combat if able{until}",
+            if affected.is_you() { "you" } else { "the affected player" }
+        ),
+        Modification::AttackTax(cost) => format!(
+            "Creatures can't attack {} unless their controller pays {} for each of them{until}",
+            if affected.is_you() { "you" } else { "the affected player" },
+            cost_description(cost)
         ),
         Modification::NothingCanBeCountered => {
             format!("Spells and abilities can't be countered{until}")

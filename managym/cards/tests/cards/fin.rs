@@ -12,8 +12,8 @@ use crate::support::{
     play::{
         activate, activate_card, attack_with, attack_with_group, cast, cast_card, castable, choose,
         choose_mode, command, enter_and_settle, enter_until_target, flicker_permanent,
-        move_and_settle, offers_ability, resolve_everything, resolve_top, select_card, settle,
-        spend_colorless, tap_for_mana, target_opponent,
+        move_and_settle, offers_ability, reach_chapter, resolve_everything, resolve_top,
+        select_card, settle, spend_colorless, tap, tap_for_mana, target_opponent,
     },
 };
 use managym::flow::zones::TransformCause;
@@ -7651,26 +7651,6 @@ fn relms_sketching_targets_artifacts_creatures_or_lands_but_not_plain_enchantmen
         };
         assert_eq!(name_of(&branch, copy), name);
     }
-}
-
-/// Put the lore counter that makes `chapter` trigger, leaving the chapter on
-/// the stack.
-fn reach_chapter(s: &mut Scenario, saga: PermanentId, chapter: i32) {
-    set_counters(s, saga, CounterKind::Lore, chapter - 1);
-    cast_test_instant(
-        s,
-        0,
-        TargetSpec::permanent(CardPredicate::default()),
-        Target::Permanent(saga),
-        |on| Effect::put_counters(on, CounterKind::Lore, 1),
-    );
-}
-
-fn tap(s: &mut Scenario, permanent: PermanentId) {
-    s.game_mut().state.permanents[permanent]
-        .as_mut()
-        .unwrap()
-        .tapped = true;
 }
 
 #[test]
