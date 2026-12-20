@@ -6222,6 +6222,25 @@ fn continuous_replacement_description(
             "if one or more counters would be put on {} {control}, each gets that many plus {additional} of each of those kinds of counters instead",
             predicate_description(predicate, if *players { "permanents or players" } else { "permanents" })
         )),
+        ReplacementEffect::ModifyCounters {
+            effects_only: false,
+            kind: None,
+            predicate,
+            multiplier,
+            additional: 0,
+            who: Actor::You,
+            players,
+            ..
+        } if *multiplier > 1 => {
+            let times = match multiplier {
+                2 => "twice".to_string(),
+                n => format!("{n} times"),
+            };
+            during(format!(
+                "if you would put one or more counters on {}, put {times} that many of each of those kinds of counters on it instead",
+                predicate_description(predicate, if *players { "permanents or players" } else { "permanents" })
+            ))
+        }
         ReplacementEffect::MultiplyTokens {
             multiplier,
             controlled_by,

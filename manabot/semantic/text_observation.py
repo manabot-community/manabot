@@ -1614,10 +1614,9 @@ class _Renderer:
             if permanent.loyalty_activated_this_turn:
                 optional += "; activated a loyalty ability this turn"
             if permanent.further_loyalty_activations_this_turn:
-                optional += (
-                    "; activated "
-                    f"{permanent.further_loyalty_activations_this_turn} further loyalty abilities this turn"
-                )
+                further = permanent.further_loyalty_activations_this_turn
+                noun = "ability" if further == 1 else "abilities"
+                optional += f"; activated {further} further loyalty {noun} this turn"
             if permanent.once_each_turn_used:
                 optional += (
                     "; once-each-turn abilities used this turn "

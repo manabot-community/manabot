@@ -1141,7 +1141,7 @@ impl ContinuousEffectData {
             Modification::SetLoyalty(loyalty) => data.amount = Some(*loyalty),
             Modification::ExtraLoyaltyActivations(extra) => data.amount = Some(i32::from(*extra)),
             Modification::AttackTax(_) => {
-                data.describe(modification, &crate::state::ability::ObjectSelector::you());
+                data.describe_program(modification, &ObjectSelector::you());
             }
             Modification::Restriction(kind) => {
                 if let Restriction::MinBlockers(count) = kind {

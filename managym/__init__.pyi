@@ -1223,7 +1223,7 @@ class Permanent:
     exhausted_abilities: int
     power_up_activations: int
     phased_out: bool
-    # Designations held, by lowercase name (harnessed, suspected, prepared, monstrous, ring_bearer).
+    # Designations held, by lowercase name (harnessed, suspected, prepared, monstrous, ring_bearer, solved).
     designations: list[str]
     # Class level; 0 is level 1 or not a Class.
     class_level: int
