@@ -1083,6 +1083,7 @@ effect_variants! {
     RevealLibraryTop,
     PutTopCardsInHand,
     OpenSealedPack,
+    Conjure,
     Learn,
     May,
     ChooseOne,
@@ -1438,6 +1439,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::OpenSealedPack,
+        Effect::Conjure {
+            cards: vec!["Black Lotus".into()],
+        },
         Effect::Learn,
         Effect::VentureIntoTheDungeon,
         Effect::EnterRoom {

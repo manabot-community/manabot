@@ -1346,6 +1346,7 @@ impl TargetAudit {
                 | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
                 | Effect::OpenSealedPack
+                | Effect::Conjure { .. }
                 | Effect::Learn
                 | Effect::LookAt { .. }
                 | Effect::CounterUnlessPays { .. }
