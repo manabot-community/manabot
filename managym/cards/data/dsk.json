@@ -21,6 +21,50 @@
     "text_box": "As an additional cost to cast this spell, exile six cards from your graveyard.\nFlying\nAt the beginning of each opponent's upkeep, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
+    "key": "dsk.balustrade_wurm",
+    "scryfall_id": "76610e6e-b60f-494f-bb11-68371eb494f2",
+    "name": "Balustrade Wurm",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["haste", "trample"],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{2}{G}{G}",
+        "restrictions": {
+          "sorcery_timing": true,
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+              },
+              "property": "CardTypes",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 4
+          }
+        },
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "with_counters": [{"kind": "finality"}]
+          }
+        ]
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nTrample, haste\nDelirium — {2}{G}{G}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are four or more card types among cards in your graveyard and only as a sorcery."
+  },
+  {
     "key": "dsk.blazemire_verge",
     "scryfall_id": "d151c8e2-d715-470d-868a-f45191db9fa0",
     "name": "Blazemire Verge",
@@ -1182,5 +1226,62 @@
       }
     ],
     "text_box": "When Toby enters, create a 4/4 white Beast creature token with \"This token can't attack or block alone.\"\nAs long as you control four or more creature tokens, creature tokens you control have flying."
+  },
+  {
+    "key": "dsk.unstoppable_slasher",
+    "scryfall_id": "0a30a301-8e87-46e7-89aa-cd55b1a14420",
+    "name": "Unstoppable Slasher",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Assassin"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": "EachOpponent",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "DivUp",
+                "left": {"value": "Player", "who": "EachOpponent", "quantity": "LifeTotal"},
+                "right": 2
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "This", "property": "TotalCounters"},
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "tapped": true,
+              "under": "Owner",
+              "with_counters": [{"kind": "stun", "count": 2}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
   }
 ]

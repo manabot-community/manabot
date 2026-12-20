@@ -1039,3 +1039,18 @@ fn thassas_oracle_counts_a_blue_aura_you_control_on_an_opponents_permanent() {
     settle(&mut s);
     assert!(s.game().is_game_over(), "devotion 3 reaches library size 3");
 }
+
+/// Woe Strider enters with a 0/1 Goat, and sacrificing another creature scries.
+#[test]
+fn woe_strider_makes_a_goat_that_can_be_sacrificed_to_scry() {
+    use crate::support::play::{activate_named, cast, pay_rest, settle};
+
+    let mut s = crate::support::game::five_color_setup(&["Woe Strider"]);
+    cast(&mut s, "Woe Strider");
+    pay_rest(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goat Token").len(), 1);
+    activate_named(&mut s, "Woe Strider", 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Goat Token").is_empty(), "sacrificed as cost");
+}

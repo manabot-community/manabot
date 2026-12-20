@@ -2144,3 +2144,25 @@ mod emrakul_the_aeons_torn {
         assert_eq!(s.game().state.turn.extra_turns.len(), 1);
     }
 }
+
+/// Vengevine returns from the graveyard on the second creature spell cast
+/// this turn, not the first or the third.
+#[test]
+fn vengevine_returns_on_the_second_creature_spell() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, pay_rest, resolve_top, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = crate::support::game::five_color_setup(&["Vengevine", "Gray Ogre", "Hill Giant"]);
+    let vine = plant_in_graveyard(&mut s, 0, "Vengevine");
+    cast(&mut s, "Gray Ogre");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, vine), Some(ZoneType::Graveyard), "first creature spell");
+    cast(&mut s, "Hill Giant");
+    pay_rest(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, vine), Some(ZoneType::Battlefield), "second creature spell");
+}

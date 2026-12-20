@@ -3015,3 +3015,30 @@ fn clockwork_percussionist_dying_on_the_opponents_turn_is_playable_on_your_next_
     s.advance_to_active_step(0, StepKind::Main);
     assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
 }
+
+/// Delirium — Balustrade Wurm returns with a finality counter only with four
+/// card types in its owner's graveyard, and only as a sorcery.
+#[test]
+fn balustrade_wurm_delirium_returns_with_a_finality_counter() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::{can_activate_card, zone_of};
+    use crate::support::play::{activate_card, pay_rest, resolve_top, settle};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Balustrade Wurm", "Island", "Lightning Bolt", "Mind Stone"]);
+    let wurm = plant_in_graveyard(&mut s, 0, "Balustrade Wurm");
+    plant_in_graveyard(&mut s, 0, "Island");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate_card(&s, wurm), "three types: creature, land, instant");
+    plant_in_graveyard(&mut s, 0, "Mind Stone");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, wurm), "artifact makes four");
+    activate_card(&mut s, wurm, 0);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, wurm), Some(ZoneType::Battlefield));
+    let back = s.battlefield_permanents_named(0, "Balustrade Wurm")[0];
+    assert_eq!(crate::support::inspect::counters_of(&s, back, CounterKind::Finality), 1);
+}
