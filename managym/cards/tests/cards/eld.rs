@@ -4024,6 +4024,42 @@ fn stonecoil_serpent_cant_be_blocked_by_and_takes_no_damage_from_multicolored_cr
     assert!(!blockers.contains(&finks), "multicolored can't block it");
 }
 
+/// CR 702.16c/d: protection from multicolored means a multicolored Aura
+/// can't stay attached (it goes to the graveyard) and a multicolored
+/// Equipment becomes unattached (it stays on the battlefield); a
+/// monocolored Aura is unaffected.
+#[test]
+fn stonecoil_serpent_loses_multicolored_auras_and_equipment_but_keeps_monocolored_ones() {
+    use crate::support::inspect::card_of;
+    use managym::state::game_object::AttachmentTarget;
+
+    let mut s = five_color_setup(&[
+        "Stonecoil Serpent",
+        "Unflinching Courage",
+        "Cranial Ram",
+        "Pacifism",
+    ]);
+    let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
+    crate::support::game::set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
+    let serpent_card = card_of(&s, serpent);
+    let [multi_aura, equipment, mono_aura] =
+        ["Unflinching Courage", "Cranial Ram", "Pacifism"].map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(serpent_card));
+            id
+        });
+    let multi_aura_card = card_of(&s, multi_aura);
+    let mono_aura_card = card_of(&s, mono_aura);
+    s.pass_priority();
+    assert_eq!(zone_of(&s, multi_aura_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, equipment).attached_to, None);
+    assert_eq!(zone_of(&s, card_of(&s, equipment)), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, mono_aura_card), Some(ZoneType::Battlefield));
+}
+
 #[test]
 fn stonecoil_serpent_blocking_a_multicolored_attacker_takes_no_damage() {
     use crate::support::game::{clear_summoning_sickness, set_counters};
