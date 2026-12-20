@@ -519,4 +519,65 @@ mod caldaia_guardian {
         resolve_everything(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, GUARDIAN).len(), 1);
     }
+
+    /// Blitz does not require an attack: declining still sacrifices it.
+    #[test]
+    fn blitz_does_not_force_an_attack() {
+        let mut s = five_color_setup(&[GUARDIAN]);
+        let card = cast(&mut s, true);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.decline_attack();
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    /// The draw triggers when it dies for any reason, not just the sacrifice.
+    #[test]
+    fn blitzed_guardian_draws_when_burned() {
+        let mut s = five_color_setup(&[GUARDIAN, "Lightning Bolt"]);
+        cast(&mut s, true);
+        let guardian = s.battlefield_permanents_named(0, GUARDIAN)[0];
+        let hand = hand_size(&s);
+        crate::support::play::bolt(&mut s, guardian);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, GUARDIAN).is_empty());
+        assert_eq!(hand_size(&s), hand + 1);
+    }
+
+    /// A blitzed creature that left and returned before the end-step
+    /// sacrifice resolves is a new object and stays.
+    #[test]
+    fn guardian_that_left_before_the_sacrifice_stays_where_it_is() {
+        let mut s = five_color_setup(&[GUARDIAN, "Unsummon"]);
+        cast(&mut s, true);
+        s.advance_to_active_step(0, StepKind::End);
+        let guardian = s.battlefield_permanents_named(0, GUARDIAN)[0];
+        s.set_player_mana_pool(0, "U");
+        crate::support::play::flicker_permanent(&mut s, guardian);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, GUARDIAN).len(), 1);
+    }
+
+    /// Paying the blitz cost is still casting: the spell can be countered.
+    #[test]
+    fn blitz_spell_can_be_countered() {
+        let mut s = five_color_setup(&[GUARDIAN, "Counterspell"]);
+        let card = force_new_card_in_hand(&mut s, 0, GUARDIAN);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        let spell = crate::support::inspect::top_spell(&s).object;
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        s.set_player_mana_pool(1, "UU");
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(managym::state::game_object::Target::StackSpell(spell)));
+        }
+        crate::support::play::pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, GUARDIAN).is_empty());
+    }
 }

@@ -3763,3 +3763,26 @@ fn rottenmouth_viper_trigger_discards_or_loses_four_life() {
         let _ = hand(&s, 1);
     }
 }
+
+/// 2024-07-26 ruling: when the Viper leaves before its trigger resolves, the
+/// blight counters it last had on the battlefield set the number of choices.
+#[test]
+fn rottenmouth_viper_uses_last_known_blight_counters_when_it_leaves() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Rottenmouth Viper"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let [permanent] = s.battlefield_permanents_named(0, "Rottenmouth Viper")[..] else {
+        panic!("the Viper entered with its trigger on the stack");
+    };
+    set_counters(&mut s, permanent, CounterKind::Blight, 2);
+    move_card(&mut s, viper, ZoneType::Graveyard);
+    settle(&mut s);
+    s.assert_life(1, 12);
+}

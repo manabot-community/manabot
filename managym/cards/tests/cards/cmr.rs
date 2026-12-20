@@ -1021,7 +1021,7 @@ fn hullbreacher_competes_with_the_drawing_players_replacement() {
 mod emberwilde_captain {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
-        play::{attack_with, enter_and_settle, settle},
+        play::{attack_with, attack_with_group, enter_and_settle, settle},
     };
     use managym::{
         agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::PlayerId,
@@ -1065,5 +1065,83 @@ mod emberwilde_captain {
     fn does_nothing_when_you_are_not_the_monarch() {
         let s = opponent_attacks(false, 3);
         s.assert_life(1, 20);
+    }
+
+    fn attack_setup(
+        ogres: usize,
+        hand: usize,
+        walker: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+    ) {
+        let mut s =
+            five_color_setup(&["Emberwilde Captain", "Gray Ogre", "Jace, Telepath Unbound"]);
+        enter_and_settle(&mut s, "Emberwilde Captain");
+        if walker {
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Jace, Telepath Unbound", 3);
+        }
+        let attackers: Vec<_> = (0..ogres)
+            .map(|_| {
+                let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                clear_summoning_sickness(&mut s, ogre);
+                ogre
+            })
+            .collect();
+        for _ in 0..hand {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+            "opponent declares attackers".into(),
+        );
+        (s, attackers)
+    }
+
+    /// CR 508.1b ruling: one trigger per attacking player, however many
+    /// creatures that player attacks with.
+    #[test]
+    fn triggers_once_per_attacking_player() {
+        let (mut s, ogres) = attack_setup(2, 1, false);
+        let hand = s
+            .game()
+            .state
+            .zones
+            .zone_objects(managym::state::zone::ZoneType::Hand, PlayerId(1))
+            .len() as i32;
+        attack_with_group(&mut s, &ogres);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - hand, "damaged once by the hand size");
+    }
+
+    /// An attack on a planeswalker you control does not attack you.
+    #[test]
+    fn does_not_trigger_when_only_a_planeswalker_is_attacked() {
+        use managym::{agent::action::Action, flow::combat::AttackTarget};
+        let (mut s, ogres) = attack_setup(1, 1, true);
+        let ogre = ogres[0];
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(_)), .. } if *permanent == ogre),
+        );
+        settle(&mut s);
+        s.assert_life(1, 20);
+    }
+
+    /// The monarchy changing before the trigger resolves does not stop it.
+    #[test]
+    fn resolves_even_if_the_attacker_became_the_monarch() {
+        let (mut s, ogres) = attack_setup(1, 1, false);
+        let hand = s
+            .game()
+            .state
+            .zones
+            .zone_objects(managym::state::zone::ZoneType::Hand, PlayerId(1))
+            .len() as i32;
+        attack_with(&mut s, ogres[0]);
+        s.game_mut().state.monarch = Some(PlayerId(1));
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - hand);
     }
 }
