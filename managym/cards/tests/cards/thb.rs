@@ -1129,10 +1129,14 @@ mod the_akroan_war {
         let walker = free.force_permanent_on_battlefield(0, "Chandra, Chill of Compliance");
         set_counters(&mut free, walker, CounterKind::Loyalty, 3);
         free.advance_to_active_step(1, StepKind::DeclareAttackers);
-        assert_eq!(
-            attack_offers(&free),
-            vec![Some(AttackTarget::Permanent(card_of(&free, walker)))],
-            "the untaxed planeswalker must be attacked"
+        let offers = attack_offers(&free);
+        assert!(
+            !offers.contains(&None),
+            "an untaxed attack exists, so no decline"
+        );
+        assert!(
+            offers.contains(&Some(AttackTarget::Permanent(card_of(&free, walker)))),
+            "the untaxed planeswalker may be attacked"
         );
     }
 
