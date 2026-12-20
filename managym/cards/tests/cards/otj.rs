@@ -1714,7 +1714,7 @@ fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
             s.action_space()
                 .actions
                 .iter()
-                .any(|a| matches!(a, Action::SelectCard { .. }))
+                .any(|a| matches!(a, Action::ChooseTarget { .. }))
         },
         "the copy choice is offered".into(),
     );
