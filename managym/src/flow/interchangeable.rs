@@ -1118,6 +1118,7 @@ impl<'a> ReferenceCensus<'a> {
             }
             GameEvent::PermanentTransformed { permanent }
             | GameEvent::PermanentTurnedFaceUp { permanent }
+            | GameEvent::DoorUnlocked { permanent, .. }
             | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {
                 for assignment in assignments {
@@ -1715,7 +1716,9 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::Continue
             | FrameCompletion::PlayLand { .. }
             | FrameCompletion::EndTurn => {}
-            FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
+            FrameCompletion::TurnFaceUp(object) | FrameCompletion::UnlockDoor { object, .. } => {
+                self.mark_object(*object)
+            }
             FrameCompletion::TakeCompanion(card) => {
                 self.mark_object(self.game.state.object_of(*card))
             }

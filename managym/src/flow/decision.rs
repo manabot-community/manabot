@@ -172,6 +172,12 @@ pub enum FrameCompletion {
     Ability(PublicId),
     /// The committed manifest payment reveals this exact appearance when paid.
     TurnFaceUp(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+    /// CR 116.2k: the paid special action unlocks this Room's door.
+    UnlockDoor {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+        door: crate::state::permanent::Designation,
+    },
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
     /// A land play finishes after its entry choices and move commit (CR 116.2a).
@@ -290,6 +296,7 @@ impl FrameCompletion {
             Self::Priority
             | Self::Ability(_)
             | Self::TurnFaceUp(_)
+            | Self::UnlockDoor { .. }
             | Self::TakeCompanion(_)
             | Self::Continue
             | Self::PlayLand { .. }
@@ -2180,6 +2187,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Priority
                 | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::UnlockDoor { .. }
                 | FrameCompletion::TakeCompanion(_)
                 | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
@@ -2241,6 +2249,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Priority
                 | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::UnlockDoor { .. }
                 | FrameCompletion::TakeCompanion(_)
                 | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
@@ -3015,7 +3024,10 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::ResolutionPayment(parent) => {
-                        if !matches!(parent.completion, FrameCompletion::TurnFaceUp(_)) {
+                        if !matches!(
+                            parent.completion,
+                            FrameCompletion::TurnFaceUp(_) | FrameCompletion::UnlockDoor { .. }
+                        ) {
                             self.record_public_resolution_payment(frame.controller, &frame.spent);
                         }
                         frame = *parent;
@@ -3152,6 +3164,17 @@ impl Game {
                             self.process_game_events();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);
+                        self.state.priority_mut().on_non_pass_action();
+                        return Ok(());
+                    }
+                    FrameCompletion::UnlockDoor { object, door } => {
+                        if let Ok(permanent) = self.lookup_current_permanent(object) {
+                            if self.unlock_door(permanent, door) {
+                                self.state.invalidate_all();
+                                self.process_game_events();
+                            }
+                        }
+                        self.complete_announcement(Announcement::UnlockDoor);
                         self.state.priority_mut().on_non_pass_action();
                         return Ok(());
                     }

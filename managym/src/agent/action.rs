@@ -104,6 +104,12 @@ pub enum Action {
         player: PlayerId,
         object: ObjectId,
     },
+    /// CR 116.2k: pay a locked door's mana cost to unlock it. A special action.
+    UnlockDoor {
+        player: PlayerId,
+        object: ObjectId,
+        door: crate::state::permanent::Designation,
+    },
     PassPriority {
         player: PlayerId,
     },
@@ -213,6 +219,7 @@ impl Action {
             | Action::ActivateAbility { player, .. }
             | Action::ActivateCardAbility { player, .. }
             | Action::TurnFaceUp { player, .. }
+            | Action::UnlockDoor { player, .. }
             | Action::TakeCompanion { player, .. }
             | Action::Foretell { player, .. }
             | Action::Plot { player, .. }
@@ -251,6 +258,7 @@ impl Action {
             | Action::ActivateCardAbility { .. }
             | Action::Suspend { .. }
             | Action::TurnFaceUp { .. }
+            | Action::UnlockDoor { .. }
             | Action::TakeCompanion { .. }
             | Action::Foretell { .. }
             | Action::Plot { .. } => ActionType::PriorityActivateAbility,

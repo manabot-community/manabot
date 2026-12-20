@@ -308,6 +308,7 @@ execution_fields! {
     PAID_BY, "paid by", 672_119_637;
     PAID_SOURCE, "paid source", 1_904_956_607;
     TURN_FACE_UP, "turn face up", 57_314_913;
+    UNLOCK_DOOR, "unlock door", 1;
     TAKE_COMPANION, "take companion", 2_125_495_068;
     PAID_SPELL, "paid spell", 1_038_706_772;
     PAY_CASTING_COSTS, "pay casting costs", 436_156_142;
@@ -848,6 +849,9 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id(field::TURN_FACE_UP, *object),
+            FrameCompletion::UnlockDoor { object, .. } => {
+                self.object_id(field::UNLOCK_DOOR, *object)
+            }
             FrameCompletion::TakeCompanion(card) => self.object_id(
                 field::TAKE_COMPANION,
                 self.visible.game.state.object_of(*card),

@@ -206,6 +206,7 @@ input_words!(TextTerm {
     PayCost => variant("Action::PayCost"),
     PlayLand => variant("Action::PlayLand"),
     TurnFaceUp => variant("Action::TurnFaceUp"),
+    UnlockDoor => variant("Action::UnlockDoor"),
     ReturnToHand => variant("CostComponent::ReturnToHand"),
     Sacrifice => variant("CostComponent::Sacrifice"),
     Discard => variant("Effect::Discard"),

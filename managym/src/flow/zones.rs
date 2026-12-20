@@ -1083,6 +1083,10 @@ impl Game {
             return false;
         };
         self.show_room_doors(id);
+        self.emit_trigger_event(GameEvent::DoorUnlocked {
+            permanent: id,
+            door,
+        });
         true
     }
 
@@ -1877,6 +1881,7 @@ impl Game {
             self.retire_permanent(lki)
         });
         let mut flash_cleanup_sacrifice = false;
+        let mut cast_door = None;
         let cast = match (old_zone == Some(ZoneType::Stack))
             .then(|| self.stack_index_of(Target::StackSpell(prior_object)))
             .flatten()
@@ -1884,6 +1889,7 @@ impl Game {
         {
             Some(StackObject::Spell(spell)) => {
                 flash_cleanup_sacrifice = spell.flash_cleanup_sacrifice;
+                cast_door = spell.profile.door();
                 let lki = self.snapshot_spell_lki(&spell);
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
@@ -2019,7 +2025,7 @@ impl Game {
         let discard = entry.discard;
         let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
             || entry.shuffle_library == Some(true);
-        let door = entry.profile.door();
+        let door = cast_door;
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             if flash_cleanup_sacrifice {
                 self.schedule_cleanup_sacrifice(object_id, holder);

@@ -3309,6 +3309,7 @@ impl Observation {
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }
             | GameEvent::PermanentTurnedFaceUp { .. }
+            | GameEvent::DoorUnlocked { .. }
             | GameEvent::ControlChanged { .. }
             | GameEvent::MonarchChanged { .. }
             | GameEvent::DayNightChanged { .. }
@@ -3560,6 +3561,7 @@ impl Observation {
             Action::PlayLand { object, .. }
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
+            | Action::UnlockDoor { object, .. }
             | Action::TakeCompanion { object, .. }
             | Action::Foretell { object, .. }
             | Action::Plot { object, .. }

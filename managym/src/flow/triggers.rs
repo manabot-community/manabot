@@ -524,6 +524,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
         TriggerCondition::TurnedFaceUp { .. } => EventKinds::of(EventKind::PermanentTurnedFaceUp),
+        TriggerCondition::UnlocksDoor { .. } => EventKinds::of(EventKind::DoorUnlocked),
         TriggerCondition::Transforms { or_enters, .. } => {
             let transforms = EventKinds::of(EventKind::PermanentTransformed);
             if *or_enters {
@@ -2914,7 +2915,8 @@ impl Game {
         member: &TriggerMember,
     ) -> Option<PlayerId> {
         match event {
-            GameEvent::PermanentTurnedFaceUp { permanent } => self.state.permanents[*permanent]
+            GameEvent::PermanentTurnedFaceUp { permanent }
+            | GameEvent::DoorUnlocked { permanent, .. } => self.state.permanents[*permanent]
                 .as_ref()
                 .map(|p| p.controller),
             GameEvent::AttackersUnblocked { player, .. } => Some(*player),
@@ -4814,6 +4816,18 @@ impl Game {
                 },
             ) if (wanted.is_none() || wanted == toward) && (*first_this_turn || !only_first) => {
                 self.subject_matches_permanent(subject, owner, *permanent)
+            }
+            (
+                TriggerCondition::UnlocksDoor { door },
+                GameEvent::DoorUnlocked {
+                    permanent,
+                    door: unlocked,
+                },
+            ) => {
+                door == unlocked
+                    && self.state.permanents[*permanent]
+                        .as_ref()
+                        .is_some_and(|p| p.object == source_object)
             }
             (
                 TriggerCondition::TurnedFaceUp { subject },

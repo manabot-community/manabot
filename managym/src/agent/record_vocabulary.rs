@@ -1248,6 +1248,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(
         out,
+        &TriggerCondition::UnlocksDoor {
+            door: crate::state::permanent::Designation::LeftDoorUnlocked,
+        },
+    );
+    register_rules(
+        out,
         &TriggerCondition::TappedForMana {
             subject: TriggerSubject::This,
         },

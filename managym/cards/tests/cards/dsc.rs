@@ -751,3 +751,45 @@ mod ursine_monstrosity {
         }
     }
 }
+
+mod rooms {
+    use super::*;
+    use managym::state::card::SpellProfile;
+
+    const CORRIDOR: &str = "Spiked Corridor // Torture Pit";
+
+    #[test]
+    fn spiked_corridor_makes_three_devils_that_ping_when_they_die() {
+        let mut s = five_color_unfunded_setup(&[CORRIDOR]);
+        s.set_player_mana_pool(0, "3R");
+        let card = crate::support::game::move_to_hand(&mut s, CORRIDOR);
+        crate::support::play::cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Devil Token").len(), 3);
+        let room = permanent_of(&s, card).unwrap();
+        let object = s.game().state.permanents[room].as_ref().unwrap().object;
+        assert_eq!(s.game().state[object].name, "Spiked Corridor");
+        assert_eq!(s.game().state[object].mana_value_with_x(0), 4);
+    }
+
+    #[test]
+    fn torture_pit_adds_two_to_noncombat_damage_to_an_opponent_only() {
+        let mut s = five_color_unfunded_setup(&[CORRIDOR, "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "3R");
+        let card = crate::support::game::move_to_hand(&mut s, CORRIDOR);
+        crate::support::play::cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - 5);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(s.life(0), 17);
+    }
+}

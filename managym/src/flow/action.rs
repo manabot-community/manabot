@@ -1,4 +1,5 @@
 use super::effects::ActivationLock;
+use crate::state::permanent::Designation;
 use crate::state::card::NameFilter;
 use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // action.rs
@@ -548,6 +549,15 @@ impl Game {
                     .collect::<Vec<_>>()
                     .join(" or ")
             )),
+            Action::UnlockDoor { object, door, .. } => {
+                let (left, right) = self.state[*object].retained_base().1.split_halves()?;
+                let half = if *door == Designation::LeftDoorUnlocked { left } else { right };
+                Some(format!(
+                    "Unlock {} for {}",
+                    half.name,
+                    cost_description(half.mana_cost.as_ref()?)
+                ))
+            }
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
@@ -1791,6 +1801,9 @@ impl Game {
                 actions.push(Action::TurnFaceUp { player, object });
             }
         }
+        if sorcery_timing && !locked {
+            self.append_door_unlocks(player, &mut actions);
+        }
         if let Some(object) = self.take_companion_offer(player) {
             actions.push(Action::TakeCompanion { player, object });
         }
@@ -1866,6 +1879,9 @@ impl Game {
                         spends(&self.card_activation_cost(player, card, &ability))
                     })
             }),
+            Action::UnlockDoor { object, door, .. } => self
+                .locked_door_cost(object, door)
+                .is_some_and(|cost| cost.mana_value > 0),
             Action::TurnFaceUp { object, .. } => self
                 .turn_up_mana_costs(object)
                 .iter()
@@ -1900,6 +1916,44 @@ impl Game {
             costs.extend(printing.mana_cost.as_ref());
         }
         costs
+    }
+
+    /// The mana cost of a Room's locked `door` (CR 709.5, 116.2k), read from
+    /// the combined card; `None` when the door is not a locked half.
+    pub(crate) fn locked_door_cost(
+        &self,
+        object: ObjectId,
+        door: Designation,
+    ) -> Option<&ManaCost> {
+        let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
+        if permanent.has_designation(door) {
+            return None;
+        }
+        let (left, right) = self.state[object].retained_base().1.split_halves()?;
+        let half = match door {
+            Designation::LeftDoorUnlocked => left,
+            Designation::RightDoorUnlocked => right,
+            _ => return None,
+        };
+        half.mana_cost.as_ref()
+    }
+
+    /// CR 116.2k: offer each affordable locked door of the player's Rooms.
+    fn append_door_unlocks(&self, player: PlayerId, actions: &mut Vec<Action>) {
+        for id in self.iter_battlefield_permanents(player) {
+            let object = self.live_permanent(id).object;
+            if !self.state[object].subtypes.iter().any(|s| s == "Room") {
+                continue;
+            }
+            for door in [Designation::LeftDoorUnlocked, Designation::RightDoorUnlocked] {
+                if self
+                    .locked_door_cost(object, door)
+                    .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                {
+                    actions.push(Action::UnlockDoor { player, object, door });
+                }
+            }
+        }
     }
 
     /// The cost of turning `object` face up, as one payment: a choice when
@@ -2819,6 +2873,37 @@ impl Game {
                     cost,
                     super::knowledge::Announcement::TurnFaceUp,
                     FrameCompletion::TurnFaceUp(*object),
+                )
+            }
+            Action::UnlockDoor {
+                player,
+                object,
+                door,
+            } => {
+                use super::decision::FrameCompletion;
+                if self.state.priority.holder != *player
+                    || !self.can_cast_sorceries(*player)
+                    || self
+                        .lookup_current_permanent(*object)
+                        .ok()
+                        .and_then(|id| self.state.permanents[id].as_ref())
+                        .is_none_or(|p| p.controller != *player)
+                {
+                    return Err(AgentError("cannot unlock a door now".into()));
+                }
+                let cost = self
+                    .locked_door_cost(*object, *door)
+                    .ok_or_else(|| AgentError("that door is not locked".into()))?
+                    .clone();
+                self.begin_special_action_payment(
+                    *player,
+                    *object,
+                    CostComponent::mana(cost),
+                    super::knowledge::Announcement::UnlockDoor,
+                    FrameCompletion::UnlockDoor {
+                        object: *object,
+                        door: *door,
+                    },
                 )
             }
             Action::TakeCompanion { player, object } => self.take_companion(*player, *object),
