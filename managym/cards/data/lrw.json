@@ -328,6 +328,82 @@
     "text_box": "Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card."
   },
   {
+    "key": "lrw.shelldock_isle",
+    "scryfall_id": "4216656e-90e8-45fc-a0f6-0d0d79d0a021",
+    "name": "Shelldock Isle",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "face_down": true,
+                  "what": "Selected",
+                  "to": "Exile",
+                  "linked": "WithSource"
+                },
+                {"effect": "MayLookAtWhileExiled", "what": "Moved", "viewer": "SourceController"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "AnyOf": [
+                {
+                  "if": "Compare",
+                  "left": {"value": "Player", "who": "You", "quantity": "CardsInLibrary"},
+                  "op": "Le",
+                  "right": 20
+                },
+                {
+                  "if": "Compare",
+                  "left": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInLibrary"},
+                  "op": "Le",
+                  "right": 20
+                }
+              ]
+            },
+            "then": [
+              {
+                "effect": "MayCast",
+                "from": {"ExiledWithSource": {}},
+                "any_number": true,
+                "cost": "WithoutPayingManaCost",
+                "play_lands": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{U}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "Hideaway 4 (When this land enters, look at the top four cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nThis land enters tapped.\n{T}: Add {U}.\n{U}, {T}: You may play the exiled card without paying its mana cost if a library has twenty or fewer cards in it."
+  },
+  {
     "key": "lrw.silvergill_adept",
     "scryfall_id": "9e07a38a-2d88-4b01-9634-f24cbc8d96d6",
     "name": "Silvergill Adept",

@@ -5,3 +5,4 @@ mh2.mine_collapse
 mh2.hard_evidence
 mh2.persist
 mh2.vile_entomber
+mh2.silverbluff_bridge

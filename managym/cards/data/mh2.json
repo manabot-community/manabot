@@ -1504,6 +1504,30 @@
     "text_box": "Domain — This spell costs {2} less to cast for each basic land type among lands you control.\nFlying\nEach creature you control has vigilance if it's white, hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's green."
   },
   {
+    "key": "mh2.silverbluff_bridge",
+    "scryfall_id": "d80dc025-c2c4-48c2-8354-7d9ddb430eb9",
+    "name": "Silverbluff Bridge",
+    "types": ["Land", "Artifact"],
+    "keywords": ["indestructible"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nIndestructible\n{T}: Add {U} or {R}."
+  },
+  {
     "key": "mh2.solitude",
     "scryfall_id": "47a6234f-309f-4e03-9263-66da48b57153",
     "name": "Solitude",
@@ -2002,5 +2026,20 @@
       }
     ],
     "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhen this creature enters, search your library for a card, put that card into your graveyard, then shuffle."
+  },
+  {
+    "key": "mh2.yavimaya_cradle_of_growth",
+    "scryfall_id": "4e4b6e22-93b2-4896-bba5-0ceaa5d8ea3c",
+    "name": "Yavimaya, Cradle of Growth",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"predicate": {"card_type": "Land"}}},
+        "modifications": [{"AddSubtypes": ["Forest"]}]
+      }
+    ],
+    "text_box": "Each land is a Forest in addition to its other land types."
   }
 ]

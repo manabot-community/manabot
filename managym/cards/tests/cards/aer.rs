@@ -1435,3 +1435,53 @@ fn kari_zev_ragavan_chooses_a_planeswalker_independently_of_kari() {
         Some(AttackTarget::Player(_))
     ));
 }
+
+/// Spire of Industry's colored mana needs an artifact and 1 life; its {C}
+/// ability has neither requirement.
+#[test]
+fn spire_of_industry_makes_color_only_while_you_control_an_artifact() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::tapped,
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Spire of Industry", "Healer's Hawk", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let spire = s.force_permanent_on_battlefield(0, "Spire of Industry");
+    let hawk = move_to_hand(&mut s, "Healer's Hawk");
+    assert!(!castable(&mut s, hawk), "no artifact, colorless only");
+
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert!(castable(&mut s, hawk));
+    cast_card(&mut s, hawk);
+    settle(&mut s);
+    assert!(tapped(&s, spire));
+    s.assert_life(0, 19);
+}
+
+/// CR 119.4: a player may pay life only if their life total is at least the
+/// payment, so Spire of Industry's colored ability is still legal at 1 life
+/// (and costs the game); a player already at 0 could not pay it.
+#[test]
+fn spire_of_industry_colored_mana_is_payable_at_one_life() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Spire of Industry", "Healer's Hawk", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Spire of Industry");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let hawk = move_to_hand(&mut s, "Healer's Hawk");
+    s.game_mut().state.players[0].life = 1;
+    assert!(castable(&mut s, hawk), "1 life covers the 1-life payment");
+    cast_card(&mut s, hawk);
+    settle(&mut s);
+    s.assert_life(0, 0);
+    s.assert_game_over();
+    s.assert_winner(1);
+}
