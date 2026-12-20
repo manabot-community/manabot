@@ -6233,3 +6233,32 @@ mod accursed_marauder {
             .is_empty());
     }
 }
+
+/// Tokens are not nontoken creatures: a Goat token is never offered or
+/// sacrificed, so only the nontoken creatures are choices.
+#[test]
+fn accursed_marauder_leaves_tokens_alone() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::{card_of, library_card, offered_cards, permanent_named, zone_of};
+    use crate::support::play::{
+        cast, pass_until, pay_rest, resolve_everything, select_card, settle,
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Accursed Marauder", "Woe Strider"]);
+    cast(&mut s, "Woe Strider");
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let strider = card_of(&s, permanent_named(&s, "Woe Strider"));
+    let marauder = library_card(&s, 0, "Accursed Marauder");
+    move_card(&mut s, marauder, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2, "Strider or the Marauder, never the Goat");
+    assert!(offered.contains(&strider));
+    select_card(&mut s, strider);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goat Token").len(), 1);
+    assert_eq!(zone_of(&s, strider), Some(ZoneType::Graveyard));
+}

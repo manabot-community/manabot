@@ -662,3 +662,34 @@ fn earthshaker_khenra_target_still_cannot_block_after_it_grows() {
     assert!(blocks_after(false).is_empty());
     assert!(blocks_after(true).is_empty());
 }
+
+/// The eternalized token is a 4/4 black Zombie Jackal Warrior with no mana
+/// cost (mana value 0).
+#[test]
+fn earthshaker_khenra_eternalized_token_has_mana_value_zero_and_zombie_jackal_warrior() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::play::{activate_card, pay_rest, resolve_top, settle};
+
+    let mut s = five_color_setup(&["Earthshaker Khenra"]);
+    let card = plant_in_graveyard(&mut s, 0, "Earthshaker Khenra");
+    activate_card(&mut s, card, 0);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
+    let c = s.game().characteristics(token);
+    let id = s.game().state.permanents[token].as_ref().unwrap().id.0 as i32;
+    let view = managym::agent::observation::Observation::for_player(
+        s.game(),
+        managym::state::game_object::PlayerId(0),
+    );
+    let row = view
+        .agent_permanents
+        .iter()
+        .find(|row| row.id == id)
+        .unwrap();
+    assert_eq!(row.mana_value(), 0, "no mana cost");
+    for t in ["Zombie", "Jackal", "Warrior"] {
+        assert!(c.has_subtype(t), "{t}");
+    }
+}

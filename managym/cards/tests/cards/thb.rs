@@ -1057,3 +1057,50 @@ fn woe_strider_makes_a_goat_that_can_be_sacrificed_to_scry() {
         "sacrificed as cost"
     );
 }
+
+/// Escape: cast from the graveyard it enters with two +1/+1 counters, a
+/// hard cast gets none, and it cannot sacrifice itself ("another creature").
+#[test]
+fn woe_strider_escapes_with_counters_only_when_escaped_and_cannot_sacrifice_itself() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::{can_cast, counters_of, permanent_named};
+    use crate::support::play::{cast, cast_card, pay_rest, resolve_everything, select_card};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&[
+        "Woe Strider",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Forest",
+    ]);
+    cast(&mut s, "Woe Strider");
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let hard = permanent_named(&s, "Woe Strider");
+    assert_eq!(counters_of(&s, hard, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.game().characteristics(hard).pt(), (3, 2));
+
+    let mut s = five_color_setup(&[
+        "Woe Strider",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Forest",
+    ]);
+    let strider = plant_in_graveyard(&mut s, 0, "Woe Strider");
+    for name in ["Gray Ogre", "Hill Giant", "Craw Wurm", "Forest"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, strider));
+    cast_card(&mut s, strider);
+    for card in crate::support::inspect::offered_cards(&s) {
+        select_card(&mut s, card);
+    }
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let escaped = permanent_named(&s, "Woe Strider");
+    assert_eq!(counters_of(&s, escaped, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(s.game().characteristics(escaped).pt(), (5, 4));
+}

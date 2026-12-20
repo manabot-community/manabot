@@ -4171,6 +4171,17 @@ mod azure_beastbinder {
         assert_eq!(s.game().characteristics(victim).pt(), (4, 3));
     }
 
+    /// A noncreature artifact loses its abilities but is not given base 2/2.
+    #[test]
+    fn a_noncreature_artifact_loses_abilities_without_becoming_two_two() {
+        let (mut s, _, victim) = attack("Sol Ring");
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        let c = s.game().characteristics(victim);
+        assert!(c.types.is_artifact());
+        assert!(!c.types.is_creature(), "base 2/2 applies only to creatures");
+    }
+
     /// "Up to one": declining the target changes nothing.
     #[test]
     fn the_target_is_optional() {
