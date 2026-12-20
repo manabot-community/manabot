@@ -5904,12 +5904,8 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
 #[test]
 fn birthing_ritual_puts_a_creature_up_to_one_more_than_the_sacrificed_value() {
     use crate::support::play::select_card;
-    let mut s = five_color_unfunded_setup(&[
-        "Birthing Ritual",
-        "Savannah Lions",
-        "Bear Cub",
-        "Gray Ogre",
-    ]);
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Ritual", "Savannah Lions", "Bear Cub", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Birthing Ritual");
     let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
     let lions = card_of(&s, lions);
