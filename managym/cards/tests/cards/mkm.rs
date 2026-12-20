@@ -1330,3 +1330,66 @@ fn aftermath_analyst_returns_only_your_land_cards_tapped() {
         .battlefield_permanents_named(0, "Aftermath Analyst")
         .is_empty());
 }
+
+/// Ward—Collect evidence 4 (CR 702.21a, 701.59a): an opponent's spell aimed at
+/// Axebane Ferox is countered unless that player exiles graveyard cards with
+/// total mana value 4 or more. Too little evidence, or declining, counters it.
+#[test]
+fn axebane_ferox_ward_collect_evidence_counters_unless_four_is_exiled() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands, plant_in_graveyard},
+        inspect::permanent,
+        play::cast_only,
+    };
+    use managym::agent::action::ActionType;
+    // (graveyard of the opponent, whether they pay, bolt resolves)
+    let cases: [(&[&str], bool, bool); 4] = [
+        (&["Bear Cub"], false, false),
+        (&["Hill Giant"], true, true),
+        (&["Bear Cub", "Bear Cub"], true, true),
+        (&["Hill Giant"], false, false),
+    ];
+    for (graveyard, pay, resolves) in cases {
+        let mut s = five_color_unfunded_setup(&[
+            "Axebane Ferox",
+            "Lightning Strike",
+            "Bear Cub",
+            "Hill Giant",
+        ]);
+        let ferox = s.force_permanent_on_battlefield(0, "Axebane Ferox");
+        force_lands(&mut s, 1, "Mountain", 4);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Lightning Strike");
+        let cards: Vec<_> = graveyard
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 1, name))
+            .collect();
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        s.choose_target_named("Axebane Ferox");
+        s.pass_priority();
+        s.pass_priority();
+        if pay {
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            for card in &cards {
+                select_card(&mut s, *card);
+            }
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            for card in &cards {
+                assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+            }
+        } else if graveyard == ["Hill Giant"] {
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        } else {
+            // Total mana value 2 can't pay: ward counters the spell unasked.
+            assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        }
+        settle(&mut s);
+        assert_eq!(
+            permanent(&s, ferox).damage,
+            if resolves { 3 } else { 0 },
+            "{graveyard:?} pay={pay}"
+        );
+    }
+}

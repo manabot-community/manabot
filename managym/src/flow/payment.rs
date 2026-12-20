@@ -2096,6 +2096,24 @@ impl Game {
                 *remaining -= 1;
                 *remaining == 0
             }
+            // CR 701.59a: each card exiled adds its mana value; the payer
+            // finishes with `PayCost` once the total reaches the threshold.
+            CostComponent::CollectEvidence { value, .. } => {
+                let gained = u16::from(self.object_mana_value(object));
+                let Some(exiled) = self
+                    .latest_appearance(object)
+                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+                else {
+                    return false;
+                };
+                receipt.contribute(
+                    exiled.arrival.into_id(),
+                    How::Exiled,
+                    Toward::GraveyardExile,
+                );
+                *value = value.saturating_add(gained);
+                false
+            }
             CostComponent::Reveal(_) => {
                 self.reveal_hand_cards(player, &[object]);
                 true

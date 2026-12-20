@@ -2160,9 +2160,17 @@ fn vengevine_returns_on_the_second_creature_spell() {
     pay_rest(&mut s);
     resolve_top(&mut s);
     settle(&mut s);
-    assert_eq!(zone_of(&s, vine), Some(ZoneType::Graveyard), "first creature spell");
+    assert_eq!(
+        zone_of(&s, vine),
+        Some(ZoneType::Graveyard),
+        "first creature spell"
+    );
     cast(&mut s, "Hill Giant");
     pay_rest(&mut s);
     crate::support::play::resolve_everything(&mut s);
-    assert_eq!(zone_of(&s, vine), Some(ZoneType::Battlefield), "second creature spell");
+    assert_eq!(
+        zone_of(&s, vine),
+        Some(ZoneType::Battlefield),
+        "second creature spell"
+    );
 }

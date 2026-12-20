@@ -1052,5 +1052,8 @@ fn woe_strider_makes_a_goat_that_can_be_sacrificed_to_scry() {
     assert_eq!(s.battlefield_permanents_named(0, "Goat Token").len(), 1);
     activate_named(&mut s, "Woe Strider", 0);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Goat Token").is_empty(), "sacrificed as cost");
+    assert!(
+        s.battlefield_permanents_named(0, "Goat Token").is_empty(),
+        "sacrificed as cost"
+    );
 }

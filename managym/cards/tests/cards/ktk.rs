@@ -1251,7 +1251,6 @@ mod murderous_cut_tests {
 /// Raid — Bloodsoaked Champion returns from the graveyard only after its
 /// controller attacked this turn.
 #[test]
-#[ignore = "ktk.bloodsoaked_champion: raid activation from the graveyard is never offered after attacking (attacked flag true, only PassPriority offered); cause not yet found"]
 fn bloodsoaked_champion_returns_only_after_attacking() {
     use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};
     use crate::support::inspect::{can_activate_card, zone_of};
@@ -1268,10 +1267,14 @@ fn bloodsoaked_champion_returns_only_after_attacking() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, ogre);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "1B");
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate_card(&s, card), "attacked this turn");
     activate_card(&mut s, card, 0);
     pay_rest(&mut s);
     resolve_top(&mut s);
-    assert_eq!(zone_of(&s, card).map(|z| z == ZoneType::Battlefield), Some(true));
+    assert_eq!(
+        zone_of(&s, card).map(|z| z == ZoneType::Battlefield),
+        Some(true)
+    );
 }
