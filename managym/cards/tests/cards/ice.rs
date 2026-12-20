@@ -479,3 +479,98 @@ fn zuran_orb_sacrifices_a_land_to_gain_two_life() {
     assert_eq!(s.life(0), life + 2);
     assert_eq!(s.zone_size(0, ZoneType::Battlefield), lands_before - 1);
 }
+
+/// Demonic Consultation exiles the top six cards before it reveals, so a card
+/// of the chosen name within those six is exiled unseen and the reveal runs on
+/// (a miss exiles the whole library), while a card behind them is put into
+/// the hand with every card revealed on the way exiled.
+#[test]
+fn demonic_consultation_exiles_six_unrevealed_then_reveals_to_the_named_card() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::{choose_entry_value, resolve_top},
+    };
+    use managym::state::zone::ZoneType::{Exile, Hand, Library};
+
+    let top = [
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Gray Ogre",
+        "Forest",
+        "Forest",
+        "Hill Giant",
+        "Island",
+    ];
+    let mut s = five_color_setup(&["Demonic Consultation", "Gray Ogre", "Hill Giant"]);
+    let cards = pin_top(&mut s, &top);
+    let mut miss = s.clone();
+    cast(&mut s, "Demonic Consultation");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Island");
+    settle(&mut s);
+    for (i, card) in cards.iter().enumerate() {
+        let expected = if top[i] == "Island" { Hand } else { Exile };
+        assert_eq!(
+            zone_of(&s, now(&s, *card)),
+            Some(expected),
+            "{} #{i}",
+            top[i]
+        );
+    }
+
+    // Every Gray Ogre is among the six exiled unrevealed, so none is found.
+    cast(&mut miss, "Demonic Consultation");
+    resolve_top(&mut miss);
+    choose_entry_value(&mut miss, "Gray Ogre");
+    settle(&mut miss);
+    assert_eq!(miss.zone_size(0, Library), 0);
+    assert_eq!(hand(&miss, 0).len(), 0);
+}
+
+/// With fewer than six cards the whole library is exiled, and naming a card
+/// that is not in the deck finds nothing: the hand stays empty.
+#[test]
+fn demonic_consultation_with_a_short_library_or_an_absent_name_exiles_everything() {
+    use crate::support::{
+        game::move_card,
+        inspect::library,
+        play::{choose_entry_value, resolve_top},
+    };
+    use managym::state::zone::ZoneType::{Exile, Library};
+
+    let mut s = five_color_setup(&["Demonic Consultation", "Gray Ogre"]);
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Demonic Consultation");
+    let all = library(&s, 0);
+    for &card in &all[..all.len() - 3] {
+        move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+    }
+    let before = hand(&s, 0).len();
+    let exiled = s.zone_size(0, Exile);
+    crate::support::play::cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Lightning Bolt");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, Library), 0);
+    assert_eq!(s.zone_size(0, Exile), exiled + 3);
+    assert_eq!(
+        hand(&s, 0).len(),
+        before - 1,
+        "only the spell left the hand"
+    );
+}
+
+/// Only names of cards that exist are offered.
+#[test]
+fn demonic_consultation_offers_only_names_of_real_cards() {
+    use crate::support::play::{choose_entry_value, resolve_top};
+
+    let mut s = five_color_setup(&["Demonic Consultation"]);
+    cast(&mut s, "Demonic Consultation");
+    resolve_top(&mut s);
+    let bogus = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        choose_entry_value(&mut s, "Zzz Not A Card")
+    }));
+    assert!(bogus.is_err(), "a nonexistent name is not an option");
+}

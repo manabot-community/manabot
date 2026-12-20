@@ -1411,6 +1411,8 @@ impl ReadSet {
                 self.value(power);
                 self.value(toughness);
             }
+            // CR 613.8a: whether the subtypes apply depends on the card types.
+            Modification::AddSubtypes(_) => self.fields |= CARD_TYPES,
             Modification::GrantActivated(ability) => self
                 .state
                 .merge(mana_ability_reads(ability).unwrap_or_default()),
@@ -1650,6 +1652,13 @@ impl DynamicNode {
     fn reads(&self) -> ReadSet {
         match &self.kind {
             DynamicNodeKind::Granted { plan, .. } => plan.reads,
+            DynamicNodeKind::Resolved {
+                operation: Operation::Modify(Modification::AddSubtypes(_)),
+                ..
+            } => ReadSet {
+                fields: CARD_TYPES,
+                ..ReadSet::default()
+            },
             DynamicNodeKind::Resolved { .. } => ReadSet::default(),
         }
     }
@@ -1664,6 +1673,20 @@ impl DynamicNode {
 }
 
 impl EvalNode {
+    fn resolved_modification(&self) -> Option<&Modification<i32>> {
+        match self {
+            Self::Dynamic(DynamicNode {
+                kind:
+                    DynamicNodeKind::Resolved {
+                        operation: Operation::Modify(m),
+                        ..
+                    },
+                ..
+            }) => Some(m),
+            _ => None,
+        }
+    }
+
     #[inline]
     fn plan<'a>(&'a self, seeds: &'a [Option<Arc<SourceSeed>>]) -> Option<&'a SourcePlan> {
         match self {
@@ -1722,8 +1745,12 @@ impl EvalNode {
 
     #[inline]
     fn reads(&self, seeds: &[Option<Arc<SourceSeed>>]) -> ReadSet {
-        self.plan(seeds)
-            .map_or_else(ReadSet::default, |plan| plan.reads)
+        match self {
+            Self::Dynamic(d) => d.reads(),
+            Self::Seed {
+                slot, node_index, ..
+            } => seed_node(seeds, *slot, *node_index).plan.reads,
+        }
     }
 
     #[inline]
@@ -1816,6 +1843,12 @@ impl EvalNode {
         }
         (writes, grants_static)
     }
+}
+
+/// CR 205.3d: a subtype of a known category is gained only with a card type
+/// on that list; subtypes outside the table are unconstrained.
+fn subtype_fits_types(subtype: &str, types: &crate::state::card::CardTypeSet) -> bool {
+    subtype_category(subtype).is_none() || types.iter().any(|t| subtype_corresponds_to(subtype, *t))
 }
 
 fn is_land_type(subtype: &str) -> bool {
@@ -3565,9 +3598,33 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             {
                 return false;
             }
-            a != b
-                && node.cda(seeds) == nodes[pending[b]].cda(seeds)
-                && read_fields(node) & writes[b] != 0
+            let writer = &nodes[pending[b]];
+            if a == b || read_fields(node) & writes[b] == 0 || node.cda(seeds) != writer.cda(seeds)
+            {
+                return false;
+            }
+            // A resolved subtype grant reads only its bound permanent's types,
+            // even when it has no instruction yet (CR 205.3d).
+            if let Some(Modification::AddSubtypes(types)) = node.resolved_modification() {
+                if !instructions[ranges[b].clone()]
+                    .iter()
+                    .any(|i| Some(i.target) == node.source_permanent())
+                {
+                    return false;
+                }
+                // For a single subtype, a live instruction proves it fits.
+                // Adding types cannot undo that. Mixed grants may fit only in part.
+                if types.len() == 1
+                    && !ranges[a].is_empty()
+                    && matches!(
+                        writer.resolved_modification(),
+                        Some(Modification::AddTypes(_) | Modification::BecomeCreature)
+                    )
+                {
+                    return false;
+                }
+            }
+            true
         };
         let independent = !grants_static
             && (batch_reads & batch_writes == 0
@@ -3741,6 +3798,18 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     operation,
                 } => {
                     if *part_layer == layer {
+                        // CR 613.8a: a subtype grant has no instruction
+                        // until a Layer 4 effect gives a matching type.
+                        if let Operation::Modify(Modification::AddSubtypes(types)) = operation {
+                            let target = d
+                                .source
+                                .permanent
+                                .expect("resolved layer node has permanent");
+                            let have = &self.view(target).types.types;
+                            if !types.iter().any(|s| subtype_fits_types(s, have)) {
+                                return start..out.len();
+                            }
+                        }
                         let value = match operation {
                             Operation::Control(player) => ResolvedValue::Control(*player),
                             Operation::Modify(Modification::SetBasePt { power, toughness }) => {
@@ -3786,6 +3855,27 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 PlanLayerParts::from_plan(plan, layer, &env)
             });
             for &(part, value) in parts.as_slice() {
+                // CR 613.8a: a subtype grant has no instruction until the
+                // target has, or this plan earlier gives it, a matching type.
+                if let Operation::Modify(Modification::AddSubtypes(types)) = &plan.parts[part].1 {
+                    let mut have = self.view(id).types.types;
+                    for (granted_layer, op) in &plan.parts[..part] {
+                        if *granted_layer == layer {
+                            match op {
+                                Operation::Modify(Modification::AddTypes(added)) => {
+                                    have.extend(added.iter().copied());
+                                }
+                                Operation::Modify(Modification::BecomeCreature) => {
+                                    have.insert(CardType::Creature);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    if !types.iter().any(|s| subtype_fits_types(s, &have)) {
+                        continue;
+                    }
+                }
                 let value = value.unwrap_or_else(|| {
                     let env = LayerValueEnv {
                         eval: self,
@@ -4618,10 +4708,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::SetCreatureTypes(types) => {
                     let view = self.view_mut(id);
                     view.creature_types_set = true;
+                    // CR 205.3d: a noncreature keeps no creature subtypes.
+                    let creature = view.types.has_creature_subtypes();
                     let details = view.details_mut();
                     details.creature_types = CreatureTypes::default();
                     details.subtypes.retain(|s| !is_creature_type(s));
-                    details.subtypes.extend(types.iter().cloned());
+                    if creature {
+                        details.subtypes.extend(types.iter().cloned());
+                    }
                     details.added_subtypes.retain(|s| !is_creature_type(s));
                     self.object_mut(id).dirty |= DIRTY_TYPES;
                 }
@@ -4635,21 +4729,25 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Modification::AddSubtypes(types) => {
                     let view = self.view(id);
+                    // CR 205.3d: only subtypes of a type the object has.
+                    let have = view.types.types;
+                    let applicable = types.iter().filter(|s| subtype_fits_types(s, &have));
                     let gained = if view.is_land() {
                         intrinsic_mana_ability(|name| {
-                            types.iter().any(|subtype| subtype == name)
+                            applicable.clone().any(|subtype| subtype == name)
                                 && !view.subtypes.iter().any(|subtype| subtype == name)
                         })
                         .map(|ability| acquire(EffectiveActivation::printed(0, ability)))
                     } else {
                         None
                     };
-                    let any_new = types.iter().any(|subtype| !view.subtypes.contains(subtype));
+                    let any_new = applicable.clone()
+                        .any(|subtype| !view.subtypes.contains(subtype));
                     if gained.is_some() || any_new {
                         let details = self.view_mut(id).details_mut();
                         let gained_mana_ability = gained.is_some();
                         details.activated_abilities.extend(gained);
-                        for subtype in types {
+                        for subtype in applicable {
                             if !details.subtypes.contains(subtype) {
                                 details.subtypes.push(subtype.clone());
                                 details.added_subtypes.push(subtype.clone());

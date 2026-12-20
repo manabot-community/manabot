@@ -183,5 +183,66 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Opponent"}],
     "text_box": "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is 3 minus the number of cards in their hand."
+  },
+  {
+    "key": "atq.transmute_artifact",
+    "scryfall_id": "6eab6765-eba3-4844-81ca-ae37a6e903df",
+    "name": "Transmute Artifact",
+    "mana_cost": "{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Sacrifice",
+        "what": {
+          "select": "Chosen",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Artifact"
+          }
+        }
+      },
+      {
+        "effect": "If",
+        "condition": "Moved",
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Artifact"},
+            "max": 1,
+            "effects": [
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {"value": "Property", "of": "Selected", "property": "ManaValue"},
+                  "op": "Le",
+                  "right": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+                },
+                "then": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}],
+                "otherwise": [
+                  {
+                    "effect": "OptionalPayment",
+                    "cost": {
+                      "GenericMana": {
+                        "value": "Arithmetic",
+                        "op": "Sub",
+                        "left": {"value": "Property", "of": "Selected", "property": "ManaValue"},
+                        "right": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+                      }
+                    },
+                    "if_paid": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}],
+                    "if_declined": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+                  }
+                ]
+              }
+            ]
+          },
+          "ShuffleLibrary"
+        ]
+      }
+    ],
+    "text_box": "Sacrifice an artifact. If you do, search your library for an artifact card. If that card's mana value is less than or equal to the sacrificed artifact's mana value, put it onto the battlefield. If it's greater, you may pay {X}, where X is the difference. If you do, put it onto the battlefield. If you don't, put it into its owner's graveyard. Then shuffle."
   }
 ]

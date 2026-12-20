@@ -45,6 +45,33 @@
     "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target."
   },
   {
+    "key": "sth.hermit_druid",
+    "scryfall_id": "3efc0622-ac2c-4722-ba05-961cc98c5940",
+    "name": "Hermit Druid",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "RevealUntil",
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{G}, {T}: Reveal cards from the top of your library until you reveal a basic land card. Put that card into your hand and all other cards revealed this way into your graveyard."
+  },
+  {
     "key": "sth.horn_of_greed",
     "scryfall_id": "950660f9-b185-4979-a08b-cce4ec6ce07d",
     "name": "Horn of Greed",
