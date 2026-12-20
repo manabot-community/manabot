@@ -527,3 +527,107 @@ fn skullclamp_kills_an_x_one_creature_and_draws_two() {
     assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 0);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }
+
+/// Sword of Light and Shadow: connecting gains 3 life and returns a creature
+/// card from the graveyard.
+#[test]
+fn sword_of_light_and_shadow_gains_life_and_returns_a_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        play::settle,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Sword of Light and Shadow", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Light and Shadow");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, giant)),
+        Some(ZoneType::Hand)
+    );
+}
+
+fn sword_of_light_and_shadow_attack(extra: &[&str]) -> (Scenario, PermanentId) {
+    use managym::state::game_object::Target;
+    let mut names = vec!["Sword of Light and Shadow", "Gray Ogre"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Light and Shadow");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    (s, ogre)
+}
+
+/// Sword of Light and Shadow: with no creature card to target you still gain 3 life.
+#[test]
+fn sword_of_light_and_shadow_gains_life_with_no_graveyard_target() {
+    let (mut s, ogre) = sword_of_light_and_shadow_attack(&[]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(0, 23);
+}
+
+/// Sword of Light and Shadow: if the only target is gone on resolution the
+/// life gain is skipped too.
+#[test]
+fn sword_of_light_and_shadow_fizzles_when_its_target_leaves_the_graveyard() {
+    use crate::support::game::{move_card, plant_in_graveyard};
+    use managym::state::game_object::Target;
+    let (mut s, ogre) = sword_of_light_and_shadow_attack(&["Hill Giant"]);
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    let object = now(&s, giant);
+    move_card(&mut s, object, ZoneType::Exile);
+    settle(&mut s);
+    s.assert_life(0, 20);
+}
+
+/// Sword of Light and Shadow: one of your creatures that dies to the same combat
+/// damage is a legal target for the trigger.
+#[test]
+fn sword_of_light_and_shadow_targets_a_creature_killed_by_the_same_combat_damage() {
+    use managym::state::game_object::Target;
+    let (mut s, ogre) = sword_of_light_and_shadow_attack(&["Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let giant_card = card_of(&s, giant);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with_group(&mut s, &[ogre, giant]);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    let dead = now(&s, giant_card);
+    assert!(s.choose_target(Target::GraveyardCard(dead)));
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Hand));
+}

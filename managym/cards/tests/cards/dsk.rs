@@ -3015,3 +3015,263 @@ fn clockwork_percussionist_dying_on_the_opponents_turn_is_playable_on_your_next_
     s.advance_to_active_step(0, StepKind::Main);
     assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
 }
+
+#[test]
+fn dissection_tools_attach_to_the_manifested_card_not_the_milled_one() {
+    use crate::support::{
+        inspect::{now, permanent, zone_of},
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Dissection Tools", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let [kept, milled] = pin_top(&mut s, &["Gray Ogre", "Forest"])
+        .try_into()
+        .unwrap();
+    cast(&mut s, "Dissection Tools");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, kept);
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+    let object = now(&s, kept);
+    let id = s.game().lookup_current_permanent(object).unwrap();
+    assert!(s.game().state[object].is_face_down());
+    let tools = permanent_named(&s, "Dissection Tools");
+    assert_eq!(permanent(&s, tools).attached_object(), Some(object));
+    let view = s.game().characteristics(id);
+    assert_eq!((view.power, view.toughness), (4, 4));
+}
+
+#[test]
+fn unable_to_scream_shows_its_turn_up_restriction_only_on_face_down_creatures() {
+    use managym::state::game_object::Target;
+
+    for cloak in [false, true] {
+        let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre", "Hill Giant", "Pacifism"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let up = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let card = pin_top(&mut s, &["Gray Ogre"])[0];
+        let object = if cloak {
+            s.game_mut().cloak(card, PlayerId(0))
+        } else {
+            s.game_mut().manifest(card, PlayerId(0))
+        };
+        let down = s.game().lookup_current_permanent(object).unwrap();
+        for (name, host) in [
+            ("Pacifism", up),
+            ("Unable to Scream", up),
+            ("Unable to Scream", down),
+        ] {
+            s.set_player_mana_pool(0, "2WU");
+            let aura = move_to_hand(&mut s, name);
+            cast_card(&mut s, aura);
+            assert!(s.choose_target(Target::Permanent(host)));
+            settle(&mut s);
+        }
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let details = s.game().permanent_details(viewer);
+            for (host, kind, source) in [
+                (up, PermanentRestriction::CantAttackOrBlock, "Pacifism"),
+                (
+                    down,
+                    PermanentRestriction::CantTurnFaceUp,
+                    "Unable to Scream",
+                ),
+            ] {
+                let rules = &details[&permanent(&s, host).id.0].restrictions;
+                assert_eq!(rules.len(), 1);
+                assert_eq!(rules[0].kind, kind);
+                assert_eq!(rules[0].source.as_deref(), Some(source));
+            }
+        }
+    }
+}
+
+#[test]
+fn unable_to_scream_stops_a_manifest_from_turning_face_up_and_ends_with_the_aura() {
+    use crate::support::{inspect::now, play::cast};
+
+    let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    let object = s.game_mut().manifest(card, PlayerId(0));
+    let id = s.game().lookup_current_permanent(object).unwrap();
+    s.force_card_in_hand(0, "Unable to Scream");
+    s.set_player_mana_pool(0, "2RU");
+    let can_turn = |s: &mut Scenario| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::inspect::has_action(s, |a| matches!(a, Action::TurnFaceUp { .. }))
+    };
+    assert!(can_turn(&mut s));
+    cast(&mut s, "Unable to Scream");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(id)));
+    settle(&mut s);
+    assert!(s.game().state[now(&s, card)].is_face_down());
+    assert!(!can_turn(&mut s));
+    let view = s.game().characteristics(id);
+    assert_eq!((view.power, view.toughness), (0, 2));
+    // Base 0/2 sets in layer 7b; a later +1/+1 counter (7d) still applies on top.
+    crate::support::game::set_counters(&mut s, id, CounterKind::PlusOnePlusOne, 1);
+    let view = s.game().characteristics(id);
+    assert_eq!((view.power, view.toughness), (1, 3));
+    // Removing the Aura restores the turn-up offer (XMage preventFromTurningFaceUpTest).
+    let aura = permanent_named(&s, "Unable to Scream");
+    let aura_object = s.game().permanent_object(aura).expect("aura object");
+    crate::support::game::move_card(&mut s, aura_object, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "2R");
+    assert!(can_turn(&mut s));
+}
+
+/// Unable to Scream layers (CR 613.4b-d): abilities granted later are kept,
+/// base power/toughness effects apply in timestamp order, and modifiers and
+/// counters apply on top of the 0/2 regardless of timestamp.
+mod unable_to_scream_layers {
+    use super::*;
+    use crate::support::play::{activate, cast};
+    use managym::state::game_object::Target;
+
+    fn scream_then(equipment: &str) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre", equipment]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_card_in_hand(0, "Unable to Scream");
+        s.set_player_mana_pool(0, "2RU");
+        cast(&mut s, "Unable to Scream");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        (s, ogre)
+    }
+
+    fn equip(
+        s: &mut Scenario,
+        name: &str,
+        ogre: managym::state::game_object::PermanentId,
+        mana: &str,
+    ) {
+        let gear = s.force_permanent_on_battlefield(0, name);
+        s.set_player_mana_pool(0, mana);
+        activate(s, gear, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(s);
+    }
+
+    #[test]
+    fn abilities_gained_afterward_are_kept() {
+        let (mut s, ogre) = scream_then("Rabbit Battery");
+        assert_eq!(s.game().characteristics(ogre).pt(), (0, 2));
+        equip(&mut s, "Rabbit Battery", ogre, "R");
+        let view = s.game().characteristics(ogre);
+        assert!(view.keywords.has(Keyword::Haste));
+        assert_eq!(view.pt(), (1, 3));
+    }
+
+    #[test]
+    fn base_power_toughness_apply_in_timestamp_order() {
+        // Blade of the Oni equipped first, then Unable to Scream: the later 0/2 wins.
+        let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre", "Blade of the Oni"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        equip(&mut s, "Blade of the Oni", ogre, "2BB");
+        assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+        s.force_card_in_hand(0, "Unable to Scream");
+        s.set_player_mana_pool(0, "2RU");
+        cast(&mut s, "Unable to Scream");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (0, 2));
+
+        // Unable to Scream first, then the Blade: the later 5/5 wins.
+        let (mut s, ogre) = scream_then("Blade of the Oni");
+        equip(&mut s, "Blade of the Oni", ogre, "2BB");
+        assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+    }
+
+    #[test]
+    fn modifiers_and_counters_layer_on_the_base_regardless_of_timestamp() {
+        let (mut s, ogre) = scream_then("Bonesplitter");
+        crate::support::game::set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        equip(&mut s, "Bonesplitter", ogre, "1");
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    }
+}
+
+/// Dissection Tools leaving before its entry trigger resolves still manifests dread.
+#[test]
+fn dissection_tools_leaving_before_its_trigger_resolves_still_manifests_dread() {
+    use crate::support::{
+        game::move_card,
+        inspect::now,
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Dissection Tools", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let [kept, _milled] = pin_top(&mut s, &["Gray Ogre", "Forest"])
+        .try_into()
+        .unwrap();
+    cast(&mut s, "Dissection Tools");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let tools = permanent_named(&s, "Dissection Tools");
+    let object = s.game().permanent_object(tools).expect("tools object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    select_card(&mut s, kept);
+    settle(&mut s);
+    let object = now(&s, kept);
+    assert!(s.game().lookup_current_permanent(object).is_ok());
+    assert!(s.game().state[object].is_face_down());
+}
+
+/// Any creature, including the equipped one, pays Dissection Tools's equip cost;
+/// sacrificing the equip target fizzles the ability and the Equipment stays put.
+#[test]
+fn dissection_tools_sacrificing_the_equipped_creature_or_the_target() {
+    use crate::support::{
+        inspect::{permanent, zone_of},
+        play::{activate, select_card},
+    };
+    use managym::state::game_object::{AttachmentTarget, Target};
+
+    let setup = || {
+        let mut s = five_color_setup(&["Dissection Tools", "Gray Ogre", "Hill Giant"]);
+        let tools = s.force_permanent_on_battlefield(0, "Dissection Tools");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        s.game_mut().state.permanents[tools]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(ogre_card));
+        s.advance_to_active_step(0, StepKind::Main);
+        (s, tools, ogre, giant)
+    };
+
+    // Sacrifice the equipped Ogre to equip the Giant.
+    let (mut s, tools, ogre, giant) = setup();
+    let (ogre_card, giant_object) = (
+        crate::support::inspect::card_of(&s, ogre),
+        permanent(&s, giant).object,
+    );
+    activate(&mut s, tools, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let sacrificed = permanent(&s, ogre).object;
+    select_card(&mut s, sacrificed);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, tools).attached_object(), Some(giant_object));
+
+    // Sacrifice the target itself: the ability fizzles and the Ogre keeps the Tools.
+    let (mut s, tools, ogre, giant) = setup();
+    let (ogre_object, giant_card) = (
+        permanent(&s, ogre).object,
+        crate::support::inspect::card_of(&s, giant),
+    );
+    activate(&mut s, tools, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let sacrificed = permanent(&s, giant).object;
+    select_card(&mut s, sacrificed);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, tools).attached_object(), Some(ogre_object));
+}

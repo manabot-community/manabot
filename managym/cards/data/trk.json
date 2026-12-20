@@ -4693,7 +4693,7 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {"effect": "CreateToken", "token": "token.neuroflux_heirloom", "count": 1},
-            {"effect": "Attach", "attachment": "CreatedThisWay", "what": "This"}
+            {"effect": "Attach", "attachment": "CreatedThisWay"}
           ]
         }
       }

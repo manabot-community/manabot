@@ -279,12 +279,19 @@ pub(crate) enum EntryFace {
     /// A face-down nameless 2/2 creature (CR 708.2a): a manifest
     /// (CR 701.40a) or a resolving face-down spell (CR 702.37c).
     FaceDown,
+    /// A face-down 2/2 creature with ward {2}: a cloaked card (CR 701.58a).
+    Cloaked,
     /// This card and `partner` enter melded as the `result` card
     /// (CR 701.42a, 713.6).
     Melded { partner: CardId, result: CardDefId },
 }
 
 impl EntryFace {
+    /// Entering as a nameless face-down 2/2 (CR 708.2a).
+    pub(crate) fn is_face_down(self) -> bool {
+        matches!(self, Self::FaceDown | Self::Cloaked)
+    }
+
     /// The face a permanent spell or land shows when it resolves or is played
     /// as `profile`. A back face is a modal card's back face, or the
     /// transformed face of a card cast with disturb (CR 702.146b, 712.10).
@@ -315,15 +322,18 @@ impl serde::Serialize for EntryFace {
             modal_back: bool,
             #[serde(skip_serializing_if = "Option::is_none")]
             meld: Option<(CardId, CardDefId)>,
+            #[serde(skip_serializing_if = "std::ops::Not::not")]
+            cloaked: bool,
         }
         Keys {
-            manifested: *self == EntryFace::FaceDown,
+            manifested: self.is_face_down(),
             transformed: *self == EntryFace::Transformed,
             modal_back: *self == EntryFace::ModalBack,
             meld: match *self {
                 EntryFace::Melded { partner, result } => Some((partner, result)),
                 _ => None,
             },
+            cloaked: *self == EntryFace::Cloaked,
         }
         .serialize(serializer)
     }
@@ -363,10 +373,17 @@ impl ZoneEntry {
         }
     }
 
+    pub(super) fn cloaked(controller: PlayerId) -> Self {
+        Self {
+            face: EntryFace::Cloaked,
+            ..Self::manifested(controller)
+        }
+    }
+
     /// The entering object shows no printing: a foretold exile or a
     /// face-down permanent (CR 406.3, 708.2).
     pub(crate) fn is_face_down(&self) -> bool {
-        self.face_down || self.face == EntryFace::FaceDown || self.profile == SpellProfile::FaceDown
+        self.face_down || self.face.is_face_down() || self.profile == SpellProfile::FaceDown
     }
 
     /// Apply entry counters granted by the mana spent to cast this spell and
@@ -1791,6 +1808,19 @@ pub(crate) enum EventBinding {
 }
 
 impl EventBinding {
+    /// A move with no ordering, linking, shuffle or reveal.
+    pub(super) fn moved() -> Self {
+        Self::Moved {
+            holder: None,
+            reordered: Vec::new(),
+            linked: None,
+            shuffle: false,
+            library_end: None,
+            reveal: false,
+            attacking: None,
+        }
+    }
+
     /// The player performing the batch's instruction, when it is not the
     /// effect's controller.
     pub(crate) fn actor(&self) -> Option<PlayerId> {
@@ -2267,21 +2297,29 @@ impl Game {
         )
     }
 
-    pub(super) fn manifest_batch(
+    /// The card entering face down: manifested (CR 701.40a) or cloaked
+    /// (CR 701.58a). Bind the entering permanent when the caller needs it.
+    pub(super) fn face_down_batch(
         &self,
         object: ObjectId,
-        controller: PlayerId,
+        entry: ZoneEntry,
         library_departure: LibraryDeparture,
+        bind: bool,
     ) -> EventBatch {
+        let binding = if bind {
+            EventBinding::moved()
+        } else {
+            EventBinding::None
+        };
         let event = self.zone_move_proposal(
             object,
             ZoneType::Battlefield,
             ZoneEntry {
                 library_departure,
-                ..ZoneEntry::manifested(controller)
+                ..entry
             },
         );
-        self.event_batch(EventBinding::None, [event])
+        self.event_batch(binding, [event])
     }
 
     /// A draw or connive inside replacement instructions inherits the replacements
@@ -4258,7 +4296,10 @@ impl Game {
         self.state
             .entry_object_mut(*object)
             .become_copy_of_values(source, faces, exceptions);
-        if !matches!(entry.face, EntryFace::FaceDown | EntryFace::Melded { .. }) {
+        if !matches!(
+            entry.face,
+            EntryFace::FaceDown | EntryFace::Cloaked | EntryFace::Melded { .. }
+        ) {
             entry.face = EntryFace::Front;
         }
         entry.entry_copy = true;

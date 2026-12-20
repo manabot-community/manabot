@@ -1094,6 +1094,11 @@ impl Object {
         self.form.as_deref()?.faces.as_ref()
     }
 
+    /// Face down as a cloaked card (CR 701.58a): the shown 2/2 carries ward.
+    pub fn is_cloaked(&self) -> bool {
+        self.is_face_down() && self.definition.statics == PrintedCharacteristics::cloaked().statics
+    }
+
     /// Face down (CR 708.2).
     pub fn is_face_down(&self) -> bool {
         self.form

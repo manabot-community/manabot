@@ -636,6 +636,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Declining => "PlayerSelector::Declining",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
+        PlayerSelector::AttachedController => "PlayerSelector::AttachedController",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
         PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
@@ -661,6 +662,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::Accepting,
         PlayerSelector::Declining,
         PlayerSelector::EnchantedPlayer,
+        PlayerSelector::AttachedController,
         PlayerSelector::SourceOwner,
         PlayerSelector::DamagedThisWay,
         PlayerSelector::ChosenPlayer,
@@ -988,6 +990,7 @@ macro_rules! effect_variants {
 }
 
 effect_variants! {
+    Cloak,
     CreateTokenCopy,
     ExileMeldPair,
     MeldExiled,
@@ -1582,6 +1585,7 @@ fn effect_witnesses() -> Vec<Effect> {
             attachment: ObjectSelector::Remembered,
             what: ObjectSelector::target(TargetSpec::creature_you_control()),
             optional: false,
+            to_player: None,
         },
         Effect::ExchangeControl {
             what: ObjectSelector::Targets,
@@ -1654,6 +1658,13 @@ fn effect_witnesses() -> Vec<Effect> {
             extra_turn_after: false,
         },
         Effect::take_extra_turn(),
+        Effect::Cloak,
+        Effect::Attach {
+            attachment: ObjectSelector::This,
+            what: ObjectSelector::This,
+            optional: false,
+            to_player: Some(PlayerSelector::TriggeringPlayer),
+        },
         Effect::BecomeMonarch {
             player: PlayerSelector::You,
         },
@@ -1785,6 +1796,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Prepared { .. } => "TriggerCondition::Prepared",
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
         TriggerCondition::TurnedFaceUp { .. } => "TriggerCondition::TurnedFaceUp",
+        TriggerCondition::BecomesAttached { .. } => "TriggerCondition::BecomesAttached",
         TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
         TriggerCondition::ControlChanged { .. } => "TriggerCondition::ControlChanged",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
@@ -1852,6 +1864,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         ]),
         TriggerCondition::YouCycleThis,
         TriggerCondition::TurnedFaceUp { subject: this() },
+        TriggerCondition::BecomesAttached { subject: this() },
         TriggerCondition::Transforms {
             subject: this(),
             into: Some(CardPredicate {
@@ -2275,7 +2288,9 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::YourTurn,
         Condition::HasEnduringStory,
         Condition::HasCitysBlessing,
-        Condition::Monarch { who: Actor::You },
+        Condition::Monarch {
+            who: PlayerSelector::You,
+        },
         Condition::HasMaxSpeed,
         Condition::CompletedDungeon,
         Condition::DayNight(DayNight::Day),
@@ -3612,6 +3627,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         AttackedKind::Player,
         AttackedKind::PlayerOrPlaneswalker,
         AttackedKind::Monarch,
+        AttackedKind::EnchantedPlayer,
     ] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::Remembered,

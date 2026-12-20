@@ -1,5 +1,55 @@
 [
   {
+    "key": "nph.batterskull",
+    "scryfall_id": "cd114ec3-d286-4c70-a122-3043bc53cc88",
+    "name": "Batterskull",
+    "mana_cost": "{5}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.phyrexian_germ_0_0_b", "count": 1},
+            {"effect": "Attach", "attachment": "This", "what": "CreatedThisWay"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {"mana_cost": "{3}", "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]},
+      {
+        "equip": true,
+        "mana_cost": "{5}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 4, "toughness": 4}},
+          {"AddKeywords": ["vigilance", "lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "Living weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.)\nEquipped creature gets +4/+4 and has vigilance and lifelink.\n{3}: Return this Equipment to its owner's hand.\nEquip {5}"
+  },
+  {
     "key": "nph.beast_within",
     "scryfall_id": "ce5b6d19-22e3-4f57-8f4d-a17e982286c7",
     "name": "Beast Within",
