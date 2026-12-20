@@ -1205,6 +1205,22 @@ mod the_akroan_war {
         );
     }
 
+    /// A creature stolen by chapter I and tapped is hit by chapter III as well.
+    #[test]
+    fn chapter_three_hits_a_tapped_creature_stolen_by_chapter_one() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        tap(&mut s, ogre);
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        assert!(permanent_of(&s, ogre_card).is_none(), "2 damage kills it");
+    }
+
     #[test]
     fn chapter_three_has_each_tapped_creature_deal_its_power_to_itself() {
         let mut s = five_color_setup(&[
@@ -1396,6 +1412,22 @@ mod kiora_bests_the_sea_god {
         s.advance_to_active_step(1, StepKind::DeclareAttackers);
         assert!(tapped(&s, ogre), "already tapped, so it doesn't untap");
         assert!(!tapped(&s, late), "later arrivals untap as normal");
+    }
+
+    /// Chapter II targets the player, so a hexproof permanent is tapped too.
+    #[test]
+    fn chapter_two_taps_a_hexproof_permanent_of_the_target_player() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Kiora Bests the Sea God",
+            "Slippery Bogle",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+        reach_chapter(&mut s, saga, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        assert!(tapped(&s, bogle));
     }
 
     /// Chapter III steals any permanent and untaps it.
