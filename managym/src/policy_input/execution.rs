@@ -204,10 +204,11 @@ impl Projection<'_> {
                     .programs
                     .push(vec![super::TextTerm::Companion.word()]);
             }
-            FrameCompletion::UnlockDoor { .. } => {
-                self.nodes[node]
-                    .programs
-                    .push(vec![EventWord::UnlocksDoor.word()]);
+            FrameCompletion::UnlockDoor { door, .. } => {
+                self.nodes[node].programs.push(vec![
+                    EventWord::UnlocksDoor.word(),
+                    super::designation_term(*door).word(),
+                ]);
             }
             FrameCompletion::TurnFaceUp(_) => {
                 self.nodes[node]
