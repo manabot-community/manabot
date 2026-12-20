@@ -395,6 +395,7 @@ fn transmute(found: &str, answer: Option<&str>) -> (Option<ZoneType>, Option<Zon
     pay_rest(&mut s);
     pass_until(&mut s, ActionSpaceKind::Priority);
     resolve_top(&mut s);
+    select_card(&mut s, sacrificed);
     let artifact = library_card(&s, 0, found);
     select_card(&mut s, artifact);
     if let Some(answer) = answer {
@@ -425,6 +426,49 @@ fn transmute_artifact_pays_the_difference_or_sends_the_artifact_to_the_graveyard
         transmute("Ravenous Amulet", Some("Decline")).1,
         Some(ZoneType::Graveyard)
     );
+}
+
+/// With no artifact to sacrifice, "if you do" fails: nothing is searched for
+/// (Forge `Transmute Artifact` script, CR 608.2c) and no selection is offered.
+#[test]
+fn transmute_artifact_without_an_artifact_to_sacrifice_does_nothing() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::library_card,
+        play::{cast_card, pass_until, pay_rest, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Transmute Artifact", "The Rack"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
+    let rack = library_card(&s, 0, "The Rack");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rack), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+/// Failing to find an artifact still completes the spell after the sacrifice.
+#[test]
+fn transmute_artifact_with_no_artifact_in_the_library_still_sacrifices() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pass_until, pay_rest, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Transmute Artifact", "Candelabra of Tawnos"]);
+    let sacrificed = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let sacrificed = card_of(&s, sacrificed);
+    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    select_card(&mut s, sacrificed);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
 }
 
 /// The sacrifice is an effect of the resolving spell, only one artifact is

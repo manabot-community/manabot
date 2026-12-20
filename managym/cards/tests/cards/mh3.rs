@@ -5921,6 +5921,74 @@ fn birthing_ritual_puts_a_creature_up_to_one_more_than_the_sacrificed_value() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
 }
 
+/// Declining the optional sacrifice ("you may sacrifice a creature. If you
+/// do ...", CR 608.2c) offers no creature even one of mana value 0, and the
+/// whole seven go to the bottom; a sacrifice whose limit excludes everything
+/// or a declined put also bottoms all of them (XMage `BirthingRitualTest`).
+#[test]
+fn birthing_ritual_declining_the_sacrifice_or_the_put_bottoms_all_seven() {
+    use crate::support::play::select_card;
+    let decline = |s: &mut Scenario| {
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::Decline { .. }))
+            .expect("decline offered");
+        s.step_action(i);
+    };
+    let names = [
+        "Birthing Ritual",
+        "Savannah Lions",
+        "Walking Ballista",
+        "Bear Cub",
+        "Gray Ogre",
+    ];
+
+    // Declined sacrifice: the 0-value creature is not put onto the battlefield.
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let top = pin_top(&mut s, &["Walking Ballista", "Bear Cub"]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    decline(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Library));
+    }
+
+    // Declined put after a sacrifice: all seven still go to the bottom.
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let top = pin_top(&mut s, &["Bear Cub", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    decline(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Library));
+    }
+
+    // A creature over the limit (Gray Ogre, value 3 > 1 + 1) is not offered.
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+}
+
 /// Birthing Ritual's trigger needs a creature as the end step begins, and its
 /// resolution does nothing if that creature is gone; X in a revealed card's
 /// cost is 0 for the mana value limit.

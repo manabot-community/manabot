@@ -283,21 +283,21 @@
             {"effect": "LookAt", "what": {"LibraryTop": 7}},
             {"effect": "Remember", "what": {"LibraryTop": 7}},
             {
-              "effect": "EachPlayerChooses",
-              "from": {
-                "select": "Each",
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
                 "clause": {
                   "zones": ["Battlefield"],
                   "whose": {"controlled_by": "You"},
                   "card_type": "Creature"
                 }
               },
-              "own": true,
-              "chooser": "You",
-              "min": 0,
-              "max": 1,
-              "effects": [
-                {"effect": "Sacrifice", "what": "Selected"},
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
                 {
                   "effect": "SelectCards",
                   "from": "Remembered",
@@ -327,6 +327,14 @@
                       "to": "Library"
                     }
                   ]
+                }
+              ],
+              "otherwise": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Remembered",
+                  "to": "Library"
                 }
               ]
             }
