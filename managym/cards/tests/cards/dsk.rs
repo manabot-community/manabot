@@ -2959,11 +2959,11 @@ fn toby_required_beast_needs_and_forces_company() {
 mod rooms {
     use super::*;
     use crate::support::play::cast_profile;
-    use managym::state::{card::SpellProfile, permanent::Designation};
+    use managym::state::{card::SpellProfile, permanent::{Designation, RoomDoor}};
 
     const ANNEX: &str = "Unholy Annex // Ritual Chamber";
 
-    fn unlock_offers(s: &mut Scenario) -> Vec<Designation> {
+    fn unlock_offers(s: &mut Scenario) -> Vec<RoomDoor> {
         s.action_space()
             .actions
             .iter()
@@ -3007,7 +3007,7 @@ mod rooms {
         let room = permanent_of(&s, card).unwrap();
         assert_eq!(shown(&s, room), ("Unholy Annex".into(), 3));
         assert_eq!(demons(&s), 0);
-        assert_eq!(unlock_offers(&mut s), vec![Designation::RightDoorUnlocked]);
+        assert_eq!(unlock_offers(&mut s), vec![RoomDoor::Right]);
         choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
         pay_rest(&mut s);
         // Unlocking used no stack object; only its "when you unlock" trigger waits.
@@ -3029,16 +3029,13 @@ mod rooms {
         assert_eq!(shown(&s, room), (String::new(), 0));
         assert_eq!(
             unlock_offers(&mut s),
-            vec![
-                Designation::LeftDoorUnlocked,
-                Designation::RightDoorUnlocked
-            ]
+            vec![RoomDoor::Left, RoomDoor::Right]
         );
         choose(&mut s, |a| {
             matches!(
                 a,
                 Action::UnlockDoor {
-                    door: Designation::RightDoorUnlocked,
+                    door: RoomDoor::Right,
                     ..
                 }
             )

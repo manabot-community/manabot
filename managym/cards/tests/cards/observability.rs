@@ -2109,7 +2109,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::TappedForMana { subject: this() },
         TriggerCondition::UnlocksDoor {
-            door: managym_state::permanent::Designation::LeftDoorUnlocked,
+            door: managym_state::permanent::RoomDoor::Left,
         },
         TriggerCondition::BecomesTargeted {
             subject: this(),

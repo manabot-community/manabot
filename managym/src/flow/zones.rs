@@ -2,7 +2,7 @@
 // Zone management, card movement, and utility methods on Game.
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::permanent::Designation;
+use crate::state::permanent::{Designation, RoomDoor};
 use crate::state::stack_object::TargetAnswers;
 use std::{collections::VecDeque, sync::Arc};
 
@@ -1074,14 +1074,10 @@ impl Game {
     /// face its unlocked doors give. The one place a door designation is set,
     /// because the shown face lives on the object, not the permanent. False
     /// when already unlocked or gone.
-    pub(crate) fn unlock_door(&mut self, id: PermanentId, door: Designation) -> bool {
-        debug_assert!(matches!(
-            door,
-            Designation::LeftDoorUnlocked | Designation::RightDoorUnlocked
-        ));
+    pub(crate) fn unlock_door(&mut self, id: PermanentId, door: RoomDoor) -> bool {
         let Some(true) = self
             .state
-            .edit_permanent(id, |p| p.set_designation(door, true))
+            .edit_permanent(id, |p| p.set_designation(door.designation(), true))
         else {
             return false;
         };

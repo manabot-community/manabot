@@ -538,7 +538,7 @@ pub enum GameEvent {
     /// CR 709.5, 116.2k: a Room's door became unlocked.
     DoorUnlocked {
         permanent: PermanentId,
-        door: crate::state::permanent::Designation,
+        door: crate::state::permanent::RoomDoor,
     },
     Investigated {
         player: PlayerId,

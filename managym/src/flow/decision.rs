@@ -176,7 +176,7 @@ pub enum FrameCompletion {
     UnlockDoor {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
-        door: crate::state::permanent::Designation,
+        door: crate::state::permanent::RoomDoor,
     },
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,

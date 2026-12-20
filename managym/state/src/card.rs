@@ -1,7 +1,7 @@
 use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
-use crate::permanent::Designation;
+use crate::permanent::RoomDoor;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 use strum::VariantArray;
 
@@ -5215,10 +5215,10 @@ impl SpellProfile {
     }
 
     /// CR 709.5a: the door a Room spell cast as this half unlocks on entering.
-    pub fn door(&self) -> Option<Designation> {
+    pub fn door(&self) -> Option<RoomDoor> {
         match self {
-            Self::SplitLeft => Some(Designation::LeftDoorUnlocked),
-            Self::SplitRight => Some(Designation::RightDoorUnlocked),
+            Self::SplitLeft => Some(RoomDoor::Left),
+            Self::SplitRight => Some(RoomDoor::Right),
             _ => None,
         }
     }

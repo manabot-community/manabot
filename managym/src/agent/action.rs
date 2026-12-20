@@ -108,7 +108,7 @@ pub enum Action {
     UnlockDoor {
         player: PlayerId,
         object: ObjectId,
-        door: crate::state::permanent::Designation,
+        door: crate::state::permanent::RoomDoor,
     },
     PassPriority {
         player: PlayerId,

@@ -727,6 +727,41 @@ pub enum Designation {
     RightDoorUnlocked,
 }
 
+/// A Room's door (CR 709.5): the left or right half of the combined card.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum RoomDoor {
+    #[serde(rename = "left_door_unlocked")]
+    #[author(rename = "left_door_unlocked")]
+    Left,
+    #[serde(rename = "right_door_unlocked")]
+    #[author(rename = "right_door_unlocked")]
+    Right,
+}
+
+impl RoomDoor {
+    /// CR 709.5: the designation recording this door as unlocked.
+    pub fn designation(self) -> Designation {
+        match self {
+            RoomDoor::Left => Designation::LeftDoorUnlocked,
+            RoomDoor::Right => Designation::RightDoorUnlocked,
+        }
+    }
+}
+
 impl Designation {
     /// Every designation, in the order projections list them.
     pub const ALL: [Designation; 7] = [

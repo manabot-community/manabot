@@ -207,7 +207,7 @@ impl Projection<'_> {
             FrameCompletion::UnlockDoor { door, .. } => {
                 self.nodes[node].programs.push(vec![
                     EventWord::UnlocksDoor.word(),
-                    super::designation_term(*door).word(),
+                    super::designation_term(door.designation()).word(),
                 ]);
             }
             FrameCompletion::TurnFaceUp(_) => {

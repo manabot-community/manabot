@@ -1252,7 +1252,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(
         out,
         &TriggerCondition::UnlocksDoor {
-            door: crate::state::permanent::Designation::LeftDoorUnlocked,
+            door: crate::state::permanent::RoomDoor::Left,
         },
     );
     register_rules(

@@ -1,6 +1,6 @@
 use super::effects::ActivationLock;
 use crate::state::card::NameFilter;
-use crate::state::permanent::Designation;
+use crate::state::permanent::RoomDoor;
 use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // action.rs
 // Player action computation and action space construction.
@@ -552,7 +552,7 @@ impl Game {
             )),
             Action::UnlockDoor { object, door, .. } => {
                 let (left, right) = self.state[*object].retained_base().1.split_halves()?;
-                let half = if *door == Designation::LeftDoorUnlocked { left } else { right };
+                let half = if *door == RoomDoor::Left { left } else { right };
                 Some(format!(
                     "Unlock {} for {}",
                     half.name,
@@ -1934,17 +1934,16 @@ impl Game {
     pub(crate) fn locked_door_cost(
         &self,
         object: ObjectId,
-        door: Designation,
+        door: RoomDoor,
     ) -> Option<&ManaCost> {
         let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
-        if permanent.has_designation(door) {
+        if permanent.has_designation(door.designation()) {
             return None;
         }
         let (left, right) = self.state[object].retained_base().1.split_halves()?;
         let half = match door {
-            Designation::LeftDoorUnlocked => left,
-            Designation::RightDoorUnlocked => right,
-            _ => return None,
+            RoomDoor::Left => left,
+            RoomDoor::Right => right,
         };
         half.mana_cost.as_ref()
     }
@@ -1956,10 +1955,7 @@ impl Game {
             if !self.state[object].subtypes.iter().any(|s| s == "Room") {
                 continue;
             }
-            for door in [
-                Designation::LeftDoorUnlocked,
-                Designation::RightDoorUnlocked,
-            ] {
+            for door in [RoomDoor::Left, RoomDoor::Right] {
                 if self
                     .locked_door_cost(object, door)
                     .is_some_and(|cost| self.can_pay_mana_cost(player, cost))

@@ -1188,7 +1188,7 @@ pub enum TriggerCondition {
     /// Match the face now showing (CR 708.8, 603.2).
     TurnedFaceUp { subject: TriggerSubject },
     /// CR 709.5, 116.2k: "When you unlock this door" — the source's own door.
-    UnlocksDoor { door: crate::permanent::Designation },
+    UnlocksDoor { door: crate::permanent::RoomDoor },
     /// CR 508.3f, 509.3g: unblocked when blocker declaration finishes.
     AttacksUnblocked {
         subject: TriggerSubject,

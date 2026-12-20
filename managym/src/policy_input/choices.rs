@@ -2825,7 +2825,7 @@ impl<'game> Projection<'game> {
                         let cost = game
                             .locked_door_cost(*object, *door)
                             .ok_or_else(|| unsupported(a))?;
-                        let mut program = vec![super::designation_term(*door).word()];
+                        let mut program = vec![super::designation_term(door.designation()).word()];
                         program.extend(pips(cost)?);
                         Ok((
                             literal(Some(TextTerm::UnlockDoor.word()), program),

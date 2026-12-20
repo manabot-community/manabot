@@ -643,7 +643,7 @@ fn format_offer_label(
                 .1
                 .split_halves()
                 .map(|(left, right)| {
-                    if *door == crate::state::permanent::Designation::LeftDoorUnlocked {
+                    if *door == crate::state::permanent::RoomDoor::Left {
                         left
                     } else {
                         right
