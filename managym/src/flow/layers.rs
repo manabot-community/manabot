@@ -1326,11 +1326,13 @@ impl ReadSet {
             Condition::UnspentManaAtLeast { .. } => self.state.mana = true,
             Condition::HasMaxSpeed | Condition::CompletedDungeon => self.state.speed = true,
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
-            Condition::ObjectsShareColor { of } | Condition::ObjectsShareCardType { of } => {
-                let field = if matches!(condition, Condition::ObjectsShareColor { .. }) {
-                    COLORS
-                } else {
-                    CARD_TYPES
+            Condition::ObjectsShareColor { of }
+            | Condition::ObjectsShareName { of }
+            | Condition::ObjectsShareCardType { of } => {
+                let field = match condition {
+                    Condition::ObjectsShareColor { .. } => COLORS,
+                    Condition::ObjectsShareName { .. } => NAME,
+                    _ => CARD_TYPES,
                 };
                 if self.selector(of) {
                     self.state.graveyard.fields |= field;

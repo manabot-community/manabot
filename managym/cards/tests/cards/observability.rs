@@ -2249,6 +2249,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
         Condition::MovedMatching { .. } => "Condition::MovedMatching",
         Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
+        Condition::ObjectsShareName { .. } => "Condition::ObjectsShareName",
         Condition::ObjectsShareCardType { .. } => "Condition::ObjectsShareCardType",
         Condition::AttachedTo { .. } => "Condition::AttachedTo",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
@@ -2371,6 +2372,9 @@ fn condition_witnesses() -> Vec<Condition> {
             predicate: CardPredicate::creature(),
         },
         Condition::ObjectsShareColor {
+            of: Box::new(ObjectSelector::CardsThisWay),
+        },
+        Condition::ObjectsShareName {
             of: Box::new(ObjectSelector::CardsThisWay),
         },
         Condition::ObjectsShareCardType {

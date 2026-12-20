@@ -203,6 +203,51 @@
     "text_box": "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
   },
   {
+    "key": "ody.tainted_pact",
+    "scryfall_id": "c513f51b-a0db-4c08-8acc-1e91060b93b7",
+    "name": "Tainted Pact",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "RepeatWhile",
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {"effect": "Remember", "what": "Moved"},
+          {
+            "effect": "If",
+            "condition": {
+              "AllOf": [
+                {
+                  "if": "Compare",
+                  "left": {"value": "Objects", "of": "Moved", "in_zone": "Exile"},
+                  "op": "Gt",
+                  "right": 0
+                },
+                {"Not": {"if": "ObjectsShareName", "of": "Remembered"}}
+              ]
+            },
+            "then": [
+              {"effect": "May", "effects": [{"effect": "Move", "what": "Moved", "to": "Hand"}]}
+            ]
+          }
+        ],
+        "condition": {
+          "AllOf": [
+            {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Moved", "in_zone": "Exile"},
+              "op": "Gt",
+              "right": 0
+            },
+            {"Not": {"if": "ObjectsShareName", "of": "Remembered"}}
+          ]
+        }
+      }
+    ],
+    "text_box": "Exile the top card of your library. You may put that card into your hand unless it has the same name as another card exiled this way. Repeat this process until you put a card into your hand or you exile two cards with the same name, whichever comes first."
+  },
+  {
     "key": "ody.tarnished_citadel",
     "scryfall_id": "30375d24-ccfe-47a2-babd-1bda0a6298fe",
     "name": "Tarnished Citadel",

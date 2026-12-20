@@ -1921,6 +1921,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             "at least two of {} share a color",
             selector_description(triggering, of)
         ),
+        Condition::ObjectsShareName { of } => format!(
+            "at least two of {} have the same name",
+            selector_description(triggering, of)
+        ),
         Condition::ObjectsShareCardType { of } => format!(
             "all of {} share a card type",
             selector_description(triggering, of)

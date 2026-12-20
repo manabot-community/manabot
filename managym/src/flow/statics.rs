@@ -3637,6 +3637,29 @@ impl Game {
                     })
                 })
             }),
+            Condition::ObjectsShareName { of } => frame.is_some_and(|frame| {
+                // Multiple target clauses can name the same object.
+                let mut seen: Vec<(ObjectId, Vec<String>)> = Vec::new();
+                self.select(of, frame).into_iter().any(|object| {
+                    if seen.iter().any(|(other, _)| *other == object) {
+                        return false;
+                    }
+                    let name = self.state.permanent_of(object).map_or_else(
+                        || self.state[object].name.clone(),
+                        |permanent| self.layer_view(permanent).name.clone(),
+                    );
+                    let names: Vec<String> = name
+                        .split(" // ")
+                        .filter(|half| !half.is_empty())
+                        .map(str::to_owned)
+                        .collect();
+                    let shared = seen
+                        .iter()
+                        .any(|(_, other)| other.iter().any(|half| names.contains(half)));
+                    seen.push((object, names));
+                    shared
+                })
+            }),
             Condition::ObjectsShareCardType { of } => frame.is_some_and(|frame| {
                 let mut common = u16::MAX;
                 for object in self.select(of, frame) {

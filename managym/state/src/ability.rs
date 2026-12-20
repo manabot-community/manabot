@@ -1389,6 +1389,11 @@ pub enum Condition {
     ObjectsShareColor {
         of: Box<ObjectSelector>,
     },
+    /// Resolution only: two distinct objects selected by `of` share a name
+    /// (CR 201.2a); a split card has both its names (CR 709.4a).
+    ObjectsShareName {
+        of: Box<ObjectSelector>,
+    },
     /// Resolution only: one card type (CR 205.2) is common to every object
     /// selected by `of`; true of none or one ("all cards exiled with this
     /// Saga share a card type").
@@ -1936,7 +1941,9 @@ impl Condition {
     pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
-            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => of.reads(read),
+            Self::ObjectsShareColor { of }
+            | Self::ObjectsShareName { of }
+            | Self::ObjectsShareCardType { of } => of.reads(read),
             Self::RememberedAttackersAtYou(_) => read == ContextRead::Remembered,
             Self::AttachedTo { attachment, .. } => {
                 (attachment.is_this() && read == ContextRead::SourceAttachment)
@@ -2030,9 +2037,9 @@ impl Condition {
                 .map(Self::needs)
                 .fold(Needs::default(), Needs::union),
             Self::Not(condition) => condition.needs(),
-            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => {
-                Needs::FRAME.union(of.needs())
-            }
+            Self::ObjectsShareColor { of }
+            | Self::ObjectsShareName { of }
+            | Self::ObjectsShareCardType { of } => Needs::FRAME.union(of.needs()),
             Self::AttachedTo {
                 attachment,
                 predicate,
