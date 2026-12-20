@@ -2424,3 +2424,57 @@ fn paradoxical_outcome_draws_for_each_card_of_a_melded_permanent() {
         "two cards returned, two drawn"
     );
 }
+
+mod gonti_lord_of_luxury {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{can_play_land, zone_of},
+        play::{cast_card, enter_until_target, pass_until, select_card, settle, target_opponent},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    #[test]
+    fn exiles_one_of_the_top_four_face_down_and_casts_it_with_any_mana() {
+        let mut s =
+            five_color_setup(&["Gonti, Lord of Luxury", "Hill Giant", "Forest", "Gray Ogre"]);
+        let top = pin_library_top(
+            &mut s,
+            1,
+            &["Hill Giant", "Forest", "Gray Ogre", "Forest", "Gray Ogre"],
+        );
+        enter_until_target(&mut s, "Gonti, Lord of Luxury");
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        for rest in 1..5 {
+            assert_eq!(zone_of(&s, top[rest]), Some(ZoneType::Library));
+        }
+        let opponent = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+        assert!(
+            !opponent.contains("Hill Giant"),
+            "face down to the opponent"
+        );
+        s.set_player_mana_pool(0, "BBBB");
+        cast_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+
+    #[test]
+    fn an_exiled_land_cannot_be_played() {
+        let mut s = five_color_setup(&["Gonti, Lord of Luxury", "Forest"]);
+        let top = pin_library_top(&mut s, 1, &["Forest", "Forest", "Forest", "Forest"]);
+        enter_until_target(&mut s, "Gonti, Lord of Luxury");
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        assert!(!can_play_land(&s, top[0]));
+    }
+}

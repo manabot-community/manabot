@@ -518,6 +518,74 @@
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\n{5}{U}: This creature can't be blocked this turn."
   },
   {
+    "key": "kld.gonti_lord_of_luxury",
+    "scryfall_id": "7735ecda-9bb0-4ef9-86b2-16e5b6592e61",
+    "name": "Gonti, Lord of Luxury",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Aetherborn", "Rogue"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "LibraryTopOf", "player": "Target", "count": 4},
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "face_down": true,
+                      "what": "Selected",
+                      "to": "Exile",
+                      "linked": "WithSource"
+                    },
+                    {
+                      "effect": "MayLookAtWhileExiled",
+                      "what": "Moved",
+                      "viewer": "SourceController"
+                    },
+                    {
+                      "effect": "GrantPlay",
+                      "what": "Moved",
+                      "until": "WhileInZone",
+                      "terms": {"spending": "AnyType"}
+                    },
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhen Gonti enters, look at the top four cards of target opponent's library, exile one of them face down, then put the rest on the bottom of that library in a random order. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell."
+  },
+  {
     "key": "kld.inspiring_vantage",
     "scryfall_id": "160ac412-005f-48ca-a204-10207307c6c2",
     "name": "Inspiring Vantage",

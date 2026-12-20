@@ -3247,6 +3247,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         &[
             "Alchemist's Gambit",
             "Coalstoke Gearhulk",
+            "Dragonhawk, Fate's Tempest",
             "Esper Terra",
             "Esper Terra",
             "Esper Terra",

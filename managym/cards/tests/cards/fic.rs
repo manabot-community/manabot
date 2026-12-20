@@ -199,7 +199,11 @@ mod celes_rune_knight {
         assert_eq!(counters(&s, celes), 1);
         assert_eq!(counters(&s, ogre), 1);
         let giants = s.battlefield_permanents_named(0, "Hill Giant");
-        assert_eq!(counters(&s, giants[0]), 1, "the creature that entered gets one too");
+        assert_eq!(
+            counters(&s, giants[0]),
+            1,
+            "the creature that entered gets one too"
+        );
     }
 
     #[test]

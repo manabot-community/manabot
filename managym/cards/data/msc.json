@@ -49,6 +49,45 @@
     "text_box": "Multikicker {2} (You may pay an additional {2} any number of times as you cast this spell.)\nBatroc enters with a +1/+1 counter on him for each time he was kicked.\nWhen Batroc enters, he deals damage equal to his power to each of up to X targets, where X is the number of times he was kicked."
   },
   {
+    "key": "msc.mister_fantastic",
+    "scryfall_id": "f1d80509-ece1-4b6d-bfe5-c6d003f581cf",
+    "name": "Mister Fantastic",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scientist", "Hero"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["reach", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {"if": "CastThisTurn", "none_of": [{"card_type": "Creature"}]},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{W}{U}{R}{G}",
+        "effects": [
+          {
+            "effect": "Repeat",
+            "count": 2,
+            "then": {
+              "effect": "CopySpell",
+              "what": {"select": "Target", "abilities": {"controller": "You", "kind": "Triggered"}},
+              "targets": "MayChooseNew"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Reach, vigilance\nAt the beginning of combat on your turn, if you've cast a noncreature spell this turn, draw a card.\n{R}{G}{W}{U}, {T}: Copy target triggered ability you control twice. You may choose new targets for the copies."
+  },
+  {
     "key": "msc.okoye_mighty_and_adored",
     "scryfall_id": "18ee486e-dc25-4de7-a71f-f11fdf100176",
     "name": "Okoye, Mighty and Adored",

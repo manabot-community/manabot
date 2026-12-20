@@ -28,7 +28,11 @@ mod voq_torchbearer {
             assert!(c.subtypes.iter().any(|t| t == subtype), "{subtype}");
         }
         assert!(keywords(&s, voq[0]).has(Keyword::Menace));
-        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard), "the card stays");
+        assert_eq!(
+            zone_of(&s, wurm),
+            Some(ZoneType::Graveyard),
+            "the card stays"
+        );
     }
 
     #[test]

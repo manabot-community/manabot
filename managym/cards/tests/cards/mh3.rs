@@ -6177,3 +6177,60 @@ fn birthing_ritual_needs_a_creature_to_trigger_and_to_resolve_and_counts_x_as_ze
         "entered, then died as a 0/0"
     );
 }
+
+mod eladamri_korvecdal {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{activate, cast_card, castable, choose_mode, pass_until, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    const ELADAMRI: &str = "Eladamri, Korvecdal";
+
+    #[test]
+    fn casts_creature_spells_but_not_lands_from_the_top_of_the_library() {
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Forest"]);
+        s.force_permanent_on_battlefield(0, ELADAMRI);
+        let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "2R");
+        assert!(!castable(&mut s, top[0]), "a land is not a creature spell");
+        let ogre = pin_top(&mut s, &["Gray Ogre", "Forest"])[0];
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, ogre));
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// Taps Eladamri and two other creatures, then reveals the pinned top
+    /// card (the second mode) and reports where it ended up.
+    fn reveal_top(top_card: &str) -> Option<ZoneType> {
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear", top_card]);
+        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
+        clear_summoning_sickness(&mut s, eladamri);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let top = pin_top(&mut s, &[top_card]);
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, eladamri, 0);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.step_action(0);
+        }
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.untapped_permanents_named(0, ELADAMRI), 0);
+        zone_of(&s, now(&s, top[0]))
+    }
+
+    #[test]
+    fn revealing_a_creature_from_the_top_puts_it_onto_the_battlefield() {
+        assert_eq!(reveal_top("Hill Giant"), Some(ZoneType::Battlefield));
+    }
+
+    #[test]
+    fn revealing_a_noncreature_from_the_top_leaves_it_there() {
+        assert_eq!(reveal_top("Forest"), Some(ZoneType::Library));
+    }
+}
