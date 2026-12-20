@@ -1473,15 +1473,13 @@ pub enum Condition {
     SpellManaFrom(CardPredicate),
     /// CR 702.62b: this card is suspended.
     SourceSuspended,
-    /// "if you're the monarch" / "if an opponent is the monarch" (CR 726.1):
-    /// the one monarch, if any, is a player `who` selects relative to the
-    /// controller.
+    /// "if you're the monarch" / "if an opponent is the monarch" / "unless
+    /// that player is the monarch" (CR 726.1): the one monarch, if any, is a
+    /// player `who` selects. Read without an effect frame, only `You`,
+    /// `EachOpponent`, `EachPlayer` and `AttachedController` mean anything.
     Monarch {
-        who: Actor,
+        who: PlayerSelector,
     },
-    /// "unless that player is the monarch" for the controller of the
-    /// permanent the source is attached to (CR 726.1, 303.4).
-    AttachedControllerIsMonarch,
 }
 
 /// "You've cast" serializes as its predicate alone, so definitions keep their
@@ -2031,7 +2029,6 @@ impl Condition {
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
             | Self::Monarch { .. }
-            | Self::AttachedControllerIsMonarch
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat(_)
             | Self::AttackingYou(_)
@@ -2138,7 +2135,6 @@ impl Condition {
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
             | Self::Monarch { .. }
-            | Self::AttachedControllerIsMonarch
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
@@ -2783,6 +2779,9 @@ pub enum PlayerSelector {
     /// The player the source Aura enchants, as it is or last existed
     /// ("enchanted player", CR 303.4, 702.5d).
     EnchantedPlayer,
+    /// The controller of the permanent the source is attached to ("that
+    /// player", CR 303.4, 301.5), readable by conditions without a frame.
+    AttachedController,
     /// The owner of the resolving ability's source, as it is or last existed
     /// ("Gandalf's owner", CR 108.3).
     SourceOwner,
@@ -2855,6 +2854,7 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
+            | Self::AttachedController
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::ResolvingController
@@ -2870,7 +2870,9 @@ impl PlayerSelector {
             Self::TriggeringPlayer | Self::TriggeringPlayersOpponents => {
                 read == ContextRead::TriggeringEventValue
             }
-            Self::EnchantedPlayer => read == ContextRead::SourceAttachment,
+            Self::EnchantedPlayer | Self::AttachedController => {
+                read == ContextRead::SourceAttachment
+            }
             Self::SourceOwner | Self::ChosenPlayer => read == ContextRead::SourceObject,
             Self::You
             | Self::EachOpponent
@@ -2917,6 +2919,7 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
+            | Self::AttachedController
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::OwnerOf(_)
@@ -5884,10 +5887,21 @@ pub enum Effect {
             skip_serializing_if = "ObjectSelector::is_this"
         )]
         attachment: ObjectSelector,
+        #[author(default = ObjectSelector::This)]
+        #[serde(
+            default = "ObjectSelector::this",
+            skip_serializing_if = "ObjectSelector::is_this"
+        )]
         what: ObjectSelector,
         /// "You may attach": a `Chosen` attachment may be declined.
         #[serde(skip_serializing_if = "std::ops::Not::not", default)]
         optional: bool,
+        /// "Attach this Aura to [player]" without targeting (CR 303.4d):
+        /// the source Aura moves to the player if it can enchant them,
+        /// ignoring hexproof, instead of attaching to `what`. Attaching to
+        /// the player it already enchants does nothing (CR 701.3b).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_player: Option<PlayerSelector>,
     },
     /// "Distribute `count` [kind] counters among any number of tapped
     /// creatures your opponents control": the controller places them one
@@ -5954,12 +5968,6 @@ pub enum Effect {
         #[serde(skip_serializing_if = "PlayerSelector::is_you")]
         who: PlayerSelector,
         amount: EffectValue,
-    },
-    /// "Attach this Aura to [player]" without targeting (CR 303.4d, 701.3a):
-    /// the source Aura moves to `player` if it can enchant them, ignoring
-    /// hexproof; attaching to its current player does nothing (CR 701.3b).
-    AttachToPlayer {
-        player: PlayerSelector,
     },
     /// CR 726.3
     BecomeMonarch {
@@ -7896,7 +7904,6 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::BecomeMonarch { .. }
-            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8088,7 +8095,6 @@ impl Effect {
             | Self::RestoreController(_)
             | Self::BindColor { .. }
             | Self::BecomeMonarch { .. }
-            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8285,7 +8291,6 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::BecomeMonarch { .. }
-            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8477,7 +8482,6 @@ impl Effect {
             | Self::BindColor { .. }
             | Self::GainLife { .. }
             | Self::BecomeMonarch { .. }
-            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -8529,7 +8533,10 @@ impl Effect {
             | Self::GainLife { who, .. }
             | Self::SetLifeTotal { who, .. }
             | Self::BecomeMonarch { player: who, .. }
-            | Self::AttachToPlayer { player: who, .. }
+            | Self::Attach {
+                to_player: Some(who),
+                ..
+            }
             | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
@@ -8965,7 +8972,6 @@ impl Effect {
             | Self::CreateDelayedTrigger { .. }
             | Self::GainLife { .. }
             | Self::BecomeMonarch { .. }
-            | Self::AttachToPlayer { .. }
             | Self::ChangeSpeed { .. }
             | Self::VentureIntoTheDungeon
             | Self::EnterRoom { .. }
@@ -9778,6 +9784,7 @@ impl Effect {
             attachment: ObjectSelector::This,
             what,
             optional: false,
+            to_player: None,
         }
     }
 

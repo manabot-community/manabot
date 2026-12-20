@@ -41,8 +41,7 @@
                   "of": "Selected",
                   "duration": "WhileAttached"
                 }
-              ],
-              "if_declined": []
+              ]
             }
           ]
         }

@@ -186,7 +186,7 @@
         "static": "Restriction",
         "scope": "Attached",
         "kind": "DoesntUntap",
-        "unless": "AttachedControllerIsMonarch"
+        "unless": {"if": "Monarch", "who": "AttachedController"}
       }
     ],
     "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature and you become the monarch.\nEnchanted creature doesn't untap during its controller's untap step unless that player is the monarch."

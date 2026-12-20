@@ -2825,6 +2825,10 @@ impl Game {
                 {
                     return Err(AgentError("its controller must have priority".into()));
                 }
+                if self.has_restriction(permanent, crate::state::card::Restriction::CantTurnFaceUp)
+                {
+                    return Err(AgentError("it can't be turned face up".into()));
+                }
                 let cost = self
                     .turn_up_cost(*object)
                     .ok_or_else(|| AgentError("no turn-up cost".into()))?;

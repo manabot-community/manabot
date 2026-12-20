@@ -634,6 +634,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Declining => "PlayerSelector::Declining",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
+        PlayerSelector::AttachedController => "PlayerSelector::AttachedController",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
         PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
@@ -659,6 +660,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::Accepting,
         PlayerSelector::Declining,
         PlayerSelector::EnchantedPlayer,
+        PlayerSelector::AttachedController,
         PlayerSelector::SourceOwner,
         PlayerSelector::DamagedThisWay,
         PlayerSelector::ChosenPlayer,
@@ -987,7 +989,6 @@ macro_rules! effect_variants {
 
 effect_variants! {
     Cloak,
-    AttachToPlayer,
     CreateTokenCopy,
     ExileMeldPair,
     MeldExiled,
@@ -1582,6 +1583,7 @@ fn effect_witnesses() -> Vec<Effect> {
             attachment: ObjectSelector::Remembered,
             what: ObjectSelector::target(TargetSpec::creature_you_control()),
             optional: false,
+            to_player: None,
         },
         Effect::ExchangeControl {
             what: ObjectSelector::Targets,
@@ -1655,8 +1657,11 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::take_extra_turn(),
         Effect::Cloak,
-        Effect::AttachToPlayer {
-            player: PlayerSelector::TriggeringPlayer,
+        Effect::Attach {
+            attachment: ObjectSelector::This,
+            what: ObjectSelector::This,
+            optional: false,
+            to_player: Some(PlayerSelector::TriggeringPlayer),
         },
         Effect::BecomeMonarch {
             player: PlayerSelector::You,
@@ -2204,7 +2209,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::HasEnduringStory => "Condition::HasEnduringStory",
         Condition::HasCitysBlessing => "Condition::HasCitysBlessing",
         Condition::Monarch { .. } => "Condition::Monarch",
-        Condition::AttachedControllerIsMonarch => "Condition::AttachedControllerIsMonarch",
         Condition::HasMaxSpeed => "Condition::HasMaxSpeed",
         Condition::CompletedDungeon => "Condition::CompletedDungeon",
         Condition::DayNight(_) => "Condition::DayNight",
@@ -2282,8 +2286,9 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::YourTurn,
         Condition::HasEnduringStory,
         Condition::HasCitysBlessing,
-        Condition::Monarch { who: Actor::You },
-        Condition::AttachedControllerIsMonarch,
+        Condition::Monarch {
+            who: PlayerSelector::You,
+        },
         Condition::HasMaxSpeed,
         Condition::CompletedDungeon,
         Condition::DayNight(DayNight::Day),

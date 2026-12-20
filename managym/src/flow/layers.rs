@@ -1359,7 +1359,6 @@ impl ReadSet {
             | Condition::HasEnduringStory { .. }
             | Condition::HasCitysBlessing
             | Condition::Monarch { .. }
-            | Condition::AttachedControllerIsMonarch
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::SquadPaid

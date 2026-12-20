@@ -1328,7 +1328,6 @@ impl TargetAudit {
                 | Effect::BindColor { .. }
                 | Effect::GainLife { .. }
                 | Effect::BecomeMonarch { .. }
-                | Effect::AttachToPlayer { .. }
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
                 | Effect::ManifestDread

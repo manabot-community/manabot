@@ -3099,6 +3099,16 @@ impl Game {
                 return Some(seats.into_iter().flatten());
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
+            PlayerSelector::AttachedController => {
+                let source = self.lookup_current_permanent(frame?.source_ref()?).ok()?;
+                match self.state.permanents[source].as_ref()?.attached_to? {
+                    AttachmentTarget::Permanent(host) => {
+                        let host = self.lookup_current_permanent(host).ok()?;
+                        Some(self.live_permanent(host).controller)
+                    }
+                    _ => None,
+                }
+            }
             PlayerSelector::ChosenPlayer => frame?
                 .chosen_value
                 .as_deref()
@@ -6576,6 +6586,14 @@ impl Game {
                 None
             }
             Effect::Attach {
+                to_player: Some(player),
+                ..
+            } => {
+                let who = self.selected_player(player, frame)?;
+                self.attach_source_to_player(frame, who);
+                None
+            }
+            Effect::Attach {
                 attachment, what, ..
             } => {
                 if !attachment.is_this() {
@@ -7056,11 +7074,6 @@ impl Game {
                 self.enter_room(frame.controller, *dungeon, *room);
                 None
             }
-            Effect::AttachToPlayer { player } => {
-                let who = self.selected_player(player, frame)?;
-                self.attach_source_to_player(frame, who);
-                None
-            }
             Effect::BecomeMonarch { player } => {
                 let who = self.selected_player(player, frame)?;
                 frame.batch = self.become_monarch(who);
@@ -7153,7 +7166,11 @@ impl Game {
                 let looked = self.library_top_objects(player, 2);
                 self.remember_library_objects(player, &looked);
                 match looked.as_slice() {
-                    [] => None,
+                    [] => {
+                        frame.moved.clear();
+                        frame.moved_from = Default::default();
+                        None
+                    }
                     [only] => {
                         frame.batch = Some(self.manifest_batch(
                             *only,
@@ -7175,6 +7192,9 @@ impl Game {
                         ZoneEntry::cloaked(player),
                         LibraryDeparture::Top,
                     ));
+                } else {
+                    frame.moved.clear();
+                    frame.moved_from = Default::default();
                 }
                 None
             }
@@ -8463,8 +8483,10 @@ impl Game {
         let legal = self.state[permanent.object]
             .enchant()
             .is_some_and(|enchant| self.can_enchant_player(player, enchant, &source));
-        if legal {
-            self.attach(aura, AttachmentTarget::of_player(player));
+        // CR 701.3b: attaching to the player it already enchants does nothing.
+        let host = AttachmentTarget::of_player(player);
+        if legal && permanent.attached_to != Some(host) {
+            self.attach(aura, host);
         }
     }
 

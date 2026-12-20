@@ -669,7 +669,7 @@
                 {
                   "effect": "If",
                   "condition": {"if": "TargetMatches", "predicate": {"subtype": "Equipment"}},
-                  "then": [{"effect": "Attach", "attachment": "Target", "what": "This"}]
+                  "then": [{"effect": "Attach", "attachment": "Target"}]
                 }
               ]
             }

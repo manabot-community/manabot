@@ -677,6 +677,7 @@ fn cr_702_151_another_effect_attaches_lion_sash_and_it_stops_being_a_creature() 
             ..Default::default()
         }),
         optional: false,
+        to_player: None,
     }]
     .into();
     s.set_player_mana_pool(0, "U");

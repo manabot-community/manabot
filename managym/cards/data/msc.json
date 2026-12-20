@@ -53,7 +53,9 @@
           "program": [
             {
               "effect": "May",
-              "effects": [{"effect": "AttachToPlayer", "player": "TriggeringPlayer"}]
+              "effects": [
+                {"effect": "Attach", "attachment": "This", "to_player": "TriggeringPlayer"}
+              ]
             }
           ]
         }

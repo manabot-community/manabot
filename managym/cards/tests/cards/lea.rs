@@ -2345,6 +2345,7 @@ fn animate_dead_targets_a_graveyard_card_with_shroud_and_cannot_change_hosts() {
             attachment: ObjectSelector::ClauseTarget(0),
             what: ObjectSelector::ClauseTarget(1),
             optional: false,
+            to_player: None,
         },
     ]
     .into();
