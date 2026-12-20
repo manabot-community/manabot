@@ -1557,6 +1557,57 @@ fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
     s.assert_life(0, 22);
 }
 
+/// CR 702.164c, 120.3g: toxic reads combat damage only. Skrelv sacrificed
+/// to Fling deals 1 noncombat damage as a departed source (its toxic read
+/// from last-known information) and gives 0 poison counters.
+#[test]
+fn skrelv_defector_mite_noncombat_damage_gives_no_poison() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_card, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Fling"]);
+    s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    let fling = crate::support::game::force_new_card_in_hand(&mut s, 0, "Fling");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, fling);
+    if s.action_space().actions.len() > 1
+        && s.action_space().kind != managym::agent::action::ActionSpaceKind::ChooseTarget
+    {
+        s.step_action(0);
+    }
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        0
+    );
+}
+
+/// {W/P} is paid with 2 life when no white mana is available (CR 107.4f).
+#[test]
+fn skrelv_defector_mite_ability_can_be_paid_with_two_life() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::activate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, skrelv, 0);
+    s.choose_target_named("Gray Ogre");
+    s.step_action(0);
+    s.assert_life(0, 18);
+}
+
 mod armored_scrapgorger {
     use crate::support::{
         game::{

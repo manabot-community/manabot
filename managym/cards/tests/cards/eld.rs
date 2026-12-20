@@ -4042,8 +4042,8 @@ fn stonecoil_serpent_loses_multicolored_auras_and_equipment_but_keeps_monocolore
     let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
     crate::support::game::set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
     let serpent_card = card_of(&s, serpent);
-    let [multi_aura, equipment, mono_aura] =
-        ["Unflinching Courage", "Cranial Ram", "Pacifism"].map(|name| {
+    let [multi_aura, equipment, mono_aura] = ["Unflinching Courage", "Cranial Ram", "Pacifism"]
+        .map(|name| {
             let id = s.force_permanent_on_battlefield(0, name);
             s.game_mut().state.permanents[id]
                 .as_mut()
@@ -4056,7 +4056,10 @@ fn stonecoil_serpent_loses_multicolored_auras_and_equipment_but_keeps_monocolore
     s.pass_priority();
     assert_eq!(zone_of(&s, multi_aura_card), Some(ZoneType::Graveyard));
     assert_eq!(permanent(&s, equipment).attached_to, None);
-    assert_eq!(zone_of(&s, card_of(&s, equipment)), Some(ZoneType::Battlefield));
+    assert_eq!(
+        zone_of(&s, card_of(&s, equipment)),
+        Some(ZoneType::Battlefield)
+    );
     assert_eq!(zone_of(&s, mono_aura_card), Some(ZoneType::Battlefield));
 }
 
