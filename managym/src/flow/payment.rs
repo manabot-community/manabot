@@ -2260,7 +2260,7 @@ impl Game {
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
             }
             CostComponent::CollectEvidence { min_value, value } => {
-                self.has_evidence(objects(), min_value.saturating_sub(*value))
+                self.has_evidence(objects(), *min_value, *value)
             }
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
@@ -2358,7 +2358,8 @@ impl Game {
                         self.graveyard_objects(payment.player).filter(|object| {
                             !is_reserved_graveyard_exile(&payment.receipt, *object)
                         }),
-                        min_value.saturating_sub(*value),
+                        *min_value,
+                        *value,
                     ) {
                         return false;
                     }
@@ -2419,17 +2420,27 @@ impl Game {
             return self.sacrifice_power_choices(payment.player, *power, &payment.receipt);
         }
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
+        let objects = || {
+            self.cost_objects(
+                payment.player,
+                source,
+                &frame,
+                component,
+                &payment.receipt,
+                &payment.owed,
+            )
+        };
+        if let CostComponent::CollectEvidence { min_value, value } = component {
+            let cards = objects();
+            if self.has_evidence(cards.iter().copied(), *min_value, *value) {
+                return cards;
+            }
+            return Vec::new();
+        }
         if !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt) {
             return Vec::new();
         }
-        self.cost_objects(
-            payment.player,
-            source,
-            &frame,
-            component,
-            &payment.receipt,
-            &payment.owed,
-        )
+        objects()
     }
 
     /// Whether `payment` can finish after choosing `branch` of its front
@@ -4280,8 +4291,13 @@ impl Game {
         needed
     }
 
-    fn has_evidence(&self, cards: impl IntoIterator<Item = ObjectId>, needed: u16) -> bool {
-        self.evidence_shortfall(cards, needed) == 0
+    fn has_evidence(
+        &self,
+        cards: impl IntoIterator<Item = ObjectId>,
+        min_value: u16,
+        reserved: u16,
+    ) -> bool {
+        reserved >= min_value || self.evidence_shortfall(cards, min_value - reserved) == 0
     }
 
     /// `color` mana symbols in the mana cost of the graveyard card `object`

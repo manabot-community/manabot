@@ -1383,6 +1383,34 @@ mod axebane_ferox {
         assert_eq!(permanent(&s, ferox).damage, 0);
     }
 
+    #[test]
+    fn evidence_preserves_order_and_allows_extra_cards_after_four() {
+        let (mut s, _, cards) = resolve_ward(&["Bear Cub", "Hill Giant", "Island"]);
+        let check = |s: &Scenario, remaining: &[ObjectId], can_finish: bool| {
+            let actions = &s.action_space().actions;
+            let picks = actions.iter().filter_map(|action| match action {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            });
+            assert_eq!(picks.collect::<Vec<_>>(), remaining);
+            assert_eq!(
+                actions.iter().any(|a| matches!(a, Action::PayCost { .. })),
+                can_finish
+            );
+        };
+        check(&s, &cards, false);
+        select_card(&mut s, cards[1]);
+        check(&s, &[cards[0], cards[2]], true);
+        select_card(&mut s, cards[0]);
+        check(&s, &cards[2..], true);
+        select_card(&mut s, cards[2]);
+        check(&s, &[], true);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        for card in cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
     /// CR 701.59a: the cards leave together, so Dredger's Insight triggers once.
     #[test]
     fn collecting_four_mana_value_exiles_together_and_lets_the_spell_resolve() {
