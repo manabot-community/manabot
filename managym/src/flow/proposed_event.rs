@@ -2288,14 +2288,15 @@ impl Game {
     }
 
     /// The card entering face down: manifested (CR 701.40a) or cloaked
-    /// (CR 701.58a). Bind the cloaked permanent for the following instruction.
+    /// (CR 701.58a). Bind the entering permanent when the caller needs it.
     pub(super) fn face_down_batch(
         &self,
         object: ObjectId,
         entry: ZoneEntry,
         library_departure: LibraryDeparture,
+        bind: bool,
     ) -> EventBatch {
-        let binding = if entry.face == EntryFace::Cloaked {
+        let binding = if bind {
             EventBinding::moved()
         } else {
             EventBinding::None

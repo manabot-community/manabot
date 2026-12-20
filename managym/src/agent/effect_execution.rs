@@ -873,6 +873,7 @@ impl<'a> Projection<'a> {
                 self.objects(field::STILL_TO_CONNIVE, remaining);
             }
             FrameCompletion::Frame(_)
+            | FrameCompletion::Manifested(_)
             | FrameCompletion::Selection(_)
             | FrameCompletion::Pass(_)
             | FrameCompletion::ResolutionPayment(_) => {

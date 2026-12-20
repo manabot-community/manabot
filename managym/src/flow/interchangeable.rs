@@ -1749,6 +1749,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_opt_object(*source_after_cost);
             }
             FrameCompletion::Frame(frame)
+            | FrameCompletion::Manifested(frame)
             | FrameCompletion::Selection(frame)
             | FrameCompletion::Pass(frame)
             | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),

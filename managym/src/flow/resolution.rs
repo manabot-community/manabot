@@ -7170,16 +7170,18 @@ impl Game {
                 };
                 let looked = self.library_top_objects(player, count);
                 self.remember_library_objects(player, &looked);
+                let bind =
+                    entry.face == EntryFace::Cloaked || super::decision::reads_moved(&frame.queue);
                 match looked.as_slice() {
                     [] => {
-                        if entry.face == EntryFace::Cloaked {
+                        if bind {
                             frame.moved.clear();
                             frame.moved_from = Default::default();
                         }
                     }
                     [only] => {
                         frame.batch =
-                            Some(self.face_down_batch(*only, entry, LibraryDeparture::Top));
+                            Some(self.face_down_batch(*only, entry, LibraryDeparture::Top, bind));
                     }
                     _ => return Some(Decision::ManifestDread { player, looked }),
                 }

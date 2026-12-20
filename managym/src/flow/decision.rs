@@ -215,6 +215,8 @@ pub enum FrameCompletion {
     ManaOutput(Box<PendingManaOutput>),
     /// An iteration child returns to its interrupted scope.
     Frame(Box<EffectFrame>),
+    /// Resume after the face-down entry, retaining its move result.
+    Manifested(Box<EffectFrame>),
     /// After this connive finishes, choose from the remaining permanents (CR 701.50c).
     Connive {
         #[serde(skip_serializing_if = "is_one")]
@@ -946,7 +948,7 @@ fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool
 
 /// Drawn duplicates remain interchangeable unless a later instruction
 /// refers to the cards drawn this way.
-fn reads_moved(queue: &VecDeque<Effect>) -> bool {
+pub(super) fn reads_moved(queue: &VecDeque<Effect>) -> bool {
     queue_reads(queue, |node| {
         matches!(
             node.downcast_ref::<ObjectSelector>(),
@@ -2164,6 +2166,7 @@ impl SuspendedResolution {
         fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
             match completion {
                 FrameCompletion::Frame(parent)
+                | FrameCompletion::Manifested(parent)
                 | FrameCompletion::Selection(parent)
                 | FrameCompletion::Pass(parent)
                 | FrameCompletion::ResolutionPayment(parent)
@@ -2229,6 +2232,7 @@ impl SuspendedResolution {
         ) {
             match completion {
                 FrameCompletion::Frame(parent)
+                | FrameCompletion::Manifested(parent)
                 | FrameCompletion::Selection(parent)
                 | FrameCompletion::Pass(parent)
                 | FrameCompletion::ResolutionPayment(parent)
@@ -2983,6 +2987,12 @@ impl Game {
                         // caller's next instruction can remove them. Matching
                         // enqueues occurrences; it does not grant priority.
                         self.process_game_events();
+                        frame = *parent;
+                        continue;
+                    }
+                    FrameCompletion::Manifested(mut parent) => {
+                        parent.moved = frame.moved;
+                        parent.moved_from = frame.moved_from;
                         frame = *parent;
                         continue;
                     }
@@ -5640,10 +5650,12 @@ impl Game {
                     .filter(|other| *other != object)
                     .collect();
                 self.forget_public_library_prefix(player, looked_len);
+                let bind = reads_moved(&suspended.frame.queue);
                 let manifest = self.face_down_batch(
                     object,
                     ZoneEntry::manifested(player),
                     LibraryDeparture::Inspected,
+                    bind,
                 );
                 let milled = others.into_iter().map(|other| {
                     self.zone_move_proposal(
@@ -5658,7 +5670,11 @@ impl Game {
                 suspended.frame.batch = Some(self.event_batch(EventBinding::None, milled));
                 self.run_frame(EffectFrame {
                     batch: Some(manifest),
-                    completion: FrameCompletion::Frame(Box::new(suspended.frame)),
+                    completion: if bind {
+                        FrameCompletion::Manifested(Box::new(suspended.frame))
+                    } else {
+                        FrameCompletion::Frame(Box::new(suspended.frame))
+                    },
                     ..EffectFrame::new(player, Vec::new())
                 });
                 Ok(())
