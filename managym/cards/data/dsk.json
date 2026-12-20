@@ -1352,7 +1352,6 @@
     "text_box": "Enchant creature\nEnchanted creature loses all abilities and is a Toy artifact creature with base power and toughness 0/2 in addition to its other types.\nAs long as enchanted creature is face down, it can't be turned face up."
   },
   {
-<<<<<<< HEAD
     "key": "dsk.unidentified_hovership",
     "scryfall_id": "426b1aa9-e94f-4654-88c7-9cea52f1bc0a",
     "name": "Unidentified Hovership",
@@ -1376,7 +1375,40 @@
               "effects": [
                 {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
               ]
-=======
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"OwnerOf": "ExiledWithSource"},
+              "effects": ["ManifestDread"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen this Vehicle enters, exile up to one target creature with toughness 5 or less.\nWhen this Vehicle leaves the battlefield, the exiled card's owner manifests dread.\nCrew 1"
+  },
+  {
     "key": "dsk.unstoppable_slasher",
     "scryfall_id": "0a30a301-8e87-46e7-89aa-cd55b1a14420",
     "name": "Unstoppable Slasher",
@@ -1405,21 +1437,12 @@
                 "left": {"value": "Player", "who": "TriggeringPlayer", "quantity": "LifeTotal"},
                 "right": 2
               }
->>>>>>> 70b9d88206da44622449f4555c8c62244a6e49e0
             }
           ]
         }
       },
       {
         "Triggered": {
-<<<<<<< HEAD
-          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
-          "program": [
-            {
-              "effect": "ForPlayer",
-              "player": {"OwnerOf": "ExiledWithSource"},
-              "effects": ["ManifestDread"]
-=======
           "condition": {"when": "Dies", "subject": "This"},
           "intervening_if": {
             "if": "Compare",
@@ -1435,30 +1458,11 @@
               "tapped": true,
               "under": "Owner",
               "with_counters": [{"kind": "stun", "count": 2}]
->>>>>>> 70b9d88206da44622449f4555c8c62244a6e49e0
             }
           ]
         }
       }
     ],
-<<<<<<< HEAD
-    "activated_abilities": [
-      {
-        "costs": [{"cost": "TapPower", "power": 1, "toward": "Crew"}],
-        "mana_cost": "{0}",
-        "effects": [
-          {
-            "effect": "ApplyContinuous",
-            "affected": "This",
-            "modification": "BecomeCreature",
-            "duration": "EndOfTurn"
-          }
-        ]
-      }
-    ],
-    "text_box": "Flying\nWhen this Vehicle enters, exile up to one target creature with toughness 5 or less.\nWhen this Vehicle leaves the battlefield, the exiled card's owner manifests dread.\nCrew 1"
-=======
     "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
->>>>>>> 70b9d88206da44622449f4555c8c62244a6e49e0
   }
 ]

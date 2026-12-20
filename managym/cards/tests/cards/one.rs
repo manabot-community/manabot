@@ -1327,7 +1327,6 @@ fn archfiend_of_the_dross_oil_checks_wait_for_the_upkeep_ability_and_use_lki() {
     }
 }
 
-<<<<<<< HEAD
 /// Toxic 1 (CR 702.164c, CR 120.3g): combat damage Skrelv deals to a player
 /// also gives that player a poison counter; damage to a creature, or an
 /// attack that is blocked, gives none. Skrelv cannot block (CR 509.1b).
@@ -1477,7 +1476,10 @@ fn skrelv_defector_mite_grants_hexproof_only_from_the_chosen_color() {
     };
     use managym::{flow::turn::StepKind, state::game_object::Target};
 
-    for (spell, mana, targetable) in [("Lightning Bolt", "R", false), ("Swords to Plowshares", "W", true)] {
+    for (spell, mana, targetable) in [
+        ("Lightning Bolt", "R", false),
+        ("Swords to Plowshares", "W", true),
+    ] {
         let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre", spell]);
         s.advance_to_active_step(1, StepKind::Main);
         let skrelv = s.force_permanent_on_battlefield(1, "Skrelv, Defector Mite");
@@ -1534,7 +1536,6 @@ fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
     s.assert_life(0, 22);
 }
 
-=======
 mod armored_scrapgorger {
     use crate::support::{
         game::{
@@ -1602,7 +1603,6 @@ mod armored_scrapgorger {
     }
 }
 
->>>>>>> 70b9d88206da44622449f4555c8c62244a6e49e0
 /// Ossification: enchants a basic land you control and exiles a creature or
 /// planeswalker; it can't enchant a nonbasic land.
 #[test]

@@ -3016,7 +3016,6 @@ fn clockwork_percussionist_dying_on_the_opponents_turn_is_playable_on_your_next_
     assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
 }
 
-<<<<<<< HEAD
 /// Twitching Doll's mana ability adds a nest counter at once; sacrificing it
 /// makes a Spider for each counter it had (last known information).
 #[test]
@@ -3174,7 +3173,8 @@ fn unidentified_hovership_doubled_exile_makes_each_owner_manifest_dread() {
     }
     assert_eq!(s.zone_size(0, ZoneType::Battlefield), before[0] - 1 + 1);
     assert_eq!(s.zone_size(1, ZoneType::Battlefield), before[1] + 1);
-=======
+}
+
 /// Delirium — Balustrade Wurm returns with a finality counter only with four
 /// card types in its owner's graveyard, and only as a sorcery.
 #[test]
@@ -3294,7 +3294,6 @@ fn unstoppable_slasher_combat_damage_takes_half_life_rounded_up() {
         s.advance_to_active_step(0, StepKind::PostcombatMain);
         s.assert_life(1, expected);
     }
->>>>>>> 70b9d88206da44622449f4555c8c62244a6e49e0
 }
 
 #[test]
