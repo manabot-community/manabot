@@ -3015,3 +3015,57 @@ fn clockwork_percussionist_dying_on_the_opponents_turn_is_playable_on_your_next_
     s.advance_to_active_step(0, StepKind::Main);
     assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
 }
+
+#[test]
+fn dissection_tools_attach_to_the_manifested_card_not_the_milled_one() {
+    use crate::support::{
+        inspect::{now, permanent, zone_of},
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Dissection Tools", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let [kept, milled] = pin_top(&mut s, &["Gray Ogre", "Forest"])
+        .try_into()
+        .unwrap();
+    cast(&mut s, "Dissection Tools");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, kept);
+    settle(&mut s);
+
+    assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+    let object = now(&s, kept);
+    let id = s.game().lookup_current_permanent(object).unwrap();
+    assert!(s.game().state[object].is_face_down());
+    let tools = permanent_named(&s, "Dissection Tools");
+    assert_eq!(permanent(&s, tools).attached_object(), Some(object));
+    let view = s.game().characteristics(id);
+    assert_eq!((view.power, view.toughness), (4, 4));
+}
+
+#[test]
+fn unable_to_scream_stops_a_manifest_from_turning_face_up_and_ends_with_the_aura() {
+    use crate::support::{inspect::now, play::cast};
+
+    let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    let object = s.game_mut().manifest(card, PlayerId(0));
+    let id = s.game().lookup_current_permanent(object).unwrap();
+    s.force_card_in_hand(0, "Unable to Scream");
+    s.set_player_mana_pool(0, "2RU");
+    let can_turn = |s: &mut Scenario| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::inspect::has_action(s, |a| matches!(a, Action::TurnFaceUp { .. }))
+    };
+    assert!(can_turn(&mut s));
+    cast(&mut s, "Unable to Scream");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(id)));
+    settle(&mut s);
+    assert!(s.game().state[now(&s, card)].is_face_down());
+    assert!(!can_turn(&mut s));
+    let view = s.game().characteristics(id);
+    assert_eq!((view.power, view.toughness), (0, 2));
+}

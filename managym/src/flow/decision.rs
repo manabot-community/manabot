@@ -5631,7 +5631,11 @@ impl Game {
                     .filter(|other| *other != object)
                     .collect();
                 self.forget_public_library_prefix(player, looked_len);
-                let manifest = self.manifest_batch(object, player, LibraryDeparture::Inspected);
+                let manifest = self.manifest_batch(
+                    object,
+                    ZoneEntry::manifested(player),
+                    LibraryDeparture::Inspected,
+                );
                 let milled = others.into_iter().map(|other| {
                     self.zone_move_proposal(
                         other,
@@ -5642,9 +5646,11 @@ impl Game {
                         },
                     )
                 });
-                suspended.frame.batch = Some(self.event_batch(EventBinding::None, milled));
+                // The manifest runs in the resumed frame so `Moved` names the
+                // face-down permanent for what follows (CR 608.2c).
+                suspended.frame.batch = Some(manifest);
                 self.run_frame(EffectFrame {
-                    batch: Some(manifest),
+                    batch: Some(self.event_batch(EventBinding::None, milled)),
                     completion: FrameCompletion::Frame(Box::new(suspended.frame)),
                     ..EffectFrame::new(player, Vec::new())
                 });

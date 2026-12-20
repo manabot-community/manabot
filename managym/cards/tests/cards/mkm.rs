@@ -1330,3 +1330,36 @@ fn aftermath_analyst_returns_only_your_land_cards_tapped() {
         .battlefield_permanents_named(0, "Aftermath Analyst")
         .is_empty());
 }
+
+#[test]
+fn cryptic_coat_cloaks_the_top_card_and_attaches_to_it() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, permanent},
+        play::cast,
+    };
+    use managym::agent::observation::Observation;
+
+    let mut s = five_color_setup(&["Cryptic Coat", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    cast(&mut s, "Cryptic Coat");
+    settle(&mut s);
+
+    let object = now(&s, card);
+    let cloaked = s.game().lookup_current_permanent(object).unwrap();
+    assert!(s.game().state[object].is_face_down());
+    let view = s.game().characteristics(cloaked);
+    assert_eq!((view.power, view.toughness), (3, 2));
+    assert!(s.game().state[object].name.is_empty());
+    let coat = crate::support::inspect::permanent_named(&s, "Cryptic Coat");
+    assert_eq!(permanent(&s, coat).attached_object(), Some(object));
+    // CR 701.58a: ward {2} is public, the identity is not.
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    let seen = opponent
+        .opponent_permanents
+        .iter()
+        .find(|p| p.face_down)
+        .expect("cloaked permanent is visible face down");
+    assert_eq!(seen.ward_cost, 2);
+}

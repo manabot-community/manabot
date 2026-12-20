@@ -1945,7 +1945,8 @@ impl<'a> ReferenceCensus<'a> {
             EntryFace::Front
             | EntryFace::Transformed
             | EntryFace::ModalBack
-            | EntryFace::FaceDown => {}
+            | EntryFace::FaceDown
+            | EntryFace::Cloaked => {}
             EntryFace::Melded { partner, result: _ } => self.mark_card(*partner),
         }
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));

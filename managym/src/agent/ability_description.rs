@@ -5020,6 +5020,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         }
         Scry { count } => format!("Scry {}", value_description(triggering.targeting_only(), count)),
         ManifestDread => "Manifest dread".into(),
+        Cloak => "Cloak the top card of your library".into(),
         SeparatePiles { permanents_of: Some(player), .. } => {
             let player = player_description(triggering, player);
             format!("Separate all permanents {player} controls into two piles. That player sacrifices all permanents in the pile of their choice.")
@@ -5790,6 +5791,7 @@ fn modification_sentence(
                 }
             }
             Restriction::CantBeBeamedUp => format!("{subject} can't be beamed up{until}"),
+            Restriction::CantTurnFaceUp => format!("{subject} can't be turned face up{until}"),
             Restriction::CantPhaseIn => format!("Permanents can't phase in{until}"),
             Restriction::BlocksEachCombat => format!("{subject} {} each combat if able{until}", verb("blocks", "block")),
             Restriction::CantBlockAlone => format!("{subject} can't block alone{until}"),

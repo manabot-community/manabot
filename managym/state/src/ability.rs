@@ -5963,6 +5963,10 @@ pub enum Effect {
         count: EffectValue,
     },
     ManifestDread,
+    /// Put the top card of the controller's library onto the battlefield
+    /// face down as a 2/2 creature with ward {2} (CR 701.58a). The permanent
+    /// is `Moved` for what follows.
+    Cloak,
     /// The controller privately splits their library prefix, or reveals it
     /// for an opponent to split. The other player chooses a pile for the
     /// controller's hand. The rest go to the controller's graveyard.
@@ -7853,6 +7857,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8042,6 +8047,7 @@ impl Effect {
             | Self::EnterRoom { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Investigate { .. }
             | Self::Proliferate
@@ -8237,6 +8243,7 @@ impl Effect {
             | Self::EnterRoom { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8429,6 +8436,7 @@ impl Effect {
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8595,6 +8603,7 @@ impl Effect {
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8778,6 +8787,7 @@ impl Effect {
             | Self::Connive { .. }
             | Self::Learn
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::PutTopCardsInHand { .. }

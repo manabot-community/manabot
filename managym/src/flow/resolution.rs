@@ -7098,12 +7098,28 @@ impl Game {
                 match looked.as_slice() {
                     [] => None,
                     [only] => {
-                        frame.batch =
-                            Some(self.manifest_batch(*only, player, LibraryDeparture::Top));
+                        frame.batch = Some(self.manifest_batch(
+                            *only,
+                            ZoneEntry::manifested(player),
+                            LibraryDeparture::Top,
+                        ));
                         None
                     }
                     _ => Some(Decision::ManifestDread { player, looked }),
                 }
+            }
+            Effect::Cloak => {
+                let player = frame.controller;
+                let looked = self.library_top_objects(player, 1);
+                self.remember_library_objects(player, &looked);
+                if let [top] = looked.as_slice() {
+                    frame.batch = Some(self.manifest_batch(
+                        *top,
+                        ZoneEntry::cloaked(player),
+                        LibraryDeparture::Top,
+                    ));
+                }
+                None
             }
             Effect::SeparatePiles {
                 permanents_of: Some(who),

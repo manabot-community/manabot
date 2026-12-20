@@ -71,7 +71,7 @@ impl ZoneEntry {
     ) -> Permanent {
         let mut permanent = Permanent::new(id, object_id, object);
         permanent.chosen = self.chosen;
-        permanent.entered_face_down = self.face == EntryFace::FaceDown;
+        permanent.entered_face_down = self.face.is_face_down();
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
         permanent.without_continuous_control = without_continuous_control;
@@ -90,6 +90,9 @@ impl ZoneEntry {
             // A face-down spell's profile has already turned it face down.
             EntryFace::FaceDown if !object.is_face_down() => {
                 object.turn_face_down(PrintedCharacteristics::face_down().clone());
+            }
+            EntryFace::Cloaked if !object.is_face_down() => {
+                object.turn_face_down(PrintedCharacteristics::cloaked().clone());
             }
             EntryFace::Melded { result, .. } if !self.entry_copy => {
                 let row = default_content_pack()
@@ -1610,6 +1613,7 @@ impl Game {
         }
         let face: &PrintedCharacteristics = match entry.face {
             EntryFace::FaceDown => PrintedCharacteristics::face_down(),
+            EntryFace::Cloaked => PrintedCharacteristics::cloaked(),
             _ if entry.entry_copy => object,
             // CR 702.103e: the bestowed Aura spell enters as the card itself.
             EntryFace::Front if !entry.shows_profile_in(ZoneType::Battlefield) => {
@@ -2262,6 +2266,10 @@ impl Game {
         let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
+        // CR 101.2: "can't" beats the special action and any effect.
+        if self.has_restriction(id, crate::state::card::Restriction::CantTurnFaceUp) {
+            return false;
+        }
         if !self.state[object].turn_face_up() {
             return false;
         }
