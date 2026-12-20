@@ -4345,7 +4345,12 @@ fn artists_talent_adds_nothing_when_all_the_damage_is_prevented() {
 #[test]
 fn artists_talent_extra_damage_is_dealt_by_the_original_source() {
     use crate::support::{game::clear_summoning_sickness, inspect::card_of};
-    let mut s = five_color_setup(&["Artist's Talent", "Desperate Farmer", "Bite Down", "Gray Ogre"]);
+    let mut s = five_color_setup(&[
+        "Artist's Talent",
+        "Desperate Farmer",
+        "Bite Down",
+        "Gray Ogre",
+    ]);
     let talent = s.force_permanent_on_battlefield(0, "Artist's Talent");
     level_up(&mut s, talent, "2R");
     level_up(&mut s, talent, "2R");

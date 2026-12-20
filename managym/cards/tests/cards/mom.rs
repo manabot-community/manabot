@@ -1270,9 +1270,7 @@ fn chandra_hopes_beacon_plus_one_casts_an_adventure_half_of_an_exiled_creature_c
         inspect::{card_of, zone_of},
         play::{activate, cast_profile, cast_profiles, enter_and_settle, settle},
     };
-    use managym::{
-        state::{card::SpellProfile, game_object::Target, zone::ZoneType},
-    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
 
     let mut s = five_color_setup(&["Chandra, Hope's Beacon", "Bonecrusher Giant", "Gray Ogre"]);
     enter_and_settle(&mut s, "Chandra, Hope's Beacon");

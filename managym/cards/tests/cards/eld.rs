@@ -3997,3 +3997,81 @@ fn the_royal_scions_loyalty_abilities() {
     let in_hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) as i32;
     assert_eq!(s.life(1), life - in_hand);
 }
+
+/// The Royal Scions -8 (rulings b7fec7ba39f9, 9db8f9f9e067): the ability has no
+/// target when it goes on the stack; the reflexive trigger picks its target
+/// after the four cards are drawn, and not at all if fewer than four were.
+#[test]
+fn the_royal_scions_last_ability_targets_only_after_drawing_four() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        play::activate,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Royal Scions", "Gray Ogre"]);
+    let scions = enter_battlefield(&mut s, "The Royal Scions");
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    let life = s.life(1);
+    activate(&mut s, scions, 2);
+    let ability = s
+        .game()
+        .state
+        .stack_objects
+        .last()
+        .expect("ability on stack");
+    assert!(
+        ability.targets().is_empty(),
+        "no target when put on the stack"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+        hand + 4,
+        "the target is picked after the draw"
+    );
+    crate::support::play::settle_targeting_opponent(&mut s);
+    assert_eq!(s.life(1), life - (hand as i32 + 4));
+}
+
+#[test]
+fn the_royal_scions_deals_no_damage_when_fewer_than_four_cards_are_drawn() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    // Narset, Parter of Veils: its opponent can't draw more than one card each turn.
+    let mut s = five_color_setup(&["The Royal Scions", "Narset, Parter of Veils"]);
+    let narset = s.force_permanent_on_battlefield(0, "Narset, Parter of Veils");
+    set_counters(&mut s, narset, CounterKind::Loyalty, 5);
+    s.advance_to_active_step(1, StepKind::Main);
+    let scions = s.force_permanent_on_battlefield(1, "The Royal Scions");
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(1));
+    let life = s.life(0);
+    activate(&mut s, scions, 2);
+    settle(&mut s);
+    let drawn = s.game().state.zones.size(ZoneType::Hand, PlayerId(1)) - hand;
+    assert!(drawn < 4, "Narset caps the draws, drew {drawn}");
+    assert_eq!(s.life(0), life, "no reflexive trigger, so no damage");
+}
