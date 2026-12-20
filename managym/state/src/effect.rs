@@ -1237,9 +1237,9 @@ impl EffectDuration {
             Self::WhileYouControlSource
             | Self::WhileSourceOnBattlefield
             | Self::WhileSourceTapped
+            | Self::WhileAttached
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
             Self::WhileYouControlAffected
-            | Self::WhileAttached
             | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite

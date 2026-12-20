@@ -1,5 +1,74 @@
 [
   {
+    "key": "otj.assimilation_aegis",
+    "scryfall_id": "014bf3c6-e46f-48f8-902f-82deeba260b2",
+    "name": "Assimilation Aegis",
+    "mana_cost": "{1}{W}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesAttached", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": "ExiledWithSource",
+              "predicate": {"card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "BecomeCopy",
+                  "what": "Triggering",
+                  "of": "Selected",
+                  "duration": "WhileAttached"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When this Equipment enters, exile up to one target creature until this Equipment leaves the battlefield.\nWhenever this Equipment becomes attached to a creature, for as long as this Equipment remains attached to it, that creature becomes a copy of a creature card exiled with this Equipment.\nEquip {2}"
+  },
+  {
     "key": "otj.aven_interrupter",
     "scryfall_id": "d3ca43a4-d194-440f-8099-f1fa103a108d",
     "name": "Aven Interrupter",

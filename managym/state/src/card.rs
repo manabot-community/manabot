@@ -1077,6 +1077,9 @@ pub enum Restriction {
     /// because the permanents it holds back don't exist (CR 702.26d).
     CantPhaseIn,
     CantBlockAlone,
+    /// "Can't be turned face up" (CR 101.2, 708.8): neither the special
+    /// action nor an effect turns it face up.
+    CantTurnFaceUp,
 }
 
 impl Restriction {
@@ -1105,6 +1108,7 @@ impl Restriction {
         Self::CantBeBeamedUp,
         Self::CantPhaseIn,
         Self::CantBlockAlone,
+        Self::CantTurnFaceUp,
     ];
 
     pub const fn name(self) -> &'static str {
@@ -6274,6 +6278,21 @@ impl PrintedCharacteristics {
                 })
             });
         &FACE_DOWN
+    }
+
+    /// What a cloaked card shows: the face-down 2/2 with ward {2}
+    /// (CR 701.58a, 708.2a).
+    pub fn cloaked() -> &'static Arc<Self> {
+        static CLOAKED: std::sync::LazyLock<Arc<PrintedCharacteristics>> =
+            std::sync::LazyLock::new(|| {
+                Arc::new(PrintedCharacteristics {
+                    statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                        "{2}",
+                    )))],
+                    ..(**PrintedCharacteristics::face_down()).clone()
+                })
+            });
+        &CLOAKED
     }
 
     /// The printed suspend ability: its time counters and cost (CR 702.62a).

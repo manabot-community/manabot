@@ -6177,3 +6177,28 @@ fn birthing_ritual_needs_a_creature_to_trigger_and_to_resolve_and_counts_x_as_ze
         "entered, then died as a 0/0"
     );
 }
+
+/// Cranial Ram's Germ is +X/+1 where X counts artifacts you control, the Ram
+/// included; a Doubling Season pair of Germs attaches it to only one.
+#[test]
+fn cranial_ram_germ_counts_artifacts_and_attaches_once() {
+    use crate::support::inspect::observed;
+    let mut s = five_color_setup(&["Cranial Ram", "Sol Ring"]);
+    enter_and_settle(&mut s, "Cranial Ram");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
+    };
+    let row = observed(&s, germ);
+    assert_eq!((row.power, row.toughness), (1, 1));
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let row = observed(&s, germ);
+    assert_eq!((row.power, row.toughness), (2, 1));
+
+    let mut s2 = five_color_setup(&["Cranial Ram", "Doubling Season"]);
+    s2.force_permanent_on_battlefield(0, "Doubling Season");
+    enter_and_settle(&mut s2, "Cranial Ram");
+    let [germ] = s2.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ survives; the unattached 0/0 dies");
+    };
+    assert_eq!(observed(&s2, germ).toughness, 1);
+}

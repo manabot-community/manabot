@@ -26,6 +26,41 @@
     "text_box": "{U}, Sacrifice this artifact: Return target creature to its owner's hand.\n{1}, Sacrifice this artifact: Draw a card."
   },
   {
+    "key": "mrd.bonesplitter",
+    "scryfall_id": "465a7990-c9f9-4716-a833-fd41458b9cee",
+    "name": "Bonesplitter",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0.\nEquip {1}"
+  },
+  {
     "key": "mrd.chrome_mox",
     "scryfall_id": "6a058e68-70af-4a64-859c-c881e5578368",
     "notes": [

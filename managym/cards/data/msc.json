@@ -1,5 +1,69 @@
 [
   {
+    "key": "msc.archnemesis",
+    "scryfall_id": "b440109f-af52-415e-94d3-d4997f5bee3e",
+    "name": "Archnemesis",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "players": "Opponent"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any",
+            "attacked_kind": "EnchantedPlayer"
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "EnchantedPlayer", "amount": 2},
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "Opponent"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any",
+            "attacked": "You",
+            "attacked_kind": "Player"
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Attach", "attachment": "This", "to_player": "TriggeringPlayer"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Enchant opponent\nWhenever you attack enchanted player, that player loses 2 life. You draw a card and gain 2 life.\nWhenever a player attacks you, you may attach this Aura to that player."
+  },
+  {
     "key": "msc.batroc_the_leaper",
     "scryfall_id": "e34e33ea-042e-409c-b304-52644ec5b1f5",
     "name": "Batroc the Leaper",

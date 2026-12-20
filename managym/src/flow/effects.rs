@@ -25,7 +25,7 @@ use crate::{
             ReplacementZone, Restriction, Skipped, StaticAbility,
         },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
-        game_object::{ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
+        game_object::{AttachmentTarget, ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
     },
@@ -115,6 +115,19 @@ impl Game {
                 .map(|id| self.live_permanent(id))
         };
         let effect_source = source_object.or(source);
+        let affected: Vec<Affected> = match duration {
+            // CR 611.2b: an effect bound to a counter never starts on an
+            // object that has none.
+            EffectDuration::WhileAffectedHasCounter(kind) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => present_permanent(object)
+                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
+                    _ => false,
+                })
+                .collect(),
+            _ => affected.into_iter().collect(),
+        };
         let source_object = match duration {
             EffectDuration::WhileYouControlSource
             | EffectDuration::WhileSourceOnBattlefield
@@ -133,20 +146,28 @@ impl Game {
                 source_object
             }
             EffectDuration::UntilSourceCastFromExile => source_object,
+            // CR 611.2b: "for as long as [this] remains attached" never starts
+            // unless the attachment is attached now (to the affected object,
+            // when it is another).
+            EffectDuration::WhileAttached => {
+                let Some(attachment) = effect_source else {
+                    return;
+                };
+                let Some(permanent) = present_permanent(attachment) else {
+                    return;
+                };
+                let Some(AttachmentTarget::Permanent(host)) = permanent.attached_to else {
+                    return;
+                };
+                let on_attachment_or_host = affected.iter().all(|affected| {
+                    matches!(*affected, Affected::Object(object) if object == attachment || object == host)
+                });
+                if !on_attachment_or_host {
+                    return;
+                }
+                Some(attachment)
+            }
             _ => None,
-        };
-        let affected: Vec<Affected> = match duration {
-            // CR 611.2b: an effect bound to a counter never starts on an
-            // object that has none.
-            EffectDuration::WhileAffectedHasCounter(kind) => affected
-                .into_iter()
-                .filter(|affected| match *affected {
-                    Affected::Object(object) => present_permanent(object)
-                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
-                    _ => false,
-                })
-                .collect(),
-            _ => affected.into_iter().collect(),
         };
         if self.presentation.is_some() {
             if let Modification::Replacement(effect) = &modification {
@@ -1120,6 +1141,7 @@ impl Game {
                     EffectDuration::WhileYouControlSource
                         | EffectDuration::WhileSourceOnBattlefield
                         | EffectDuration::WhileSourceTapped
+                        | EffectDuration::WhileAttached
                 ) && effect.source_object == Some(object))
         });
     }
