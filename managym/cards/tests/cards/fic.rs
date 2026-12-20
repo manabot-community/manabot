@@ -208,6 +208,25 @@ mod summon_sagas {
         assert_eq!(zone_of(&other, tapped_card), Some(ZoneType::Exile));
     }
 
+    /// CR 508.1d: an attack requirement never forces paying the tax, so a
+    /// creature that attacks each combat may stay home when {2} can't be paid.
+    #[test]
+    fn yojimbo_tax_lets_a_must_attack_creature_stay_home() {
+        let mut s = five_color_unfunded_setup(&[
+            "Lightning Bolt",
+            "Summon: Yojimbo",
+            "Juggernaut",
+            "Plains",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Yojimbo");
+        let juggernaut = s.force_permanent_on_battlefield(1, "Juggernaut");
+        clear_summoning_sickness(&mut s, juggernaut);
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert_eq!(attack_offers(&s), vec![None]);
+    }
+
     /// CR 508.1d, 611.2c: the tax outlives the Saga and ends as its
     /// controller's next turn begins; chapters II and III add up.
     #[test]
@@ -398,6 +417,49 @@ mod summon_sagas {
         assert_eq!(s.battlefield_permanents_named(0, "Moogle Token").len(), 4);
     }
 
+    /// The delayed copy trigger resolves above the spell that caused it and the copy has only the original
+    /// characteristics (no tapped state, no counters).
+    #[test]
+    fn mog_copy_resolves_before_its_spell_and_ignores_tapped_state_and_counters() {
+        use crate::support::{
+            game::set_counters,
+            inspect::{stack_spell_card, tapped},
+        };
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Summon: Good King Mog XII",
+            "Giant Growth",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Good King Mog XII");
+        reach_chapter(&mut s, saga, 1);
+        resolve_everything(&mut s);
+        let moogles = s.battlefield_permanents_named(0, "Moogle Token");
+        for &moogle in &moogles {
+            tap(&mut s, moogle);
+            set_counters(&mut s, moogle, CounterKind::PlusOnePlusOne, 2);
+        }
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+        s.set_player_mana_pool(0, "G");
+        cast_card(&mut s, growth);
+        assert!(s.choose_target(Target::Permanent(saga)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let choice = crate::support::inspect::offered_cards(&s)[0];
+        crate::support::play::select_card(&mut s, choice);
+        stack_spell_card(&s, "Giant Growth");
+        let after = s.battlefield_permanents_named(0, "Moogle Token");
+        assert_eq!(
+            after.len(),
+            3,
+            "the copy resolved with Giant Growth still pending"
+        );
+        let copy = *after.iter().find(|m| !moogles.contains(m)).unwrap();
+        assert!(!tapped(&s, copy));
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+    }
+
     #[test]
     fn kujata_damages_stops_blocks_and_discards_for_a_mana_value_burn() {
         let mut s = five_color_setup(&[
@@ -478,6 +540,34 @@ mod summon_sagas {
         );
         assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Exile));
     }
+
+    /// Declining the cast during chapter II's resolution forfeits it: the
+    /// exiled card is never offered later.
+    #[test]
+    fn valigarmanda_cast_is_now_or_never() {
+        use crate::support::{game::plant_in_graveyard, inspect::offered_cards};
+        let mut s = five_color_setup(&["Lightning Bolt", "Summon: Esper Valigarmanda", "Shock"]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Esper Valigarmanda");
+        let shock = plant_in_graveyard(&mut s, 0, "Shock");
+        reach_chapter(&mut s, saga, 1);
+        resolve_top(&mut s);
+        crate::support::play::select_card(&mut s, shock);
+        settle(&mut s);
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        let exiled = offered_cards(&s);
+        assert_eq!(exiled.len(), 1);
+        let shock = exiled[0];
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        settle(&mut s);
+        assert_eq!(zone_of(&s, shock), Some(ZoneType::Exile));
+        assert!(!s.action_space().actions.iter().any(|a| matches!(
+            a,
+            managym::agent::action::Action::CastSpell { object, .. } if *object == shock
+        )));
+    }
 }
 
 mod summon_ixion {
@@ -501,6 +591,22 @@ mod summon_ixion {
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
         let saga_card = card_of(&s, saga);
         move_card(&mut s, saga_card, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
+    /// CR 610.3c: if the Saga leaves before chapter I resolves, the target is
+    /// never exiled.
+    #[test]
+    fn saga_leaving_before_chapter_one_resolves_exiles_nothing() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Summon: Ixion", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Ixion");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        reach_chapter(&mut s, saga, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let saga_card = card_of(&s, saga);
+        move_card(&mut s, saga_card, ZoneType::Graveyard);
+        resolve_top(&mut s);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
     }
 
