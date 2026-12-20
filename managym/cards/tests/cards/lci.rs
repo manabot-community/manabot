@@ -1948,3 +1948,42 @@ fn kutzil_reads_base_power_after_layer_7b_but_before_layer_7c() {
     assert_eq!(s.game().characteristics(ogre).power, 2);
     assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 1);
 }
+
+mod anim_pakal {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, tapped},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    const PAKAL: &str = "Anim Pakal, Thousandth Moon";
+    const GNOME: &str = "Gnome Token";
+
+    #[test]
+    fn attacking_with_a_non_gnome_grows_pakal_and_makes_that_many_attacking_gnomes() {
+        let mut s = five_color_setup(&[PAKAL, "Gray Ogre"]);
+        let pakal = s.force_permanent_on_battlefield(0, PAKAL);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(counters(&s, pakal), 1);
+        let gnomes = s.battlefield_permanents_named(0, GNOME);
+        assert_eq!(gnomes.len(), 1);
+        assert!(tapped(&s, gnomes[0]));
+    }
+
+    #[test]
+    fn gnome_tokens_do_not_trigger_it_again() {
+        let mut s = five_color_setup(&[PAKAL]);
+        let pakal = s.force_permanent_on_battlefield(0, PAKAL);
+        clear_summoning_sickness(&mut s, pakal);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, pakal);
+        settle(&mut s);
+        assert_eq!(counters(&s, pakal), 1);
+        assert_eq!(s.battlefield_permanents_named(0, GNOME).len(), 1);
+    }
+}

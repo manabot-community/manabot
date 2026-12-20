@@ -1937,3 +1937,46 @@ mod katara_waterbending_master {
         assert_eq!(hand_len(&s), before);
     }
 }
+
+mod appa_and_kyoshi {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, keywords},
+        play::{attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+
+    #[test]
+    fn appa_gives_another_attacker_without_flying_flying() {
+        let mut s = five_color_setup(&["Appa, Aang's Companion", "Gray Ogre"]);
+        let appa = s.force_permanent_on_battlefield(0, "Appa, Aang's Companion");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, appa);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[appa, ogre]);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Flying));
+    }
+
+    #[test]
+    fn kyoshi_earthbends_eight_and_untaps_the_land_at_beginning_of_combat() {
+        let mut s = five_color_setup(&["Avatar Kyoshi, Earthbender", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Avatar Kyoshi, Earthbender");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(counters(&s, forest), 8);
+        assert!(!crate::support::inspect::tapped(&s, forest));
+    }
+
+    #[test]
+    fn kyoshi_has_hexproof_only_during_its_controllers_turn() {
+        let mut s = five_color_setup(&["Avatar Kyoshi, Earthbender"]);
+        let kyoshi = s.force_permanent_on_battlefield(0, "Avatar Kyoshi, Earthbender");
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(keywords(&s, kyoshi).has(Keyword::Hexproof));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!keywords(&s, kyoshi).has(Keyword::Hexproof));
+    }
+}

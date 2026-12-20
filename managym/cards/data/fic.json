@@ -88,5 +88,77 @@
       }
     ],
     "text_box": "Lifelink\n{W}, {T}: Another target creature you control gains lifelink until end of turn.\nWhenever you gain life, put a +1/+1 counter on target creature you control. If you have a full party, put three +1/+1 counters on that creature instead."
+  },
+  {
+    "key": "fic.yuffie_materia_hunter",
+    "scryfall_id": "117bb5db-4a1c-4704-b0b5-c67b45ac2f52",
+    "name": "Yuffie, Materia Hunter",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Ninja"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"card_type": "Creature"}],
+                  "card_type": "Artifact"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "WhileYouControlSource"
+                }
+              ]
+            },
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Equipment"
+                }
+              },
+              "max": 1,
+              "may": true,
+              "effects": [{"effect": "Attach", "attachment": "Selected", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "ReturnToHand", "predicate": {"card_type": "Creature"}}],
+        "zone": "Hand",
+        "ninjutsu": true,
+        "mana_cost": "{1}{R}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "tapped": true,
+            "attacking": true
+          }
+        ]
+      }
+    ],
+    "text_box": "Ninjutsu {1}{R} ({1}{R}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhen Yuffie enters, gain control of target noncreature artifact for as long as you control Yuffie. Then you may attach an Equipment you control to Yuffie."
   }
 ]

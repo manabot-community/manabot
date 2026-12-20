@@ -149,3 +149,21 @@ fn the_destined_white_mage_counter_cannot_save_a_lifelink_creature_dealt_lethal_
         1
     );
 }
+
+mod yuffie {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, settle},
+    };
+
+    const YUFFIE: &str = "Yuffie, Materia Hunter";
+
+    #[test]
+    fn entering_gains_control_of_a_noncreature_artifact_while_yuffie_stays() {
+        let mut s = five_color_setup(&[YUFFIE, "Sol Ring"]);
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        enter_and_settle(&mut s, YUFFIE);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    }
+}

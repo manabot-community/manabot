@@ -162,3 +162,44 @@ fn flesh_duplicate_declined_enters_as_itself_and_dies() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     assert_eq!(current_object(&s, card).name, "Flesh Duplicate");
 }
+
+mod astrid_peth {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{counters, hand},
+        play::{activate_first, enter_and_settle, settle},
+    };
+
+    const ASTRID: &str = "Astrid Peth";
+
+    #[test]
+    fn entering_makes_a_food_and_sacrificing_it_explores_a_land_into_hand() {
+        let mut s = five_color_setup(&[ASTRID, "Forest"]);
+        pin_top(&mut s, &["Forest"]);
+        enter_and_settle(&mut s, ASTRID);
+        let astrid = crate::support::inspect::permanent_named(&s, ASTRID);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        let food = crate::support::inspect::permanent_named(&s, "Food Token");
+        s.set_player_mana_pool(0, "2");
+        let before = hand(&s, 0).len();
+        activate_first(&mut s, food);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1);
+        assert_eq!(counters(&s, astrid), 0);
+    }
+
+    #[test]
+    fn exploring_a_nonland_puts_a_counter_on_astrid() {
+        let mut s = five_color_setup(&[ASTRID, "Gray Ogre"]);
+        pin_top(&mut s, &["Gray Ogre"]);
+        enter_and_settle(&mut s, ASTRID);
+        let astrid = crate::support::inspect::permanent_named(&s, ASTRID);
+        let food = crate::support::inspect::permanent_named(&s, "Food Token");
+        s.set_player_mana_pool(0, "2");
+        activate_first(&mut s, food);
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters(&s, astrid), 1);
+    }
+}
