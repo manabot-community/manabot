@@ -3739,6 +3739,19 @@ fn count_options(s: &mut Scenario) -> Vec<usize> {
         .collect()
 }
 
+/// CR 601.2b: a fully funded cast can decline every optional sacrifice.
+#[test]
+fn rottenmouth_viper_funded_cast_includes_zero_sacrifices() {
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    assert_eq!(count_options(&mut s), vec![0, 1, 2, 3]);
+}
+
 /// CR 601.2b, 601.2h: the sacrificed nonland permanents reduce the cost by
 /// {1} each; lands are never offered.
 #[test]
