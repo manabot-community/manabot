@@ -1709,7 +1709,15 @@ fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
     let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
     s.set_player_mana_pool(0, "W");
     cast_card(&mut s, pixie);
-    crate::support::play::resolve_top(&mut s);
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "the copy choice is offered".into(),
+    );
     let offered = offered_targets(&s);
     assert_eq!(
         offered.len(),
@@ -2248,4 +2256,83 @@ fn assimilation_aegis_leaving_before_its_trigger_resolves_exiles_nothing() {
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+/// Plant a second card in Assimilation Aegis's exile link (as if a later
+/// trigger had exiled it) and return the exiled card's object.
+fn link_exiled_to_aegis(s: &mut Scenario, card: &str) -> managym::state::game_object::ObjectId {
+    use crate::support::game::{force_new_card_in_hand, move_card};
+    use managym::state::zone::ZoneType;
+    let hand = force_new_card_in_hand(s, 0, card);
+    let exiled = move_card(s, hand, ZoneType::Exile);
+    let mut link = s.game().state.exile_links[0].clone();
+    link.exiled_object = exiled;
+    s.game_mut().state.exile_links.push(link);
+    exiled
+}
+
+/// With several exiled creature cards the host's controller chooses one each
+/// time (2024-04-12 ruling); a noncreature exiled card is not an option.
+#[test]
+fn assimilation_aegis_chooses_among_exiled_creature_cards() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::observed,
+        play::{enter_until_target, select_card},
+    };
+    let mut s = five_color_setup(&[
+        "Assimilation Aegis",
+        "Craw Wurm",
+        "Gray Ogre",
+        "Forest",
+        "Hill Giant",
+    ]);
+    let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    settle(&mut s);
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    let ogre = link_exiled_to_aegis(&mut s, "Gray Ogre");
+    link_exiled_to_aegis(&mut s, "Forest");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "the copy choice is offered".into(),
+    );
+    let offered = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::SelectCard { .. }))
+        .count();
+    assert_eq!(offered, 2, "the exiled Forest is not a copy candidate");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(observed(&s, host).power, 2, "Hill Giant became Gray Ogre");
+}
+
+/// With no exiled creature card, the host becomes no copy (2024-04-12 ruling).
+#[test]
+fn assimilation_aegis_without_an_exiled_creature_copies_nothing() {
+    use crate::support::{game::five_color_setup, inspect::observed};
+    let mut s = five_color_setup(&["Assimilation Aegis", "Hill Giant"]);
+    let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Assimilation Aegis");
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    assert_eq!(observed(&s, host).power, 3, "Hill Giant stays itself");
 }
