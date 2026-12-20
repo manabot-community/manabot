@@ -38,7 +38,8 @@ use crate::{
     },
     inspect::{
         can_cast, card_of, find_object_action_index, find_owned_card, has_action, library,
-        library_card, now, offered_cards, permanent_named, tapped, top_spell, zone_of,
+        library_card, now, offered_cards, permanent_named, permanent_of, tapped, top_spell,
+        zone_of,
     },
 };
 
@@ -1713,4 +1714,16 @@ pub fn search_select(s: &mut Scenario, pick: impl Fn(&str) -> bool) -> Vec<Strin
     }
     settle(s);
     names
+}
+
+/// Cast an Aura from player 0's library onto `target`, funded by `mana`, and
+/// settle its resolution (and any entry trigger with a single legal target).
+/// Returns its permanent.
+pub fn enchant_with(s: &mut Scenario, name: &str, mana: &str, target: PermanentId) -> PermanentId {
+    s.set_player_mana_pool(0, mana);
+    let aura = cast(s, name);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(s);
+    permanent_of(s, aura).expect("aura entered")
 }

@@ -2386,3 +2386,57 @@ mod samwise {
         assert!(s.game().characteristics(ring_artifact).is_legendary);
     }
 }
+
+fn anduril_attack(creature: &str) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{activate, attack_with},
+    };
+    let mut s = five_color_setup(&["Andúril, Flame of the West", creature]);
+    let host = s.force_permanent_on_battlefield(0, creature);
+    clear_summoning_sickness(&mut s, host);
+    let anduril = s.force_permanent_on_battlefield(0, "Andúril, Flame of the West");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, anduril, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, host);
+    settle(&mut s);
+    s
+}
+
+fn attacking_spirits(s: &crate::support::game::Scenario) -> usize {
+    let combat = s.game().state.combat.as_ref().unwrap();
+    s.battlefield_permanents_named(0, "Spirit Token")
+        .into_iter()
+        .filter(|id| combat.attackers().any(|a| a == *id))
+        .count()
+}
+
+/// Andúril: a nonlegendary equipped attacker makes two tapped Spirits that are
+/// not attacking.
+#[test]
+fn anduril_makes_two_tapped_spirits_for_a_nonlegendary_attacker() {
+    let s = anduril_attack("Gray Ogre");
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(spirits.len(), 2);
+    assert!(spirits
+        .iter()
+        .all(|&id| crate::support::inspect::tapped(&s, id)));
+    assert_eq!(attacking_spirits(&s), 0);
+}
+
+/// Andúril: a legendary equipped attacker makes the Spirits tapped and attacking.
+#[test]
+fn anduril_makes_the_spirits_attack_alongside_a_legendary_creature() {
+    let s = anduril_attack("Yargle, Goliath of Otaria");
+    assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 2);
+    assert_eq!(attacking_spirits(&s), 2);
+    assert_eq!(
+        s.game()
+            .characteristics(s.battlefield_permanents_named(0, "Yargle, Goliath of Otaria")[0])
+            .pt(),
+        (6, 10)
+    );
+}

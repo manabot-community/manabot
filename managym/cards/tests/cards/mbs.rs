@@ -819,3 +819,33 @@ fn phyrexian_revoker_stops_cycling_and_a_copy_until_it_leaves() {
     assert!(offers_ability(&mut s, copy, 1));
     assert!(has_action(&s, cycling));
 }
+
+/// Sword of Feast and Famine: on connecting, the opponent discards and you
+/// untap all lands (even with an empty opposing hand).
+#[test]
+fn sword_of_feast_and_famine_discards_and_untaps_lands() {
+    use crate::support::{
+        game::{clear_hand, clear_summoning_sickness},
+        play::{activate, attack_with, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Sword of Feast and Famine", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Feast and Famine");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let lands = s.battlefield_permanents_named(0, "Forest");
+    for &l in &lands {
+        s.game_mut().state.permanents[l].as_mut().unwrap().tapped = true;
+    }
+    clear_hand(&mut s, 1);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert!(lands
+        .iter()
+        .all(|&l| !crate::support::inspect::tapped(&s, l)));
+}

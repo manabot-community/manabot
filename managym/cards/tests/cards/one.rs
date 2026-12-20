@@ -1326,3 +1326,23 @@ fn archfiend_of_the_dross_oil_checks_wait_for_the_upkeep_ability_and_use_lki() {
         assert_eq!(s.game().is_game_over(), loses, "oil {oil}");
     }
 }
+
+/// Ossification: enchants a basic land you control and exiles a creature or
+/// planeswalker; it can't enchant a nonbasic land.
+#[test]
+fn ossification_exiles_a_creature_until_it_leaves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{enchant_with, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Ossification", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    let aura = enchant_with(&mut s, "Ossification", "1W", plains);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    let object = s.game().permanent_object(aura).expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}

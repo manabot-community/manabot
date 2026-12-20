@@ -337,6 +337,66 @@
     "text_box": "Whenever you gain life, each opponent loses 1 life."
   },
   {
+    "key": "znr.maul_of_the_skyclaves",
+    "scryfall_id": "f18f2608-0d44-442c-97a1-12ac94b7abac",
+    "name": "Maul of the Skyclaves",
+    "mana_cost": "{2}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}{W}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["flying", "first_strike"]}
+        ]
+      }
+    ],
+    "text_box": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+2 and has flying and first strike.\nEquip {2}{W}{W}"
+  },
+  {
     "key": "znr.nullpriest_of_oblivion",
     "scryfall_id": "086fc7fb-efcf-4676-8455-39b63edaec6a",
     "name": "Nullpriest of Oblivion",

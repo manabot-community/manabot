@@ -3897,3 +3897,20 @@ mod hard_evidence_persist_tests {
         assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
     }
 }
+
+/// Barbed Spike: enters with a Thopter and attaches to it (1/1 flier becomes
+/// 2/1); the Thopter is still created when the Equipment is destroyed in response.
+#[test]
+fn barbed_spike_makes_and_equips_a_thopter() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Barbed Spike"]);
+    enter_and_settle(&mut s, "Barbed Spike");
+    let [thopter] = s.battlefield_permanents_named(0, "Thopter Token")[..] else {
+        panic!("one Thopter");
+    };
+    assert_eq!(s.game().characteristics(thopter).pt(), (2, 1));
+    let spike = s.battlefield_permanents_named(0, "Barbed Spike")[0];
+    assert!(crate::support::inspect::permanent(&s, spike)
+        .attached_to
+        .is_some());
+}

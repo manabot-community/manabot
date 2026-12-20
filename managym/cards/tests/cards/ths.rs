@@ -739,3 +739,30 @@ fn sylvan_caryatid_taps_for_any_one_color() {
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+/// Chained to the Rocks: enchants only a Mountain you control, exiling an
+/// opponent's creature until the Aura leaves.
+#[test]
+fn chained_to_the_rocks_needs_a_mountain_and_returns_the_creature_when_it_leaves() {
+    use crate::support::{
+        game::move_card,
+        inspect::offered_targets,
+        play::{enchant_with, settle},
+    };
+    let mut s = five_color_setup(&["Chained to the Rocks", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let mut probe = s.clone();
+    s.set_player_mana_pool(0, "W");
+    crate::support::play::cast(&mut probe, "Chained to the Rocks");
+    let offered = offered_targets(&probe);
+    assert!(offered.contains(&Target::Permanent(mountain)));
+    assert!(!offered.contains(&Target::Permanent(forest)));
+    let aura = enchant_with(&mut s, "Chained to the Rocks", "W", mountain);
+    assert!(s.game().state.permanents[giant].is_none());
+    let object = s.game().permanent_object(aura).expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}

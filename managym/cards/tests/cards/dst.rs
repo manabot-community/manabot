@@ -527,3 +527,36 @@ fn skullclamp_kills_an_x_one_creature_and_draws_two() {
     assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 0);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }
+
+/// Sword of Light and Shadow: connecting gains 3 life and returns a creature
+/// card from the graveyard.
+#[test]
+fn sword_of_light_and_shadow_gains_life_and_returns_a_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        play::settle,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Sword of Light and Shadow", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Light and Shadow");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, giant)),
+        Some(ZoneType::Hand)
+    );
+}
