@@ -631,7 +631,7 @@
         "cost": {"Pay": {"cost": {"Mana": "{0}"}}}
       }
     ],
-    "text_box": "You can cast spells only during your turn and you can cast no more than two spells each turn.\nYou may pay {0} rather than pay the mana cost for spells you cast with mana value less than or equal to the number of lands you control."
+    "text_box": "You can cast spells only during your turn and you can cast no more than two spells each turn.\nYou may cast spells with mana value less than or equal to the number of lands you control without paying their mana costs."
   },
   {
     "key": "eld.giant_killer",

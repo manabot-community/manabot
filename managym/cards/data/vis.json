@@ -195,7 +195,7 @@
         "effects": [{"effect": "AddManaOfType", "of": {"PaidCouldProduce": "Sacrificed"}}]
       }
     ],
-    "text_box": "Sacrifice a land: Add one mana of any type that land could produce."
+    "text_box": "Sacrifice a land: Add one mana of any type the sacrificed land could produce."
   },
   {
     "key": "vis.vampiric_tutor",

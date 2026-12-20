@@ -20,7 +20,7 @@ const CLOSED_SETS: &[(&str, &str, usize)] = &[
     ("spm", "Marvel's Spider-Man", 264),
     ("tdm", "Tarkir: Dragonstorm", 474),
     ("tla", "Avatar: The Last Airbender", 826),
-    ("tle", "Avatar: The Last Airbender Eternal", 276),
+    ("tle", "Avatar: The Last Airbender Eternal", 281),
     ("tmt", "Teenage Mutant Ninja Turtles", 369),
     ("vow", "Innistrad: Crimson Vow", 363),
 ];
