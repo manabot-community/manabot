@@ -91,36 +91,21 @@
     "key": "dsc.spiked_corridor",
     "scryfall_id": "b90164a1-8b0a-4445-a0ad-43e4c3324925",
     "name": "Spiked Corridor // Torture Pit",
-    "types": [
-      "Enchantment"
-    ],
-    "subtypes": [
-      "Room"
-    ],
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
     "inset": {
       "Split": {
         "left": {
           "name": "Spiked Corridor",
           "mana_cost": "{3}{R}",
-          "types": [
-            "Enchantment"
-          ],
-          "subtypes": [
-            "Room"
-          ],
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
           "abilities": [
             {
               "Triggered": {
-                "condition": {
-                  "when": "UnlocksDoor",
-                  "door": "left_door_unlocked"
-                },
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
                 "program": [
-                  {
-                    "effect": "CreateToken",
-                    "token": "token.devil_1_1_r_dies_damage",
-                    "count": 3
-                  }
+                  {"effect": "CreateToken", "token": "token.devil_1_1_r_dies_damage", "count": 3}
                 ]
               }
             }
@@ -130,31 +115,15 @@
         "right": {
           "name": "Torture Pit",
           "mana_cost": "{3}{R}",
-          "types": [
-            "Enchantment"
-          ],
-          "subtypes": [
-            "Room"
-          ],
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
           "replacement_effects": [
             {
               "replace": "ModifyDamage",
-              "source": {
-                "Matching": {
-                  "whose": {
-                    "controlled_by": "You"
-                  }
-                }
-              },
-              "recipient": {
-                "Matching": {
-                  "players": "Opponent"
-                }
-              },
+              "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+              "recipient": {"Matching": {"players": "Opponent"}},
               "kind": "Noncombat",
-              "transform": {
-                "Add": 2
-              }
+              "transform": {"Add": 2}
             }
           ],
           "text_box": "If a source you control would deal noncombat damage to an opponent, it deals that much damage plus 2 instead.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
