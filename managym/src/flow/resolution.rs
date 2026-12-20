@@ -1287,6 +1287,26 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
+    fn conjure_into_library(&mut self, player: PlayerId, names: &[String]) {
+        use crate::state::game_object::Card;
+        for name in names {
+            let id = self.state.id_gen_mut().next_id();
+            let Some(object) = default_content_pack().instantiate(name, player, id) else {
+                continue;
+            };
+            let card = Card::of(&object);
+            let definition = card.definition;
+            let object = self.add_object(object);
+            self.state.register_conjured_card(object, card);
+            self.state.place_object(object, player, ZoneType::Library);
+            self.capture_object_move(object, None, Some(ZoneType::Library), player);
+            self.emit(GameEvent::CardRevealed {
+                owner: player,
+                definition,
+            });
+        }
+    }
+
     fn open_sealed_pack(&mut self, player: PlayerId) -> Option<Decision> {
         use super::decision::LibraryLook;
         use crate::state::{game_object::Card, player::SealedPacks};
@@ -7364,6 +7384,10 @@ impl Game {
                 None
             }
             Effect::OpenSealedPack => self.open_sealed_pack(frame.controller),
+            Effect::Conjure { cards } => {
+                self.conjure_into_library(frame.controller, cards);
+                None
+            }
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),

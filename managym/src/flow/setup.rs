@@ -353,6 +353,7 @@ impl Game {
                     .as_ref()
                     .map(|source| super::game::SealedPackState::new(source.clone()).map(Box::new))
                     .transpose()?,
+                conjured_cards: None,
                 format: player_configs.format.clone(),
                 zones,
                 library_order_pins: Default::default(),

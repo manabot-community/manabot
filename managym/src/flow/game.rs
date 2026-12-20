@@ -129,6 +129,9 @@ impl SealedPackState {
 #[derive(Debug)]
 pub struct GameState {
     pub(crate) sealed_packs: Option<Box<SealedPackState>>,
+    /// CR 108.2: cards an effect conjured into the game, per owner. Cold-boxed;
+    /// `None` until the first conjure so unaffected games hash and size as before.
+    pub(crate) conjured_cards: Option<Box<[Vec<CardId>; 2]>>,
     pub format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
@@ -210,6 +213,7 @@ impl GameState {
         let Self {
             procedure,
             sealed_packs,
+            conjured_cards,
             format,
             disclosure,
             minimum_deck_size,
@@ -250,6 +254,7 @@ impl GameState {
         Self {
             procedure: procedure.clone(),
             sealed_packs: sealed_packs.clone(),
+            conjured_cards: conjured_cards.clone(),
             format: format.clone(),
             disclosure: disclosure.clone(),
             minimum_deck_size: *minimum_deck_size,
@@ -1582,6 +1587,24 @@ impl TrackedState {
                 .push(self.state.cards.insert_created(object, card));
             self.note_write();
         }
+    }
+
+    /// CR 108.2: a conjured card is a real card the game gained mid-game. It
+    /// joins its owner's deck roster and the public conjured ledger.
+    pub(super) fn register_conjured_card(
+        &mut self,
+        object: ObjectId,
+        card: crate::state::game_object::Card,
+    ) {
+        let owner = card.owner;
+        let id = self.state.cards.insert_created(object, card);
+        let deck = &mut self.state.players[owner.0].deck;
+        *deck = deck.iter().copied().chain([id]).collect();
+        self.state
+            .conjured_cards
+            .get_or_insert_with(Default::default)[owner.0]
+            .push(id);
+        self.note_write();
     }
 
     fn record_pack_pick(&mut self, object: ObjectId) {

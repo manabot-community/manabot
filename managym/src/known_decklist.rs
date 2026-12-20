@@ -190,6 +190,21 @@ impl DeckEvidence {
             }
             exact_objects.insert(object);
         }
+        // Conjuring is public (CR 108.2): the viewer knows each card exists
+        // before it surfaces, though not where it sits.
+        for &card in game
+            .state
+            .conjured_cards
+            .as_deref()
+            .map_or(&[][..], |seats| &seats[owner.0])
+        {
+            if !exact_objects.contains(&game.state.object_of(card)) {
+                let definition = game.state.cards[card].definition;
+                if is_card(definition) {
+                    copies.entry(definition).or_default().unlocated += 1;
+                }
+            }
+        }
         let facts = game.library_facts(owner, viewer);
         if !facts.is_empty() {
             for (rank, object) in game.library_from_top(owner).enumerate() {
@@ -420,6 +435,26 @@ impl KnownDecklist {
                 if *count == 0 {
                     main.remove(name);
                 }
+            }
+        }
+        // Conjured cards ignore deckbuilding limits and companion conditions.
+        for &card in source
+            .state
+            .conjured_cards
+            .as_deref()
+            .map_or(&[][..], |seats| &seats[self.opponent.0])
+        {
+            let name = &content
+                .definition(source.state.cards[card].definition)
+                .ok_or_else(|| AgentError("unknown conjured definition".into()))?
+                .name;
+            let main = &mut starting.to_mut().main;
+            let count = main.get_mut(name).filter(|n| **n > 0).ok_or_else(|| {
+                HypothesisError::InvalidDeck(format!("main missing conjured card {name}"))
+            })?;
+            *count -= 1;
+            if *count == 0 {
+                main.remove(name);
             }
         }
         if let Some(issue) = admit_deck(&starting).into_iter().next() {

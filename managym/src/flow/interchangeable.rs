@@ -305,6 +305,7 @@ impl<'a> ReferenceCensus<'a> {
         let GameState {
             procedure,
             sealed_packs: _,      // physical card ids only
+            conjured_cards: _,    // physical card ids only
             format: _,            // immutable starting rules without object ids
             disclosure: _,        // decklist visibility enum, no ids
             minimum_deck_size: _, // event deck floor, no ids

@@ -1,0 +1,70 @@
+//! Tests for cards filed in `src/mb2.rs`.
+
+use crate::support::{
+    game::{enter_battlefield, five_color_setup},
+    inspect::{library, library_card, zone_of},
+    play::{resolve_top, settle},
+};
+use managym::state::zone::ZoneType;
+
+const POWER_NINE: [&str; 9] = [
+    "Black Lotus",
+    "Mox Pearl",
+    "Mox Sapphire",
+    "Mox Jet",
+    "Mox Ruby",
+    "Mox Emerald",
+    "Ancestral Recall",
+    "Time Walk",
+    "Timetwister",
+];
+
+mod oracle_of_the_alpha {
+    use super::*;
+    use crate::support::game::Scenario;
+
+    fn enter_oracle(s: &mut Scenario) {
+        enter_battlefield(s, "Oracle of the Alpha");
+        resolve_top(s);
+        settle(s);
+    }
+
+    /// Ruling 2024-11-08: the Power Nine are real cards in the controller's library.
+    #[test]
+    fn conjures_the_power_nine_into_the_controllers_library() {
+        let mut s = five_color_setup(&["Oracle of the Alpha", "Gray Ogre"]);
+        let before = library(&s, 0).len();
+        enter_oracle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 1 + 9);
+        for name in POWER_NINE {
+            let card = library_card(&s, 0, name);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+        }
+    }
+
+    /// A conjured card is an ordinary card for the rest of the game: it keeps
+    /// existing through hand, battlefield and graveyard.
+    #[test]
+    fn conjured_cards_persist_across_zones() {
+        let mut s = five_color_setup(&["Oracle of the Alpha"]);
+        enter_oracle(&mut s);
+        let lotus = library_card(&s, 0, "Black Lotus");
+        let lotus = s.game_mut().move_object(lotus, ZoneType::Hand);
+        assert_eq!(zone_of(&s, lotus), Some(ZoneType::Hand));
+        let lotus = s.game_mut().move_object(lotus, ZoneType::Graveyard);
+        assert_eq!(zone_of(&s, lotus), Some(ZoneType::Graveyard));
+        let lotus = s.game_mut().move_object(lotus, ZoneType::Exile);
+        let lotus = s.game_mut().move_object(lotus, ZoneType::Hand);
+        assert_eq!(zone_of(&s, lotus), Some(ZoneType::Hand));
+    }
+
+    /// Each entry conjures another set, so duplicates beyond four copies exist.
+    #[test]
+    fn entering_again_conjures_another_set() {
+        let mut s = five_color_setup(&["Oracle of the Alpha", "Oracle of the Alpha"]);
+        let before = library(&s, 0).len();
+        enter_oracle(&mut s);
+        enter_oracle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 2 + 18);
+    }
+}

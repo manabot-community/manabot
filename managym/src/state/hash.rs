@@ -324,6 +324,8 @@ struct CanonicalMatchState<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sealed_packs: Option<&'a crate::flow::game::SealedPackState>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    conjured_cards: Option<&'a [Vec<crate::state::game_object::CardId>; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<&'a crate::state::player::FormatRules>,
     procedure: &'a crate::flow::game::GameProcedure,
     #[serde(skip_serializing_if = "crate::state::player::DecklistDisclosure::is_open")]
@@ -397,6 +399,7 @@ impl<'a> CanonicalMatchState<'a> {
         let GameState {
             procedure,
             sealed_packs,
+            conjured_cards,
             format,
             disclosure,
             minimum_deck_size,
@@ -488,6 +491,7 @@ impl<'a> CanonicalMatchState<'a> {
         Self {
             procedure,
             sealed_packs: sealed_packs.as_deref(),
+            conjured_cards: conjured_cards.as_deref(),
             format: format.as_deref(),
             disclosure: *disclosure,
             minimum_deck_size: *minimum_deck_size,
