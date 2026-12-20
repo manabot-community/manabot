@@ -1712,6 +1712,7 @@ impl Game {
     ) -> PermanentId {
         let id = PermanentId(self.state.permanents.len());
         let target = entry.attack_target;
+        let entered_attached_to = entry.attached_to;
         let public_id = self.state.id_gen_mut().next_id();
         let permanent = entry.permanent(
             public_id,
@@ -1734,6 +1735,17 @@ impl Game {
                     .as_mut()
                     .expect("installed permanent")
                     .attacking = true;
+            }
+        }
+        // CR 303.4f: an Aura that enters attached becomes attached to its host.
+        if let Some(crate::state::game_object::AttachmentTarget::Permanent(host_object)) =
+            entered_attached_to
+        {
+            if let Ok(host) = self.lookup_current_permanent(host_object) {
+                self.emit_trigger_event(GameEvent::PermanentAttached {
+                    attachment: id,
+                    host,
+                });
             }
         }
         id
