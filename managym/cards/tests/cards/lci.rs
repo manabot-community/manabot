@@ -1670,3 +1670,60 @@ fn trumpeting_carnosaur_discover_bottoms_split_and_casts_only_adventure_front() 
     assert_eq!(library(&s, 0).first().copied(), Some(now(&s, top[0])));
     assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Battlefield));
 }
+
+mod abuelos_awakening {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{counters, keywords, now, permanent_of},
+        play::{cast_card, choose_mode, pay_rest, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    fn awaken(
+        card: &str,
+        x: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+    ) {
+        let mut s = five_color_setup(&["Abuelo's Awakening", card]);
+        let target = plant_in_graveyard(&mut s, 0, card);
+        let spell = force_new_card_in_hand(&mut s, 0, "Abuelo's Awakening");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, x);
+        assert!(s.choose_target(Target::GraveyardCard(target)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        (s, target)
+    }
+
+    /// CR 611.2e: the returned card is a 1/1 flying Spirit creature plus X
+    /// counters before it can be seen entering, so X=2 makes it a 3/3.
+    #[test]
+    fn returns_a_non_aura_enchantment_as_a_flying_creature_with_counters() {
+        let (s, target) = awaken("Phyrexian Arena", 2);
+        let perm = permanent_of(&s, target).expect("returned to the battlefield");
+        assert_eq!(counters(&s, perm), 2);
+        let view = s.game().characteristics(perm);
+        assert_eq!((view.power, view.toughness), (3, 3));
+        assert!(keywords(&s, perm).has(Keyword::Flying));
+        let _ = now(&s, target);
+    }
+
+    #[test]
+    fn x_zero_returns_an_artifact_as_a_one_one() {
+        let (s, target) = awaken("Sol Ring", 0);
+        let perm = permanent_of(&s, target).unwrap();
+        let view = s.game().characteristics(perm);
+        assert_eq!((view.power, view.toughness), (1, 1));
+    }
+
+    #[test]
+    fn an_aura_card_is_not_a_legal_target() {
+        let mut s = five_color_setup(&["Abuelo's Awakening", "Pacifism"]);
+        let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
+        let spell = force_new_card_in_hand(&mut s, 0, "Abuelo's Awakening");
+        assert!(!crate::support::play::castable(&mut s, spell));
+        let _ = aura;
+    }
+}

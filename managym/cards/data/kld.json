@@ -1,5 +1,28 @@
 [
   {
+    "key": "kld.attune_with_aether",
+    "scryfall_id": "32b0707d-241e-4ced-9251-b16af4fef2cb",
+    "name": "Attune with Aether",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 2}
+    ],
+    "text_box": "Search your library for a basic land card, reveal it, put it into your hand, then shuffle. You get {E}{E} (two energy counters)."
+  },
+  {
     "key": "kld.authority_of_the_consuls",
     "scryfall_id": "324b2f55-1e09-490e-8f7e-bfde85a91ac4",
     "name": "Authority of the Consuls",

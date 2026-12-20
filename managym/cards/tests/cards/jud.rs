@@ -435,3 +435,76 @@ fn sylvan_safekeeper_shroud_stops_all_targeting() {
         "own spells cannot target it either"
     );
 }
+
+mod mental_note {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn mills_two_then_draws_one() {
+        let mut s = five_color_setup(&["Mental Note"]);
+        cast_owned(&mut s, "Mental Note");
+        spend_colorless(&mut s);
+        let library = s.zone_size(0, ZoneType::Library);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Graveyard),
+            3,
+            "spell plus two milled"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+}
+
+mod battle_screech {
+    use crate::support::{
+        game::{move_to_hand, response_priority_setup},
+        inspect::{now, permanent, zone_of},
+        play::{cast_card, castable, resolve_top, select_card},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Flashback taps three untapped white creatures, including the Birds
+    /// the front half just made while summoning sick; a red creature does
+    /// not count.
+    #[test]
+    fn flashback_taps_three_white_creatures_including_new_birds() {
+        let mut s = response_priority_setup(&["Battle Screech", "Gray Ogre", "Savannah Lions"]);
+        let screech = move_to_hand(&mut s, "Battle Screech");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "CCWW");
+        cast_card(&mut s, screech);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, screech), Some(ZoneType::Graveyard));
+        let birds = s.battlefield_permanents_named(0, "Bird Token");
+        assert_eq!(birds.len(), 2);
+        let screech = now(&s, screech);
+
+        s.set_player_mana_pool(0, "");
+        assert!(
+            !castable(&mut s, screech),
+            "two white Birds and a red Ogre are not three white creatures"
+        );
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        assert!(castable(&mut s, screech));
+        s.game_mut().skip_trivial = false;
+        cast_card(&mut s, screech);
+        for helper in [birds[0], birds[1], lions] {
+            let object = s.game().permanent_object(helper).unwrap();
+            select_card(&mut s, object);
+        }
+        assert!([birds[0], birds[1], lions]
+            .iter()
+            .all(|&p| permanent(&s, p).tapped));
+        assert!(!permanent(&s, ogre).tapped);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, screech), Some(ZoneType::Exile));
+        assert_eq!(s.battlefield_permanents_named(0, "Bird Token").len(), 4);
+    }
+}

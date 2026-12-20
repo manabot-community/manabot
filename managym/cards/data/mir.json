@@ -264,5 +264,26 @@
       }
     ],
     "text_box": "Return the top creature card of your graveyard to the battlefield. That creature gains haste until end of turn. Exile it at the beginning of the next end step."
+  },
+  {
+    "key": "mir.worldly_tutor",
+    "scryfall_id": "f00115bc-b551-4bf5-a121-bebb37201575",
+    "name": "Worldly Tutor",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a creature card, reveal it, then shuffle and put the card on top."
   }
 ]

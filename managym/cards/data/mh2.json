@@ -1644,6 +1644,24 @@
     "text_box": "Unholy Heat deals 2 damage to target creature or planeswalker.\nDelirium — Unholy Heat deals 6 damage instead if there are four or more card types among cards in your graveyard."
   },
   {
+    "key": "mh2.unmarked_grave",
+    "scryfall_id": "492b368b-de32-45c1-8459-238aae54f9fc",
+    "name": "Unmarked Grave",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"none_of": [{"supertype": "legendary"}]},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a nonlegendary card, put that card into your graveyard, then shuffle."
+  },
+  {
     "key": "mh2.urzas_saga",
     "scryfall_id": "c1e0f201-42cb-46a1-901a-65bb4fc18f6c",
     "name": "Urza's Saga",

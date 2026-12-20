@@ -2289,3 +2289,45 @@ fn bomat_courier_leaving_keeps_its_cache_exiled() {
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
 }
+
+mod attune_with_aether {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, library_card, offered_cards},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+
+    fn energy(s: &crate::support::game::Scenario) -> i32 {
+        s.game().state.players[0].counters.get(CounterKind::Energy)
+    }
+
+    #[test]
+    fn fetches_a_basic_land_to_hand_and_gets_two_energy() {
+        let mut s = five_color_setup(&["Attune with Aether", "Wasteland"]);
+        let forest = library_card(&s, 0, "Forest");
+        let waste = library_card(&s, 0, "Wasteland");
+        cast_owned(&mut s, "Attune with Aether");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&forest));
+        assert!(!offered.contains(&waste));
+        select_card(&mut s, forest);
+        settle(&mut s);
+        assert!(hand(&s, 0).contains(&crate::support::inspect::now(&s, forest)));
+        assert_eq!(energy(&s), 2);
+    }
+
+    #[test]
+    fn failing_to_find_still_gets_energy() {
+        let mut s = five_color_setup(&["Attune with Aether"]);
+        cast_owned(&mut s, "Attune with Aether");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let last = s.action_space().actions.len() - 1;
+        s.step_action(last);
+        settle(&mut s);
+        assert_eq!(energy(&s), 2);
+    }
+}

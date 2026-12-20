@@ -1,5 +1,35 @@
 [
   {
+    "key": "jud.battle_screech",
+    "scryfall_id": "c3c38264-0d79-47d4-bca2-a20a991bbac9",
+    "name": "Battle Screech",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [{"effect": "CreateToken", "token": "token.bird_1_1_w_flying", "count": 2}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{0}"},
+          "additional_costs": [
+            {
+              "Tap": [
+                {"predicate": {"colors_any": ["White"], "card_type": "Creature"}, "count": 3},
+                "Printed"
+              ]
+            }
+          ],
+          "leave_stack": "Exile"
+        }
+      }
+    ],
+    "text_box": "Create two 1/1 white Bird creature tokens with flying.\nFlashback—Tap three untapped white creatures you control. (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "jud.cunning_wish",
     "scryfall_id": "ca097675-5e82-493d-beab-9fc11efd7492",
     "name": "Cunning Wish",
@@ -80,6 +110,15 @@
       {"effect": "Move", "what": "This", "to": "Exile"}
     ],
     "text_box": "You may reveal a creature or land card you own from outside the game and put it into your hand. Exile Living Wish."
+  },
+  {
+    "key": "jud.mental_note",
+    "scryfall_id": "1f343724-6ecd-494f-8bfc-93676af4e173",
+    "name": "Mental Note",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [{"effect": "MillCards", "count": 2}, {"effect": "DrawCards", "count": 1}],
+    "text_box": "Mill two cards.\nDraw a card."
   },
   {
     "key": "jud.sylvan_safekeeper",

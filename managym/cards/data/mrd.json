@@ -423,6 +423,27 @@
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nDraw two cards."
   },
   {
+    "key": "mrd.trash_for_treasure",
+    "scryfall_id": "ec59ed99-ce40-489a-b776-8874bec60393",
+    "name": "Trash for Treasure",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Artifact"
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact.\nReturn target artifact card from your graveyard to the battlefield."
+  },
+  {
     "key": "mrd.viridian_joiner",
     "scryfall_id": "b50679df-bf82-4bb2-9fe3-8ebd7a9decde",
     "name": "Viridian Joiner",

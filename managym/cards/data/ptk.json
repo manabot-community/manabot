@@ -75,6 +75,24 @@
     "text_box": "Target opponent skips all combat phases of their next turn."
   },
   {
+    "key": "ptk.imperial_seal",
+    "scryfall_id": "822e30db-40c5-4099-868b-185ad9b7c7dc",
+    "name": "Imperial Seal",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "max": 1,
+        "effects": [{"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Search your library for a card, then shuffle and put that card on top. You lose 2 life."
+  },
+  {
     "key": "ptk.taunting_challenge",
     "scryfall_id": "4620867c-a3a6-4c81-b923-24007367132e",
     "name": "Taunting Challenge",

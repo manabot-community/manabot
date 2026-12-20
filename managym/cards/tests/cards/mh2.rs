@@ -3897,3 +3897,29 @@ mod hard_evidence_persist_tests {
         assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
     }
 }
+
+mod unmarked_grave {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, offered_cards, zone_of},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn finds_a_nonlegendary_card_but_never_a_legendary_one() {
+        let mut s =
+            five_color_setup(&["Unmarked Grave", "Sol Ring", "Thalia, Guardian of Thraben"]);
+        let ring = library_card(&s, 0, "Sol Ring");
+        let thalia = library_card(&s, 0, "Thalia, Guardian of Thraben");
+        cast_owned(&mut s, "Unmarked Grave");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&ring));
+        assert!(!offered.contains(&thalia));
+        select_card(&mut s, ring);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+    }
+}

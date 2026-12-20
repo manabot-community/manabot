@@ -1072,7 +1072,7 @@ mod reckless_charge {
         inspect::{card_of, keywords, pt_modifications, zone_of},
         play::{cast_card, pay_rest, resolve_top},
     };
-    use managym::state::{game_object::Target, card::Keyword, zone::ZoneType};
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
 
     #[test]
     fn grants_power_and_haste() {

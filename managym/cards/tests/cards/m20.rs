@@ -2116,7 +2116,10 @@ mod aether_gust {
         inspect::{card_of, offered_targets, zone_of},
         play::{cast_card, choose, pay_rest, resolve_top},
     };
-    use managym::{agent::action::Action, state::{game_object::Target, zone::ZoneType}};
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
 
     /// Only red or green objects are legal; the owner picks top or bottom.
     #[test]
