@@ -335,6 +335,50 @@
     "text_box": "Whenever this creature dies or another artifact you control is put into a graveyard from the battlefield, return to your hand target artifact card in your graveyard with lesser mana value."
   },
   {
+    "key": "aer.spire_of_industry",
+    "scryfall_id": "8331724d-6fab-454a-b06c-b06e499fa552",
+    "name": "Spire of Industry",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Pay 1 life: Add one mana of any color. Activate only if you control an artifact."
+  },
+  {
     "key": "aer.sram_senior_edificer",
     "scryfall_id": "1b323e2c-59dd-4d70-9a48-b10f807bb818",
     "name": "Sram, Senior Edificer",

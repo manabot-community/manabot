@@ -1207,3 +1207,157 @@ fn thoughtseize_takes_a_nonland_card_and_loses_two_life_regardless() {
     settle(&mut s);
     s.assert_life(0, 18);
 }
+
+use crate::support::{
+    game::{five_color_unfunded_setup, move_card, pin_top, shorten_library},
+    inspect::{library, library_card, now, offered_cards, permanent_of, tapped},
+    play::{activate, command, pass_until, resolve_top, select_card},
+};
+use managym::{
+    agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
+    state::game_object::{ObjectId, PermanentId},
+};
+
+fn hide_with_shelldock(s: &mut Scenario, isle: ObjectId, card: ObjectId) -> PermanentId {
+    let entered = move_card(s, isle, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    select_card(s, card);
+    settle(s);
+    let land = permanent_of(s, entered).unwrap();
+    assert!(tapped(s, land));
+    assert_eq!(zone_of(s, now(s, card)), Some(ZoneType::Exile));
+    land
+}
+
+fn activate_shelldock(s: &mut Scenario, isle: PermanentId) {
+    s.game_mut().state.permanents[isle].as_mut().unwrap().tapped = false;
+    s.set_player_mana_pool(0, "U");
+    activate(s, isle, 0);
+    resolve_top(s);
+}
+
+/// Ruling 2007-10-01. Either library enables the free land play at twenty cards.
+#[test]
+fn shelldock_isle_is_enabled_by_either_library_at_twenty_cards() {
+    for player in [0, 1] {
+        let mut s = five_color_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir"]);
+        let forest = pin_top(&mut s, &["Forest", "Gray Ogre", "Elixir", "Gray Ogre"])[0];
+        let entered = library_card(&s, 0, "Shelldock Isle");
+        let isle = hide_with_shelldock(&mut s, entered, forest);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(library(&s, 1 - player).len() > 20);
+        shorten_library(&mut s, player, 21);
+        activate_shelldock(&mut s, isle);
+        let exiled = now(&s, forest);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+
+        shorten_library(&mut s, player, 20);
+        activate_shelldock(&mut s, isle);
+        command(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, forest)), Some(ZoneType::Battlefield));
+    }
+}
+
+/// Hideaway 4 reminder text: look at the top four, exile one face down, put the
+/// rest on the bottom of the library. The opponent never sees the exiled card.
+#[test]
+fn shelldock_isle_hideaway_exiles_one_face_down_and_bottoms_the_other_three() {
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir"]);
+    let top = pin_top(&mut s, &["Forest", "Gray Ogre", "Elixir", "Gray Ogre"]);
+    let entered = library_card(&s, 0, "Shelldock Isle");
+    hide_with_shelldock(&mut s, entered, top[0]);
+    let cards = library(&s, 0);
+    let bottom = &cards[..3];
+    for other in &top[1..] {
+        assert!(
+            bottom.contains(&now(&s, *other)),
+            "unchosen card goes to the library bottom"
+        );
+    }
+    let id = s.game().state[now(&s, top[0])].id.0 as i32;
+    let shown = |viewer: usize| {
+        let view = Observation::for_player(s.game(), PlayerId(viewer));
+        view.agent_cards
+            .iter()
+            .chain(&view.opponent_cards)
+            .find(|card| card.id == id)
+            .map(|card| card.face_down)
+    };
+    assert_ne!(shown(1), Some(false), "opponent never sees the hidden card");
+}
+
+/// The hidden card is played without paying its mana cost, so a spell is cast
+/// for free (CR 118.9): only the activation's {U} leaves the pool.
+#[test]
+fn shelldock_isle_casts_a_hidden_creature_for_free() {
+    let mut s =
+        five_color_unfunded_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir", "Island"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Forest", "Elixir", "Island"]);
+    let entered = library_card(&s, 0, "Shelldock Isle");
+    let isle = hide_with_shelldock(&mut s, entered, top[0]);
+    s.advance_to_active_step(0, StepKind::Main);
+    shorten_library(&mut s, 0, 20);
+    activate_shelldock(&mut s, isle);
+    let exiled = now(&s, top[0]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, exiled);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+/// A flickered Shelldock Isle is a new object: it hides a new card, and the
+/// card the old object exiled can no longer be played with it.
+#[test]
+fn shelldock_isle_flickered_hides_a_new_card_and_forgets_the_old_one() {
+    let mut s =
+        five_color_unfunded_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir", "Island"]);
+    let first = pin_top(&mut s, &["Forest", "Gray Ogre", "Elixir", "Island"]);
+    let entered = library_card(&s, 0, "Shelldock Isle");
+    hide_with_shelldock(&mut s, entered, first[0]);
+    move_card(&mut s, entered, ZoneType::Exile);
+    let second = pin_top(&mut s, &["Gray Ogre", "Elixir", "Island", "Gray Ogre"]);
+    let isle = hide_with_shelldock(&mut s, entered, second[0]);
+    assert_eq!(zone_of(&s, now(&s, first[0])), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Main);
+    shorten_library(&mut s, 0, 20);
+    activate_shelldock(&mut s, isle);
+    assert_eq!(offered_cards(&s), [now(&s, second[0])]);
+}
+
+/// Hideaway with fewer than four cards looks at what is there: two cards hide
+/// one and bottom the other; an empty library hides nothing and asks nothing.
+#[test]
+fn shelldock_isle_hideaway_with_a_library_under_four_cards() {
+    for kept in [2usize, 0] {
+        let mut s = five_color_unfunded_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir"]);
+        let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        let entered = library_card(&s, 0, "Shelldock Isle");
+        for card in library(&s, 0) {
+            if card != entered && !top[..kept].contains(&card) {
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+        }
+        move_card(&mut s, entered, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(library(&s, 0).len(), kept);
+        if kept == 0 {
+            settle(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+            continue;
+        }
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+        assert_eq!(library(&s, 0), [now(&s, top[1])], "{kept} cards seen");
+    }
+}
