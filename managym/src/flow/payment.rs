@@ -1873,11 +1873,11 @@ impl Game {
             | CostComponent::ExileFromGraveyardSymbols { predicate, .. }
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
-                .filter(|object| !is_reserved_graveyard_exile(receipt, *object))
+                .filter(unreserved_graveyard_cards(receipt))
                 .collect(),
             CostComponent::CollectEvidence { .. } => self
-                .graveyard_exile_matches(player, source, None, &CardPredicate::default())
-                .filter(|object| !is_reserved_graveyard_exile(receipt, *object))
+                .graveyard_objects(player)
+                .filter(unreserved_graveyard_cards(receipt))
                 .collect(),
             CostComponent::Behold { predicate, .. } => self
                 .behold_candidates(player, source, predicate)
@@ -2244,8 +2244,16 @@ impl Game {
             CostComponent::RemoveCounters { .. } => {
                 self.counter_costs_payable(std::slice::from_ref(component), frame, receipt, None)
             }
-            CostComponent::ExileFromGraveyard { remaining, .. } => {
-                objects().len() >= usize::from(*remaining)
+            CostComponent::ExileFromGraveyard {
+                remaining,
+                predicate,
+            } => {
+                let count = usize::from(*remaining);
+                self.graveyard_exile_matches(player, source, None, predicate)
+                    .filter(unreserved_graveyard_cards(receipt))
+                    .take(count)
+                    .count()
+                    == count
             }
             CostComponent::ExileFromGraveyardSymbols {
                 color,
@@ -2259,9 +2267,12 @@ impl Game {
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
             }
-            CostComponent::CollectEvidence { min_value, value } => {
-                self.has_evidence(objects(), *min_value, *value)
-            }
+            CostComponent::CollectEvidence { min_value, value } => self.has_evidence(
+                self.graveyard_objects(player)
+                    .filter(unreserved_graveyard_cards(receipt)),
+                *min_value,
+                *value,
+            ),
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
             } => {
@@ -2338,28 +2349,14 @@ impl Game {
                         return false;
                     }
                 }
-                CostComponent::ExileFromGraveyard {
-                    predicate,
-                    remaining,
-                } => {
-                    let count = usize::from(*remaining);
-                    if self
-                        .graveyard_exile_matches(payment.player, source, None, predicate)
-                        .filter(|object| !is_reserved_graveyard_exile(&payment.receipt, *object))
-                        .take(count)
-                        .count()
-                        < count
-                    {
-                        return false;
-                    }
-                }
-                CostComponent::CollectEvidence { min_value, value } => {
-                    if !self.has_evidence(
-                        self.graveyard_objects(payment.player).filter(|object| {
-                            !is_reserved_graveyard_exile(&payment.receipt, *object)
-                        }),
-                        *min_value,
-                        *value,
+                CostComponent::ExileFromGraveyard { .. }
+                | CostComponent::CollectEvidence { .. } => {
+                    if !self.can_pay_component(
+                        payment.player,
+                        source,
+                        resolving,
+                        component,
+                        &payment.receipt,
                     ) {
                         return false;
                     }
@@ -2400,6 +2397,41 @@ impl Game {
             None => std::borrow::Cow::Borrowed(resolving),
         };
         (source, frame)
+    }
+
+    pub(super) fn can_select_payment_object(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+        object: ObjectId,
+    ) -> bool {
+        let Some(component) = payment.current() else {
+            return false;
+        };
+        let source = payment.entry.or_else(|| resolving.source_ref());
+        let predicate = match component {
+            CostComponent::CollectEvidence { .. } => None,
+            CostComponent::ExileFromGraveyard { predicate, .. } => Some(predicate),
+            _ => {
+                return self
+                    .payment_object_choices(payment, resolving)
+                    .contains(&object)
+            }
+        };
+        // Reserved cards stay in their owner's graveyard until the whole cost commits.
+        self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+            && self.state.objects.card_id(object).is_some()
+            && self.state[object].owner == payment.player
+            && predicate.is_none_or(|p| self.graveyard_exile_filter(source, None, p)(&object))
+            && !reserved_graveyard_exiles(&payment.receipt).any(|paid| paid == object)
+            && self.can_pay_remaining_tail(payment, resolving)
+            && self.can_pay_component(
+                payment.player,
+                source,
+                resolving,
+                component,
+                &payment.receipt,
+            )
     }
 
     /// The objects that can pay `payment`'s front object cost (sacrifice,
@@ -5301,8 +5333,14 @@ impl Game {
     }
 }
 
-fn is_reserved_graveyard_exile(receipt: &PaymentReceipt, object: ObjectId) -> bool {
-    reserved_graveyard_exiles(receipt).any(|paid| paid == object)
+/// Index the receipt once, preserving the graveyard's iteration order.
+fn unreserved_graveyard_cards(receipt: &PaymentReceipt) -> impl Fn(&ObjectId) -> bool {
+    let mut reserved = SmallVec::<[ObjectId; 64]>::new();
+    if !receipt.contributions().is_empty() {
+        reserved.extend(reserved_graveyard_exiles(receipt));
+        reserved.sort_unstable();
+    }
+    move |object| reserved.is_empty() || reserved.binary_search(object).is_err()
 }
 
 /// The cards forage exiles from a graveyard (CR 701.61a).

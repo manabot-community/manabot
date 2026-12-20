@@ -1384,6 +1384,44 @@ mod axebane_ferox {
     }
 
     #[test]
+    fn evidence_rejects_reserved_and_opponents_cards_after_many_picks() {
+        let mut graveyard = ["Island", "Forest", "Swamp", "Plains"]
+            .into_iter()
+            .flat_map(|land| [land; 16])
+            .collect::<Vec<_>>();
+        graveyard.extend(["Bear Cub", "Hill Giant"]);
+        let (mut s, _, cards) = resolve_ward(&graveyard);
+        let opponent = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        // Identical lands share one offer. Reserve the actual representative each time.
+        for _ in 0..64 {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if cards[..64].contains(object)),
+            );
+        }
+        select_card(&mut s, cards[64]);
+        for object in [cards[0], cards[64], opponent] {
+            let mut game = s.game().clone();
+            let actions = &mut game.action_space_mut().unwrap().actions;
+            let index = actions.len();
+            actions.push(Action::SelectCard {
+                player: PlayerId(1),
+                object,
+            });
+            assert_eq!(
+                game.step(index).unwrap_err().0,
+                "object cannot pay this cost"
+            );
+        }
+        select_card(&mut s, cards[65]);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(cards
+            .iter()
+            .all(|&card| zone_of(&s, card) == Some(ZoneType::Exile)));
+        assert_eq!(zone_of(&s, opponent), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
     fn evidence_preserves_order_and_allows_extra_cards_after_four() {
         let (mut s, _, cards) = resolve_ward(&["Bear Cub", "Hill Giant", "Island"]);
         let check = |s: &Scenario, remaining: &[ObjectId], can_finish: bool| {
