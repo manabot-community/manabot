@@ -181,6 +181,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::Ward(_)
+        | StaticAbility::Toxic(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure

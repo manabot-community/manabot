@@ -197,6 +197,20 @@ pub struct Characteristics {
     pub(super) details: Arc<CharacteristicDetails>,
 }
 
+impl Characteristics {
+    /// Total toxic value (CR 702.164b): the sum of every Toxic N it has.
+    pub(crate) fn toxic_value(&self) -> i32 {
+        self.details
+            .static_abilities
+            .iter()
+            .map(|ability| match ability {
+                StaticAbility::Toxic(n) => i32::from(*n),
+                _ => 0,
+            })
+            .sum()
+    }
+}
+
 impl Default for Characteristics {
     fn default() -> Self {
         Self {

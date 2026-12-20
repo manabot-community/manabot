@@ -71,6 +71,18 @@ impl Game {
                 }
                 _ => None,
             };
+            // CR 120.3g / 702.164c: combat damage to a player also gives
+            // poison counters equal to the source's total toxic value.
+            if combat && matches!(target, ProposedDamageTarget::Player(_)) {
+                let toxic = self.source_toxic_value(source);
+                if toxic > 0 {
+                    if let Some(placement) = self.source_controller(source).and_then(|by| {
+                        ProposedEvent::damage_counters(target, CounterKind::Poison, toxic, by, true)
+                    }) {
+                        counters.push(placement);
+                    }
+                }
+            }
             if let Some(kind) = placed {
                 // CR 120.3: the source's controller places them.
                 if let Some(placement) = self
@@ -404,6 +416,11 @@ impl Game {
     /// Damage-source keywords include until-EOT grants while the source is
     /// on the battlefield (Enter the Avatar State's lifelink), and static
     /// grants to a resolving spell (Lo and Li's Lesson spells).
+    fn source_toxic_value(&self, source: ObjectId) -> i32 {
+        self.lookup_current_permanent(source)
+            .map_or(0, |id| self.with_layer_view(id, |v| v.toxic_value()))
+    }
+
     fn source_keywords(&self, source: ObjectId) -> Keywords {
         if let Ok(permanent_id) = self.lookup_current_permanent(source) {
             return self.with_layer_view(permanent_id, |v| v.keywords);

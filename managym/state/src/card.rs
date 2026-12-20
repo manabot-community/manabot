@@ -4326,6 +4326,10 @@ pub enum StaticAbility {
         scope: StaticScope,
         restriction: Box<BlockRestriction>,
     },
+    /// Toxic N (CR 702.164): combat damage this creature deals to a player
+    /// also gives that player N poison counters; a creature's total toxic
+    /// value sums every instance (CR 702.164b).
+    Toxic(u8),
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4518,6 +4522,7 @@ impl StaticAbility {
             | Self::Splice { .. }
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
+            | Self::Toxic(_)
             | Self::Vanishing(_)
             | Self::Fading(_)
             | Self::Reconfigure
