@@ -1399,6 +1399,7 @@ fn skrelv_defector_mite_ability_stacks_toxic_and_restricts_blockers_by_chosen_co
     for (color, ogre_can_block) in [("Red", false), ("White", true)] {
         let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
         let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+        clear_summoning_sickness(&mut s, skrelv);
         let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, ally);
         let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -1450,6 +1451,7 @@ fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
 
     let mut s = five_color_setup(&["Skrelv, Defector Mite", "Vampire Nighthawk"]);
     let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
     let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
     clear_summoning_sickness(&mut s, hawk);
     activate(&mut s, skrelv, 0);
