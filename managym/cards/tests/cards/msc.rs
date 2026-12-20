@@ -556,3 +556,15 @@ fn archnemesis_offers_to_reattach_when_its_player_attacks_and_never_drains_on_th
         s.assert_life(1, 20);
     }
 }
+
+/// CR 303.4 / "Enchant opponent": Archnemesis cannot enchant its own caster.
+#[test]
+fn archnemesis_cannot_enchant_its_controller() {
+    use crate::support::inspect::offered_targets;
+    let mut s = archnemesis_game();
+    s.set_player_mana_pool(0, "1UB");
+    cast(&mut s, ARCHNEMESIS);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Player(PlayerId(1))));
+    assert!(!targets.contains(&Target::Player(PlayerId(0))));
+}
