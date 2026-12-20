@@ -180,3 +180,37 @@ fn hildibrand_manderville_pumps_tokens_and_returns_as_an_adventure() {
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
 }
+
+/// Ruling 2025-06-06: casting Hildibrand from the graveyard by permission still
+/// follows normal timing and cost rules. Gentleman's Rise is an instant, so it
+/// is offered on the opponent's turn, but never without {2}{B} and never as the
+/// creature half.
+#[test]
+fn hildibrand_manderville_graveyard_cast_follows_adventure_timing_and_cost() {
+    use crate::support::{
+        game::move_card,
+        inspect::zone_of,
+        play::{cast_profiles, settle, stack_departures},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::SpellProfile, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Hildibrand Manderville"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let hildibrand = s.force_permanent_on_battlefield(0, "Hildibrand Manderville");
+    let hildibrand_card = crate::support::inspect::card_of(&s, hildibrand);
+    let card = move_card(&mut s, hildibrand_card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(managym::state::game_object::PlayerId(0)));
+    s.set_player_mana_pool(0, "2");
+    assert!(cast_profiles(&mut s, card).is_empty(), "the cost is unpaid");
+    s.set_player_mana_pool(0, "2B");
+    assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+}

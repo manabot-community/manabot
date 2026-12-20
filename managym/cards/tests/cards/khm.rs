@@ -2058,6 +2058,63 @@ fn valki_copy_keeps_summoning_sickness_from_when_valki_entered() {
     );
 }
 
+/// Valki, rulings 2021-02-05: with two creature cards exiled (Starfield
+/// Vocalist doubles the enter trigger), the exiled card is chosen as the
+/// ability resolves, so Valki can be activated in response to itself and
+/// copy a different creature each time.
+#[test]
+fn valki_activated_in_response_to_itself_chooses_on_resolution() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand},
+        inspect::permanent_of,
+        play::{cast_card, choose_mode},
+    };
+
+    let mut s = five_color_setup(&[
+        "Valki, God of Lies",
+        "Starfield Vocalist",
+        "Hill Giant",
+        "Giant Spider",
+    ]);
+    s.force_permanent_on_battlefield(0, "Starfield Vocalist");
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    force_new_card_in_hand(&mut s, 1, "Giant Spider");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+    s.set_player_mana_pool(0, "WWWWWWWW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    // Nothing is chosen on activation: Valki is still Valki with both abilities stacked.
+    assert_eq!(s.game().characteristics(valki_permanent).name, "Valki, God of Lies");
+    // The exiled card is chosen as the ability resolves (LookAndSelect), not on activation.
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LookAndSelect
+    );
+    assert_eq!(s.action_space().actions.len(), 2);
+    s.step_action(0);
+    let first = s.game().characteristics(valki_permanent).name.clone();
+    assert!(["Hill Giant", "Giant Spider"].contains(&first.as_str()), "{first}");
+    assert_eq!(s.action_space().kind, managym::agent::action::ActionSpaceKind::Priority);
+    // Priority between the two abilities (the stack still holds the other one).
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LookAndSelect
+    );
+    s.step_action(1);
+    let second = s.game().characteristics(valki_permanent).name.clone();
+    assert!(["Hill Giant", "Giant Spider"].contains(&second.as_str()), "{second}");
+    assert_ne!(first, second, "each resolution copies a different exiled creature");
+}
+
 /// Clarion Spirit triggers on exactly your second spell each turn, even when
 /// the first was countered, and not when it is itself the second spell.
 #[test]
