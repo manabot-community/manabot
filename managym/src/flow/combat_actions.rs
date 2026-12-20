@@ -244,13 +244,43 @@ impl Game {
     ) -> impl Iterator<Item = AttackTarget> + '_ {
         let opponent = self.next_player(player);
         std::iter::once(AttackTarget::Player(opponent)).chain(
-            self.layer_views(self.iter_battlefield_permanents(opponent))
-                .filter_map(|(id, view)| {
-                    view.types.is_planeswalker().then(|| {
-                        AttackTarget::Permanent(self.permanent_object(id).expect("battlefield"))
-                    })
-                }),
+            self.layer_views(
+                self.iter_battlefield_permanents(opponent)
+                    .chain(self.iter_battlefield_permanents(player)),
+            )
+            .filter_map(move |(id, view)| {
+                let attackable = if view.types.is_battle() {
+                    self.protector(id) == Some(opponent)
+                } else {
+                    view.types.is_planeswalker() && self.state.permanents[id].as_ref().is_some_and(|p| p.controller == opponent)
+                };
+                attackable.then(|| {
+                    AttackTarget::Permanent(self.permanent_object(id).expect("battlefield"))
+                })
+            }),
         )
+    }
+
+    /// The player protecting this battle (CR 310.8a): the opponent chosen
+    /// as it entered. A two-seat game leaves only the entry controller's
+    /// opponent, and the choice survives control changes (CR 310.8b).
+    pub(crate) fn protector(&self, id: PermanentId) -> Option<PlayerId> {
+        let permanent = self.state.permanents.get(id.0)?.as_ref()?;
+        self.characteristics(id)
+            .types
+            .is_battle()
+            .then(|| self.next_player(permanent.entry_controller()))
+    }
+
+    /// The defending player of a permanent being attacked (CR 506.3d): a
+    /// planeswalker's controller, a battle's protector.
+    fn permanent_defending_player(&self, id: PermanentId) -> Option<PlayerId> {
+        self.protector(id).or_else(|| {
+            self.characteristics(id)
+                .types
+                .is_planeswalker()
+                .then(|| self.state.permanents[id].as_ref().unwrap().controller)
+        })
     }
 
     pub(crate) fn declaration_targets(
@@ -750,9 +780,10 @@ impl Game {
         }
         match defender {
             AttackTarget::Player(player) => Some(player),
-            AttackTarget::Permanent(object) if self.is_valid_permanent_defender(object) => {
-                self.source_controller(object)
-            }
+            AttackTarget::Permanent(object) if self.is_valid_permanent_defender(object) => self
+                .state
+                .permanent_of(object)
+                .and_then(|id| self.permanent_defending_player(id)),
             AttackTarget::Permanent(_) => None,
         }
     }
@@ -940,9 +971,7 @@ impl Game {
     fn is_valid_permanent_defender(&self, object: crate::state::game_object::ObjectId) -> bool {
         self.state.permanent_of(object).is_some_and(|id| {
             self.still_in_combat(id)
-                && self.characteristics(id).types.is_planeswalker()
-                && self.state.permanents[id].as_ref().unwrap().controller
-                    == self.non_active_player()
+                && self.permanent_defending_player(id) == Some(self.non_active_player())
         })
     }
 
