@@ -1,5 +1,94 @@
 [
   {
+    "key": "fic.scholar_of_new_horizons",
+    "scryfall_id": "99e1d96f-c326-49b2-9a24-6e3e5465047e",
+    "name": "Scholar of New Horizons",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {
+            "cost": "RemoveCounters",
+            "from": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "none_of": [{"counters": "Absent"}]
+              }
+            },
+            "count": 1
+          }
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Plains"},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "Opponent"},
+                        "card_type": "Land"
+                      }
+                    }
+                  },
+                  "op": "Gt",
+                  "right": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Land"
+                      }
+                    }
+                  }
+                },
+                "then": [
+                  {
+                    "effect": "May",
+                    "effects": [
+                      {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+                    ]
+                  }
+                ]
+              },
+              {
+                "effect": "If",
+                "condition": {"Not": "Moved"},
+                "then": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              },
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
+    ],
+    "text_box": "This creature enters with a +1/+1 counter on it.\n{T}, Remove a counter from a permanent you control: Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand. Then shuffle."
+  },
+  {
     "key": "fic.the_destined_white_mage",
     "scryfall_id": "8b52f14c-e6b9-4ad0-8515-6644b201e2ea",
     "name": "The Destined White Mage",

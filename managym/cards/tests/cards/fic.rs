@@ -149,3 +149,92 @@ fn the_destined_white_mage_counter_cannot_save_a_lifelink_creature_dealt_lethal_
         1
     );
 }
+
+mod scholar_of_new_horizons {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, put_onto_battlefield},
+        inspect::{counters_of, offered_cards, permanent_of, zone_of},
+        play::{activate_named, choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    /// With no land deficit the Plains goes to hand and the +1/+1 counter pays.
+    #[test]
+    fn puts_the_plains_in_hand_when_not_behind_on_lands() {
+        let mut s = five_color_setup(&["Scholar of New Horizons", "Plains"]);
+        let scholar = put_onto_battlefield(&mut s, 0, "Scholar of New Horizons");
+        crate::support::game::set_counters(&mut s, scholar, CounterKind::PlusOnePlusOne, 1);
+        clear_summoning_sickness(&mut s, scholar);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let plains = activate_and_search(&mut s, scholar);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+        assert!(s.battlefield_permanents_named(0, "Plains").is_empty());
+        assert_eq!(counters_of(&s, scholar, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Behind on lands, the Plains may enter tapped, or go to hand instead.
+    #[test]
+    fn behind_on_lands_may_put_the_plains_onto_the_battlefield() {
+        for (mode, battlefield) in [(0, true), (1, false)] {
+            let mut s = five_color_setup(&["Scholar of New Horizons", "Plains", "Forest"]);
+            let scholar = put_onto_battlefield(&mut s, 0, "Scholar of New Horizons");
+            crate::support::game::set_counters(&mut s, scholar, CounterKind::PlusOnePlusOne, 1);
+            clear_summoning_sickness(&mut s, scholar);
+            clear_summoning_sickness(&mut s, scholar);
+            s.force_permanent_on_battlefield(1, "Forest");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let plains = activate_and_search(&mut s, scholar);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, mode);
+            settle(&mut s);
+            let now = crate::support::inspect::now(&s, plains);
+            assert_eq!(permanent_of(&s, now).is_some(), battlefield);
+            assert_eq!(
+                zone_of(&s, now),
+                Some(if battlefield {
+                    ZoneType::Battlefield
+                } else {
+                    ZoneType::Hand
+                })
+            );
+        }
+    }
+
+    /// The counter may come off any permanent you control, not only the Scholar.
+    #[test]
+    fn removes_a_counter_from_another_permanent() {
+        let mut s = five_color_setup(&["Scholar of New Horizons", "Plains", "Gray Ogre"]);
+        let scholar = put_onto_battlefield(&mut s, 0, "Scholar of New Horizons");
+        clear_summoning_sickness(&mut s, scholar);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        crate::support::game::set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_named(&mut s, "Scholar of New Horizons", 0);
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let plains = offered_cards(&s)[0];
+        select_card(&mut s, plains);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
+
+    /// Activates the ability, pays the counter from the Scholar itself, and
+    /// selects the offered Plains; returns it.
+    fn activate_and_search(
+        s: &mut crate::support::game::Scenario,
+        scholar: managym::state::game_object::PermanentId,
+    ) -> managym::state::game_object::ObjectId {
+        activate_named(s, "Scholar of New Horizons", 0);
+        select_card(s, crate::support::inspect::card_of(s, scholar));
+        pass_until(s, ActionSpaceKind::LookAndSelect);
+        let plains = offered_cards(s)[0];
+        select_card(s, plains);
+        plains
+    }
+}

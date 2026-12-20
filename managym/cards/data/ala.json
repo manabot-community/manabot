@@ -78,6 +78,43 @@
     "text_box": "Create two 1/1 red Goblin creature tokens."
   },
   {
+    "key": "ala.ranger_of_eos",
+    "scryfall_id": "1a30ee26-5f78-4ac2-9105-1baa9ece8a21",
+    "name": "Ranger of Eos",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier", "Ranger"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Creature", "max_mana_value": 1},
+                  "max": 2,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for up to two creature cards with mana value 1 or less, reveal them, put them into your hand, then shuffle."
+  },
+  {
     "key": "ala.tidehollow_sculler",
     "scryfall_id": "1abecc77-07f2-43e4-8585-0a8199cdcf01",
     "name": "Tidehollow Sculler",

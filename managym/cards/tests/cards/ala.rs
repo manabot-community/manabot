@@ -209,3 +209,36 @@ fn tidehollow_sculler_leaving_first_exiles_the_card_for_good() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
+
+mod ranger_of_eos {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{library_card, offered_cards, zone_of},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    /// Finds up to two creature cards with mana value 1 or less (ruling 2017-03-14).
+    #[test]
+    fn finds_two_cheap_creatures_but_not_a_costly_one() {
+        let mut s = five_color_setup(&[
+            "Ranger of Eos",
+            "Llanowar Elves",
+            "Mother of Runes",
+            "Gray Ogre",
+        ]);
+        enter_battlefield(&mut s, "Ranger of Eos");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        let elves = library_card(&s, 0, "Llanowar Elves");
+        let mother = library_card(&s, 0, "Mother of Runes");
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        assert!(!offered_cards(&s).contains(&ogre));
+        select_card(&mut s, elves);
+        select_card(&mut s, mother);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, elves), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, mother), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+    }
+}

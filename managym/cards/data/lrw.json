@@ -308,6 +308,41 @@
     "text_box": "Changeling (This card is every creature type.)\nTarget creature gets +3/-3 and loses all creature types until end of turn."
   },
   {
+    "key": "lrw.pestermite",
+    "scryfall_id": "f252ae53-443c-4a27-b8f0-639a9a2b8598",
+    "name": "Pestermite",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying", "flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "Tap", "what": "Target"}],
+                    [{"effect": "Untap", "what": "Target"}],
+                    []
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, you may tap or untap target permanent."
+  },
+  {
     "key": "lrw.ponder",
     "scryfall_id": "ba6b6fc5-5077-4812-b8e9-906783dbaf67",
     "name": "Ponder",

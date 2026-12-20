@@ -906,6 +906,45 @@
     "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, look at the top three cards of your library. You may reveal a land card from among them and put that card into your hand. Put the rest on the bottom of your library in any order."
   },
   {
+    "key": "stx.quandrix_cultivator",
+    "scryfall_id": "e3ca9ff7-0dcf-4ecc-879c-957d290ad7f5",
+    "name": "Quandrix Cultivator",
+    "mana_cost": "{1}{G/U}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Turtle", "Druid"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {
+                    "supertype": "basic",
+                    "any_of": [{"subtype": "Forest"}, {"subtype": "Island"}]
+                  },
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a basic Forest or Island card, put it onto the battlefield, then shuffle."
+  },
+  {
     "key": "stx.rise_of_extus",
     "scryfall_id": "bbf97a71-485e-4d47-98de-bdf6f6dae0c2",
     "name": "Rise of Extus",

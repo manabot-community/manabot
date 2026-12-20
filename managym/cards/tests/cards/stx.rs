@@ -2634,3 +2634,33 @@ mod quandrix_apprentice {
         );
     }
 }
+
+mod quandrix_cultivator {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{library_card, offered_cards, permanent_of, tapped},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    /// The search offers basic Forests and Islands only, and the land enters untapped.
+    #[test]
+    fn fetches_a_basic_forest_or_island_untapped() {
+        let mut s = five_color_setup(&["Quandrix Cultivator", "Forest", "Island", "Plains"]);
+        enter_battlefield(&mut s, "Quandrix Cultivator");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        let (forest, island, plains) = (
+            library_card(&s, 0, "Forest"),
+            library_card(&s, 0, "Island"),
+            library_card(&s, 0, "Plains"),
+        );
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&forest) && offered.contains(&island));
+        assert!(!offered.contains(&plains));
+        select_card(&mut s, island);
+        settle(&mut s);
+        let land = permanent_of(&s, crate::support::inspect::now(&s, island)).expect("fetched");
+        assert!(!tapped(&s, land));
+    }
+}

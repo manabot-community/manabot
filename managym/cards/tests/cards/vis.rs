@@ -499,3 +499,40 @@ fn natural_order_sacrifice_is_paid_before_anyone_can_respond() {
     );
     assert_eq!(s.zone_size(0, ZoneType::Stack), 1);
 }
+
+mod quirion_ranger {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        play::{activate_named, resolve_everything, select_cost_cards},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    /// Returning a Forest is the cost, so the ability resolves after the Forest
+    /// is already in hand, may target an untapped creature, and is usable only
+    /// once each turn even with a second Forest to return.
+    #[test]
+    fn returns_a_forest_to_untap_a_creature_once_each_turn() {
+        let mut s = five_color_setup(&["Quirion Ranger", "Forest", "Gray Ogre"]);
+        let ranger = put_onto_battlefield(&mut s, 0, "Quirion Ranger");
+        put_onto_battlefield(&mut s, 0, "Forest");
+        put_onto_battlefield(&mut s, 0, "Forest");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let _ = ranger;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_named(&mut s, "Quirion Ranger", 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        select_cost_cards(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+        assert!(
+            !s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ranger)
+            ),
+            "second activation offered"
+        );
+    }
+}
