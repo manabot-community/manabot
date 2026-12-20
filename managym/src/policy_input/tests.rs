@@ -10030,16 +10030,21 @@ fn emblem_naming_a_source_projects_the_exiled_object_edge() {
     game.state
         .link_exile(source, set, exiled, ExileReturn::Never);
     game.scenario_refresh_priority().unwrap();
-    let hill = default_content_pack().definition_id("Hill Giant").unwrap().0;
+    let hill = default_content_pack()
+        .definition_id("Hill Giant")
+        .unwrap()
+        .0;
     check_views(&game, |input| {
         let edge = answers(input, "exiled_object")
-            .find(|e| input.nodes[e.target].definition == Some(hill) && {
-                let from = &input.nodes[e.source];
-                from.definition != input.nodes[e.target].definition
-                    && from.definition
-                        != default_content_pack()
-                            .definition_id("Parallax Wave")
-                            .map(|d| d.0)
+            .find(|e| {
+                input.nodes[e.target].definition == Some(hill) && {
+                    let from = &input.nodes[e.source];
+                    from.definition != input.nodes[e.target].definition
+                        && from.definition
+                            != default_content_pack()
+                                .definition_id("Parallax Wave")
+                                .map(|d| d.0)
+                }
             })
             .expect("emblem to exiled-card edge");
         assert_ne!(edge.source, edge.target);
