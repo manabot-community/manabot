@@ -788,6 +788,243 @@
     "text_box": "Impending 5—{1}{B} (If you cast this spell for its impending cost, it enters with five time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, mill four cards, then you may return a non-Avatar creature card or a planeswalker card from your graveyard to your hand."
   },
   {
+    "key": "dsk.overlord_of_the_boilerbilges",
+    "scryfall_id": "d58d3545-043a-457a-8324-facc3c2363ec",
+    "name": "Overlord of the Boilerbilges",
+    "mana_cost": "{4}{R}{R}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Avatar", "Horror"],
+    "power": 5,
+    "toughness": 5,
+    "alternative_costs": [{"Impending": "{2}{R}{R}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 4,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 4,
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"CastWithKeyword": "Impending"},
+              {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          },
+          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "time"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [
+            {"CastWithKeyword": "Impending"},
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+              "op": "Ge",
+              "right": 1
+            }
+          ]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "time",
+        "count": 4,
+        "condition": {"CastWithKeyword": "Impending"}
+      }
+    ],
+    "text_box": "Impending 4—{2}{R}{R} (If you cast this spell for its impending cost, it enters with four time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, it deals 4 damage to any target."
+  },
+  {
+    "key": "dsk.overlord_of_the_floodpits",
+    "scryfall_id": "5fca5de8-9cda-4370-9f72-4462f8cfd696",
+    "name": "Overlord of the Floodpits",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Avatar", "Horror"],
+    "power": 5,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "alternative_costs": [{"Impending": "{1}{U}{U}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"CastWithKeyword": "Impending"},
+              {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          },
+          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "time"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [
+            {"CastWithKeyword": "Impending"},
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+              "op": "Ge",
+              "right": 1
+            }
+          ]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "time",
+        "count": 4,
+        "condition": {"CastWithKeyword": "Impending"}
+      }
+    ],
+    "text_box": "Impending 4—{1}{U}{U} (If you cast this spell for its impending cost, it enters with four time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nFlying\nWhenever this permanent enters or attacks, draw two cards, then discard a card."
+  },
+  {
+    "key": "dsk.overlord_of_the_hauntwoods",
+    "scryfall_id": "05d08ff1-edcc-4c76-96e0-683b3da36ebb",
+    "name": "Overlord of the Hauntwoods",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Avatar", "Horror"],
+    "power": 6,
+    "toughness": 5,
+    "alternative_costs": [{"Impending": "{1}{G}{G}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.everywhere", "count": 1, "tapped": true}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.everywhere", "count": 1, "tapped": true}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"CastWithKeyword": "Impending"},
+              {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          },
+          "program": [{"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "time"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [
+            {"CastWithKeyword": "Impending"},
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "time"}},
+              "op": "Ge",
+              "right": 1
+            }
+          ]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "time",
+        "count": 4,
+        "condition": {"CastWithKeyword": "Impending"}
+      }
+    ],
+    "text_box": "Impending 4—{1}{G}{G} (If you cast this spell for its impending cost, it enters with four time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, create a tapped colorless land token named Everywhere that is every basic land type."
+  },
+  {
     "key": "dsk.overlord_of_the_mistmoors",
     "scryfall_id": "1951ed76-16a1-4639-b824-08dfc3d6d098",
     "name": "Overlord of the Mistmoors",

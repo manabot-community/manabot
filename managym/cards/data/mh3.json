@@ -918,6 +918,120 @@
     "text_box": "Devoid (This card has no color.)\nThis spell costs {2} less to cast if an opponent controls a multicolored permanent.\nGhostfire Slice deals 4 damage to any target."
   },
   {
+    "key": "mh3.glyph_elemental",
+    "scryfall_id": "89f48c8f-b6f9-43b2-91c3-8d6e95d62db9",
+    "name": "Glyph Elemental",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Elemental"],
+    "power": 2,
+    "toughness": 2,
+    "alternative_costs": [{"Bestow": "{1}{W}"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              },
+              "toughness": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              }
+            }
+          }
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [{"CastWithKeyword": "Bestow"}, {"if": "AttachedTo", "attachment": "This"}]
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}, {"AddSubtypes": ["Aura"]}]
+      }
+    ],
+    "inset": {
+      "Bestow": {
+        "name": "Glyph Elemental",
+        "mana_cost": "{1}{W}",
+        "types": ["Enchantment"],
+        "subtypes": ["Aura"],
+        "alternative_costs": [{"Bestow": "{1}{W}"}],
+        "spell_effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+          }
+        ],
+        "abilities": [
+          {
+            "Triggered": {
+              "condition": {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Land"}
+                  }
+                }
+              },
+              "program": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          }
+        ],
+        "statics": [
+          {
+            "static": "Continuous",
+            "scope": "Attached",
+            "modifications": [
+              {
+                "ModifyPt": {
+                  "power": {
+                    "value": "Property",
+                    "of": "This",
+                    "property": {"Counters": "plus_one_plus_one"}
+                  },
+                  "toughness": {
+                    "value": "Property",
+                    "of": "This",
+                    "property": {"Counters": "plus_one_plus_one"}
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "text_box": "Bestow {1}{W} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.)\nLandfall — Whenever a land you control enters, put a +1/+1 counter on this permanent.\nEnchanted creature gets +1/+1 for each +1/+1 counter on this Aura."
+      }
+    },
+    "text_box": "Bestow {1}{W} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached.)\nLandfall — Whenever a land you control enters, put a +1/+1 counter on this permanent.\nEnchanted creature gets +1/+1 for each +1/+1 counter on this Aura."
+  },
+  {
     "key": "mh3.guide_of_souls",
     "scryfall_id": "76c3cad2-1e25-4abe-878d-9194de6fcc27",
     "name": "Guide of Souls",
@@ -2041,6 +2155,56 @@
       }
     },
     "text_box": "Bestow {1}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached to a creature.)\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token."
+  },
+  {
+    "key": "mh3.static_prison",
+    "scryfall_id": "dd16222e-349c-4a2b-a7c8-8eb35a8ab332",
+    "name": "Static Prison",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"},
+                {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 2}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "cost": "RemoveCounters",
+                "from": {"Players": "You"},
+                "kind": "energy",
+                "count": 1
+              },
+              "if_declined": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield. You get {E}{E} (two energy counters).\nAt the beginning of your first main phase, sacrifice this enchantment unless you pay {E}."
   },
   {
     "key": "mh3.tamiyo_inquisitive_student",

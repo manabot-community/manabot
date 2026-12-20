@@ -277,3 +277,38 @@ fn satyr_wayfinder_takes_a_land_and_mills_the_rest() {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 }
+
+/// Courser of Kruphix: a land played from the top of the library is the turn's
+/// land play, triggers landfall, and is refused once the drop is used.
+#[test]
+fn courser_of_kruphix_plays_lands_from_the_top_for_the_land_drop() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{can_play_land, now},
+        play::settle,
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Courser of Kruphix", "Forest", "Plains", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Courser of Kruphix");
+    let top = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, top), "only lands play from the top");
+    let top = pin_top(&mut s, &["Forest"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, top));
+    let life = s.life(0);
+    let id = now(&s, top);
+    let i = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == id))
+        .unwrap();
+    s.step_action(i);
+    settle(&mut s);
+    assert_eq!(s.life(0), life + 1, "landfall");
+    let next = pin_top(&mut s, &["Plains"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, next), "the land drop is spent");
+}

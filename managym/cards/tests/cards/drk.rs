@@ -61,3 +61,36 @@ fn tormods_crypt_exiles_the_targeted_graveyard() {
         .battlefield_permanents_named(0, "Tormod's Crypt")
         .is_empty());
 }
+
+/// Blood Moon makes nonbasic lands Mountains that lose their abilities and
+/// keeps basics and names (CR 305.7, 613.1d).
+#[test]
+fn blood_moon_makes_nonbasic_lands_mountains() {
+    use crate::support::{game::five_color_setup, play::tap_for_mana};
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_setup(&["Blood Moon", "Dark Depths", "Echoing Deeps", "Forest"]);
+    let depths = s.force_permanent_on_battlefield(1, "Dark Depths");
+    let deeps = s.force_permanent_on_battlefield(0, "Echoing Deeps");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Blood Moon");
+    let types = |s: &crate::support::game::Scenario, id| {
+        s.game()
+            .characteristics(id)
+            .subtypes
+            .iter()
+            .cloned()
+            .collect::<Vec<String>>()
+    };
+    assert_eq!(types(&s, depths), ["Mountain"]);
+    assert_eq!(types(&s, deeps), ["Mountain"]);
+    assert_eq!(types(&s, forest), ["Forest"]);
+    let view = s.game().characteristics(depths);
+    assert_eq!(view.name, "Dark Depths");
+    assert!(view.abilities_lost);
+    s.set_player_mana_pool(0, "0");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    tap_for_mana(&mut s, deeps);
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse("R"));
+}

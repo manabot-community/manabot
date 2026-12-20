@@ -20,6 +20,21 @@
     "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nHaste (This creature can attack and {T} as soon as it comes under your control.)\nAt the beginning of the end step, sacrifice this creature."
   },
   {
+    "key": "drk.blood_moon",
+    "scryfall_id": "78373616-e2d6-4ccf-998f-09f02bea45b4",
+    "name": "Blood Moon",
+    "mana_cost": "{2}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "SetsLandType",
+        "predicate": {"none_of": [{"supertype": "basic"}], "card_type": "Land"},
+        "subtype": "Mountain"
+      }
+    ],
+    "text_box": "Nonbasic lands are Mountains."
+  },
+  {
     "key": "drk.tormods_crypt",
     "scryfall_id": "0f9668ba-d26d-4484-b4b8-6fb91fbfb617",
     "name": "Tormod's Crypt",
