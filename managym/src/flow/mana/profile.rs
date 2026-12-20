@@ -600,6 +600,7 @@ impl BoardArithmeticProfile {
             || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
+            || facts.counter_tap && (reads.counters || self.counter_or_zone_replacements)
             || facts.discards_hand
             || facts.unverified_suffix
             || facts.life
@@ -626,6 +627,7 @@ pub(super) struct ActivationFacts {
     /// This payment step can make previously used exhaust abilities unavailable.
     pub(super) exhaust_closes_reuse: bool,
     pub(super) counters: bool,
+    pub(super) counter_tap: bool,
     pub(super) life: bool,
     pub(super) sacrifices: bool,
     pub(super) announces_x: bool,
@@ -646,6 +648,7 @@ impl ActivationFacts {
             funded_tap_cost: self.funded_tap_cost || other.funded_tap_cost,
             exhaust_closes_reuse: self.exhaust_closes_reuse || other.exhaust_closes_reuse,
             counters: self.counters || other.counters,
+            counter_tap: self.counter_tap || other.counter_tap,
             life: self.life || other.life,
             sacrifices: self.sacrifices || other.sacrifices,
             announces_x: self.announces_x || other.announces_x,
@@ -832,7 +835,18 @@ impl Game {
     pub(super) fn supplies_payment_rules(&self, object: ObjectId, view: &Characteristics) -> bool {
         !view.static_abilities.is_empty()
             || !view.triggered_mana_abilities.is_empty()
-            || !self.state[object].replacement_effects.is_empty()
+            || self.state[object]
+                .replacement_effects
+                .iter()
+                .any(|replacement| {
+                    !matches!(
+                        replacement,
+                        ReplacementEffect::EntersWithCounters {
+                            on: crate::state::card::EntryScope::This,
+                            ..
+                        }
+                    )
+                })
             || self
                 .state
                 .exile_links

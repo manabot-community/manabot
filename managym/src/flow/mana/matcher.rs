@@ -244,13 +244,14 @@ fn fixed_fee_tap(ability: &ManaActivation) -> bool {
     ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
-        && ability.source_departure.is_none()
+        // A counter tap already survived counter and source reservations.
+        // Its departure consumes nothing another tap could use.
+        && (ability.facts.counter_tap || (ability.source_departure.is_none()
+            && ability.counter_cost.is_none() && !ability.facts.sacrifices))
         && ability.life_cost == 0
         && ability.life_delta == 0
-        && ability.counter_cost.is_none()
         && !ability.facts.counters
         && !ability.facts.life
-        && !ability.facts.sacrifices
         && !ability.facts.funded_tap_cost
         && !ability.facts.exhaust_closes_reuse
         && !ability.facts.unverified_suffix

@@ -299,37 +299,37 @@ impl<'a> CoupledPayment<'a> {
         {
             return false;
         }
-        // CR 601.2b. Announcing X precedes payment, so this choice
-        // holds no unfinished activation or mana production.
-        if let Some(choice) = &self.game.pending_choice {
-            return matches!((choice, obligations),
-                (PendingChoice::AnnounceX { .. }, [Obligation::Pay { cost, taps: Taps::None }])
-                    if Self::net_shortfall(sources, pool, cost)
-                        && self.fixed_sources(Self::fixed_mana_ability)
-            );
+        // CR 601.2b, 602.2b. Announcements precede payment. Only a
+        // payment can already have committed resources to production.
+        if matches!(self.game.pending_choice, Some(PendingChoice::Pay { .. })) {
+            return false;
         }
-        if let [Obligation::Helped(helped)] = obligations {
-            if self.waterbend_shortfall(sources, pool, helped) {
-                return true;
+        if self.game.pending_choice.is_none() {
+            if let [Obligation::Helped(helped)] = obligations {
+                if self.waterbend_shortfall(sources, pool, helped) {
+                    return true;
+                }
             }
         }
-        obligations.iter().any(|obligation| {
-            let cost = match obligation {
-                Obligation::Pay {
-                    cost,
-                    taps: Taps::None,
-                } => cost,
-                Obligation::Helped(helped) if !helped.permissions.help.convoke => &helped.cost,
-                _ => return false,
-            };
-            Self::color_shortfall(sources, pool, cost)
+        obligations.iter().any(|obligation| match obligation {
+            Obligation::Pay {
+                cost,
+                taps: Taps::None,
+            } => {
+                Self::net_shortfall(sources, pool, cost)
+                    || Self::color_shortfall(sources, pool, cost)
+            }
+            Obligation::Helped(helped) if !helped.permissions.help.convoke => {
+                Self::color_shortfall(sources, pool, &helped.cost)
+            }
+            _ => false,
         }) && self.fixed_sources(Self::fixed_mana_ability)
     }
 
     /// CR 601.2g-h. On a fixed board each tap can fund at most one mode.
     /// A filter spends its input even when another filter produced it.
     /// Count restricted mana too, since only a shortfall proves anything.
-    fn net_shortfall(sources: &[ManaSource], pool: &Mana, cost: &ManaCost) -> bool {
+    pub(super) fn net_shortfall(sources: &[ManaSource], pool: &Mana, cost: &ManaCost) -> bool {
         let owed = u64::from(cost.mana_value.saturating_sub(cost.phyrexian_pips()));
         let mut supply = u64::from(pool.total());
         for source in sources {
@@ -688,6 +688,8 @@ fn upfront_mutates(
     let Some(source) = game.state.permanents[*permanent].as_ref() else {
         return true;
     };
+    let departs = activation.source_departure.is_some()
+        || super::suffix_sacrifices_source(&activation.suffix);
     let facts = ActivationFacts {
         funded_tap_cost: activation.tap_cost.is_some() && activation.mana_cost.mana_value > 0,
         discards_hand: activation.discard_hand,
@@ -695,14 +697,13 @@ fn upfront_mutates(
         life: activation.life.amount > 0
             || activation.mana_cost.has_phyrexian()
             || !super::is_payment_inert_mana_suffix(&activation.suffix),
-        sacrifices: activation.source_departure.is_some() || activation.sacrifice.is_some(),
+        sacrifices: departs || activation.sacrifice.is_some(),
         announces_x: activation.needs_x() || activation.announced_x.is_some(),
         chosen_exile: activation.exile.is_some(),
         // A chosen sacrifice may take any candidate's rules with it.
         rule_source: activation.sacrifice.is_some()
-            || activation.source_departure.is_some()
-                && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
-        read_source: activation.source_departure.is_some()
+            || departs && game.supplies_payment_rules(source.object, &game.layer_view(*permanent)),
+        read_source: departs
             && game.with_layer_board(|board| game.mana_departure_reads(board, *player, *permanent)),
         ..Default::default()
     };

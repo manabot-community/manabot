@@ -4334,6 +4334,21 @@ fn phyrexian_revoker_sacrifice_unlocks_mana_during_payment() {
     game.activate_ability_action(PAYER, ring, 0).unwrap();
 }
 
+fn bind_mine_effect(game: &mut Game, mine: PermanentId, land: PermanentId) {
+    // A source-bound effect keeps the Mine in coupled search, while
+    // the P/T change leaves the net output of each tap fixed.
+    let source = game.permanent_object(mine);
+    game.record_continuous(
+        source,
+        source,
+        PAYER,
+        [game.affected_permanent(land).unwrap()],
+        Modification::pump(1, 1),
+        EffectDuration::WhileYouControlSource,
+    );
+    assert!(game.payment_model(PAYER, None).coupled.is_some());
+}
+
 #[test]
 fn coupled_filter_counts_one_net_mana_per_tap_in_the_x_menu() {
     let spell = "Mimeoplasm, Revered One";
@@ -4358,13 +4373,14 @@ fn coupled_filter_counts_one_net_mana_per_tap_in_the_x_menu() {
     game.state.change_counters(mine, CounterKind::Mining, 1);
 
     let mut exact = compare_color_offers(&mut game, forest, spell, true, "filter");
+    bind_mine_effect(&mut exact, mine, forest);
     let cast = |g: &mut Game| {
         let before = g.payment_cache.borrow().coupled.states;
         g.step(cast_offer(g, spell).unwrap()).unwrap();
         g.payment_cache.borrow().coupled.states - before
     };
-    let visited = cast(&mut game);
-    assert!(visited < cast(&mut exact));
+    assert_eq!(cast(&mut game), 0);
+    assert!(cast(&mut exact) > 0);
     assert_eq!(game.action_space(), exact.action_space());
     let modes = |g: &Game| {
         g.action_space()
@@ -4407,4 +4423,111 @@ fn coupled_filter_counts_one_net_mana_per_tap_in_the_x_menu() {
             .next(),
         Some(2)
     );
+}
+
+fn filter_with_bound_effect() -> (Game, PermanentId, ObjectId) {
+    let mut game = payment_game(
+        368,
+        [
+            ("Forest", 35),
+            ("Island", 1),
+            ("Sunken Ruins", 1),
+            ("Gemstone Mine", 1),
+            ("Steel Hellkite", 2),
+        ],
+    );
+    game.keep_opening_hands();
+    game.mana_payment[0] = ManaPayment::Manual;
+    let spell = only_card_in_main(&mut game, PAYER, "Steel Hellkite");
+    let island = put(&mut game, "Island");
+    put(&mut game, "Sunken Ruins");
+    let mine = put(&mut game, "Gemstone Mine");
+    game.state.change_counters(mine, CounterKind::Mining, 1);
+    bind_mine_effect(&mut game, mine, island);
+    (game, island, spell)
+}
+
+#[test]
+fn coupled_filter_rejects_unaffordable_generic_spell_at_priority() {
+    let (mut game, island, spell) = filter_with_bound_effect();
+    assert!(game.pending_choice.is_none());
+    compare_color_offers(&mut game, island, spell, false, "six generic");
+}
+
+#[test]
+fn coupled_filter_bounds_activation_x_like_exhaustive_search() {
+    let (mut game, island, _) = filter_with_bound_effect();
+    let dragon = put(&mut game, "Steel Hellkite");
+    let mut exact = game.clone();
+    exact.apply_continuous(
+        None,
+        PAYER,
+        [exact.affected_permanent(island).unwrap()],
+        Modification::AddTypes(vec![]),
+        EffectDuration::Indefinite,
+    );
+    let activate = |g: &mut Game| {
+        g.scenario_refresh_priority().unwrap();
+        let before = g.payment_cache.borrow().coupled.states;
+        step_action(g, activate(dragon, 1)).unwrap();
+        assert!(matches!(
+            g.pending_choice,
+            Some(super::PendingChoice::ActivationX { .. })
+        ));
+        g.payment_cache.borrow().coupled.states - before
+    };
+    assert!(activate(&mut game) < activate(&mut exact));
+    assert_eq!(game.action_space(), exact.action_space());
+    assert_eq!(game.action_space().unwrap().actions.len(), 4);
+}
+
+#[test]
+fn coupled_filter_reserves_the_mine_only_on_its_last_counter() {
+    let mut game = payment_game(
+        369,
+        [("Forest", 38), ("Gemstone Mine", 1), ("Doubling Season", 1)],
+    );
+    game.keep_opening_hands();
+    let mine = put(&mut game, "Gemstone Mine");
+    for last in [true, false] {
+        game.state.change_counters(mine, CounterKind::Mining, 1);
+        let mut model = game.payment_model(PAYER, None);
+        assert!(model.coupled.is_none());
+        model.reserve(crate::flow::mana::SourceReservation::owed(
+            mine, false, true,
+        ));
+        assert_eq!(
+            model
+                .sources
+                .iter()
+                .any(|s| s.permanent == mine && !s.abilities.is_empty()),
+            !last
+        );
+    }
+    put(&mut game, "Doubling Season");
+    assert!(game.payment_model(PAYER, None).coupled.is_some());
+}
+
+#[test]
+fn coupled_filter_allows_life_to_cover_a_missing_pip() {
+    use crate::flow::mana::{Obligation, PaymentQuery};
+    use crate::state::effect::Affected;
+
+    let mut game = payment_game(370, [("Forest", 39), ("Gemstone Mine", 1)]);
+    game.keep_opening_hands();
+    let mine = put(&mut game, "Gemstone Mine");
+    game.state.change_counters(mine, CounterKind::Mining, 1);
+    game.apply_continuous(
+        None,
+        PAYER,
+        [Affected::Player(PAYER)],
+        Modification::PayLifeForMana(Color::Black),
+        EffectDuration::EndOfTurn,
+    );
+    let model = game.payment_model(PAYER, None);
+    assert!(model.coupled.is_none());
+    assert!(model.payable(PaymentQuery::new(
+        &Mana::default(),
+        &[Obligation::mana(ManaCost::parse("1B"))]
+    )));
 }
