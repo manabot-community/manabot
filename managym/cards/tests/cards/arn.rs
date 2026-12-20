@@ -169,3 +169,29 @@ fn bazaar_of_baghdad_draws_two_then_discards_three() {
     assert!(hand(&s, 0).is_empty(), "both drawn cards were discarded");
     s.assert_zone_size(0, managym::state::zone::ZoneType::Graveyard, 2);
 }
+
+/// CR 608.2c: with two cards already in hand Bazaar draws two, then the
+/// controller chooses three of the four to discard, keeping one.
+#[test]
+fn bazaar_of_baghdad_with_cards_in_hand_discards_three_of_four() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::hand,
+        play::{activate, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Bazaar of Baghdad", "Gray Ogre", "Elixir"]);
+    let bazaar = s.force_permanent_on_battlefield(0, "Bazaar of Baghdad");
+    clear_summoning_sickness(&mut s, bazaar);
+    clear_hand(&mut s, 0);
+    let held = [
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre"),
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre"),
+    ];
+    pin_top(&mut s, &["Gray Ogre", "Elixir"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, bazaar, 0);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 1, "one card kept");
+    s.assert_zone_size(0, managym::state::zone::ZoneType::Graveyard, 3);
+    let _ = held;
+}
