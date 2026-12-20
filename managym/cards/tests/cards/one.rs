@@ -1393,3 +1393,62 @@ mod armored_scrapgorger {
         let _ = card_of(&s, scrap);
     }
 }
+
+/// Ossification: enchants a basic land you control and exiles a creature or
+/// planeswalker; it can't enchant a nonbasic land.
+#[test]
+fn ossification_exiles_a_creature_until_it_leaves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{enchant_with, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Ossification", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    let aura = enchant_with(&mut s, "Ossification", "1W", plains);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    let object = s.game().permanent_object(aura).expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// CR 603.4 / 610.3a: Ossification leaving before its entry trigger resolves
+/// exiles nothing.
+#[test]
+fn ossification_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, state::game_object::Target, state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Ossification", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Ossification");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(plains)));
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+        if !s.game().state.stack_objects.is_empty()
+            && !s.battlefield_permanents_named(0, "Ossification").is_empty()
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let object = s
+        .game()
+        .permanent_object(s.battlefield_permanents_named(0, "Ossification")[0])
+        .expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}

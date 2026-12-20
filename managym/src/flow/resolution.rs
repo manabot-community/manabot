@@ -3099,6 +3099,16 @@ impl Game {
                 return Some(seats.into_iter().flatten());
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
+            PlayerSelector::AttachedController => {
+                let source = self.lookup_current_permanent(frame?.source_ref()?).ok()?;
+                match self.state.permanents[source].as_ref()?.attached_to? {
+                    AttachmentTarget::Permanent(host) => {
+                        let host = self.lookup_current_permanent(host).ok()?;
+                        Some(self.live_permanent(host).controller)
+                    }
+                    _ => None,
+                }
+            }
             PlayerSelector::ChosenPlayer => frame?
                 .chosen_value
                 .as_deref()
@@ -6576,6 +6586,14 @@ impl Game {
                 None
             }
             Effect::Attach {
+                to_player: Some(player),
+                ..
+            } => {
+                let who = self.selected_player(player, frame)?;
+                self.attach_source_to_player(frame, who);
+                None
+            }
+            Effect::Attach {
                 attachment, what, ..
             } => {
                 if !attachment.is_this() {
@@ -6615,7 +6633,10 @@ impl Game {
                 let hosts = self.selected_permanents(what, frame);
                 frame.moved.clear();
                 frame.moved_from = Default::default();
-                for permanent_id in hosts {
+                // CR 701.3a: one attachment attaches to one host. Several
+                // hosts (living weapon under a token doubler) are
+                // interchangeable bodies, so the first stands for the choice.
+                if let Some(permanent_id) = hosts.into_iter().next() {
                     if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
                         *attach_to = self
                             .permanent_object(permanent_id)
@@ -7140,19 +7161,31 @@ impl Game {
                     bottom: Vec::new(),
                 })
             }
-            Effect::ManifestDread => {
+            Effect::ManifestDread | Effect::Cloak => {
                 let player = frame.controller;
-                let looked = self.library_top_objects(player, 2);
+                let (count, entry) = if matches!(effect, Effect::Cloak) {
+                    (1, ZoneEntry::cloaked(player))
+                } else {
+                    (2, ZoneEntry::manifested(player))
+                };
+                let looked = self.library_top_objects(player, count);
                 self.remember_library_objects(player, &looked);
+                let bind =
+                    entry.face == EntryFace::Cloaked || super::decision::reads_moved(&frame.queue);
                 match looked.as_slice() {
-                    [] => None,
+                    [] => {
+                        if bind {
+                            frame.moved.clear();
+                            frame.moved_from = Default::default();
+                        }
+                    }
                     [only] => {
                         frame.batch =
-                            Some(self.manifest_batch(*only, player, LibraryDeparture::Top));
-                        None
+                            Some(self.face_down_batch(*only, entry, LibraryDeparture::Top, bind));
                     }
-                    _ => Some(Decision::ManifestDread { player, looked }),
+                    _ => return Some(Decision::ManifestDread { player, looked }),
                 }
+                None
             }
             Effect::SeparatePiles {
                 permanents_of: Some(who),
@@ -8393,8 +8426,15 @@ impl Game {
         };
         state.attached_to = None;
         let object = state.object;
+        self.end_attached_effects(object);
+    }
+
+    /// CR 611.2b: effects lasting while `attachment` stays attached end when
+    /// it is unattached or moves.
+    fn end_attached_effects(&mut self, attachment: ObjectId) {
         self.end_effects(|effect| {
-            effect.duration == EffectDuration::WhileAttached && effect.affects_object(object)
+            effect.duration == EffectDuration::WhileAttached
+                && (effect.affects_object(attachment) || effect.source_object == Some(attachment))
         });
     }
 
@@ -8432,8 +8472,10 @@ impl Game {
         let legal = self.state[permanent.object]
             .enchant()
             .is_some_and(|enchant| self.can_enchant_player(player, enchant, &source));
-        if legal {
-            self.attach(aura, AttachmentTarget::of_player(player));
+        // CR 701.3b: attaching to the player it already enchants does nothing.
+        let host = AttachmentTarget::of_player(player);
+        if legal && permanent.attached_to != Some(host) {
+            self.attach(aura, host);
         }
     }
 
@@ -8444,6 +8486,8 @@ impl Game {
             matches!(host, AttachmentTarget::Permanent(_)) && self.has_reconfigure(attachment);
         if reconfigured {
             self.detach_permanent(attachment);
+        } else if let Some(object) = self.permanent_object(attachment) {
+            self.end_attached_effects(object);
         }
         if let Some(permanent) = self.state.permanents[attachment].as_mut() {
             permanent.attached_to = Some(host);
@@ -8457,6 +8501,11 @@ impl Game {
                     Modification::RemoveTypes(vec![CardType::Creature]),
                     EffectDuration::WhileAttached,
                 );
+            }
+            if let AttachmentTarget::Permanent(host_object) = host {
+                if let Ok(host) = self.lookup_current_permanent(host_object) {
+                    self.emit_permanent_attached(attachment, host);
+                }
             }
         }
     }

@@ -1803,6 +1803,7 @@ impl Game {
     ) {
         match completion {
             FrameCompletion::Frame(parent)
+            | FrameCompletion::Manifested(parent)
             | FrameCompletion::Selection(parent)
             | FrameCompletion::Pass(parent)
             | FrameCompletion::ResolutionPayment(parent)

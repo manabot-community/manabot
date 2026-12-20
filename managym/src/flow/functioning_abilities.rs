@@ -248,6 +248,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Transforms { .. }
         | TriggerCondition::TurnedFaceUp { .. }
+        | TriggerCondition::BecomesAttached { .. }
         | TriggerCondition::ControlChanged { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }

@@ -102,6 +102,7 @@ def test_every_native_decision_code_has_a_label() -> None:
             "can't lose the game and their opponents can't win the game",
         ),
         ("CantAttackYou", "can't attack the effect's controller"),
+        ("CantTurnFaceUp", "can't be turned face up"),
         (
             "CantBlockYourCreatures",
             "can't block creatures the effect's controller controls",

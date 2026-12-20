@@ -1974,6 +1974,10 @@ impl Game {
             let controlled = permanent.controller == player;
             if controlled
                 && self.state[permanent.object].is_face_down()
+                && !self.has_restriction(
+                    permanent_id,
+                    crate::state::card::Restriction::CantTurnFaceUp,
+                )
                 && self
                     .turn_up_mana_costs(permanent.object)
                     .into_iter()
@@ -2831,6 +2835,10 @@ impl Game {
                         != *player
                 {
                     return Err(AgentError("its controller must have priority".into()));
+                }
+                if self.has_restriction(permanent, crate::state::card::Restriction::CantTurnFaceUp)
+                {
+                    return Err(AgentError("it can't be turned face up".into()));
                 }
                 let cost = self
                     .turn_up_cost(*object)

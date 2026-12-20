@@ -2345,6 +2345,7 @@ fn animate_dead_targets_a_graveyard_card_with_shroud_and_cannot_change_hosts() {
             attachment: ObjectSelector::ClauseTarget(0),
             what: ObjectSelector::ClauseTarget(1),
             optional: false,
+            to_player: None,
         },
     ]
     .into();
@@ -3329,4 +3330,22 @@ fn basalt_monolith_untaps_repeatedly_and_pays_automatically() {
         castable(&mut s, prism),
         "Basalt Monolith's {{C}}{{C}}{{C}} pays {{2}}"
     );
+}
+
+/// Control Magic: steals the creature but not its Auras/Equipment; control
+/// returns when the Aura leaves.
+#[test]
+fn control_magic_steals_until_it_leaves() {
+    use crate::support::{
+        game::move_card,
+        play::{enchant_with, settle},
+    };
+    let mut s = five_color_setup(&["Control Magic", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let aura = enchant_with(&mut s, "Control Magic", "2UU", ogre);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    let object = s.game().permanent_object(aura).expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }

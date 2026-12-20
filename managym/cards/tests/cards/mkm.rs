@@ -1411,3 +1411,147 @@ mod axebane_ferox {
         }
     }
 }
+
+#[test]
+fn cryptic_coat_cloaks_the_top_card_and_attaches_to_it() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, permanent},
+        play::cast,
+    };
+    use managym::agent::observation::Observation;
+
+    let mut s = five_color_setup(&["Cryptic Coat", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    cast(&mut s, "Cryptic Coat");
+    settle(&mut s);
+
+    let object = now(&s, card);
+    let cloaked = s.game().lookup_current_permanent(object).unwrap();
+    assert!(s.game().state[object].is_face_down());
+    let view = s.game().characteristics(cloaked);
+    assert_eq!((view.power, view.toughness), (3, 2));
+    assert!(s.game().state[object].name.is_empty());
+    let coat = crate::support::inspect::permanent_named(&s, "Cryptic Coat");
+    assert_eq!(permanent(&s, coat).attached_object(), Some(object));
+    // CR 701.58a: ward {2} is public, the identity is not.
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    let seen = opponent
+        .opponent_permanents
+        .iter()
+        .find(|p| p.face_down)
+        .expect("cloaked permanent is visible face down");
+    assert_eq!(seen.ward_cost, 2);
+}
+
+/// Cryptic Coat leaving before its entry trigger resolves still cloaks.
+#[test]
+fn cryptic_coat_leaving_before_its_trigger_resolves_still_cloaks() {
+    use crate::support::{
+        game::{move_card, pin_top},
+        inspect::{now, permanent_named},
+        play::{cast, resolve_top},
+    };
+    let mut s = five_color_setup(&["Cryptic Coat", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    cast(&mut s, "Cryptic Coat");
+    resolve_top(&mut s);
+    let coat = permanent_named(&s, "Cryptic Coat");
+    let object = s.game().permanent_object(coat).expect("coat object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let object = now(&s, card);
+    assert!(s.game().lookup_current_permanent(object).is_ok());
+    assert!(s.game().state[object].is_face_down());
+}
+
+/// CR 701.58a vs 701.40a: a cloaked permanent has ward {2}, a manifested one
+/// does not, so otherwise identical games hash apart.
+#[test]
+fn cloaked_and_manifested_permanents_hash_apart() {
+    use crate::support::game::pin_top;
+    let digest = |cloak: bool| {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let card = pin_top(&mut s, &["Gray Ogre"])[0];
+        if cloak {
+            s.game_mut().cloak(card, PlayerId(0));
+        } else {
+            s.game_mut().manifest(card, PlayerId(0));
+        }
+        s.snapshot().state_digest().to_owned()
+    };
+    assert_eq!(digest(true), digest(true));
+    assert_ne!(digest(true), digest(false));
+}
+
+/// CR 701.58a: cloaking from an empty library moves nothing, so the "attach
+/// to it" clause has no object and Cryptic Coat stays unattached.
+#[test]
+fn cryptic_coat_with_an_empty_library_cloaks_nothing_and_stays_unattached() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{permanent, permanent_named},
+        play::cast_card,
+    };
+    let mut s = five_color_setup(&["Cryptic Coat"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let coat_card = move_to_hand(&mut s, "Cryptic Coat");
+    let library: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .to_vec();
+    for object in library {
+        s.game_mut()
+            .state
+            .place_object(object, PlayerId(0), ZoneType::Graveyard);
+    }
+    cast_card(&mut s, coat_card);
+    settle(&mut s);
+    let coat = permanent_named(&s, "Cryptic Coat");
+    assert_eq!(permanent(&s, coat).attached_object(), None);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+/// Cryptic Coat rulings: a cloaked creature card turns face up by paying its
+/// mana cost, still can after losing its abilities, and the Coat stays attached.
+#[test]
+fn a_cloaked_creature_turns_face_up_for_its_mana_cost_even_without_abilities() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, permanent, permanent_named},
+        play::{cast, resolve_top},
+    };
+    for protected in [false, true] {
+        let mut s = five_color_setup(&["Cryptic Coat", "Gray Ogre", "Witness Protection"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = pin_top(&mut s, &["Gray Ogre"])[0];
+        cast(&mut s, "Cryptic Coat");
+        settle(&mut s);
+        let object = now(&s, card);
+        let id = s.game().lookup_current_permanent(object).unwrap();
+        if protected {
+            s.set_player_mana_pool(0, "2WU");
+            cast(&mut s, "Witness Protection");
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(id)));
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert!(s.game().characteristics(id).abilities_lost);
+        }
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
+        assert!(!s.game().state[object].is_face_down());
+        assert_eq!(s.game().state[object].name, "Gray Ogre");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        let coat = permanent_named(&s, "Cryptic Coat");
+        assert_eq!(permanent(&s, coat).attached_object(), Some(object));
+    }
+}

@@ -159,7 +159,8 @@ export type PermanentRestriction =
   | 'cant_have_counters_put_on_it'
   | 'cant_be_sacrificed'
   | 'cant_be_beamed_up'
-  | 'cant_block_alone';
+  | 'cant_block_alone'
+  | 'cant_turn_face_up';
 
 export interface RestrictionView {
   kind: PermanentRestriction;

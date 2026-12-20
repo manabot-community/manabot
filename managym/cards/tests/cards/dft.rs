@@ -7834,6 +7834,7 @@ fn the_aetherspark_attached_mid_combat_stays_attacked() {
             }),
             what: ObjectSelector::each_you_control(CardPredicate::creature()),
             optional: false,
+            to_player: None,
         }],
     );
     s.advance_to_phase(PhaseKind::PostcombatMain);
