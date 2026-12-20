@@ -2631,4 +2631,32 @@ mod killian_ink_duelist {
         // {1}{W} + {1} (Thalia) - {2} (Killian) = {W}; reducing first would leave {1}{W}.
         assert!(castable_with_pool(&mut s, "W", pacifism));
     }
+
+    /// An any-target spell is reduced by a creature target only: `{R}` pays
+    /// for Lightning Strike under Killian, `{1}{R}` is needed without.
+    #[test]
+    fn an_any_target_spell_is_reduced_when_it_can_target_a_creature() {
+        for (killian, with_r) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[KILLIAN, "Lightning Strike", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if killian {
+                s.force_permanent_on_battlefield(0, KILLIAN);
+            }
+            let strike = move_to_hand(&mut s, "Lightning Strike");
+            assert_eq!(castable_with_pool(&mut s, "R", strike), with_r);
+            assert!(castable_with_pool(&mut s, "RR", strike));
+        }
+    }
+
+    /// Arc Trail's second target does not reduce the cost a second time.
+    #[test]
+    fn two_creature_targets_reduce_the_cost_by_only_two() {
+        let mut s = five_color_setup(&[KILLIAN, "Arc Trail", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, KILLIAN);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let trail = move_to_hand(&mut s, "Arc Trail");
+        assert!(castable_with_pool(&mut s, "R", trail));
+        assert!(!castable_with_pool(&mut s, "", trail));
+    }
 }

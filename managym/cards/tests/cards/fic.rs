@@ -191,9 +191,23 @@ mod yuffie {
         opposing: &[&str],
         step: StepKind,
     ) -> (Scenario, PermanentId, ObjectId) {
+        ninjutsu_with(&[], attacker, opposing, step)
+    }
+
+    /// [`ninjutsu_at`] with `own` permanents also on player 0's battlefield.
+    fn ninjutsu_with(
+        own: &[&str],
+        attacker: &str,
+        opposing: &[&str],
+        step: StepKind,
+    ) -> (Scenario, PermanentId, ObjectId) {
         let mut names = vec![YUFFIE, attacker];
+        names.extend_from_slice(own);
         names.extend_from_slice(opposing);
         let mut s = combat_priority_setup(&names);
+        for name in own {
+            s.force_permanent_on_battlefield(0, name);
+        }
         let creature = s.force_permanent_on_battlefield(0, attacker);
         clear_summoning_sickness(&mut s, creature);
         for name in opposing {
@@ -358,11 +372,29 @@ mod yuffie {
 
     #[test]
     fn yuffie_trigger_with_an_illegal_target_does_nothing() {
-        let (mut s, yuffie, ring) = yuffie_entered_with_trigger_on_stack();
-        move_card(&mut s, ring, ZoneType::Graveyard);
+        let (mut s, _, yuffie) = ninjutsu_with(
+            &["Bonesplitter"],
+            "Gray Ogre",
+            &["Sol Ring"],
+            StepKind::DeclareBlockers,
+        );
+        let ring = s.battlefield_permanents_named(1, "Sol Ring")[0];
+        let ring_object = s.game().permanent_object(ring).unwrap();
+        let splitter = s.battlefield_permanents_named(0, "Bonesplitter")[0];
+        start_ninjutsu(&mut s, yuffie);
+        resolve_top(&mut s);
+        move_card(&mut s, ring_object, ZoneType::Graveyard);
         settle(&mut s);
         assert_eq!(zone_of(&s, yuffie), Some(ZoneType::Battlefield));
         assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+        assert!(
+            s.game().state.permanents[splitter]
+                .as_ref()
+                .unwrap()
+                .attached_to
+                .is_none(),
+            "the whole ability does nothing: no Equipment is attached"
+        );
     }
 }
 

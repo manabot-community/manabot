@@ -2000,3 +2000,27 @@ mod appa_and_kyoshi {
         assert!(!keywords(&s, kyoshi).has(Keyword::Hexproof));
     }
 }
+
+/// Experience counters are public player state (CR 122.1): both viewers see
+/// them in `Observation` under the counter's name.
+#[test]
+fn experience_counters_project_to_both_viewers() {
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Experience, 2);
+    for (viewer, seen_agent, seen_opponent) in
+        [(PlayerId(0), Some(2), None), (PlayerId(1), None, Some(2))]
+    {
+        let o = Observation::for_player(s.game(), viewer);
+        assert_eq!(o.agent.counters.get("experience").copied(), seen_agent);
+        assert_eq!(
+            o.opponent.counters.get("experience").copied(),
+            seen_opponent
+        );
+    }
+}

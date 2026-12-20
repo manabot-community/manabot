@@ -350,6 +350,61 @@ mod brimaz {
         let blockers = &combat.attacker_to_blockers[&ogre];
         assert!(blockers.contains(&brimaz) && blockers.contains(&cats[0]));
     }
+    /// CR 509.3g: the Cat Soldier enters blocking the flyer Brimaz blocks even
+    /// though it has neither flying nor reach (entering blocking ignores
+    /// blocking restrictions).
+    #[test]
+    fn the_blocking_cat_soldier_ignores_blocking_restrictions() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+        };
+        let mut s = five_color_setup(&[BRIMAZ, "Wind Drake"]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+        clear_summoning_sickness(&mut s, drake);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, drake);
+        until_end_of_turn(
+            &mut s,
+            brimaz,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
+        );
+        block_with(&mut s, brimaz, drake);
+        settle(&mut s);
+        let cat = s.battlefield_permanents_named(0, CAT)[0];
+        let combat = s.game().state.combat.as_ref().unwrap();
+        assert!(combat.attacker_to_blockers[&drake].contains(&cat));
+    }
+
+    /// CR 509.3g: if the blocked attacker has left combat before the trigger
+    /// resolves, the Cat Soldier is still created but blocks nothing.
+    #[test]
+    fn the_cat_soldier_still_enters_when_the_blocked_attacker_left_combat() {
+        let mut s = five_color_setup(&[BRIMAZ, "Gray Ogre"]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        block_with(&mut s, brimaz, ogre);
+        let ogre_object = s.game().permanent_object(ogre).unwrap();
+        crate::support::game::move_card(
+            &mut s,
+            ogre_object,
+            managym::state::zone::ZoneType::Graveyard,
+        );
+        settle(&mut s);
+        let cats = s.battlefield_permanents_named(0, CAT);
+        assert_eq!(cats.len(), 1);
+        let combat = s.game().state.combat.as_ref().unwrap();
+        assert!(!combat
+            .attacker_to_blockers
+            .values()
+            .any(|blockers| blockers.contains(&cats[0])));
+    }
+
     /// The Cat Soldier enters attacking but was never declared as an
     /// attacker (CR 508.4), so "whenever a creature attacks" abilities skip it.
     #[test]

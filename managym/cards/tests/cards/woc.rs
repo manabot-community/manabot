@@ -13,7 +13,13 @@ use managym::{
 };
 
 fn ellivere_board() -> (Scenario, PermanentId, PermanentId) {
-    let mut s = five_color_setup(&["Ellivere of the Wild Court", "Gray Ogre"]);
+    ellivere_board_with(&[])
+}
+
+fn ellivere_board_with(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+    let mut names = vec!["Ellivere of the Wild Court", "Gray Ogre"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
     let ellivere = s.force_permanent_on_battlefield(0, "Ellivere of the Wild Court");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, ellivere);
@@ -62,4 +68,53 @@ fn ellivere_draws_for_an_enchanted_attacker_that_connects() {
         0
     );
     assert_eq!(s.zone_size(0, ZoneType::Hand) - before, 1);
+}
+
+/// Attach `attachment` (already on the battlefield) to `creature`.
+fn attach(s: &mut Scenario, attachment: PermanentId, creature: PermanentId) {
+    let object = s.game().permanent_object(creature).unwrap();
+    s.game_mut().state.permanents[attachment]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(managym::state::game_object::AttachmentTarget::Permanent(
+        object,
+    ));
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+/// Attack with `attackers` and return the cards player 0 drew by the second
+/// main phase.
+fn ellivere_draws_after_attacking(s: &mut Scenario, attackers: &[PermanentId]) -> usize {
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(s, attackers);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.zone_size(0, ZoneType::Hand) - before
+}
+
+/// "Enchanted" is any Aura attached (CR 303.4), whoever controls it: an
+/// opponent's Rancor on our creature still draws, and a lone Equipment
+/// (not "enchanted") does not.
+#[test]
+fn ellivere_counts_an_opponents_aura_but_not_an_equipment() {
+    let (mut s, _ellivere, ogre) = ellivere_board_with(&["Rancor", "Bonesplitter"]);
+    let rancor = s.force_permanent_on_battlefield(1, "Rancor");
+    attach(&mut s, rancor, ogre);
+    assert_eq!(ellivere_draws_after_attacking(&mut s, &[ogre]), 1);
+
+    let (mut s, _ellivere, ogre) = ellivere_board_with(&["Rancor", "Bonesplitter"]);
+    let splitter = s.force_permanent_on_battlefield(0, "Bonesplitter");
+    attach(&mut s, splitter, ogre);
+    assert_eq!(ellivere_draws_after_attacking(&mut s, &[ogre]), 0);
+}
+
+/// Two enchanted creatures dealing combat damage together draw a card each.
+#[test]
+fn ellivere_draws_for_each_enchanted_creature_that_connects() {
+    let (mut s, ellivere, ogre) = ellivere_board_with(&["Rancor"]);
+    let rancor = s.force_permanent_on_battlefield(0, "Rancor");
+    let second = s.force_permanent_on_battlefield(0, "Rancor");
+    attach(&mut s, rancor, ogre);
+    attach(&mut s, second, ellivere);
+    assert_eq!(ellivere_draws_after_attacking(&mut s, &[ogre, ellivere]), 2);
 }

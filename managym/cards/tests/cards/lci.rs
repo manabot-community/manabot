@@ -1992,6 +1992,55 @@ fn kutzil_counts_a_zero_base_creature_whose_bonus_raises_its_power() {
     assert_eq!(kutzil_hand_after_attack(&mut s, &[kutzil, ogre]), 1);
 }
 
+/// Layer 7e switching a 2/4 gives 4/2: its power now exceeds its base power
+/// of 2 (CR 613.4d), so it draws.
+#[test]
+fn kutzil_counts_a_creature_whose_power_and_toughness_were_switched() {
+    use crate::support::game::{clear_summoning_sickness, until_end_of_turn};
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Giant Spider"]);
+    let kutzil = s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+    clear_summoning_sickness(&mut s, kutzil);
+    clear_summoning_sickness(&mut s, spider);
+    assert_eq!(kutzil_hand_after_attack(&mut s, &[spider]), 0);
+
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Giant Spider"]);
+    let kutzil = s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+    clear_summoning_sickness(&mut s, kutzil);
+    clear_summoning_sickness(&mut s, spider);
+    until_end_of_turn(&mut s, spider, Modification::SwitchPt);
+    assert_eq!(s.game().characteristics(spider).power, 4);
+    assert_eq!(kutzil_hand_after_attack(&mut s, &[spider]), 1);
+}
+
+/// "Your opponents can't cast spells during your turn": an instant is
+/// blocked in Kutzil's controller's turn and allowed in the opponent's own.
+#[test]
+fn kutzil_stops_opponents_casting_only_during_its_controllers_turn() {
+    use crate::support::game::{force_lands, force_new_card_in_hand};
+    use crate::support::play::castable;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Think Twice"]);
+    s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    force_lands(&mut s, 1, "Island", 2);
+    let twice = force_new_card_in_hand(&mut s, 1, "Think Twice");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(
+        !castable(&mut s, twice),
+        "blocked on Kutzil's controller's turn"
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        castable(&mut s, twice),
+        "allowed on the opponent's own turn"
+    );
+}
+
 mod anim_pakal {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},

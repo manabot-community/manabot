@@ -2524,4 +2524,30 @@ mod gonti_lord_of_luxury {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
     }
+
+    /// The look-at permission belongs to the player who exiled the card: when
+    /// another player gains control of Gonti the face-down card stays hidden
+    /// from them, and the exiling player still sees and casts it.
+    #[test]
+    fn a_new_controller_of_gonti_does_not_see_or_gain_the_exiled_card() {
+        use crate::support::play::castable;
+        let (mut s, card, gonti) = exiled_hill_giant();
+        s.game_mut().state.permanents[gonti]
+            .as_mut()
+            .unwrap()
+            .controller = PlayerId(1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let thief = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+        assert!(
+            !thief.contains("Hill Giant"),
+            "face down to the new controller"
+        );
+        let owner = format!("{:?}", Observation::for_player(s.game(), PlayerId(0)));
+        assert!(
+            owner.contains("Hill Giant"),
+            "the exiling player still looks"
+        );
+        s.set_player_mana_pool(0, "BBBB");
+        assert!(castable(&mut s, card));
+    }
 }
