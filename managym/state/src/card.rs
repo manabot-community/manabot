@@ -5352,6 +5352,8 @@ pub struct PrintedCharacteristics {
     pub toughness: Option<i32>,
     /// Printed starting loyalty (CR 306.5b), including zero.
     pub loyalty: Option<i32>,
+    /// Printed starting defense of a battle (CR 310.4b), including zero.
+    pub defense: Option<i32>,
     pub keywords: Keywords,
     /// Additional costs of casting this spell (CR 601.2b, 601.2f).
     pub additional_costs: Vec<AdditionalCost>,
@@ -5599,6 +5601,8 @@ struct DefinitionWire<'a, Back> {
     toughness: &'a Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     loyalty: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    defense: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     back_face: Option<Back>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -5858,6 +5862,7 @@ impl PrintedCharacteristics {
             power: &self.power,
             toughness: &self.toughness,
             loyalty: self.loyalty,
+            defense: self.defense,
             back_face,
             modal_back: self.modal_back,
         }
@@ -6388,6 +6393,7 @@ impl PrintedCharacteristics {
     pub fn has_abilities(&self) -> bool {
         let Self {
             loyalty: _,
+            defense: _,
             modal_back: _,
             inset: _,
             name: _,

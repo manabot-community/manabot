@@ -816,6 +816,9 @@ impl Game {
         {
             entry.counters.change(CounterKind::Loyalty, loyalty);
         }
+        if let Some(defense) = face.defense.filter(|&n| n > 0 && face.types.is_battle()) {
+            entry.counters.change(CounterKind::Defense, defense);
+        }
         if face.is_saga() {
             entry.counters.change(CounterKind::Lore, 1);
         }
