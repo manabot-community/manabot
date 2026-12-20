@@ -2603,7 +2603,8 @@ fn input_effective_facts_follow_layers_and_copy_exceptions() {
         EffectDuration::EndOfTurn,
     );
     for modification in [
-        Modification::AddSubtypes(vec!["Lesson".into()]),
+        Modification::AddTypes(vec![crate::state::card::CardType::Enchantment]),
+        Modification::AddSubtypes(vec!["Shrine".into()]),
         Modification::AllCreatureTypes,
         Modification::Firebending(2),
         Modification::Restriction(Restriction::CantBeBlocked),
@@ -2653,7 +2654,7 @@ fn input_effective_facts_follow_layers_and_copy_exceptions() {
             TextTerm::EffectiveColors,
             program(&[Color::Blue]).unwrap()
         )));
-        let mut subtypes = program(&["Ally", "Lesson"]).unwrap();
+        let mut subtypes = program(&["Ally", "Shrine"]).unwrap();
         subtypes.extend(program(&CreatureTypes::All).unwrap());
         assert!(copy
             .programs
