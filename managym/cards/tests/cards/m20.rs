@@ -2153,6 +2153,52 @@ fn field_of_the_dead_counts_lands_with_the_same_name_once() {
     );
 }
 
+/// CR 603.4: Field of the Dead's intervening "if" is checked again on
+/// resolution. Losing a differently named land in response removes the Zombie.
+#[test]
+fn field_of_the_dead_rechecks_seven_names_on_resolution() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::library_card,
+        play::{cast_only, settle},
+    };
+    use managym::flow::turn::StepKind;
+    for (respond, zombies) in [(true, 0), (false, 1)] {
+        let names = [
+            "Field of the Dead",
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Forest",
+            "Beast Within",
+            "Wastes",
+        ];
+        let mut s = five_color_setup(&names);
+        for name in &names[..6] {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        crate::support::game::clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Beast Within");
+        s.advance_to_active_step(0, StepKind::Main);
+        let wastes = library_card(&s, 0, "Wastes");
+        move_card(&mut s, wastes, managym::state::zone::ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.allow_priority_floats();
+        s.pass_priority();
+        if respond {
+            cast_only(&mut s);
+            s.choose_target_named("Plains");
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Zombie Token").len(),
+            zombies,
+            "responded: {respond}"
+        );
+    }
+}
+
 /// Ruling 2019-07-12: lands entering together with Field of the Dead all
 /// count, and each Field triggers once for each of them. Genesis Wave for
 /// X=8 puts five basics, Wastes and two Fields onto the battlefield at once.
