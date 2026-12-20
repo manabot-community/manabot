@@ -1401,7 +1401,11 @@ mod invasion_of_gobakhan {
         let keywords = &s.game().characteristics(late).keywords;
         assert!(!keywords.has(Keyword::Hexproof));
         assert!(!keywords.has(Keyword::Indestructible));
-        assert!(s.game().characteristics(early).keywords.has(Keyword::Hexproof));
+        assert!(s
+            .game()
+            .characteristics(early)
+            .keywords
+            .has(Keyword::Hexproof));
     }
 
     /// The ETB looks at the opponent's hand and may exile a nonland card; its

@@ -1697,7 +1697,11 @@ fn birgi_cast_trigger_waits_on_the_stack_before_adding_mana() {
     s.set_player_mana_pool(0, "3R");
     s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
     cast_card(&mut s, giant);
-    assert_eq!(s.game().state.stack_objects.len(), 2, "spell and Birgi trigger");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "spell and Birgi trigger"
+    );
     assert_eq!(
         s.game().state.players[0].mana_pool.total(),
         0,
@@ -1876,7 +1880,10 @@ fn harnfel_exiled_land_respects_the_land_drop_and_outlives_harnfel() {
             resolve_top(&mut s);
             settle(&mut s);
         }
-        let harnfel_object = s.game().state.permanents[harnfel].as_ref().expect("permanent").object;
+        let harnfel_object = s.game().state.permanents[harnfel]
+            .as_ref()
+            .expect("permanent")
+            .object;
         let _ = move_card(&mut s, harnfel_object, ZoneType::Graveyard);
         settle(&mut s);
         let forest = now(&s, top[0]);
@@ -1888,7 +1895,10 @@ fn harnfel_exiled_land_respects_the_land_drop_and_outlives_harnfel() {
         assert_eq!(offered, !land_played_first);
         s.set_player_mana_pool(0, "WWWR");
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(can_cast(&s, now(&s, top[1])), "Harnfel left; the exile stays playable");
+        assert!(
+            can_cast(&s, now(&s, top[1])),
+            "Harnfel left; the exile stays playable"
+        );
     }
 }
 
@@ -1958,7 +1968,11 @@ fn valki_leaving_before_the_trigger_resolves_exiles_nothing() {
     s.set_player_mana_pool(0, "1B");
     cast_card(&mut s, valki);
     resolve_top(&mut s);
-    assert_eq!(s.game().state.stack_objects.len(), 1, "Valki's enter trigger");
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Valki's enter trigger"
+    );
     let _ = move_card(&mut s, valki, ZoneType::Graveyard);
     settle(&mut s);
     let giant = now(&s, giant);
