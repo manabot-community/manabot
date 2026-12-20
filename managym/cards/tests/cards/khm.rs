@@ -1633,6 +1633,13 @@ fn valki_copy_keeps_prior_effects_and_a_clone_of_it_copies_the_creature() {
     let view = s.game().characteristics(copy);
     assert_eq!(view.name, "Hill Giant");
     assert_eq!(view.pt(), (3, 3));
+
+    // Ruling 67c439: Clone stays a copy of the creature even if Valki leaves.
+    let _ =
+        crate::support::game::move_card(&mut s, valki, managym::state::zone::ZoneType::Graveyard);
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Hill Giant");
+    assert_eq!(view.pt(), (3, 3));
 }
 
 /// Tibalt, Cosmic Impostor: the emblem made as it enters keeps the cards its

@@ -4744,7 +4744,7 @@ impl Game {
                     matches!(effect, ReplacementEffect::ExileIfWouldDie { whose, predicate, damaged_by, .. }
                     if whose.matches(controller, permanent.controller, || Some(self.state[object].owner))
                         && (damaged_by.is_any()
-                            || self.state.turn.damage_controllers.iter().any(|&(by, hit)| {
+                            || self.state.turn.damage_controllers().iter().any(|&(by, hit)| {
                                 hit == object && damaged_by.includes(controller, by)
                             }))
                         && self.permanent_matches_predicate(id, predicate, Asker::Source(source)))

@@ -629,8 +629,10 @@ impl<'a> ReferenceCensus<'a> {
             damage_pairs.visit_objects(|obj| self.mark_object(obj));
         }
         if reads.reads(HistoryReads::DAMAGE_CONTROLLERS) {
-            for &(_, recipient) in damage_controllers {
-                self.mark_object(recipient);
+            if let Some(controllers) = damage_controllers {
+                for &(_, recipient) in controllers.iter() {
+                    self.mark_object(recipient);
+                }
             }
         }
         if reads.reads(HistoryReads::COMBAT_HITS) {

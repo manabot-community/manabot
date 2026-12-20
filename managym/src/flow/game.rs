@@ -2212,8 +2212,13 @@ impl TrackedState {
     pub(crate) fn record_damage_controller(&mut self, controller: PlayerId, recipient: ObjectId) {
         self.note_turn_or_stack_write();
         let entry = (controller, recipient);
-        if !self.state.turn.damage_controllers.contains(&entry) {
-            self.state.turn.damage_controllers.push(entry);
+        let list = self
+            .state
+            .turn
+            .damage_controllers
+            .get_or_insert_with(Default::default);
+        if !list.contains(&entry) {
+            list.push(entry);
         }
     }
 

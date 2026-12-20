@@ -694,9 +694,10 @@ pub struct TurnState {
     /// damage to a permanent (CR 608.2h), read by "dealt damage this turn by
     /// a source you controlled". Derived from the same events as
     /// `damage_pairs`, recorded only when a card in the match reads it
-    /// (`HistoryReads::DAMAGE_CONTROLLERS`).
-    #[serde(default, skip_serializing_if = "EcoVec::is_empty")]
-    pub damage_controllers: EcoVec<(PlayerId, ObjectId)>,
+    /// (`HistoryReads::DAMAGE_CONTROLLERS`). Boxed to stay within
+    /// `TrackedState`'s inline footprint ceiling.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_controllers: Option<Box<Vec<(PlayerId, ObjectId)>>>,
     /// Each distinct appearance of a source dealing combat damage to a
     /// player this turn, in the order dealt.
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
@@ -1060,7 +1061,7 @@ impl TurnState {
             counters_put_this_turn: EcoVec::new(),
             targeted_this_turn: EcoVec::new(),
             damage_pairs: Default::default(),
-            damage_controllers: Default::default(),
+            damage_controllers: None,
             combat_hit_sources: EcoVec::new(),
             history: Default::default(),
             graveyard_arrivals: EcoVec::new(),
@@ -1149,6 +1150,12 @@ impl TurnState {
 
     pub(crate) fn skipped_turn_actions(&self) -> &[SkippedTurnAction] {
         self.skipped_turn_actions
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_controllers(&self) -> &[(PlayerId, ObjectId)] {
+        self.damage_controllers
             .as_deref()
             .map_or(&[], Vec::as_slice)
     }
@@ -1415,7 +1422,7 @@ impl TurnState {
         // Turn-scoped counters reset with the turn.
 
         self.damage_pairs.0.clear();
-        self.damage_controllers.clear();
+        self.damage_controllers = None;
         self.combat_hit_sources.clear();
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
