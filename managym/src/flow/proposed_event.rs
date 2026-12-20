@@ -1705,6 +1705,13 @@ pub(crate) enum EventBinding {
     },
     ThisWay,
     Surveil,
+    /// A manifest (CR 701.40a): the face-down permanent that arrives is the
+    /// instruction's "it" / "those creatures". `parent_continues` when the
+    /// other looked-at card is still to be put into the graveyard by the
+    /// frame that suspended on the choice (CR 701.62a), which then reads it.
+    Manifested {
+        parent_continues: bool,
+    },
     Countered {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         by: Option<ObjectId>,
@@ -2267,6 +2274,7 @@ impl Game {
         object: ObjectId,
         controller: PlayerId,
         library_departure: LibraryDeparture,
+        parent_continues: bool,
     ) -> EventBatch {
         let event = self.zone_move_proposal(
             object,
@@ -2276,7 +2284,7 @@ impl Game {
                 ..ZoneEntry::manifested(controller)
             },
         );
-        self.event_batch(EventBinding::None, [event])
+        self.event_batch(EventBinding::Manifested { parent_continues }, [event])
     }
 
     /// A draw or connive inside replacement instructions inherits the replacements

@@ -7099,7 +7099,7 @@ impl Game {
                     [] => None,
                     [only] => {
                         frame.batch =
-                            Some(self.manifest_batch(*only, player, LibraryDeparture::Top));
+                            Some(self.manifest_batch(*only, player, LibraryDeparture::Top, false));
                         None
                     }
                     _ => Some(Decision::ManifestDread { player, looked }),
@@ -7371,6 +7371,12 @@ impl Game {
                     )
                     .into_iter(),
                 );
+                None
+            }
+            Effect::Sequence { effects } => {
+                for effect in effects.iter().rev() {
+                    frame.queue.push_front(effect.clone());
+                }
                 None
             }
             Effect::Simultaneously { effects } => {

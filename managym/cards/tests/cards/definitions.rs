@@ -1198,6 +1198,7 @@ impl TargetAudit {
                 | Effect::ForEachColor { effects }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
+                | Effect::Sequence { effects }
                 | Effect::ChooseValue { effects, .. }
                 | Effect::OpponentChoosesRevealed { effects, .. }
                 | Effect::Vote { effects, .. }

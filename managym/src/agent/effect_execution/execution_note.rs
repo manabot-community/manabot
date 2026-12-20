@@ -817,6 +817,7 @@ impl ExecutionNote for EventBinding {
             }
             EventBinding::ThisWay => "the objects affected this way".into(),
             EventBinding::Surveil => "surveil".into(),
+            EventBinding::Manifested { .. } => "the manifested permanent".into(),
             EventBinding::Countered { .. } => "the spells countered".into(),
             EventBinding::Destroyed => "the permanents destroyed".into(),
             EventBinding::OwnSacrifices => "your sacrifices".into(),

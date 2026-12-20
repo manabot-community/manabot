@@ -6178,6 +6178,11 @@ pub enum Effect {
     Simultaneously {
         effects: Vec<Effect>,
     },
+    /// Perform `effects` one after another as a single instruction (CR 608.2c),
+    /// so a `Repeat` body can hold more than one step.
+    Sequence {
+        effects: Vec<Effect>,
+    },
     /// Add one mana of each color among matching permanents the controller
     /// controls, using their current colors (CR 105.2, 613.1e).
     AddManaPerColor {
@@ -7892,6 +7897,7 @@ impl Effect {
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
@@ -8076,6 +8082,7 @@ impl Effect {
             | Self::ShuffleIntoLibrary { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::DiscardCards { .. }
@@ -8145,6 +8152,7 @@ impl Effect {
             | Self::ForEachTarget { effects }
             | Self::RepeatWhile { effects, .. }
             | Self::Simultaneously { effects }
+            | Self::Sequence { effects }
             | Self::TargetClause { effects, .. }
             | Self::OwnerPutsIntoLibrary {
                 if_top: effects, ..
@@ -8463,6 +8471,7 @@ impl Effect {
             | Self::ShuffleLibrary
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::Discard { .. } => None,
@@ -8638,6 +8647,7 @@ impl Effect {
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
@@ -8947,6 +8957,7 @@ impl Effect {
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }

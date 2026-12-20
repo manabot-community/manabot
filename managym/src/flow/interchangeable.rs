@@ -1839,6 +1839,7 @@ impl<'a> ReferenceCensus<'a> {
             | EventBinding::CountersPut
             | EventBinding::CountersMoved
             | EventBinding::Surveil
+            | EventBinding::Manifested { .. }
             | EventBinding::ThisWay
             | EventBinding::Milled
             | EventBinding::Destroyed

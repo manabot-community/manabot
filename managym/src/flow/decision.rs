@@ -3524,6 +3524,18 @@ impl Game {
                 frame.hidden_this_way = batch.discards_into_library(results);
                 frame.this_way = moved.collect();
             }
+            EventBinding::Manifested { parent_continues } => {
+                frame.moved = moved
+                    .filter(|&object| {
+                        self.state.zones.zone_of(object) == Some(ZoneType::Battlefield)
+                    })
+                    .collect();
+                if parent_continues {
+                    if let FrameCompletion::Frame(parent) = &mut frame.completion {
+                        parent.moved.clone_from(&frame.moved);
+                    }
+                }
+            }
             EventBinding::Surveil => {
                 frame.this_way = moved
                     .filter(|&object| self.state.zones.zone_of(object) == Some(ZoneType::Graveyard))
@@ -5631,7 +5643,8 @@ impl Game {
                     .filter(|other| *other != object)
                     .collect();
                 self.forget_public_library_prefix(player, looked_len);
-                let manifest = self.manifest_batch(object, player, LibraryDeparture::Inspected);
+                let manifest =
+                    self.manifest_batch(object, player, LibraryDeparture::Inspected, true);
                 let milled = others.into_iter().map(|other| {
                     self.zone_move_proposal(
                         other,

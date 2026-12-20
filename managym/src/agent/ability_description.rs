@@ -5071,6 +5071,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Attach { attachment, what, optional } => format!("{} {} to {}", if *optional { "You may attach" } else { "Attach" },if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
         DistributeCountersToTappedOpponentCreatures { kind, count } => format!("Distribute {count} {} counters among any number of tapped creatures your opponents control",counter_description(*kind)),
         ForEachTarget { effects } => format!("For each chosen target: {}",effects_description_in(triggering, effects)),
+        Sequence { effects } => effects_description_in(triggering, effects),
         Simultaneously { effects } => format!("At the same time: {}",effects_description_in(triggering, effects)),
     })
 }

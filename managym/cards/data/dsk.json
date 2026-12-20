@@ -1182,5 +1182,24 @@
       }
     ],
     "text_box": "When Toby enters, create a 4/4 white Beast creature token with \"This token can't attack or block alone.\"\nAs long as you control four or more creature tokens, creature tokens you control have flying."
+  },
+  {
+    "key": "dsk.valgavoths_onslaught",
+    "scryfall_id": "3518fbe6-5640-4aca-a2fd-e83c82d2e2fd",
+    "name": "Valgavoth's Onslaught",
+    "mana_cost": "{X}{X}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Repeat",
+        "count": "X",
+        "then": {
+          "effect": "Sequence",
+          "effects": ["ManifestDread", {"effect": "Remember", "what": "Moved"}]
+        }
+      },
+      {"effect": "PutCounters", "on": "Remembered", "kind": "plus_one_plus_one", "amount": "X"}
+    ],
+    "text_box": "Manifest dread X times. Then put X +1/+1 counters on each of those creatures. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   }
 ]
