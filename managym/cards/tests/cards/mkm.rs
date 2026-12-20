@@ -1405,3 +1405,33 @@ fn cloaked_and_manifested_permanents_hash_apart() {
     assert_eq!(digest(true), digest(true));
     assert_ne!(digest(true), digest(false));
 }
+
+/// CR 701.58a: cloaking from an empty library moves nothing, so the "attach
+/// to it" clause has no object and Cryptic Coat stays unattached.
+#[test]
+fn cryptic_coat_with_an_empty_library_cloaks_nothing_and_stays_unattached() {
+    use crate::support::{
+        inspect::{permanent, permanent_named},
+        game::move_to_hand,
+        play::cast_card,
+    };
+    let mut s = five_color_setup(&["Cryptic Coat"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let coat_card = move_to_hand(&mut s, "Cryptic Coat");
+    let library: Vec<_> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Library, PlayerId(0))
+        .to_vec();
+    for object in library {
+        s.game_mut()
+            .state
+            .place_object(object, PlayerId(0), ZoneType::Graveyard);
+    }
+    cast_card(&mut s, coat_card);
+    settle(&mut s);
+    let coat = permanent_named(&s, "Cryptic Coat");
+    assert_eq!(permanent(&s, coat).attached_object(), None);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
