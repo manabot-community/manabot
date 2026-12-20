@@ -381,14 +381,16 @@ fn candelabra_of_tawnos_with_x_zero_has_no_targets_and_untaps_nothing() {
     assert!(tapped(&s, land));
 }
 
-/// Cast Transmute Artifact sacrificing Candelabra of Tawnos (mana value 1) and
-/// finding `found`; `answer` answers the owed `{X}` with the action label that
-/// contains it. Returns where the sacrificed card and the found card ended.
-fn transmute(found: &str, answer: Option<&str>) -> (Option<ZoneType>, Option<ZoneType>) {
+fn transmute(
+    found: &str,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
         inspect::library_card,
-        play::{cast_card, choose, pass_until, pay_rest, resolve_top, select_card},
+        play::{cast_card, pass_until, pay_rest, resolve_top, select_card},
     };
     use managym::agent::action::ActionSpaceKind;
     let mut s = five_color_setup(&["Transmute Artifact", "Candelabra of Tawnos", found]);
@@ -402,20 +404,16 @@ fn transmute(found: &str, answer: Option<&str>) -> (Option<ZoneType>, Option<Zon
     select_card(&mut s, sacrificed);
     let artifact = library_card(&s, 0, found);
     select_card(&mut s, artifact);
-    if let Some(answer) = answer {
-        choose(&mut s, |a| format!("{a:?}").contains(answer));
-        pay_rest(&mut s);
-    }
-    settle(&mut s);
-    (zone_of(&s, sacrificed), zone_of(&s, artifact))
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
+    (s, artifact)
 }
 
 /// An artifact of equal or lesser mana value enters with no payment prompt.
 #[test]
 fn transmute_artifact_puts_an_artifact_of_equal_value_onto_the_battlefield() {
-    let (sacrificed, found) = transmute("The Rack", None);
-    assert_eq!(sacrificed, Some(ZoneType::Graveyard));
-    assert_eq!(found, Some(ZoneType::Battlefield));
+    let (mut s, found) = transmute("The Rack");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Battlefield));
 }
 
 /// While Transmute Artifact waits on the optional payment of the difference,
@@ -423,27 +421,7 @@ fn transmute_artifact_puts_an_artifact_of_equal_value_onto_the_battlefield() {
 /// library (CR 401.5), and the owner's observation round-trips through JSON.
 #[test]
 fn transmute_artifact_suspended_on_the_payment_hides_the_found_artifact() {
-    use crate::support::{
-        game::{five_color_setup, force_new_card_in_hand},
-        inspect::library_card,
-        play::{cast_card, pass_until, pay_rest, resolve_top, select_card},
-    };
-    use managym::agent::action::ActionSpaceKind;
-    let mut s = five_color_setup(&[
-        "Transmute Artifact",
-        "Candelabra of Tawnos",
-        "Ravenous Amulet",
-    ]);
-    let sacrificed = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
-    let sacrificed = card_of(&s, sacrificed);
-    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
-    cast_card(&mut s, spell);
-    pay_rest(&mut s);
-    pass_until(&mut s, ActionSpaceKind::Priority);
-    resolve_top(&mut s);
-    select_card(&mut s, sacrificed);
-    let artifact = library_card(&s, 0, "Ravenous Amulet");
-    select_card(&mut s, artifact);
+    let (s, artifact) = transmute("Ravenous Amulet");
     assert!(s.game().state.suspended_decision.is_some());
     let id = s.game().state[artifact].id.0 as i32;
     let opponent = Observation::for_player(s.game(), PlayerId(1));
@@ -458,14 +436,15 @@ fn transmute_artifact_suspended_on_the_payment_hides_the_found_artifact() {
 /// artifact's last-known mana value, 1), else it goes to the graveyard.
 #[test]
 fn transmute_artifact_pays_the_difference_or_sends_the_artifact_to_the_graveyard() {
-    assert_eq!(
-        transmute("Ravenous Amulet", Some("Pay")).1,
-        Some(ZoneType::Battlefield)
-    );
-    assert_eq!(
-        transmute("Ravenous Amulet", Some("Decline")).1,
-        Some(ZoneType::Graveyard)
-    );
+    use crate::support::play::{pay_or_decline, pay_rest};
+    let (s, found) = transmute("Ravenous Amulet");
+    for (pay, destination) in [(true, ZoneType::Battlefield), (false, ZoneType::Graveyard)] {
+        let mut branch = s.clone();
+        pay_or_decline(&mut branch, pay);
+        pay_rest(&mut branch);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, found), Some(destination));
+    }
 }
 
 /// With no artifact to sacrifice, "if you do" fails: nothing is searched for

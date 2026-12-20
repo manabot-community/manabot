@@ -2296,10 +2296,10 @@ fn bomat_courier_leaving_keeps_its_cache_exiled() {
 #[test]
 fn paradoxical_outcome_draws_for_each_nonland_nontoken_permanent_returned() {
     use crate::support::{
-        inspect::{hand, zone_of},
+        inspect::hand,
         play::{cast, resolve_top},
     };
-    use managym::state::{game_object::Target, zone::ZoneType};
+    use managym::state::game_object::Target;
 
     let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre", "Sol Ring", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -2323,14 +2323,7 @@ fn paradoxical_outcome_draws_for_each_nonland_nontoken_permanent_returned() {
     resolve_top(&mut s);
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 4, "two returned and two drawn");
-    assert!(zone_of(&s, land_object(&s, land)) == Some(ZoneType::Battlefield));
-}
-
-fn land_object(
-    s: &crate::support::game::Scenario,
-    land: managym::state::game_object::PermanentId,
-) -> managym::state::game_object::ObjectId {
-    s.game().state.permanents[land].as_ref().unwrap().object
+    assert!(s.game().state.permanents[land].is_some());
 }
 
 /// "Any number" includes zero targets, and a token is not a legal target

@@ -1176,18 +1176,7 @@ fn senseis_divining_top_orders_the_top_three_then_draws_and_returns_itself() {
     activate(&mut s, top, 0);
     spend_colorless(&mut s);
     resolve_top(&mut s);
-    let order = [third, first, second]
-        .map(|object| managym::experience::ObjectRenderId {
-            entity: s.game().state[object].id.0,
-            incarnation: object.generation(),
-        })
-        .to_vec();
-    s.game_mut()
-        .submit(
-            None,
-            &managym::flow::decision_group::DecisionChoice::OrderLibrary { order },
-        )
-        .unwrap();
+    order_top(&mut s, &[third, first, second]);
     settle(&mut s);
     assert_eq!(
         library_top(&s, 0),
@@ -1337,10 +1326,7 @@ fn senseis_divining_top_second_ability_in_response_and_after_leaving() {
     order_top(&mut s, &[seen[2], seen[1], seen[0]]);
     settle(&mut s);
     assert_eq!(library_top(&s, 0), seen[2]);
-    assert_eq!(
-        zone_of(&s, crate::support::inspect::now(&s, top_card)),
-        Some(ZoneType::Library)
-    );
+    assert_eq!(zone_of(&s, top_card), Some(ZoneType::Library));
 
     activate(&mut left, top, 1);
     move_card(&mut left, top_card, ZoneType::Graveyard);
@@ -1420,17 +1406,13 @@ fn senseis_divining_top_goes_to_its_owners_library_when_controlled_by_another() 
 #[test]
 fn senseis_divining_top_look_with_a_short_library() {
     use crate::support::{
-        game::move_card,
-        inspect::library,
+        game::shorten_library,
         play::{activate, resolve_top},
     };
     for left in [0usize, 1, 2] {
         let mut s = five_color_setup(&["Sensei's Divining Top"]);
         let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
-        let all = library(&s, 0);
-        for &card in &all[..all.len() - left] {
-            move_card(&mut s, card, ZoneType::Graveyard);
-        }
+        shorten_library(&mut s, 0, left);
         let kept = top_cards(&s, 3);
         assert_eq!(kept.len(), left);
         s.game_mut().scenario_refresh_priority().unwrap();

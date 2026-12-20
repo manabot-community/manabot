@@ -190,7 +190,7 @@ fn pass_until_selection(s: &mut crate::support::game::Scenario) {
 fn chaos_defiler_destroys_a_chosen_nonland_permanent_on_enter_and_die() {
     use crate::support::{
         game::{five_color_setup, move_card, until_end_of_turn},
-        inspect::{library_card, offered_cards},
+        inspect::{card_of, library_card, offered_cards},
         play::{select_card, settle},
     };
     use managym::state::{
@@ -211,13 +211,9 @@ fn chaos_defiler_destroys_a_chosen_nonland_permanent_on_enter_and_die() {
             Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
         );
     }
-    let object = |s: &crate::support::game::Scenario,
-                  p: managym::state::game_object::PermanentId| {
-        s.game().state.permanents[p].as_ref().map(|p| p.object)
-    };
-    let island_object = object(&s, island).unwrap();
-    let ogre_object = object(&s, ogre).unwrap();
-    let giant_object = object(&s, giant).unwrap();
+    let island_object = card_of(&s, island);
+    let ogre_object = card_of(&s, ogre);
+    let giant_object = card_of(&s, giant);
     s.game_mut().scenario_refresh_priority().unwrap();
     let card = library_card(&s, 0, "Chaos Defiler");
     move_card(&mut s, card, ZoneType::Battlefield);

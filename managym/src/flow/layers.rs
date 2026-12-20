@@ -1732,10 +1732,10 @@ impl EvalNode {
     #[inline]
     fn reads(&self, seeds: &[Option<Arc<SourceSeed>>]) -> ReadSet {
         match self {
-            Self::Dynamic(d) if self.plan(seeds).is_none() => d.reads(),
-            _ => self
-                .plan(seeds)
-                .map_or_else(ReadSet::default, |plan| plan.reads),
+            Self::Dynamic(d) => d.reads(),
+            Self::Seed {
+                slot, node_index, ..
+            } => seed_node(seeds, *slot, *node_index).plan.reads,
         }
     }
 
@@ -4692,26 +4692,24 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::AddSubtypes(types) => {
                     let view = self.view(id);
                     // CR 205.3d: only subtypes of a type the object has.
-                    let fits = |s: &&String| subtype_fits_types(s, &view.types.types);
+                    let have = view.types.types;
+                    let applicable = types.iter().filter(|s| subtype_fits_types(s, &have));
                     let gained = if view.is_land() {
                         intrinsic_mana_ability(|name| {
-                            types.iter().filter(fits).any(|subtype| subtype == name)
+                            applicable.clone().any(|subtype| subtype == name)
                                 && !view.subtypes.iter().any(|subtype| subtype == name)
                         })
                         .map(|ability| acquire(EffectiveActivation::printed(0, ability)))
                     } else {
                         None
                     };
-                    let any_new = types
-                        .iter()
-                        .filter(fits)
+                    let any_new = applicable.clone()
                         .any(|subtype| !view.subtypes.contains(subtype));
                     if gained.is_some() || any_new {
-                        let have = view.types.types;
                         let details = self.view_mut(id).details_mut();
                         let gained_mana_ability = gained.is_some();
                         details.activated_abilities.extend(gained);
-                        for subtype in types.iter().filter(|s| subtype_fits_types(s, &have)) {
+                        for subtype in applicable {
                             if !details.subtypes.contains(subtype) {
                                 details.subtypes.push(subtype.clone());
                                 details.added_subtypes.push(subtype.clone());

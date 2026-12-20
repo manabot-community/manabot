@@ -2204,27 +2204,11 @@ fn transmute_artifact_suspended_payment_projects_the_offer_under_both_card_frame
     game.scenario_refresh_priority().unwrap();
     step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
     while game.state.suspended_decision.is_none() {
-        let space = game.action_space().unwrap();
-        let slot = space
-            .actions
-            .iter()
-            .position(|a| matches!(a, Action::PassPriority { .. } | Action::SelectCard { .. }))
-            .unwrap_or(0);
-        if matches!(space.actions[slot], Action::SelectCard { .. }) && space.player == Some(owner) {
-            let library = game
-                .state
-                .zones
-                .zone_objects(ZoneType::Library, owner)
-                .to_vec();
-            if let Some(slot) = space.actions.iter().position(
-                |a| matches!(a, Action::SelectCard { object, .. } if *object == found || library.contains(object)),
-            ) {
-                game.step(slot).unwrap();
-                continue;
-            }
-        }
-        game.step(slot).unwrap();
+        step_offer(&mut game, |a| {
+            matches!(a, Action::PassPriority { .. } | Action::SelectCard { .. })
+        });
     }
+    assert_eq!(game.state.zones.zone_of(found), Some(ZoneType::Library));
     game.publish_action_space(game.suspended_decision_action_space().unwrap());
     for card_frames in [false, true] {
         let input = admitted_input(&game, card_frames);

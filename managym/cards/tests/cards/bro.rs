@@ -1565,7 +1565,7 @@ fn the_mightstone_and_weakstone_mana_can_pay_an_activated_ability() {
 mod gixs_command_tests {
     use super::*;
     use crate::support::{
-        inspect::{hand, zone_of},
+        inspect::{hand, now, zone_of},
         play::{choose_mode, resolve_top, settle},
     };
 
@@ -1603,20 +1603,10 @@ mod gixs_command_tests {
         let object = s.game().state.permanents[mine].as_ref().unwrap().object;
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_modes(&mut s, [1, 2]);
-        let object = managym_object_now(&s, object);
+        let object = now(&s, object);
         select_card(&mut s, object);
-        assert_eq!(
-            zone_of(&s, managym_object_now(&s, object)),
-            Some(ZoneType::Hand)
-        );
-        assert!(hand(&s, 0).contains(&managym_object_now(&s, object)));
-    }
-
-    fn managym_object_now(
-        s: &Scenario,
-        o: managym::state::game_object::ObjectId,
-    ) -> managym::state::game_object::ObjectId {
-        crate::support::inspect::now(s, o)
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
+        assert!(hand(&s, 0).contains(&now(&s, object)));
     }
 
     /// Each opponent sacrifices their greatest-power creature.

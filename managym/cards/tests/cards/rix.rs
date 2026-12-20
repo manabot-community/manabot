@@ -904,16 +904,12 @@ fn hornswoggle_cannot_counter_shifting_ceratops() {
 fn reckless_rage_deals_damage_to_both_targets() {
     use crate::support::{
         game::five_color_setup,
-        inspect::{can_cast, find_owned_card, now},
         play::{cast, resolve_top, settle},
     };
     use managym::state::game_object::Target;
 
     let mut s = five_color_setup(&["Reckless Rage", "Gray Ogre", "Hill Giant"]);
     let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let rage = find_owned_card(&s, 0, "Reckless Rage");
-    let _ = (can_cast(&s, rage), now);
     let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
     s.game_mut().scenario_refresh_priority().unwrap();
     cast(&mut s, "Reckless Rage");
