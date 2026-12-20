@@ -3952,7 +3952,7 @@ fn gingerbrute_stays_blocked_when_evasion_is_activated_after_the_block() {
     assert_eq!(combat.attacker_to_blockers[&brute], vec![ogre]);
 }
 
-/// CR 715.4, 715.5: Battle Display destroys the artifact and exiles its card
+/// CR 715.4: Battle Display destroys the artifact and exiles its card
 /// on resolution; the creature is then castable from exile.
 #[test]
 fn embereth_shieldbreaker_battle_display_destroys_an_artifact_then_the_creature_casts_from_exile() {

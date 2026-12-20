@@ -856,7 +856,12 @@
               "effect": "ForPlayer",
               "player": "EachPlayer",
               "effects": [
-                {"effect": "Move", "what": {"Zone": "Graveyard"}, "to": "Exile", "linked": "WithSource"}
+                {
+                  "effect": "Move",
+                  "what": {"Zone": "Graveyard"},
+                  "to": "Exile",
+                  "linked": "WithSource"
+                }
               ]
             },
             {"effect": "AddMana", "mana": "{R}{R}{R}"}

@@ -264,7 +264,7 @@ impl Game {
         )
     }
 
-    /// The player protecting this battle (CR 310.8a). Gaining control of a
+    /// The player protecting this battle (CR 310.8). Gaining control of a
     /// battle you protect makes you its controller and protector at once, so
     /// the state-based action picks a new one (CR 704.5w); a two-seat game
     /// leaves only the controller's opponent.

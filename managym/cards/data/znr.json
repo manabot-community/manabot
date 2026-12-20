@@ -73,7 +73,7 @@
   },
   {
     "key": "znr.brightclimb_pathway",
-    "scryfall_id": "1c773f3a-50dc-447c-b2db-e122168732e9",
+    "scryfall_id": "d24c3d51-795d-4c01-a34a-3280fccd2d78",
     "name": "Brightclimb Pathway",
     "types": ["Land"],
     "mana_abilities": [{"mana": "{W}"}],

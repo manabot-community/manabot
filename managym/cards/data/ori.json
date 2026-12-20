@@ -390,7 +390,7 @@
   },
   {
     "key": "ori.kytheon_hero_of_akros",
-    "scryfall_id": "249cfc69-062a-43d4-9f09-7a8ba976f899",
+    "scryfall_id": "58c39df6-b237-40d1-bdcb-2fe5d05392a9",
     "name": "Kytheon, Hero of Akros",
     "mana_cost": "{W}",
     "supertypes": ["Legendary"],
@@ -478,7 +478,11 @@
           "effects": [
             {
               "effect": "TargetClause",
-              "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 1, "max": 1},
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
               "effects": [
                 {
                   "effect": "ApplyContinuous",

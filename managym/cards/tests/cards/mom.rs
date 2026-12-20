@@ -1142,7 +1142,7 @@ mod invasion_of_gobakhan {
         assert_eq!(counters_of(&s, siege, CounterKind::Defense), 3);
     }
 
-    /// CR 310.8a, 506.3d: its controller attacks it; the protector is the
+    /// CR 310.8, 506.3d: its controller attacks it; the protector is the
     /// defending player. Combat damage removes defense counters (CR 120.3h).
     #[test]
     fn combat_damage_removes_defense_counters() {
@@ -1161,7 +1161,7 @@ mod invasion_of_gobakhan {
         assert_eq!(counters_of(&s, siege, CounterKind::Defense), 1);
     }
 
-    /// A defeated Siege (CR 310.11b): exiled, then offered cast transformed.
+    /// A defeated Siege (CR 310.11): exiled, then offered cast transformed.
     fn defeated_siege_offer() -> crate::support::game::Scenario {
         let mut s = combat_priority_setup(&[SIEGE, "Serra Angel"]);
         let siege_object = enter_and_settle(&mut s, SIEGE);
@@ -1183,7 +1183,7 @@ mod invasion_of_gobakhan {
         s
     }
 
-    /// CR 310.11b, 704.5v: the last counter's trigger exiles the Siege and
+    /// CR 310.11, 704.5v: the last counter's trigger exiles the Siege and
     /// the controller may cast it transformed without paying; it enters as
     /// Lightshield Array.
     #[test]
