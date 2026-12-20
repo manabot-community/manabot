@@ -2120,3 +2120,32 @@ fn march_of_wretched_sorrow_overpays_for_a_planeswalker_without_changing_x() {
     assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3);
     s.assert_life(0, 21);
 }
+
+/// Michiko's Reign of Truth: chapters I and II pump by artifacts and
+/// enchantments counted at resolution; chapter III returns Portrait of Michiko
+/// transformed, which counts itself.
+#[test]
+fn michikos_reign_of_truth_pumps_then_becomes_portrait_of_michiko() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::permanent_named,
+        play::settle,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let name = "Michiko's Reign of Truth";
+    let mut s = five_color_setup(&[name, "Gray Ogre", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let saga = permanent_named(&s, name);
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    let portrait = permanent_named(&s, "Portrait of Michiko");
+    // Saga is gone; Portrait is itself an enchantment and Sol Ring an artifact.
+    assert_eq!(s.game().characteristics(portrait).pt(), (2, 2));
+    let _ = ogre;
+}

@@ -5896,3 +5896,26 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
         assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
     }
 }
+
+/// Bridgeworks Battle: +2/+2 then fight; with no opposing target it only pumps,
+/// and the back face enters tapped unless 3 life is paid.
+#[test]
+fn bridgeworks_battle_pumps_and_fights_an_opposing_creature() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Bridgeworks Battle", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs_card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Bridgeworks Battle");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (4, 4));
+    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
+}

@@ -1,5 +1,59 @@
 [
   {
+    "key": "fic.hildibrand_manderville",
+    "scryfall_id": "60aed76e-2265-471d-8e41-1d8605603b78",
+    "name": "Hildibrand Manderville",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Detective"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "GrantPlay",
+              "what": {
+                "select": "Matching",
+                "of": "This",
+                "in_zone": "Graveyard",
+                "owned_by": "You"
+              },
+              "until": "ThroughYourNextTurn",
+              "terms": {"face": "AdventureOnly"}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"token": true, "card_type": "Creature"}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Gentleman's Rise",
+        "mana_cost": "{2}{B}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 1}],
+        "text_box": "Create a 2/2 black Zombie creature token. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Creature tokens you control get +1/+1.\nWhen Hildibrand Manderville dies, you may cast it from your graveyard as an Adventure until the end of your next turn."
+  },
+  {
     "key": "fic.the_destined_white_mage",
     "scryfall_id": "8b52f14c-e6b9-4ad0-8515-6644b201e2ea",
     "name": "The Destined White Mage",
