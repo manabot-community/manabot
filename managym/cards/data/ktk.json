@@ -31,6 +31,33 @@
     "text_box": "This land enters tapped.\nWhen this land enters, you gain 1 life.\n{T}: Add {B} or {R}."
   },
   {
+    "key": "ktk.bloodsoaked_champion",
+    "scryfall_id": "34bc9bb0-5ec1-400f-89e7-b450980a3391",
+    "name": "Bloodsoaked Champion",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{1}{B}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield"}]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "This creature can't block.\nRaid — {1}{B}: Return this card from your graveyard to the battlefield. Activate only if you attacked this turn."
+  },
+  {
     "key": "ktk.blossoming_sands",
     "scryfall_id": "a32a1c0b-f6ea-475a-aa01-3618ea7d8647",
     "name": "Blossoming Sands",

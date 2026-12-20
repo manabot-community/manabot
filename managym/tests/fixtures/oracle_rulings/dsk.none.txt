@@ -7,3 +7,4 @@ dsk.split_up
 dsk.thornspire_verge
 dsk.ghost_vacuum
 dsk.exorcise
+dsk.unstoppable_slasher

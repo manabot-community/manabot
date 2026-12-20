@@ -1331,6 +1331,153 @@ fn aftermath_analyst_returns_only_your_land_cards_tapped() {
         .is_empty());
 }
 
+mod axebane_ferox {
+    use super::*;
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_lands, plant_in_graveyard},
+        inspect::permanent,
+        play::cast_only,
+    };
+    use managym::{agent::action::ActionType, state::game_object::PermanentId};
+
+    fn resolve_ward(graveyard: &[&str]) -> (Scenario, PermanentId, Vec<ObjectId>) {
+        let mut s = five_color_unfunded_setup(&[
+            "Axebane Ferox",
+            "Lightning Strike",
+            "Bear Cub",
+            "Hill Giant",
+            "Dredger's Insight",
+        ]);
+        let ferox = s.force_permanent_on_battlefield(0, "Axebane Ferox");
+        s.force_permanent_on_battlefield(1, "Dredger's Insight");
+        force_lands(&mut s, 1, "Mountain", 4);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Lightning Strike");
+        let cards = graveyard
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 1, name))
+            .collect();
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        s.choose_target_named("Axebane Ferox");
+        s.pass_priority();
+        s.pass_priority();
+        (s, ferox, cards)
+    }
+
+    #[test]
+    fn insufficient_evidence_counters_without_asking() {
+        let (mut s, ferox, _) = resolve_ward(&["Bear Cub"]);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ferox).damage, 0);
+    }
+
+    #[test]
+    fn declining_ward_counters_the_spell() {
+        let (mut s, ferox, cards) = resolve_ward(&["Hill Giant"]);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&s, ferox).damage, 0);
+    }
+
+    #[test]
+    fn evidence_rejects_reserved_and_opponents_cards_after_many_picks() {
+        let mut graveyard = ["Island", "Forest", "Swamp", "Plains"]
+            .into_iter()
+            .flat_map(|land| [land; 16])
+            .collect::<Vec<_>>();
+        graveyard.extend(["Bear Cub", "Hill Giant"]);
+        let (mut s, _, cards) = resolve_ward(&graveyard);
+        let opponent = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        // Identical lands share one offer. Reserve the actual representative each time.
+        for _ in 0..64 {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if cards[..64].contains(object)),
+            );
+        }
+        select_card(&mut s, cards[64]);
+        for object in [cards[0], cards[64], opponent] {
+            let mut game = s.game().clone();
+            let actions = &mut game.action_space_mut().unwrap().actions;
+            let index = actions.len();
+            actions.push(Action::SelectCard {
+                player: PlayerId(1),
+                object,
+            });
+            assert_eq!(
+                game.step(index).unwrap_err().0,
+                "object cannot pay this cost"
+            );
+        }
+        select_card(&mut s, cards[65]);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        assert!(cards
+            .iter()
+            .all(|&card| zone_of(&s, card) == Some(ZoneType::Exile)));
+        assert_eq!(zone_of(&s, opponent), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn evidence_preserves_order_and_allows_extra_cards_after_four() {
+        let (mut s, _, cards) = resolve_ward(&["Bear Cub", "Hill Giant", "Island"]);
+        let check = |s: &Scenario, remaining: &[ObjectId], can_finish: bool| {
+            let actions = &s.action_space().actions;
+            let picks = actions.iter().filter_map(|action| match action {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            });
+            assert_eq!(picks.collect::<Vec<_>>(), remaining);
+            assert_eq!(
+                actions.iter().any(|a| matches!(a, Action::PayCost { .. })),
+                can_finish
+            );
+        };
+        check(&s, &cards, false);
+        select_card(&mut s, cards[1]);
+        check(&s, &[cards[0], cards[2]], true);
+        select_card(&mut s, cards[0]);
+        check(&s, &cards[2..], true);
+        select_card(&mut s, cards[2]);
+        check(&s, &[], true);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        for card in cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
+    /// CR 701.59a: the cards leave together, so Dredger's Insight triggers once.
+    #[test]
+    fn collecting_four_mana_value_exiles_together_and_lets_the_spell_resolve() {
+        for graveyard in [&["Hill Giant"][..], &["Bear Cub", "Bear Cub"]] {
+            let (mut s, ferox, cards) = resolve_ward(graveyard);
+            let life = s.life(1);
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            for &card in &cards {
+                select_card(&mut s, card);
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            }
+            let prompt = s.game().decision_context(PlayerId(1)).unwrap();
+            assert!(
+                prompt.instruction.contains("exiled together")
+                    && !prompt.instruction.contains("Submitted costs remain"),
+                "{}",
+                prompt.instruction
+            );
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            for &card in &cards {
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            }
+            settle(&mut s);
+            assert_eq!(permanent(&s, ferox).damage, 3);
+            assert_eq!(s.life(1), life + 1);
+        }
+    }
+}
+
 #[test]
 fn cryptic_coat_cloaks_the_top_card_and_attaches_to_it() {
     use crate::support::{

@@ -1,1 +1,2 @@
 scg.sliver_overlord
+scg.carrion_feeder
