@@ -1837,6 +1837,61 @@ fn harnfel_unplayed_cards_stay_exiled_and_unplayable_next_turn() {
     }
 }
 
+/// Harnfel: an exiled land is playable only while its controller still has a
+/// land drop (CR 305.2), and the exiled cards stay playable after Harnfel
+/// leaves the battlefield.
+#[test]
+fn harnfel_exiled_land_respects_the_land_drop_and_outlives_harnfel() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, pin_library_top},
+        inspect::{can_cast, now},
+        play::{activate, choose, resolve_top},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    for land_played_first in [true, false] {
+        let mut s = five_color_setup(&[
+            "Birgi, God of Storytelling",
+            "Forest",
+            "Plains",
+            "Hill Giant",
+            "Gray Ogre",
+        ]);
+        let harnfel = cast_back_face(&mut s, "Birgi, God of Storytelling", "4R");
+        if land_played_first {
+            let plains = force_new_card_in_hand(&mut s, 0, "Plains");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            choose(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == plains),
+            );
+        }
+        let top = pin_library_top(&mut s, 0, &["Forest", "Hill Giant"]);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        activate(&mut s, harnfel, 0);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "RRRRRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !crate::support::inspect::stack_text(&s).is_empty() {
+            resolve_top(&mut s);
+            settle(&mut s);
+        }
+        let harnfel_object = s.game().state.permanents[harnfel].as_ref().expect("permanent").object;
+        let _ = move_card(&mut s, harnfel_object, ZoneType::Graveyard);
+        settle(&mut s);
+        let forest = now(&s, top[0]);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == forest));
+        assert_eq!(offered, !land_played_first);
+        s.set_player_mana_pool(0, "WWWR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, now(&s, top[1])), "Harnfel left; the exile stays playable");
+    }
+}
+
 /// Tibalt's −8 adds {R}{R}{R} even when every graveyard is already empty.
 #[test]
 fn tibalt_minus_eight_adds_mana_with_no_cards_to_exile() {
