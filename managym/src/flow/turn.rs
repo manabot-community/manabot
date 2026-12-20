@@ -605,8 +605,37 @@ pub struct TurnCasts {
     /// "the first spell you've cast this game"), set as each turn ends.
     #[serde(skip_serializing_if = "no_flags")]
     pub cast_in_earlier_turn: [bool; 2],
+    /// Every spell name each seat has cast this game with how often, capped
+    /// at two (CR 601.2i; "another spell named ..." needs only none, one or
+    /// more). A copy was never cast (CR 707.10) and a face-down spell has no
+    /// name (CR 708.2), so neither is recorded. Sorted by name.
+    #[serde(skip_serializing_if = "no_names")]
+    pub names_cast: [Vec<(Box<str>, u8)>; 2],
     #[serde(flatten)]
     pub previous: Option<Arc<CompletedTurn>>,
+}
+
+fn no_names(names: &[Vec<(Box<str>, u8)>; 2]) -> bool {
+    names.iter().all(Vec::is_empty)
+}
+
+impl TurnCasts {
+    /// Note that `seat` cast a spell named `name`.
+    pub fn record_name(&mut self, seat: PlayerId, name: &str) {
+        let names = &mut self.names_cast[seat.0];
+        match names.binary_search_by(|(known, _)| (**known).cmp(name)) {
+            Ok(at) => names[at].1 = (names[at].1 + 1).min(2),
+            Err(at) => names.insert(at, (name.into(), 1)),
+        }
+    }
+
+    /// How many spells named `name` `seat` has cast this game, at most two.
+    pub fn times_cast_named(&self, seat: PlayerId, name: &str) -> u8 {
+        let names = &self.names_cast[seat.0];
+        names
+            .binary_search_by(|(known, _)| (**known).cmp(name))
+            .map_or(0, |at| names[at].1)
+    }
 }
 
 fn no_flags(flags: &[bool; 2]) -> bool {

@@ -1256,6 +1256,12 @@ pub enum Condition {
     /// other than the resolving spell. A copy of a spell was never cast (CR
     /// 707.10), so for a copy the original counts.
     CastAnotherThisTurn(CardPredicate),
+    /// "if you've cast another spell named X this game" (CR 601.2i, 201.5b):
+    /// a spell with that name other than the resolving one, cast by the
+    /// controller in any turn. A copy was never cast (CR 707.10).
+    CastAnotherNamedThisGame {
+        name: Box<str>,
+    },
     /// "if you've done all four this turn": waterbent, earthbent, firebent
     /// and airbent.
     BentAllFourThisTurn,
@@ -2001,6 +2007,7 @@ impl Condition {
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn { .. }
             | Self::CastAnotherThisTurn(_)
+            | Self::CastAnotherNamedThisGame { .. }
             | Self::FirstSpellOfGame
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
@@ -2056,6 +2063,7 @@ impl Condition {
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
             | Self::PutCounterOnSourceThisTurn { .. }
+            | Self::CastAnotherNamedThisGame { .. }
             | Self::SourceMatches(_) => Needs::SOURCE,
             Self::CastAnotherThisTurn(predicate) => {
                 Needs::SOURCE.union(Needs::predicate(predicate))

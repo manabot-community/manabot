@@ -2448,7 +2448,18 @@ impl TrackedState {
             PlayerHistoryFact::SpellsCast,
             HistoryTurn::ThisTurn,
         ));
-        self.state.turn.casts_mut().this_turn[player.0].push(cast);
+        let name = (cast.profile != crate::state::card::SpellProfile::FaceDown).then(|| {
+            let (definition, printing) = self.state.source_base(cast.object);
+            crate::cards::content_pack::default_content_pack()
+                .recorded_spell(definition, printing, cast.profile)
+                .name
+                .clone()
+        });
+        let casts = self.state.turn.casts_mut();
+        casts.this_turn[player.0].push(cast);
+        if let Some(name) = name {
+            casts.record_name(player, &name);
+        }
     }
 
     /// `object` was declared as an attacker this turn and this combat.

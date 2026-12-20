@@ -3295,6 +3295,18 @@ impl Game {
                         .first()
                         .map_or(true, |cast| Some(cast.object) == source)
             }
+            Condition::CastAnotherNamedThisGame { name } => {
+                let casts = &self.state.turn.casts;
+                let own = source.is_some_and(|source| {
+                    casts.this_turn[controller.0].iter().any(|cast| {
+                        cast.object == source
+                            && cast.profile != SpellProfile::FaceDown
+                            && self.recorded_spell_printing(cast.object, cast.profile).name
+                                == **name
+                    })
+                });
+                casts.times_cast_named(controller, name) > u8::from(own)
+            }
             Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
                 [controller.0]
                 .iter()

@@ -210,6 +210,17 @@ pub(super) fn player_programs(
         turn.casts.cast_in_earlier_turn[seat.0],
         TextTerm::CastInEarlierTurn,
     );
+    // CR 601.2i: "another spell named X" asks the whole game's casts. A name
+    // with no catalog row (an inset Adventure half) has no token to show.
+    let pack = crate::cards::content_pack::default_content_pack();
+    for (name, _) in &turn.casts.names_cast[seat.0] {
+        if let Some(definition) = pack.definition_id(name) {
+            programs.push(vec![
+                TextTerm::CastNamed.word(),
+                (TokenKind::DefinitionRef as u16, definition.0 as i32),
+            ]);
+        }
+    }
     let extra_turns = turn
         .extra_turns
         .iter()

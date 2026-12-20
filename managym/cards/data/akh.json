@@ -9,6 +9,30 @@
     "text_box": "If an effect would create one or more tokens under your control, it creates twice that many of those tokens instead."
   },
   {
+    "key": "akh.approach_of_the_second_sun",
+    "scryfall_id": "fdf59a6e-7708-45a1-884d-d12e9f7b9ed9",
+    "name": "Approach of the Second Sun",
+    "mana_cost": "{6}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {
+          "AllOf": [
+            {"if": "CastFrom", "zone": "Hand", "owner": "You"},
+            {"if": "CastAnotherNamedThisGame", "name": "Approach of the Second Sun"}
+          ]
+        },
+        "then": ["WinGame"],
+        "otherwise": [
+          {"effect": "Move", "library_end": {"FromTop": 7}, "what": "This", "to": "Library"},
+          {"effect": "GainLife", "amount": 7}
+        ]
+      }
+    ],
+    "text_box": "If this spell was cast from your hand and you've cast another spell named Approach of the Second Sun this game, you win the game. Otherwise, put Approach of the Second Sun into its owner's library seventh from the top and you gain 7 life."
+  },
+  {
     "key": "akh.cascading_cataracts",
     "scryfall_id": "778739db-4431-4e58-91de-d2619aeef3ce",
     "name": "Cascading Cataracts",
