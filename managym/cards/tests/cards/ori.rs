@@ -1807,3 +1807,34 @@ fn gideon_battle_forged_zero_becomes_a_creature_planeswalker() {
     assert_eq!((c.power, c.toughness), (4, 4));
     assert!(keywords(&s, gideon).has(Keyword::Indestructible));
 }
+
+/// Ruling 2015-07-13: if Gideon is gone before the creature's controller's next
+/// combat, the creature is no longer required to attack.
+#[test]
+fn gideon_battle_forged_plus_two_binds_nothing_once_gideon_is_gone() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        inspect::permanent_named,
+        play::{activate, attack_requirements, resolve_top},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = kytheon_attacks_with(2);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    let gideon = permanent_named(&s, GIDEON);
+    activate(&mut s, gideon, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    set_counters(&mut s, gideon, CounterKind::Loyalty, 0);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let (forced, _) = attack_requirements(&mut s);
+    assert!(forced.is_empty());
+}
