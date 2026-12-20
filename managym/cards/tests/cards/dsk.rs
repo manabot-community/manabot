@@ -3093,6 +3093,36 @@ fn unidentified_hovership_exiles_a_small_creature_and_its_owner_manifests_dread_
     assert_eq!(s.zone_size(1, ZoneType::Battlefield), 1, "manifested dread");
 }
 
+/// Hovership's enters trigger targets a creature with toughness 5 or less: a
+/// creature with toughness 6 or more is not a legal target.
+#[test]
+fn unidentified_hovership_cannot_target_a_creature_with_toughness_six_or_more() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, pass_until, spend_colorless};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, target::Target},
+    };
+
+    let mut s = five_color_setup(&["Unidentified Hovership", "Gray Ogre"]);
+    let big = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[big]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 4);
+    s.game_mut().state.permanents[small]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 3);
+    s.set_player_mana_pool(0, "1WW");
+    cast(&mut s, "Unidentified Hovership");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(!s.choose_target(Target::Permanent(big)), "toughness 6");
+    assert!(s.choose_target(Target::Permanent(small)), "toughness 5");
+}
+
 /// Oracle ruling (2024-09-20): when Hovership's enters trigger happens more
 /// than once (Gandalf the White, CR 603.2d) and exiles creatures of different
 /// owners, each owner manifests dread once when it leaves.

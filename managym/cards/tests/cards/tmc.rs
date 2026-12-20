@@ -86,5 +86,7 @@ fn roadkill_rodney_combat_damage_to_a_player_creates_a_mutagen_token() {
     settle(&mut s);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     assert_eq!(s.battlefield_permanents_named(0, "Mutagen Token").len(), 1);
-    assert!(s.battlefield_permanents_named(1, "Mutagen Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Mutagen Token")
+        .is_empty());
 }

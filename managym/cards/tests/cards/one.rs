@@ -1464,6 +1464,42 @@ fn skrelv_defector_mite_ability_stacks_toxic_and_restricts_blockers_by_chosen_co
     }
 }
 
+/// Skrelv's ability gives hexproof from the chosen color (CR 702.11d): an
+/// opponent's spell of that color cannot target the creature, a spell of
+/// another color still can.
+#[test]
+fn skrelv_defector_mite_grants_hexproof_only_from_the_chosen_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::offered_targets,
+        play::{activate, cast, choose_entry_value, pay_rest, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    for (spell, mana, targetable) in [("Lightning Bolt", "R", false), ("Swords to Plowshares", "W", true)] {
+        let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre", spell]);
+        s.advance_to_active_step(1, StepKind::Main);
+        let skrelv = s.force_permanent_on_battlefield(1, "Skrelv, Defector Mite");
+        clear_summoning_sickness(&mut s, skrelv);
+        let ally = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        activate(&mut s, skrelv, 0);
+        s.choose_target_named("Gray Ogre");
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        choose_entry_value(&mut s, "Red");
+        settle(&mut s);
+        s.pass_priority();
+        s.set_player_mana_pool(0, mana);
+        cast(&mut s, spell);
+        assert_eq!(
+            offered_targets(&s).contains(&Target::Permanent(ally)),
+            targetable,
+            "{spell}"
+        );
+    }
+}
+
 /// Toxic is an extra result of combat damage, not a replacement: a lifelinking
 /// creature given toxic by Skrelv still gains life from the same damage.
 #[test]
