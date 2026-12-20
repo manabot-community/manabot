@@ -116,7 +116,7 @@
         "scope": {
           "Matching": {
             "whose": {"controlled_by": "You"},
-            "predicate": {"in_combat": true, "card_type": "Creature"}
+            "predicate": {"attacking": true, "card_type": "Creature"}
           }
         },
         "modifications": [{"AddKeywords": ["double_strike"]}]

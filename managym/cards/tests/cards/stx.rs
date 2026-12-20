@@ -2593,6 +2593,28 @@ mod blade_historian {
         assert!(!keywords(&s, giant).has(Keyword::DoubleStrike));
     }
 
+    /// CR 506.4: a blocking creature is "in combat" but not "attacking", so
+    /// it does not gain double strike.
+    #[test]
+    fn blocking_creatures_you_control_do_not_have_double_strike() {
+        let mut s = five_color_setup(&["Blade Historian", "Gray Ogre", "Hill Giant"]);
+        let historian = s.force_permanent_on_battlefield(0, "Blade Historian");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        for p in [historian, ogre, giant] {
+            clear_summoning_sickness(&mut s, p);
+        }
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        s.advance_to_active_step(1, StepKind::DeclareBlockers);
+        s.declare_block();
+        assert!(
+            !keywords(&s, ogre).has(Keyword::DoubleStrike),
+            "blocking is not attacking"
+        );
+        assert!(!keywords(&s, giant).has(Keyword::DoubleStrike));
+    }
+
     /// CR 510.4: an attacker that already dealt first-strike damage and then
     /// loses double strike deals no regular combat damage.
     #[test]
