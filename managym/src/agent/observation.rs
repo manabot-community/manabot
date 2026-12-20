@@ -26,8 +26,8 @@ use crate::{
     state::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{
-            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, RedirectTarget, ReplacementEffect,
-            Restriction,
+            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, RedirectTarget,
+            ReplacementEffect, Restriction,
         },
         effect::{
             Affected, ContinuousEffect, CopyEffect, CopyException, MaxHandSize, Modification,

@@ -359,8 +359,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             binding::ZoneSelection,
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
-                DamageTransform, EntryCopyScope, RedirectTarget, EntryScope, EntryUnless, GraveyardMover, Keywords,
-                LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient,
+                DamageTransform, EntryCopyScope, EntryScope, EntryUnless, GraveyardMover, Keywords,
+                LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient, RedirectTarget,
                 ReplacementEffect, ReplacementZone, Restriction, SacrificeCost, SpellProfile,
                 StateBasedAction, StaticAbility, StaticScope, TapCost, TransformAction,
                 ValueChoiceKind,

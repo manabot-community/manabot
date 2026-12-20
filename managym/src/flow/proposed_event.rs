@@ -6099,11 +6099,9 @@ impl Game {
                     }
                 }
                 DamageTransform::RedirectNext { amount: shield, to } => {
-                    if let (true, Some(dest), Some(timestamp)) = (
-                        *amount > 0,
-                        self.redirect_destination(*to),
-                        identity.effect,
-                    ) {
+                    if let (true, Some(dest), Some(timestamp)) =
+                        (*amount > 0, self.redirect_destination(*to), identity.effect)
+                    {
                         let moved = (*shield).min(*amount as u32);
                         self.state.effects.deplete_redirection(timestamp, moved);
                         if moved as i32 == *amount {

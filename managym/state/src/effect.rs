@@ -23,8 +23,8 @@ use super::{
     ability::{Ability, DamageKind, EffectValue},
     card::{
         AbilityRating, ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType,
-        DamageSource, DamageTransform, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
-        StaticAbility,
+        DamageSource, DamageTransform, Keywords, PrintedCharacteristics, ReplacementEffect,
+        Restriction, StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, Timestamp},
@@ -1721,10 +1721,10 @@ impl EffectRecords {
         }
         self.retain(|record| {
             !matches!(&record.modification, Modification::Replacement(effect)
-                if record.timestamp == timestamp
-                    && matches!(&**effect, ReplacementEffect::ModifyDamage {
-                        transform: DamageTransform::RedirectNext { amount: 0, .. }, ..
-                    }))
+            if record.timestamp == timestamp
+                && matches!(&**effect, ReplacementEffect::ModifyDamage {
+                    transform: DamageTransform::RedirectNext { amount: 0, .. }, ..
+                }))
         });
     }
 

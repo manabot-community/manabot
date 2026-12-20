@@ -1225,7 +1225,10 @@ pub enum DamageTransform {
     /// survives "damage can't be prevented" (CR 615.12), spends only the
     /// damage it moves, and fails closed while `to` isn't a damageable
     /// permanent (CR 120.1a, 400.7).
-    RedirectNext { amount: u32, to: RedirectTarget },
+    RedirectNext {
+        amount: u32,
+        to: RedirectTarget,
+    },
 }
 
 /// Where a depleting redirection sends damage (CR 614.9).

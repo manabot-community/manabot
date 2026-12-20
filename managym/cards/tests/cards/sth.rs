@@ -551,7 +551,9 @@ mod nomads_en_kor {
 
     /// Nomads en-Kor and Wall of Tears (0/4) in play; the shield is armed
     /// at `to` and Shock then hits Nomads.
-    fn shocked(arm: impl Fn(PermanentId, PermanentId) -> Vec<PermanentId>) -> (Scenario, PermanentId, PermanentId) {
+    fn shocked(
+        arm: impl Fn(PermanentId, PermanentId) -> Vec<PermanentId>,
+    ) -> (Scenario, PermanentId, PermanentId) {
         let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Shock", "Shock"]);
         enter_and_settle(&mut s, "Nomads en-Kor");
         enter_and_settle(&mut s, "Wall of Tears");
