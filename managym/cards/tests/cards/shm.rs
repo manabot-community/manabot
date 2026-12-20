@@ -1216,7 +1216,11 @@ fn sunken_ruins_chain_through_a_second_ruins() {
     };
     use managym::state::player::ManaPayment;
 
-    for (extra, expected) in [(Some("Swamp"), true), (Some("Mountain"), false), (None, false)] {
+    for (extra, expected) in [
+        (Some("Swamp"), true),
+        (Some("Mountain"), false),
+        (None, false),
+    ] {
         let mut s = five_color_unfunded_setup(&["Sunken Ruins", "Sunken Ruins", "Phyrexian Arena"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
         s.force_permanent_on_battlefield(0, "Sunken Ruins");

@@ -286,7 +286,10 @@ fn gemstone_mine_with_doubling_season_enters_with_six_counters() {
         assert_eq!(counters_of(&s, mine, CounterKind::Mining), left);
         untap(&mut s, mine);
     }
-    assert!(s.game().state.permanents[mine].is_some(), "still on the battlefield");
+    assert!(
+        s.game().state.permanents[mine].is_some(),
+        "still on the battlefield"
+    );
 }
 
 /// Ruling 2004-10-04: counters removed by another effect do not sacrifice
