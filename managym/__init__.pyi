@@ -1237,6 +1237,7 @@ class Permanent:
     opponent_targeted_this_turn: bool
     once_each_turn_used: int
     granted_firebending: int
+    toxic: int
     chosen: str | None
     temp_subtypes: List[str]
     # Counters other than +1/+1 by kind (stun, fire, double_strike, quest, finality, conqueror, lore, minus_one_minus_one, age, ice, ...).

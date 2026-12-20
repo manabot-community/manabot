@@ -96,6 +96,8 @@ pub struct PermanentData {
     pub loyalty_activated_this_turn: bool,
     /// Firebending granted until end of turn, summed over grants.
     pub granted_firebending: i32,
+    /// Total toxic value (CR 702.164b), effective after layers; zero without Toxic.
+    pub toxic: u32,
     pub temp_subtypes: Vec<String>,
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.

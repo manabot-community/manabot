@@ -1155,6 +1155,9 @@ pub(super) struct WirePermanentData {
     /// Firebending granted until end of turn, summed over grants.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: i32,
+    /// Total toxic value (CR 702.164b).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub toxic: u32,
     pub temp_subtypes: Vec<String>,
     /// Effective keywords after layered grants and removals. The battlefield
     /// card entry reads the same layered view.
@@ -1429,6 +1432,7 @@ impl From<WirePermanentData> for PermanentData {
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
             granted_firebending: w.granted_firebending,
+            toxic: w.toxic,
             temp_subtypes: w.temp_subtypes,
             counters: w.counters,
             counters_put_this_turn: w.counters_put_this_turn,
@@ -1550,6 +1554,7 @@ impl Serialize for PermanentData {
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
             granted_firebending: self.granted_firebending,
+            toxic: self.toxic,
             temp_subtypes: self.temp_subtypes.clone(),
             counters: self.counters.clone(),
             counters_put_this_turn: self.counters_put_this_turn.clone(),

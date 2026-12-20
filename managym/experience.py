@@ -533,6 +533,7 @@ class LegacyPermanentView(ProtocolModel):
     )
     once_each_turn_used: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     granted_firebending: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    toxic: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     name: str | None

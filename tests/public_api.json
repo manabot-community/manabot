@@ -2994,6 +2994,9 @@
           "timestamp": {
             "kind": "attribute"
           },
+          "toxic": {
+            "kind": "attribute"
+          },
           "transforms": {
             "kind": "attribute"
           },

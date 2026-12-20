@@ -968,6 +968,20 @@ impl Projection<'_> {
                 number(view.firebending.into()),
             ));
         }
+        let printed_toxic: u32 = printed_abilities.map_or(0, |face| {
+            face.statics
+                .iter()
+                .map(|ability| match ability {
+                    StaticAbility::Toxic(n) => u32::from(*n),
+                    _ => 0,
+                })
+                .sum()
+        });
+        let toxic = view.toxic_value().max(0) as u32;
+        if toxic != printed_toxic {
+            let n = u8::try_from(toxic).unwrap_or(u8::MAX);
+            programs.push(program(&StaticAbility::Toxic(n))?);
+        }
         if self.game.cant_be_blocked(permanent) {
             programs.push(program(&Restriction::CantBeBlocked)?);
         }

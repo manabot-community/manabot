@@ -502,6 +502,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
+    register_rules(out, &StaticAbility::Toxic(1));
     register_rules(out, &StaticAbility::FlashWithCleanupSacrifice);
     register_rules(out, &StaticAbility::GraveyardCardsHaveScavenge);
     register_rules(

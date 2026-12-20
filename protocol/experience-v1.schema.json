@@ -1552,6 +1552,12 @@
         "toughness": {
           "$ref": "#/$defs/RequiredNullable5"
         },
+        "toxic": {
+          "description": "Total toxic value (CR 702.164b).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "transforms": {
           "type": "integer",
           "format": "uint32",

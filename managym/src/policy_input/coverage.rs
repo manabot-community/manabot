@@ -360,6 +360,7 @@ coverage!(PERMANENT, PermanentData {
     once_each_turn_used => Derived("UsedAbility and AbilityTriggered programs"),
     loyalty_activated_this_turn => Term(TextTerm::LoyaltyActivatedThisTurn),
     granted_firebending => Term(TextTerm::GrantedFirebending),
+    toxic => Program,
     temp_subtypes => Term(TextTerm::EffectiveSubtypes),
     counters => Program,
     counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),

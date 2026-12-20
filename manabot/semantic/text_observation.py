@@ -1615,6 +1615,8 @@ class _Renderer:
                 optional += (
                     f"; firebending {permanent.granted_firebending} until end of turn"
                 )
+            if permanent.toxic:
+                optional += f"; toxic {permanent.toxic}"
             if keywords := _keywords(characteristics.keywords):
                 optional += f"; effective keywords {keywords}"
             optional += self._characteristics(permanent)

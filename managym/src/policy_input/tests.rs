@@ -12278,6 +12278,83 @@ fn winter_orb_untap_choice_reports_the_untap_limit_stage() {
     }
 }
 
+/// Toxic (CR 702.164b) projects its effective total to the observation and,
+/// when it differs from the printed total, to the input: stacked grants sum,
+/// and a re-grant after losing all abilities survives the loss.
+#[test]
+fn effective_toxic_reaches_the_observation_and_the_input() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Skrelv, Defector Mite"]);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let skrelv = game
+        .scenario_force_battlefield(player, "Skrelv, Defector Mite", true)
+        .unwrap();
+    // Tapped, so Skrelv's activation is not on offer.
+    game.state.permanents[skrelv].as_mut().unwrap().tapped = true;
+    game.scenario_refresh_priority().unwrap();
+    let ogre_ref = game.permanent_object(ogre).unwrap();
+    let skrelv_ref = game.permanent_object(skrelv).unwrap();
+    let toxic = |game: &Game, name: &str| {
+        let obs = crate::agent::observation::Observation::new(game, &[]);
+        obs.agent_permanents
+            .iter()
+            .chain(&obs.opponent_permanents)
+            .find(|p| p.characteristics.name == name)
+            .unwrap()
+            .toxic
+    };
+    let has_toxic_program = |game: &Game, n: u8, card_frames: bool| {
+        let want = program(&StaticAbility::Toxic(n)).unwrap();
+        admitted_input(game, card_frames)
+            .nodes
+            .iter()
+            .any(|node| node.programs.contains(&want))
+    };
+    let grant = |game: &mut Game, target| {
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Object(target)],
+            Modification::GrantStatic(Box::new(StaticAbility::Toxic(1))),
+            EffectDuration::EndOfTurn,
+        );
+    };
+
+    // Printed Toxic 1 is the baseline: observed, but not repeated in the input.
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 1);
+    assert_eq!(toxic(&game, "Gray Ogre"), 0);
+    for card_frames in [false, true] {
+        assert!(!has_toxic_program(&game, 1, card_frames));
+    }
+
+    // Two grants stack on a creature without Toxic; one on Skrelv makes 2.
+    grant(&mut game, ogre_ref);
+    grant(&mut game, ogre_ref);
+    grant(&mut game, skrelv_ref);
+    assert_eq!(toxic(&game, "Gray Ogre"), 2);
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 2);
+    for card_frames in [false, true] {
+        assert!(has_toxic_program(&game, 2, card_frames));
+    }
+
+    // Losing all abilities drops printed and earlier grants; a later grant stays.
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(skrelv_ref)],
+        Modification::LoseAllAbilities,
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 0);
+    grant(&mut game, skrelv_ref);
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 1);
+    for card_frames in [false, true] {
+        assert!(has_toxic_program(&game, 1, card_frames));
+    }
+}
+
 /// Sundering Titan asks once per basic land type; the Mountain and Forest
 /// prompts must differ in the input's ask text under both layouts.
 #[test]

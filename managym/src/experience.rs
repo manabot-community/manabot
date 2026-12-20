@@ -523,6 +523,9 @@ pub struct LegacyPermanentView {
     /// Firebending granted until end of turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: u32,
+    /// Total toxic value (CR 702.164b).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub toxic: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub temp_subtypes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
