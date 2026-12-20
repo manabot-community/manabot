@@ -654,6 +654,7 @@ fn crew_uses_one_board_before_any_selected_creature_taps() {
             }),
             condition: Some(Condition::not(Condition::SourceTapped)),
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::pump(1, 0)],
         }));
     assert_eq!(s.game().characteristics(ally).power, 2);

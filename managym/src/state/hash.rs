@@ -365,6 +365,11 @@ struct CanonicalMatchState<'a> {
     exile_links: &'a [crate::flow::trigger::ExileLink],
     #[serde(skip_serializing_if = "Option::is_none")]
     madness_fallbacks: &'a Option<Box<BTreeSet<ObjectId>>>,
+    #[serde(
+        serialize_with = "crate::state::game_object::exact",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    graveyard_static_entries: Vec<(ObjectId, &'a crate::state::game_object::Timestamp)>,
     /// Omitted when empty, keeping hashes of states without them unchanged.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -417,6 +422,7 @@ impl<'a> CanonicalMatchState<'a> {
             delayed_triggers,
             exile_links,
             madness_fallbacks,
+            graveyard_static_entries,
             object_counters,
             effects,
             cast_permissions,
@@ -507,6 +513,11 @@ impl<'a> CanonicalMatchState<'a> {
             delayed_triggers,
             exile_links,
             madness_fallbacks,
+            graveyard_static_entries: graveyard_static_entries
+                .iter()
+                .flat_map(|entries| entries.iter())
+                .map(|(&id, stamp)| (id, stamp))
+                .collect(),
             object_counters: object_counters
                 .iter()
                 .map(|(&id, counters)| (id, counters))

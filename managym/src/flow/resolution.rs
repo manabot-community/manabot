@@ -2018,6 +2018,26 @@ impl Game {
         });
     }
 
+    /// CR 702.152a: "Sacrifice it at the beginning of the next end step."
+    pub(super) fn schedule_blitz_sacrifice(&mut self, entered: ObjectId, controller: PlayerId) {
+        use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+        self.add_delayed_trigger(DelayedTrigger {
+            departed: None,
+            remembered: Vec::new(),
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
+            controller,
+            source_identity: AbilitySource::new(entered, Some(entered)),
+            effects: DelayedEffects::new(vec![Effect::sacrifice_this()]),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+            source_transforms: None,
+        });
+    }
+
     fn resolve_spell_object(
         &mut self,
         spell: SpellOnStack,
@@ -2033,7 +2053,12 @@ impl Game {
         let mut effects = program.main_effects();
         // CR 702.174b: the promised opponent gets the gift before the
         // spell's other effects.
-        if let Some(gift) = spell.announced_costs.gift_promised() {
+        // A permanent spell's gift is a trigger on entry instead.
+        if let Some(gift) = spell
+            .announced_costs
+            .gift_promised()
+            .filter(|_| !self.state[object].types.is_permanent())
+        {
             // CR 707.10: a copy gives the gift to the original's recipient.
             let player = if spell.gift_recipient == Some(spell.controller) {
                 PlayerSelector::You
@@ -3622,6 +3647,29 @@ impl Game {
                             };
                             *quality = SourceQuality::Color(*color);
                         }
+                        // CR 611.2c: the color named by a resolving ability is
+                        // fixed as the effect is created, so a later naming
+                        // never rewrites an earlier grant.
+                        StaticAbility::HexproofFrom(quality @ SourceQuality::ChosenColor) => {
+                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
+                            else {
+                                return None;
+                            };
+                            *quality = SourceQuality::Color(*color);
+                        }
+                        StaticAbility::BlockRestriction(
+                            crate::state::card::BlockRestriction::CantBeBlockedBy(predicate)
+                            | crate::state::card::BlockRestriction::CantBlock(predicate),
+                        ) if predicate.source_relation
+                            == Some(crate::state::predicate::SourceRelation::ChosenColor) =>
+                        {
+                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
+                            else {
+                                return None;
+                            };
+                            predicate.source_relation = None;
+                            predicate.colors_any = vec![*color];
+                        }
                         StaticAbility::CantBeTargetedBy {
                             quality: quality @ SourceQuality::Opponents,
                             ..
@@ -4757,6 +4805,7 @@ impl Game {
                                 && total_mv.is_none_or(|limit| {
                                     i32::from(self.object_mana_value(object)) <= limit
                                 })
+                                && !self.selection_refused(frame, object, effects)
                         })
                         .collect()
                 };
@@ -7375,7 +7424,18 @@ impl Game {
             }
             Effect::Simultaneously { effects } => {
                 let mut merged: Option<super::proposed_event::EventBatch> = None;
+                // A repeated instruction happens that many times within the one event.
+                let mut expanded: Vec<&Effect> = Vec::with_capacity(effects.len());
                 for effect in effects {
+                    match effect {
+                        Effect::Repeat { count, effect } => {
+                            let times = self.effect_value(count, frame).max(0);
+                            expanded.extend((0..times).map(|_| &**effect));
+                        }
+                        effect => expanded.push(effect),
+                    }
+                }
+                for effect in expanded {
                     let decision = self.execute_frame_effect(effect, frame);
                     debug_assert!(decision.is_none(), "a simultaneous instruction decided");
                     let Some(batch) = frame.batch.take() else {
@@ -7714,6 +7774,31 @@ impl Game {
             ObjectSelector::Attached => self.frame_attached_object(frame).filter(known),
             _ => self.select(what, frame).into_iter().next(),
         }
+    }
+
+    /// CR 101.2: a chosen permanent or card is never offered when the
+    /// selection's own `effects` would sacrifice it (CR 701.21a) or discard
+    /// it (CR 701.9a) and a restriction forbids that, so a refused choice
+    /// cannot count toward "for each one you didn't choose".
+    fn selection_refused(&self, frame: &EffectFrame, object: ObjectId, effects: &[Effect]) -> bool {
+        let names_selected =
+            |what: &ObjectSelector| *super::value::selector_base(what) == ObjectSelector::Selected;
+        effects.iter().any(|effect| match effect {
+            Effect::Simultaneously { effects } => self.selection_refused(frame, object, effects),
+            Effect::Sacrifice { what, .. } if names_selected(what) => {
+                self.state.permanent_of(object).is_some_and(|id| {
+                    !self.can_be_sacrificed(id)
+                        || self.state.permanents[id].as_ref().is_some_and(|permanent| {
+                            self.effect_sacrifice(frame, permanent).is_none()
+                        })
+                })
+            }
+            Effect::DiscardCards { what } if names_selected(what) => {
+                self.state.zones.zone_of(object) == Some(ZoneType::Hand)
+                    && self.discard_prohibited(object, DiscardCause::effect(frame))
+            }
+            _ => false,
+        })
     }
 
     fn matches_selection_predicate(
