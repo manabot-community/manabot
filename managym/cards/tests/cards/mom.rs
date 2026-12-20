@@ -1292,3 +1292,42 @@ fn chandra_hopes_beacon_plus_one_casts_an_adventure_half_of_an_exiled_creature_c
     settle(&mut s);
     assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
 }
+
+/// Chandra, Hope's Beacon: "Whenever you cast an instant or sorcery spell,
+/// copy it. ... This ability triggers only once each turn." The first Bolt of
+/// the turn is copied (6 damage); the second is not (3 more).
+#[test]
+fn chandra_hopes_beacon_copies_only_the_first_instant_or_sorcery_each_turn() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Chandra, Hope's Beacon");
+
+    for expected_life in [14, 11] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, expected_life);
+    }
+}
+
+/// Chandra, Hope's Beacon +2: "Add two mana in any combination of colors."
+#[test]
+fn chandra_hopes_beacon_plus_two_adds_two_mana() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon"]);
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Hope's Beacon");
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, chandra, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
