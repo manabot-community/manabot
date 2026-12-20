@@ -1290,6 +1290,29 @@ mod invasion_of_gobakhan {
         );
     }
 
+    /// CR 310.10: a battle that is also a creature can't block.
+    #[test]
+    fn an_animated_battle_cannot_block() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::effect::Modification;
+        let mut s = combat_priority_setup(&[SIEGE, "Gray Ogre"]);
+        let siege = s.force_permanent_on_battlefield(1, SIEGE);
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        until_end_of_turn(&mut s, siege, Modification::BecomeCreature);
+        assert!(s.game().characteristics(siege).is_creature());
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == attacker),
+        );
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        assert!(!s.action_space().actions.iter().any(
+            |a| matches!(a, Action::DeclareBlocker { blocker, .. } if *blocker == siege)
+        ));
+    }
+
     /// Lightshield Array puts a +1/+1 counter on each creature that attacked
     /// this turn, not on creatures that stayed home.
     #[test]
