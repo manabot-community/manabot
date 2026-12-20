@@ -1254,6 +1254,8 @@ fn fall_from_favor_with_an_illegal_target_never_enters_or_crowns() {
     let object = s.game().permanent_object(ogre).expect("ogre object");
     move_card(&mut s, object, ZoneType::Graveyard);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Fall from Favor").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Fall from Favor")
+        .is_empty());
     assert_eq!(s.game().state.monarch, None);
 }

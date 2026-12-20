@@ -372,4 +372,26 @@ mod pre_war_formalwear {
         );
         assert!(keywords(&s, ogre).has(Keyword::Vigilance));
     }
+
+    /// If the returned creature cannot be equipped (here: protection from
+    /// artifacts) it still returns, and the Equipment stays unattached.
+    #[test]
+    fn a_returned_creature_that_cannot_be_equipped_leaves_it_unattached() {
+        use managym::state::card::{CardType, SourceQuality, StaticAbility};
+        let mut s = five_color_setup(&["Pre-War Formalwear", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let object = crate::support::inspect::now(&s, ogre);
+        s.game_mut().state[object]
+            .statics
+            .push(StaticAbility::Protection(SourceQuality::CardType(
+                CardType::Artifact,
+            )));
+        enter_until_target(&mut s, "Pre-War Formalwear");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        let gear = s.battlefield_permanents_named(0, "Pre-War Formalwear")[0];
+        assert!(permanent(&s, gear).attached_to.is_none());
+        assert_eq!(observed(&s, ogre).power, 2);
+    }
 }

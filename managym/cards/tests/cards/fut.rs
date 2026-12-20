@@ -1344,8 +1344,8 @@ mod sword_of_the_meek {
             },
         );
         settle_answering_may(&mut s, true);
-        let sword = permanent_of(&s, crate::support::inspect::now(&s, sword))
-            .expect("sword returned");
+        let sword =
+            permanent_of(&s, crate::support::inspect::now(&s, sword)).expect("sword returned");
         assert_eq!(
             permanent(&s, sword).attached_object(),
             Some(permanent(&s, elves).object)

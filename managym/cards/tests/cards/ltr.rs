@@ -2440,3 +2440,29 @@ fn anduril_makes_the_spirits_attack_alongside_a_legendary_creature() {
         (6, 10)
     );
 }
+
+/// Andúril attached to an opposing creature (CR 303.4e: its controller stays
+/// you): when that creature attacks, you create the tapped Spirits, and they
+/// do not attack.
+#[test]
+fn anduril_on_an_opponents_creature_gives_its_controller_the_spirits() {
+    use crate::support::{game::clear_summoning_sickness, inspect::tapped, play::attack_with};
+    use managym::state::game_object::AttachmentTarget;
+    let mut s = five_color_setup(&["Andúril, Flame of the West", "Gray Ogre"]);
+    let host = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, host);
+    let anduril = s.force_permanent_on_battlefield(0, "Andúril, Flame of the West");
+    let host_object = s.game().permanent_object(host).expect("host object");
+    s.game_mut().state.permanents[anduril]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(host_object));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, host);
+    settle(&mut s);
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(spirits.len(), 2);
+    assert!(s.battlefield_permanents_named(1, "Spirit Token").is_empty());
+    assert!(spirits.iter().all(|&id| tapped(&s, id)));
+    assert_eq!(attacking_spirits(&s), 0);
+}

@@ -767,6 +767,34 @@ fn chained_to_the_rocks_needs_a_mountain_and_returns_the_creature_when_it_leaves
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
 
+/// Chained to the Rocks: when the enchanted Mountain changes controller the Aura
+/// no longer enchants a Mountain you control, goes to the graveyard as a
+/// state-based action, and the exiled creature returns.
+#[test]
+fn chained_to_the_rocks_falls_off_when_the_mountain_changes_controller() {
+    use crate::support::play::{enchant_with, settle};
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Chained to the Rocks", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    enchant_with(&mut s, "Chained to the Rocks", "W", mountain);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    let affected = s.game().affected_permanent(mountain).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        managym::state::effect::Modification::Control,
+        managym::state::effect::EffectDuration::EndOfTurn,
+    );
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Chained to the Rocks")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
 /// Chained to the Rocks: if the Aura leaves before its enters trigger resolves,
 /// the target creature is never exiled.
 #[test]

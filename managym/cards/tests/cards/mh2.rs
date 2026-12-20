@@ -3915,6 +3915,33 @@ fn barbed_spike_makes_and_equips_a_thopter() {
         .is_some());
 }
 
+/// Barbed Spike: destroyed before its enters trigger resolves, it still makes
+/// the Thopter, which stays unequipped.
+#[test]
+fn barbed_spike_destroyed_before_its_trigger_resolves_still_makes_a_thopter() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::permanent,
+        play::settle,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Barbed Spike"]);
+    s.set_player_mana_pool(0, "1W");
+    crate::support::play::cast(&mut s, "Barbed Spike");
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let spike = s.battlefield_permanents_named(0, "Barbed Spike")[0];
+    let object = permanent(&s, spike).object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    let [thopter] = s.battlefield_permanents_named(0, "Thopter Token")[..] else {
+        panic!("one Thopter");
+    };
+    assert_eq!(s.game().characteristics(thopter).pt(), (1, 1));
+    assert!(permanent(&s, thopter).attached_to.is_none());
+}
+
 /// Silverbluff Bridge is an indestructible artifact land that enters tapped
 /// and taps for {U} or {R}.
 #[test]

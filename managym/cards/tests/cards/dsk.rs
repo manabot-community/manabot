@@ -3109,7 +3109,7 @@ fn dissection_tools_sacrificing_the_equipped_creature_or_the_target() {
         inspect::{permanent, zone_of},
         play::{activate, select_card},
     };
-    use managym::state::{game_object::{AttachmentTarget, Target}};
+    use managym::state::game_object::{AttachmentTarget, Target};
 
     let setup = || {
         let mut s = five_color_setup(&["Dissection Tools", "Gray Ogre", "Hill Giant"]);

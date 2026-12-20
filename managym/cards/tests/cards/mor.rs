@@ -403,6 +403,24 @@ mod cloak_and_dagger {
         assert_eq!(observed(&s, rogue).power, 4);
     }
 
+    /// An opponent's Rogue entering still triggers the Equipment's controller,
+    /// and the Equipment stays under that controller while attached to it.
+    #[test]
+    fn an_opponents_rogue_triggers_attachment_and_the_gear_stays_yours() {
+        let mut s = five_color_setup(&["Cloak and Dagger", "Savvy Profiteer"]);
+        let gear = put_onto_battlefield(&mut s, 0, "Cloak and Dagger");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 1, "Savvy Profiteer");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle_answering_may(&mut s, true);
+        let rogue = s.battlefield_permanents_named(1, "Savvy Profiteer")[0];
+        assert_eq!(
+            permanent(&s, gear).attached_object(),
+            Some(permanent(&s, rogue).object)
+        );
+        assert_eq!(permanent(&s, gear).controller.0, 0);
+        assert!(keywords(&s, rogue).has(Keyword::Shroud));
+    }
+
     /// Declining keeps it unattached.
     #[test]
     fn declining_leaves_it_unattached() {

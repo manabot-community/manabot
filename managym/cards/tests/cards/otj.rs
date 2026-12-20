@@ -2358,7 +2358,11 @@ fn assimilation_aegis_copy_keeps_counters_and_the_same_permanent() {
     activate(&mut s, aegis, 0);
     assert!(s.choose_target(Target::Permanent(host)));
     settle(&mut s);
-    assert_eq!(observed(&s, host).power, 7, "printed 6 plus the host's counter");
+    assert_eq!(
+        observed(&s, host).power,
+        7,
+        "printed 6 plus the host's counter"
+    );
     assert_eq!(
         s.battlefield_permanents_named(0, "Hill Giant")[0],
         host,
