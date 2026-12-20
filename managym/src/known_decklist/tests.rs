@@ -1626,3 +1626,57 @@ fn shuffled_booster_pick_survives_sampling_without_changing_companion_eligibilit
         }
     }
 }
+
+/// CR 108.2: conjuring is public, so the opponent learns every conjured card
+/// exists. Admission subtracts them from the candidate deck without applying
+/// the four-copy limit or the companion condition to them.
+#[test]
+fn conjured_cards_are_known_to_the_opponent_and_exempt_from_deckbuilding_limits() {
+    let name = "Kaheera, the Orphanguard";
+    let mut game = game(&[("Forest", 30)], &[(name, 1)]);
+    let definition = default_content_pack().definition_id(name).unwrap();
+    let card = game.state.players[OWNER.0].sideboard[0];
+    game.state.players[OWNER.0].companion =
+        Some(crate::state::player::Companion { card, definition });
+    game.move_object(game.state.object_of(card), ZoneType::Hand);
+    game.remember_sideboard_card(OWNER, definition);
+
+    let mut cards: Vec<String> = [
+        "Black Lotus",
+        "Ancestral Recall",
+        "Time Walk",
+        "Timetwister",
+        "Mox Pearl",
+        "Mox Sapphire",
+        "Mox Jet",
+        "Mox Ruby",
+        "Mox Emerald",
+    ]
+    .map(String::from)
+    .into();
+    cards.extend(std::iter::repeat_n("Black Lotus".to_string(), 4));
+    game.run_frame(EffectFrame::new(
+        OWNER,
+        vec![Effect::Conjure {
+            cards: cards.clone(),
+        }],
+    ));
+    game.tick().unwrap();
+
+    let known = game.known_decklist(VIEWER).unwrap();
+    let conjured = |name: &str| cards.iter().filter(|c| *c == name).count();
+    assert_eq!(
+        known.known_main.get("Black Lotus"),
+        Some(&conjured("Black Lotus"))
+    );
+    for power in ["Ancestral Recall", "Time Walk", "Mox Jet"] {
+        assert_eq!(known.known_main.get(power), Some(&1), "{power}");
+    }
+
+    let mut main = counts(&[("Forest", 30)]);
+    for card in &cards {
+        *main.entry(card.clone()).or_default() += 1;
+    }
+    let deck = Deck::new(main, counts(&[(name, 1)]));
+    known.admit(&game, &deck).unwrap();
+}
