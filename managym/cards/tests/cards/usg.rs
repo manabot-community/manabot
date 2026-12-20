@@ -1245,3 +1245,18 @@ mod exhume_tests {
         );
     }
 }
+
+/// CR 605.3a: Serra's Sanctum adds {W} for each enchantment its controller
+/// controls (opponents' enchantments do not count).
+#[test]
+fn serras_sanctum_counts_only_your_enchantments() {
+    let mut s = five_color_setup(&["Serra's Sanctum", "Exploration"]);
+    let sanctum = s.force_permanent_on_battlefield(0, "Serra's Sanctum");
+    assert_eq!(tapped_for(&mut s, sanctum), Mana::default(), "none");
+
+    let mut s = five_color_setup(&["Serra's Sanctum", "Exploration"]);
+    let sanctum = s.force_permanent_on_battlefield(0, "Serra's Sanctum");
+    s.force_permanent_on_battlefield(0, "Exploration");
+    s.force_permanent_on_battlefield(1, "Exploration");
+    assert_eq!(tapped_for(&mut s, sanctum), Mana::parse("W"));
+}

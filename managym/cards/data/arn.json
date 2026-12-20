@@ -1,5 +1,38 @@
 [
   {
+    "key": "arn.city_of_brass",
+    "scryfall_id": "f4e32327-380d-471e-813b-4c27477787ce",
+    "name": "City of Brass",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever this land becomes tapped, it deals 1 damage to you.\n{T}: Add one mana of any color."
+  },
+  {
     "key": "arn.library_of_alexandria",
     "scryfall_id": "ee266113-34ce-4189-84e7-ee2c86a2722c",
     "name": "Library of Alexandria",

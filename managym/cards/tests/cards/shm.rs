@@ -1205,3 +1205,24 @@ mod woodfall_primus {
         assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
     }
 }
+
+/// CR 605.3c: Sunken Ruins's {U/B} filter must be paid by another source, and
+/// its two mana then pay a {B}{B} cost whichever color paid the fee.
+#[test]
+fn sunken_ruins_filters_hybrid_fee_into_two_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    use managym::state::player::ManaPayment;
+
+    for (basic, expected) in [("Swamp", true), ("Island", true), ("Mountain", false)] {
+        let mut s = five_color_unfunded_setup(&["Sunken Ruins", basic, "Timeline Culler"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Sunken Ruins");
+        let culler = move_to_hand(&mut s, "Timeline Culler");
+        assert_eq!(castable(&mut s, culler), false, "Ruins alone pays {{C}}");
+        s.force_permanent_on_battlefield(0, basic);
+        assert_eq!(castable(&mut s, culler), expected, "{basic} + Ruins for BB");
+    }
+}

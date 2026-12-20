@@ -3897,3 +3897,37 @@ mod hard_evidence_persist_tests {
         assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
     }
 }
+
+/// Silverbluff Bridge is an indestructible artifact land that enters tapped
+/// and taps for {U} or {R}.
+#[test]
+fn silverbluff_bridge_is_an_indestructible_artifact_land_for_blue_or_red() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::tapped,
+        play::{activate, choose_mode, play_land},
+    };
+    use managym::state::{
+        card::{CardType, Keyword},
+        mana::Mana,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Silverbluff Bridge"]);
+    s.allow_priority_floats();
+    let bridge = play_land(&mut s, "Silverbluff Bridge");
+    assert!(tapped(&s, bridge), "enters tapped");
+    let characteristics = s.game().characteristics(bridge);
+    assert!(characteristics.keywords.has(Keyword::Indestructible));
+    assert!(characteristics.types.types.contains(&CardType::Artifact));
+    for (mode, color) in [(0, "U"), (1, "R")] {
+        s.game_mut().state.permanents[bridge]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, bridge, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+    }
+}

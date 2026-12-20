@@ -56,3 +56,32 @@ fn library_of_alexandria_ability_can_be_answered_by_a_second_library_at_seven_ca
         hand + 2
     );
 }
+
+/// CR 603.2: City of Brass's trigger goes on the stack when it becomes tapped
+/// for mana; the player may respond with the floating mana (ruling
+/// 2008-10-01), and the damage then resolves.
+#[test]
+fn city_of_brass_deals_one_damage_through_the_stack_when_tapped() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode, settle},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_unfunded_setup(&["City of Brass"]);
+    s.allow_priority_floats();
+    let city = s.force_permanent_on_battlefield(0, "City of Brass");
+    clear_summoning_sickness(&mut s, city);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, city, 0);
+    choose_mode(&mut s, 3);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "trigger on the stack"
+    );
+    s.assert_life(0, 20);
+    settle(&mut s);
+    s.assert_life(0, 19);
+}

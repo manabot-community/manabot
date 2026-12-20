@@ -320,6 +320,37 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice a creature: Add {B}{B}."
   },
   {
+    "key": "usg.serras_sanctum",
+    "scryfall_id": "f7a18130-dbaa-4657-a885-3a96a985935a",
+    "name": "Serra's Sanctum",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{W}",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Enchantment"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {W} for each enchantment you control."
+  },
+  {
     "key": "usg.show_and_tell",
     "scryfall_id": "4b851c17-55ed-4671-b471-dc7b34944432",
     "name": "Show and Tell",

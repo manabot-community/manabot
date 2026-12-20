@@ -223,3 +223,62 @@ fn mind_stone_sacrifices_to_draw() {
     assert_eq!(hand(&s, 0).len(), before + 1);
     assert!(s.battlefield_permanents_named(0, "Mind Stone").is_empty());
 }
+
+/// Let `mine` untap so its next activation is legal (scenario setup).
+fn untap(s: &mut Scenario, id: managym::state::game_object::PermanentId) {
+    s.game_mut().state.permanents[id].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+/// CR 605.3b: Gemstone Mine's trailing "if there are no mining counters,
+/// sacrifice it" runs inside the mana ability, so the third activation still
+/// adds its mana as the land goes to the graveyard.
+#[test]
+fn gemstone_mine_enters_with_three_counters_and_sacrifices_on_the_last() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::counters_of,
+        play::{activate, choose_mode, play_land},
+    };
+    use managym::state::{mana::Mana, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Gemstone Mine"]);
+    s.allow_priority_floats();
+    let mine = play_land(&mut s, "Gemstone Mine");
+    assert_eq!(counters_of(&s, mine, CounterKind::Mining), 3);
+    for (left, mode, color) in [(2, 0, "W"), (1, 1, "U"), (0, 2, "B")] {
+        s.set_player_mana_pool(0, "");
+        activate(&mut s, mine, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+        assert!(s.game().state.stack_objects.is_empty());
+        if left > 0 {
+            assert_eq!(counters_of(&s, mine, CounterKind::Mining), left);
+            untap(&mut s, mine);
+        }
+    }
+    assert!(s.game().state.permanents[mine].is_none(), "sacrificed");
+    assert!(s
+        .battlefield_permanents_named(0, "Gemstone Mine")
+        .is_empty());
+}
+
+/// Ruling 2004-10-04: counters removed by another effect do not sacrifice
+/// Gemstone Mine, and with none left it can no longer be activated.
+#[test]
+fn gemstone_mine_with_no_counters_stays_and_cannot_be_activated() {
+    use crate::support::game::{five_color_unfunded_setup, set_counters};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Gemstone Mine"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gemstone Mine");
+    set_counters(&mut s, mine, CounterKind::Mining, 0);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_some(), "not sacrificed");
+    let offered = s.action_space().actions.iter().any(|a| {
+        matches!(a, managym::agent::action::Action::ActivateAbility { permanent, .. }
+            | managym::agent::action::Action::TapForMana { permanent, .. } if *permanent == mine)
+    });
+    assert!(!offered, "no counter to remove, so no activation");
+}
