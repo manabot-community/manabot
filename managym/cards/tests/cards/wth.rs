@@ -314,3 +314,58 @@ fn gemstone_mine_last_counter_still_triggers_an_attached_mana_aura() {
     assert!(s.game().state.permanents[mine].is_none(), "sacrificed");
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("WU"));
 }
+
+/// CR 605.3b, 601.2h: paying a two-mana spell with Gemstone Mine on its last
+/// counter still collects Shimmerwilds Growth's bonus mana, whether the
+/// caster taps by hand or lets the engine choose the sources.
+#[test]
+fn gemstone_mine_last_counter_pays_a_two_mana_spell_in_either_payment_mode() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
+        play::{cast_card, pay_rest, tap_for_mana},
+    };
+    use managym::state::{
+        game_object::AttachmentTarget,
+        permanent::{CounterKind, ValueChoice},
+        player::ManaPayment,
+    };
+
+    for manual in [true, false] {
+        let mut s =
+            five_color_unfunded_setup(&["Mind Stone", "Shimmerwilds Growth", "Gemstone Mine"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.game_mut().skip_trivial = true;
+        s.game_mut().mana_payment[0] = if manual {
+            ManaPayment::Manual
+        } else {
+            ManaPayment::Auto
+        };
+        let mine = s.force_permanent_on_battlefield(0, "Gemstone Mine");
+        set_counters(&mut s, mine, CounterKind::Mining, 1);
+        let host = s.game().state.permanents[mine].as_ref().unwrap().object;
+        let aura = s.force_permanent_on_battlefield(0, "Shimmerwilds Growth");
+        let aura = s.game_mut().state.permanents[aura].as_mut().unwrap();
+        aura.attached_to = Some(AttachmentTarget::Permanent(host));
+        aura.chosen = Some(std::sync::Arc::new(ValueChoice::Color(
+            managym::state::mana::Color::Blue,
+        )));
+        let spell = force_new_card_in_hand(&mut s, 0, "Mind Stone");
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        if manual && s.game().state.permanents[mine].is_some() {
+            tap_for_mana(&mut s, mine);
+        }
+        pay_rest(&mut s);
+        assert!(
+            s.game().state.permanents[mine].is_none(),
+            "manual={manual}: the mine was sacrificed while paying"
+        );
+        let on_battlefield = s.battlefield_permanents_named(0, "Mind Stone").len();
+        assert_eq!(
+            on_battlefield + s.game().state.stack_objects.len(),
+            1,
+            "manual={manual}: the spell was cast"
+        );
+    }
+}

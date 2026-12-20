@@ -112,6 +112,21 @@ pub(super) fn is_payment_inert_mana_suffix(suffix: &[Effect]) -> bool {
         )
 }
 
+/// Whether a mana suffix sacrifices its own source, including inside an
+/// `Effect::If` branch (Gemstone Mine's "if there are no mining counters").
+fn suffix_sacrifices_source(suffix: &[Effect]) -> bool {
+    suffix.iter().any(|effect| match effect {
+        Effect::Sacrifice {
+            what: ObjectSelector::This,
+            ..
+        } => true,
+        Effect::If {
+            then, otherwise, ..
+        } => suffix_sacrifices_source(then) || suffix_sacrifices_source(otherwise),
+        _ => false,
+    })
+}
+
 /// Bitset of which reachable `SpendingContext`s allow a `ManaRestriction`.
 /// Inline `u64` covers up to 64 distinct reachable purposes without heap work;
 /// `Wide` handles larger sets with no upper cap.
@@ -5429,15 +5444,7 @@ impl Game {
                             )
                             || !is_payment_inert_mana_suffix(suffix),
                         sacrifices: source_departure.is_some()
-                            || suffix.iter().any(|effect| {
-                                matches!(
-                                    effect,
-                                    Effect::Sacrifice {
-                                        what: ObjectSelector::This,
-                                        ..
-                                    }
-                                )
-                            })
+                            || suffix_sacrifices_source(suffix)
                             || ability.sacrifice().is_some()
                             || ability.mana_exile().is_some(),
                         announces_x: ability.mana_cost.x > 0,
