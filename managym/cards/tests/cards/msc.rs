@@ -465,6 +465,59 @@ mod the_fantasticar {
     }
 }
 
+mod mister_fantastic {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    const MISTER: &str = "Mister Fantastic";
+
+    #[test]
+    fn draws_at_beginning_of_combat_only_after_a_noncreature_spell() {
+        for (spell, draws) in [("Lightning Bolt", 1usize), ("Gray Ogre", 0)] {
+            let mut s = five_color_setup(&[MISTER, spell, "Forest"]);
+            s.force_permanent_on_battlefield(0, MISTER);
+            cast(&mut s, spell);
+            if spell == "Lightning Bolt" {
+                assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+            }
+            settle(&mut s);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + draws, "{spell}");
+        }
+        let _ = (activate, clear_summoning_sickness);
+    }
+
+    /// Copying Mister Fantastic's own draw trigger twice draws three cards.
+    #[test]
+    fn copies_a_triggered_ability_twice() {
+        let mut s = five_color_setup(&[MISTER, "Lightning Bolt", "Forest"]);
+        let mister = s.force_permanent_on_battlefield(0, MISTER);
+        clear_summoning_sickness(&mut s, mister);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        settle(&mut s);
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "WURG");
+        activate(&mut s, mister, 0);
+        for _ in 0..8 {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                s.step_action(0);
+            } else {
+                break;
+            }
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
+    }
+}
+
 const ARCHNEMESIS: &str = "Archnemesis";
 
 /// Player 0 casts Archnemesis on player 1 (CR 303.4, "Enchant opponent").

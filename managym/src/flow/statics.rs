@@ -192,6 +192,9 @@ pub struct Characteristics {
     /// State-based actions this permanent is exempt from via layer 6.
     pub exempt_sbas: crate::state::card::StateBasedActions,
     pub power: i32,
+    /// Power after layers 7a and 7b, before counters, pumps and switching
+    /// (CR 208.4, 613.4).
+    pub base_power: i32,
     pub toughness: i32,
     pub(crate) source_history_reads: HistoryReads,
     pub(super) details: Arc<CharacteristicDetails>,
@@ -211,6 +214,7 @@ impl Default for Characteristics {
             abilities_lost: false,
             exempt_sbas: Default::default(),
             power: 0,
+            base_power: 0,
             toughness: 0,
             source_history_reads: HistoryReads::default(),
             details: empty_details(),
@@ -355,6 +359,7 @@ impl Characteristics {
             abilities_lost: _,
             exempt_sbas: _,
             power: _,
+            base_power: _,
             toughness: _,
             source_history_reads: _,
             details,
@@ -2734,6 +2739,12 @@ impl Game {
     pub(crate) fn permanent_equipped(&self, host: PermanentId) -> bool {
         self.attachments(host)
             .any(|id| self.with_layer_view(id, |view| view.has_subtype("Equipment")))
+    }
+
+    /// "Enchanted" (CR 303.4): an Aura, whoever controls it, is attached.
+    pub(crate) fn permanent_enchanted(&self, host: PermanentId) -> bool {
+        self.attachments(host)
+            .any(|id| self.with_layer_view(id, |view| view.has_subtype("Aura")))
     }
 
     /// "Modified" (CR 700.9): a counter, an Equipment, or an Aura controlled

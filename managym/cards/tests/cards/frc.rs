@@ -123,3 +123,43 @@ fn memnarch_makes_myr_and_draws_per_artifact_on_attack() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len() - before, 3);
 }
+
+mod avacyn {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    const AVACYN: &str = "Avacyn, Angel of Horror";
+
+    #[test]
+    fn a_dying_nontoken_creature_returns_at_the_next_end_step() {
+        let mut s = five_color_setup(&[AVACYN, "Gray Ogre", "Explosive Shot"]);
+        s.force_permanent_on_battlefield(0, AVACYN);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Explosive Shot");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn creatures_dying_together_with_avacyn_all_return() {
+        let mut s = five_color_setup(&[AVACYN, "Gray Ogre", "Wrath of God"]);
+        let avacyn = s.force_permanent_on_battlefield(0, AVACYN);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Wrath of God");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.game().state.permanents[avacyn].is_none());
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, AVACYN).len(), 1);
+    }
+}
