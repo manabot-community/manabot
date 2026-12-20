@@ -1838,3 +1838,33 @@ fn gideon_battle_forged_plus_two_binds_nothing_once_gideon_is_gone() {
     let (forced, _) = attack_requirements(&mut s);
     assert!(forced.is_empty());
 }
+
+/// Ruling 2015-06-22: Gideon's +2 requirement is skipped for a creature that
+/// is tapped when attackers are declared (CR 508.1c).
+#[test]
+fn gideon_forced_attack_skips_a_tapped_creature() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::permanent_named,
+        play::{activate, attack_requirements, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    let mut s = kytheon_attacks_with(2);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    let gideon = permanent_named(&s, GIDEON);
+    activate(&mut s, gideon, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let (forced, _) = attack_requirements(&mut s);
+    assert!(forced.is_empty());
+}
