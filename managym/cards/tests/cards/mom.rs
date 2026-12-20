@@ -1276,7 +1276,7 @@ mod deeproot_wayfinder {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard, Scenario},
         inspect::{library_top, offered_cards, permanent_of, tapped, zone_of},
-        play::{attack_with, choose, choose_mode, pass_until, select_card, settle},
+        play::{attack_with, choose, pass_until, select_card, settle},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -1304,7 +1304,6 @@ mod deeproot_wayfinder {
         let top = library_top(&s, 0);
         assert_eq!(offered_cards(&s), [top]);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        choose_mode(&mut s, 0);
         assert!(offered_cards(&s).contains(&forest));
         select_card(&mut s, forest);
         settle(&mut s);
@@ -1316,7 +1315,7 @@ mod deeproot_wayfinder {
     fn the_land_may_be_declined() {
         let (mut s, forest) = attack_unblocked();
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-        choose_mode(&mut s, 1);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
     }

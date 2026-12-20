@@ -98,17 +98,12 @@
           "program": [
             {"effect": "Surveil", "count": 1},
             {
-              "effect": "May",
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
               "effects": [
-                {
-                  "effect": "SelectCards",
-                  "from": {"Zone": "Graveyard"},
-                  "predicate": {"card_type": "Land"},
-                  "max": 1,
-                  "effects": [
-                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
-                  ]
-                }
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
               ]
             }
           ]
