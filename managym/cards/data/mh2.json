@@ -122,6 +122,67 @@
     "text_box": "As an additional cost to cast this spell, sacrifice a creature or discard a card.\nDestroy target creature or planeswalker."
   },
   {
+    "key": "mh2.breyas_apprentice",
+    "scryfall_id": "62a7da2c-3156-403b-8722-d1fa5eb5192e",
+    "name": "Breya's Apprentice",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThroughYourNextTurn",
+                  "terms": {"play_lands": true}
+                }
+              ],
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a 1/1 colorless Thopter artifact creature token with flying.\n{T}, Sacrifice an artifact: Choose one —\n• Exile the top card of your library. Until the end of your next turn, you may play that card.\n• Target creature gets +2/+0 until end of turn."
+  },
+  {
     "key": "mh2.carth_the_lion",
     "scryfall_id": "e09e9b65-ff0e-4efe-b96a-ede69c96e2ea",
     "name": "Carth the Lion",

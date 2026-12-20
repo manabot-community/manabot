@@ -12,8 +12,7 @@ Also read `academy/AGENTS.md` under `managym/academy/`. Read every guide coverin
 
 ## Defaults and enforcement
 
-- **Promote verified findings into the default.** When work proves a better default (hardware, hyperparameters, precision, recipe, workflow), update the single-source-of-truth default or template, not just a report.
-- **Enforcement hierarchy:** prefer (1) defaults/types/templates, (2) CI tests/lints, and (3) `AGENTS.md` prose only when neither suffices.
+- **Enforcement hierarchy:** promote verified findings (hardware, hyperparameters, precision, recipes, workflows) into (1) defaults/types/templates, (2) CI tests/lints, and (3) `AGENTS.md` prose only as a last resort — never reports alone.
 - Never add "Co-Authored by:" tags in commits.
 
 ## Naming and API boundaries
@@ -28,7 +27,7 @@ Also read `academy/AGENTS.md` under `managym/academy/`. Read every guide coverin
 
 ## Commands
 
-- Run all Python commands through `uv` (`uv run <cmd>` or `.venv/bin/<cmd>`; installed Academy uses `uv run --no-project managym academy`).
+- Run all Python commands, incl. temporary snippets, via `uv` (`uv run <cmd>`, `uv run --no-project --offline python` standalone, `.venv/bin/<cmd>`; Academy: `uv run --no-project managym academy`).
 - Development uses CPython 3.13 (`uv venv --python 3.13`) with 3.12 consumer support; do not claim free-threaded or 3.14+ support, preserve frozen experiment pins, and never replace another checkout's `.venv`.
 - For native extension rebuilds, see [Rust commands and bindings](managym/AGENTS.md#rust-commands-and-bindings).
 - Etude source identity hashes `git ls-files`; mark new files with `git add -N <path>` and stage deletions before local eval fixtures or admission can fail with `identity_path_without_files`.

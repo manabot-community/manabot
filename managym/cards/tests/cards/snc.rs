@@ -916,3 +916,137 @@ mod tenacious_underdog {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 }
+
+mod unlicensed_hearse {
+    use crate::support::game::Scenario;
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use crate::support::inspect::observed;
+    use crate::support::play::{activate, settle};
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    fn bear(
+        s: &mut Scenario,
+        player: usize,
+        zone: ZoneType,
+    ) -> managym::state::game_object::ObjectId {
+        let card = force_new_card_in_hand(s, player, "Lightning Bolt");
+        move_card(s, card, zone)
+    }
+
+    fn pt(s: &Scenario, hearse: managym::state::game_object::PermanentId) -> (i32, i32) {
+        let data = observed(s, hearse);
+        (data.power, data.toughness)
+    }
+
+    /// CR 604.3, 607.2a: power and toughness count the cards exiled with it,
+    /// updating live (XMage `UnlicensedHearseTest`); a card leaving exile
+    /// shrinks it; and a cross-graveyard pair is not one legal target set.
+    #[test]
+    fn counts_cards_exiled_with_it_and_rejects_two_graveyards() {
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Lightning Bolt"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let (a, b) = (
+            bear(&mut s, 0, ZoneType::Graveyard),
+            bear(&mut s, 0, ZoneType::Graveyard),
+        );
+        let theirs = bear(&mut s, 1, ZoneType::Graveyard);
+        assert_eq!(pt(&s, hearse), (0, 0));
+
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, hearse, 0);
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        assert!(
+            !s.choose_target(Target::GraveyardCard(theirs)),
+            "second target must come from the same graveyard"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(b)));
+        settle(&mut s);
+        assert_eq!(pt(&s, hearse), (2, 2));
+
+        let exiled = crate::support::inspect::now(&s, a);
+        move_card(&mut s, exiled, ZoneType::Hand);
+        assert_eq!(pt(&s, hearse), (1, 1));
+    }
+
+    /// Oracle ruling 2022-04-29 (CR 702.122, 704.5f): crewing a Hearse that has
+    /// exiled nothing makes it a 0/0 creature, and it dies as a state-based action.
+    #[test]
+    fn crewed_at_zero_cards_is_a_zero_zero_creature_that_dies() {
+        use crate::support::{inspect::card_of, play::select_card};
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Gray Ogre"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hearse_card = card_of(&s, hearse);
+        assert_eq!(pt(&s, hearse), (0, 0));
+        activate(&mut s, hearse, 1);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, hearse_card),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    /// CR 613.6, 604.3: a crewed Hearse that loses all abilities loses its
+    /// characteristic-defining ability too, so it is a 0/0 and dies.
+    #[test]
+    fn losing_all_abilities_removes_the_power_toughness_ability() {
+        use crate::support::{game::until_end_of_turn, inspect::card_of, play::select_card};
+        use managym::state::effect::Modification;
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Lightning Bolt", "Gray Ogre"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let (a, b) = (
+            bear(&mut s, 0, ZoneType::Graveyard),
+            bear(&mut s, 0, ZoneType::Graveyard),
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, hearse, 0);
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        assert!(s.choose_target(Target::GraveyardCard(b)));
+        settle(&mut s);
+        activate(&mut s, hearse, 1);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert_eq!(pt(&s, hearse), (2, 2));
+
+        until_end_of_turn(&mut s, hearse, Modification::LoseAllAbilities);
+        assert_eq!(pt(&s, hearse), (0, 0));
+        assert!(s.game().characteristics(hearse).is_creature());
+    }
+
+    /// CR 400.7, 607.2a: a Hearse that leaves and re-enters the battlefield is a
+    /// new object that remembers none of the cards its old self exiled.
+    #[test]
+    fn re_entering_the_battlefield_forgets_exiled_cards() {
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Lightning Bolt"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let a = bear(&mut s, 0, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, hearse, 0);
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        settle(&mut s);
+        assert_eq!(pt(&s, hearse), (1, 1));
+
+        let card = crate::support::inspect::card_of(&s, hearse);
+        let in_hand = move_card(&mut s, card, ZoneType::Hand);
+        let back = move_card(&mut s, in_hand, ZoneType::Battlefield);
+        assert_eq!(s.game().object_pt(back), (0, 0));
+    }
+
+    /// CR 604.3, 607.2a: a characteristic-defining ability that counts cards
+    /// exiled with a source reads zero in every zone with no source.
+    #[test]
+    fn off_battlefield_hearse_has_no_exiled_cards_to_count() {
+        let mut s = five_color_setup(&["Unlicensed Hearse"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Unlicensed Hearse");
+        assert_eq!(s.game().object_pt(card), (0, 0));
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(s.game().object_pt(card), (0, 0));
+        let card = move_card(&mut s, card, ZoneType::Exile);
+        assert_eq!(s.game().object_pt(card), (0, 0));
+    }
+}

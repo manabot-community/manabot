@@ -2769,7 +2769,7 @@ fn nettlecyst_equip_moves_it_and_the_unequipped_germ_dies() {
     clear_summoning_sickness(&mut s, ogre);
     enter_and_settle(&mut s, "Nettlecyst");
     let nettlecyst = s.battlefield_permanents_named(0, "Nettlecyst")[0];
-    s.set_player_mana_pool(0, "2");
+    s.set_player_mana_pool(0, "2R");
     activate(&mut s, nettlecyst, 0);
     assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
     spend_colorless(&mut s);
@@ -3648,7 +3648,7 @@ mod urzas_saga {
         ];
         let mut s = five_color_setup(&cards);
         let saga = chapter_two(&mut s);
-        s.set_player_mana_pool(0, "2");
+        s.set_player_mana_pool(0, "2R");
         activate(&mut s, saga, 1);
         settle(&mut s);
         let token = permanent_named(&s, "Construct Token");
@@ -3730,6 +3730,113 @@ mod urzas_saga {
         assert_eq!(library(&s, 0).len(), before.len());
         assert_ne!(library(&s, 0), before);
     }
+}
+
+/// Breya's Apprentice makes a Thopter on entry, and "{T}, Sacrifice an
+/// artifact" can feed either mode: an exiled card playable through your next
+/// turn, or +2/+0 on a target creature.
+#[test]
+fn breyas_apprentice_sacrifices_any_artifact_for_either_mode() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{activate, choose_mode, enter_and_settle, resolve_top, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Breya's Apprentice", "Gray Ogre", "Forest"]);
+    let top = pin_top(&mut s, &["Forest"]);
+    let entered = enter_and_settle(&mut s, "Breya's Apprentice");
+    let apprentice =
+        crate::support::inspect::permanent_of(&s, crate::support::inspect::now(&s, entered))
+            .expect("entered");
+    let thopter = s.battlefield_permanents_named(0, "Thopter Token");
+    assert_eq!(thopter.len(), 1);
+    let thopter_object = s.game().state.permanents[thopter[0]]
+        .as_ref()
+        .unwrap()
+        .object;
+    clear_summoning_sickness(&mut s, apprentice);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, apprentice, 0);
+    choose_mode(&mut s, 0);
+    crate::support::play::select_card(&mut s, thopter_object);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Thopter Token")
+        .is_empty());
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    let exiled = now(&s, top[0]);
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled)));
+}
+
+/// Breya's Apprentice rulings 2021-06-18: the exiled card is face up, costs
+/// and timing still apply, and any artifact (not only a Thopter) can be
+/// sacrificed to choose the +2/+0 mode.
+#[test]
+fn breyas_apprentice_exiles_face_up_keeps_costs_and_accepts_any_artifact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{card_of, now, observed, zone_of},
+        play::{activate, castable, choose_mode, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_setup(&["Breya's Apprentice", "Gray Ogre", "Sol Ring"]);
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    let apprentice = s.force_permanent_on_battlefield(0, "Breya's Apprentice");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    clear_summoning_sickness(&mut s, apprentice);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, apprentice, 0);
+    choose_mode(&mut s, 0);
+    let ring_card = card_of(&s, ring);
+    select_card(&mut s, ring_card);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    let exiled = now(&s, top[0]);
+    let id = s.game().state[exiled].id.0 as i32;
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    let seen = opponent
+        .opponent_cards
+        .iter()
+        .find(|c| c.id == id)
+        .expect("face up");
+    assert!(!seen.face_down);
+    s.set_player_mana_pool(0, "");
+    assert!(!castable(&mut s, exiled), "the mana cost is still owed");
+    s.set_player_mana_pool(0, "2R");
+    assert!(castable(&mut s, exiled));
+
+    let mut s = five_color_setup(&["Breya's Apprentice", "Gray Ogre", "Sol Ring"]);
+    let apprentice = s.force_permanent_on_battlefield(0, "Breya's Apprentice");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, apprentice);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, apprentice, 0);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let ring_card = card_of(&s, ring);
+    select_card(&mut s, ring_card);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    assert_eq!(
+        (observed(&s, ogre).power, observed(&s, ogre).toughness),
+        (4, 2)
+    );
 }
 
 #[allow(unused_imports)]

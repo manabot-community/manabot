@@ -2156,3 +2156,137 @@ fn kld_fastlands_do_not_count_their_simultaneous_entrants() {
     check_simultaneous_fastlands(&["Blooming Marsh", "Concealed Courtyard"]);
     check_simultaneous_fastlands(&["Inspiring Vantage", "Spirebluff Canal"]);
 }
+
+/// Bomat Courier exiles the top card face down on each attack, and its
+/// sacrifice ability (castable with an empty hand) returns that card.
+#[test]
+fn bomat_courier_exiles_face_down_and_returns_its_cards_on_sacrifice() {
+    use crate::support::{
+        game::{pin_top, set_counters},
+        inspect::{hand, now, zone_of},
+        play::{activate, attack_with, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+    let _ = set_counters;
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre", "Forest", "Island"]);
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    let courier = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    crate::support::game::clear_summoning_sickness(&mut s, courier);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, courier);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "R");
+    assert!(hand(&s, 0).is_empty() || !hand(&s, 0).contains(&now(&s, top[0])));
+    activate(&mut s, courier, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    assert!(s
+        .battlefield_permanents_named(0, "Bomat Courier")
+        .is_empty());
+}
+
+/// CR 406.3: Bomat Courier's exiled card is hidden from both seats, owner
+/// included, in every viewer's `Observation`.
+#[test]
+fn bomat_courier_face_down_exile_is_hidden_from_both_viewers() {
+    use crate::support::{game::pin_top, play::attack_with};
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre", "Forest", "Island"]);
+    pin_top(&mut s, &["Gray Ogre"]);
+    let courier = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    crate::support::game::clear_summoning_sickness(&mut s, courier);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, courier);
+    settle(&mut s);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        assert!(
+            view.agent_cards
+                .iter()
+                .chain(&view.opponent_cards)
+                .all(|card| card.zone != ZoneType::Exile),
+            "viewer {viewer:?} sees the face-down card"
+        );
+    }
+}
+
+/// Oracle rulings 2016-09-20 (CR 406.3, 607.2a): each Bomat Courier keeps its
+/// own face-down cache, hidden from both players; "discard your hand" is
+/// payable with no cards in hand.
+#[test]
+fn bomat_couriers_keep_separate_hidden_caches_and_discard_an_empty_hand() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        inspect::{hand, now, zone_of},
+        play::{activate, attack_with_group, resolve_top},
+    };
+    use managym::{
+        agent::observation::Observation, flow::turn::StepKind, state::game_object::PlayerId,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre", "Hill Giant"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+    let first = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    let second = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    clear_summoning_sickness(&mut s, first);
+    clear_summoning_sickness(&mut s, second);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second]);
+    settle(&mut s);
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+        let id = s.game().state[now(&s, *card)].id.0 as i32;
+        for viewer in [0, 1] {
+            let obs = Observation::for_player(s.game(), PlayerId(viewer));
+            assert!(obs
+                .agent_cards
+                .iter()
+                .chain(&obs.opponent_cards)
+                .all(|c| c.id != id));
+        }
+    }
+    assert!(hand(&s, 0).is_empty());
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, first, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let in_hand = top
+        .iter()
+        .filter(|c| zone_of(&s, **c) == Some(ZoneType::Hand))
+        .count();
+    let in_exile = top
+        .iter()
+        .filter(|c| zone_of(&s, **c) == Some(ZoneType::Exile))
+        .count();
+    assert_eq!((in_hand, in_exile), (1, 1));
+}
+
+/// Oracle ruling 2016-09-20 (CR 607.2a): cards exiled by a Bomat Courier that
+/// leaves the battlefield stay exiled face down.
+#[test]
+fn bomat_courier_leaving_keeps_its_cache_exiled() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, pin_top},
+        inspect::zone_of,
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    let courier = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    clear_summoning_sickness(&mut s, courier);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, courier);
+    settle(&mut s);
+    let card = crate::support::inspect::card_of(&s, courier);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+}

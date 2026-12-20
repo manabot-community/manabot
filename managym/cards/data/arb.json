@@ -151,5 +151,28 @@
       }
     },
     "text_box": "Choose one or both —\n• Counter target creature spell.\n• Return target creature card from your graveyard to your hand."
+  },
+  {
+    "key": "arb.thopter_foundry",
+    "scryfall_id": "42b8d797-b01d-49cf-9818-d84bba17029d",
+    "name": "Thopter Foundry",
+    "mana_cost": "{W/B}{U}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {
+            "cost": "Sacrifice",
+            "predicate": {"none_of": [{"token": true}], "card_type": "Artifact"}
+          }
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.thopter_1_1_u_flying", "count": 1},
+          {"effect": "GainLife", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "{1}, Sacrifice a nontoken artifact: Create a 1/1 blue Thopter artifact creature token with flying. You gain 1 life."
   }
 ]

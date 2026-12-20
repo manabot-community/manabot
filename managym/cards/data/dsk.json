@@ -1021,6 +1021,49 @@
     "text_box": "Choose one —\n• Destroy all tapped creatures.\n• Destroy all untapped creatures."
   },
   {
+    "key": "dsk.splitskin_doll",
+    "scryfall_id": "0453be94-e59b-48f1-a488-7a9fd96a627e",
+    "name": "Splitskin Doll",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Toy"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature",
+                      "max_power": 2
+                    },
+                    "except": "This"
+                  }
+                },
+                "op": "Lt",
+                "right": 1
+              },
+              "then": [{"effect": "Discard"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, draw a card. Then discard a card unless you control another creature with power 2 or less."
+  },
+  {
     "key": "dsk.thornspire_verge",
     "scryfall_id": "7e1cdc03-6faa-4138-9a52-caafbe34fb59",
     "name": "Thornspire Verge",

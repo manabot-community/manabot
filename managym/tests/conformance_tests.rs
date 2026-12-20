@@ -96,6 +96,27 @@ fn fixture() -> HashMap<String, FixturePrinting> {
     printings
 }
 
+/// Printing IDs whose Scryfall name differs from the engine name, from the
+/// `scryfall_exceptions.json` that `check_scryfall.py` also reads. Maps the
+/// printing to `(engine name, Scryfall name)`.
+fn name_exceptions() -> HashMap<String, (String, String)> {
+    let path = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/scryfall_exceptions.json"
+    ));
+    let text =
+        std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let all: HashMap<String, serde_json::Value> =
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    all.into_iter()
+        .filter_map(|(id, fields)| {
+            let name = fields.get("name")?;
+            let get = |key: &str| name[key].as_str().map(str::to_owned);
+            Some((id, (get("engine")?, get("scryfall")?)))
+        })
+        .collect()
+}
+
 /// Strip reminder text and normalize whitespace; see module docs.
 fn normalize_text(text: &str) -> String {
     let stripped = strip_parentheticals(text);
@@ -312,6 +333,7 @@ fn check_prototype(
 fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
     let registry = default_content_pack();
     let fixture = fixture();
+    let name_exceptions = name_exceptions();
     let mut failures = Vec::new();
 
     for (id, row) in registry.rows() {
@@ -339,8 +361,12 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
         };
         let faces = printing.faces();
         let face = if row.kind == DefinitionKind::Token {
+            let renamed = name_exceptions.get(&printing.id);
             let mut matches = faces.iter().filter(|face| {
-                face.name == name || name.strip_suffix(" Token") == Some(face.name.as_str())
+                face.name == name
+                    || name.strip_suffix(" Token") == Some(face.name.as_str())
+                    || renamed
+                        .is_some_and(|(engine, scryfall)| engine == name && *scryfall == face.name)
             });
             let face = matches.next();
             if matches.next().is_some() {

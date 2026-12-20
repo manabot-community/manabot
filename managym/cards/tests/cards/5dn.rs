@@ -777,6 +777,26 @@ fn auriok_salvagers_returns_a_cheap_artifact_only() {
     assert_eq!(zone_of(&s, sword), Some(ZoneType::Graveyard));
 }
 
+/// Crucible of Worlds lets you play lands, and only lands, from your own graveyard.
+#[test]
+fn crucible_of_worlds_plays_your_graveyard_lands_only() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::can_play_land,
+    };
+    let mut s = five_color_setup(&["Crucible of Worlds", "Gray Ogre"]);
+    let mine = plant_in_graveyard(&mut s, 0, "Forest");
+    let theirs = plant_in_graveyard(&mut s, 1, "Forest");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, mine));
+    s.force_permanent_on_battlefield(0, "Crucible of Worlds");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, mine));
+    assert!(!can_play_land(&s, theirs));
+    assert!(!can_play_land(&s, ogre));
+}
+
 #[allow(unused_imports)]
 mod nights_whisper_tests {
     use crate::support::{
@@ -799,4 +819,28 @@ mod nights_whisper_tests {
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
         assert_eq!(s.life(0), 18);
     }
+}
+
+/// Crucible of Worlds grants land plays only: a graveyard land's cycling stays
+/// unavailable (ruling 2018-07-13), and the play still spends the one land
+/// drop per turn (CR 305.2) in your own main phase.
+#[test]
+fn crucible_of_worlds_grants_no_cycling_and_keeps_land_drop_timing() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, plant_in_graveyard},
+        inspect::{can_activate_card, can_play_land},
+    };
+    let mut s = five_color_unfunded_setup(&["Crucible of Worlds", "Indatha Triome", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Crucible of Worlds");
+    let triome = plant_in_graveyard(&mut s, 0, "Indatha Triome");
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, triome));
+    assert!(!can_activate_card(&s, triome), "cycling stays hand-only");
+
+    let forest = move_to_hand(&mut s, "Forest");
+    crate::support::play::play_land(&mut s, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, triome), "the land drop is spent");
+    let _ = forest;
 }

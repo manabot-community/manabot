@@ -18,5 +18,33 @@
       }
     ],
     "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nHaste (This creature can attack and {T} as soon as it comes under your control.)\nAt the beginning of the end step, sacrifice this creature."
+  },
+  {
+    "key": "drk.tormods_crypt",
+    "scryfall_id": "0f9668ba-d26d-4484-b4b8-6fb91fbfb617",
+    "name": "Tormod's Crypt",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "ZoneOf",
+              "player": {"Target": {"players": "AnyPlayer"}},
+              "zone": "Graveyard"
+            },
+            "to": "Exile"
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Exile target player's graveyard."
   }
 ]
