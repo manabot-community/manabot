@@ -3135,6 +3135,43 @@ mod rooms {
         assert_eq!(demons(&s), 1, "one unlock, one Demon");
     }
 
+    /// Ruling: a copy of a Room spell keeps the cast door and ignores the other.
+    #[test]
+    fn a_copy_of_a_room_spell_keeps_the_cast_door() {
+        use crate::support::{
+            game::{put_onto_battlefield, set_speed},
+            inspect::top_spell,
+            play::activate,
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[ANNEX, "Slick Imitator"]);
+        let slick = put_onto_battlefield(&mut s, 0, "Slick Imitator");
+        set_speed(&mut s, 0, 4);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        let spell = top_spell(&s).object;
+        activate(&mut s, slick, 0);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Slick Imitator")
+            .is_empty());
+        let rooms: Vec<_> = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| p.has_designation(Designation::RightDoorUnlocked))
+            .collect();
+        assert_eq!(rooms.len(), 2, "the Room and its token copy both entered");
+        assert!(rooms
+            .iter()
+            .all(|p| !p.has_designation(Designation::LeftDoorUnlocked)));
+        assert_eq!(demons(&s), 2, "each copy unlocked Ritual Chamber only");
+    }
+
     #[test]
     fn a_fork_keeps_the_door_face_while_the_original_unlocks() {
         let mut s = five_color_setup(&[ANNEX]);
