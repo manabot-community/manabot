@@ -2239,7 +2239,8 @@ fn prevent_all_damage() -> ReplacementEffect {
 }
 
 #[derive(Default)]
-pub(super) struct MoveKnowledge {
+pub(super) struct MoveContext {
+    pub known_creature: bool,
     pub shown_printing: Option<CardDefId>,
     pub decklist_recorded: bool,
 }
@@ -3055,6 +3056,7 @@ impl Game {
                 }
             }
         }
+        let known_creature = self.plain_attacking_tokens(batch);
         let mut recorded = [false; 2];
         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
@@ -3188,7 +3190,10 @@ impl Game {
                 ) if self.presentation.is_some() => self.object_event_ref(*object_id),
                 _ => None,
             };
-            let mut knowledge = MoveKnowledge::default();
+            let mut context = MoveContext {
+                known_creature,
+                ..Default::default()
+            };
             if let ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -3225,12 +3230,12 @@ impl Game {
                         _ => false,
                     }
                 {
-                    knowledge.decklist_recorded = recorded[owner.0];
+                    context.decklist_recorded = recorded[owner.0];
                     recorded[owner.0] = true;
                 } else {
                     recorded[owner.0] = false;
                 }
-                knowledge.shown_printing = if reveals_departure {
+                context.shown_printing = if reveals_departure {
                     reveal
                 } else {
                     revealed_to_hand.then_some(card.definition_id)
@@ -3276,7 +3281,7 @@ impl Game {
             let mut result = self.commit_proposed_event(
                 event,
                 appearance,
-                knowledge,
+                context,
                 departing_lki,
                 &mut followups,
             );
@@ -3932,6 +3937,53 @@ impl Game {
             || (matches!(binding, EventBinding::Created { attacking: true })
                 && self.state.combat.is_some()
                 && controller == self.active_player())
+    }
+
+    // Check the same type invariant as EnteringPermanent::unmodified_types
+    // before the first insertion invalidates the board. No member can add
+    // a layer effect or change another member's type during commit.
+    fn plain_attacking_tokens(&self, batch: &EventBatch) -> bool {
+        if !matches!(batch.binding, EventBinding::Created { attacking: true })
+            || batch.events.len() < 2
+        {
+            return false;
+        }
+        let mut definition = None;
+        batch.events.iter().all(|pending| {
+            let ProposedEvent::ZoneMove {
+                object_id,
+                from: None,
+                to: ZoneType::Battlefield,
+                entry,
+            } = &pending.event
+            else {
+                return false;
+            };
+            if pending.suppressed
+                || !pending.applied.is_empty()
+                || entry.attack_target.is_none()
+                || !self.state.zones.is_latest(*object_id)
+                || *entry
+                    != (ZoneEntry {
+                        tapped: entry.tapped,
+                        attack_target: entry.attack_target,
+                        controller: entry.controller,
+                        ..Default::default()
+                    })
+            {
+                return false;
+            }
+            let token = self.state.entry_object(*object_id);
+            token.kind() == ObjectKind::Token
+                && token.definition_id == *definition.get_or_insert(token.definition_id)
+                && token.copy().is_none()
+                && token.form_faces().is_none()
+                && token.statics.is_empty()
+                && token.types.is_creature()
+        }) && definition
+            .and_then(|id| default_content_pack().row(id))
+            .is_some_and(|row| row.kind == crate::cards::content_pack::DefinitionKind::Token)
+            && !self.layer_board().has_layers_before_power
     }
 
     /// The physical tokens of a creation whose replacements have finished,
@@ -6410,7 +6462,7 @@ impl Game {
         &mut self,
         event: &ProposedEvent,
         appearance: Option<LatestAppearance>,
-        knowledge: MoveKnowledge,
+        context: MoveContext,
         lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
@@ -6478,7 +6530,7 @@ impl Game {
                     appearance,
                     to,
                     entry.for_zone(to),
-                    knowledge,
+                    context,
                     lki,
                     followups,
                 ));

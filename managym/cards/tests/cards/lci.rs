@@ -2139,6 +2139,10 @@ fn anim_pakal_gnomes_each_choose_a_different_defender() {
     let gnomes = s.battlefield_permanents_named(0, "Gnome Token");
     assert_eq!(gnomes.len(), 2);
     let combat = s.game().state.combat.as_ref().unwrap();
+    for &gnome in &gnomes {
+        assert!(crate::support::inspect::permanent(&s, gnome).attacking);
+        assert!(combat.attacker_to_blockers.contains_key(&gnome));
+    }
     let mut defenders: Vec<_> = gnomes.iter().map(|g| combat.defender(*g)).collect();
     defenders.sort_by_key(|d| format!("{d:?}"));
     assert!(defenders.contains(&Some(AttackTarget::Permanent(walker_object))));
