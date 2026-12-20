@@ -493,6 +493,67 @@
     "text_box": "When Omnath enters, draw a card.\nLandfall — Whenever a land you control enters, you gain 4 life if this is the first time this ability has resolved this turn. If it's the second time, add {R}{G}{W}{U}. If it's the third time, Omnath deals 4 damage to each opponent and each planeswalker you don't control."
   },
   {
+    "key": "znr.scourge_of_the_skyclaves",
+    "scryfall_id": "43fec4b5-2a9c-4448-9fef-045d0e6725c2",
+    "name": "Scourge of the Skyclaves",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "additional_costs": [{"Kicker": {"Mana": "{4}{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachPlayer",
+              "effects": [
+                {
+                  "effect": "LoseLife",
+                  "player": "You",
+                  "amount": {
+                    "value": "Arithmetic",
+                    "op": "DivUp",
+                    "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+                    "right": 2
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 20,
+                "right": {"value": "Player", "who": "EachPlayer", "quantity": "LifeTotal", "aggregate": "Max"}
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 20,
+                "right": {"value": "Player", "who": "EachPlayer", "quantity": "LifeTotal", "aggregate": "Max"}
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Kicker {4}{B}\nWhen you cast this spell, if it was kicked, each player loses half their life, rounded up.\nScourge of the Skyclaves's power and toughness are each equal to 20 minus the highest life total among players."
+  },
+  {
     "key": "znr.sea_gate_stormcaller",
     "scryfall_id": "17b79895-30ac-4bb4-bbe3-033a0dfcf1d6",
     "name": "Sea Gate Stormcaller",
