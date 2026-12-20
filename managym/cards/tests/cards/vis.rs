@@ -507,6 +507,7 @@ fn natural_order_sacrifice_is_paid_before_anyone_can_respond() {
 fn squandered_resources_pays_with_the_sacrificed_lands_types() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::zone_of,
         play::{cast_card, castable, pay_rest, settle},
     };
     use managym::state::player::ManaPayment;
@@ -527,19 +528,132 @@ fn squandered_resources_pays_with_the_sacrificed_lands_types() {
         let mut s = five_color_unfunded_setup(&names);
         s.game_mut().mana_payment = [ManaPayment::Auto; 2];
         s.force_permanent_on_battlefield(0, "Squandered Resources");
-        for &land in lands {
-            s.force_permanent_on_battlefield(0, land);
+        // Tapped lands cannot pay directly: only the sacrifice funds the spell.
+        let ids: Vec<_> = lands
+            .iter()
+            .map(|&land| s.force_permanent_on_battlefield(0, land))
+            .collect();
+        for &id in &ids {
+            s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
         }
         let card = force_new_card_in_hand(&mut s, 0, spell);
         assert_eq!(castable(&mut s, card), payable, "{lands:?} {spell}");
         if payable {
+            let objects: Vec<_> = ids
+                .iter()
+                .map(|&id| s.game().permanent_object(id).unwrap())
+                .collect();
             cast_card(&mut s, card);
             pay_rest(&mut s);
             settle(&mut s);
             assert_eq!(s.battlefield_permanents_named(0, spell).len(), 1);
-            assert!(s.battlefield_permanents_named(0, lands[0]).len() <= 1);
+            let sacrificed = objects
+                .iter()
+                .filter(|&&o| zone_of(&s, o) == Some(ZoneType::Graveyard))
+                .count();
+            assert_eq!(sacrificed, 1, "{lands:?}: exactly one land is the cost");
         }
     }
+}
+
+/// CR 106.7: a sacrificed Forest and Island are different suppliers, and only
+/// one land is sacrificed, so `{G}{G}` stays out of reach.
+#[test]
+fn squandered_resources_sacrifices_one_land_so_it_cannot_pay_two_green() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    use managym::state::player::ManaPayment;
+    for lands in [&["Forest", "Island"][..], &["Forest", "Dark Depths"][..]] {
+        let names = [&["Squandered Resources", "Keen-Eyed Curator"][..], lands].concat();
+        for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+            let mut s = five_color_unfunded_setup(&names);
+            s.game_mut().mana_payment = [payment; 2];
+            s.force_permanent_on_battlefield(0, "Squandered Resources");
+            for &land in lands {
+                let id = s.force_permanent_on_battlefield(0, land);
+                s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+            }
+            let card = force_new_card_in_hand(&mut s, 0, "Keen-Eyed Curator");
+            assert!(!castable(&mut s, card), "{lands:?} {payment:?}");
+        }
+    }
+}
+
+/// Manual payment offers the land whose type pays `{G}`, not the Island.
+#[test]
+fn squandered_resources_manual_payment_offers_only_the_land_that_pays() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::{agent::action::Action, state::player::ManaPayment};
+    let mut s =
+        five_color_unfunded_setup(&["Squandered Resources", "Llanowar Elves", "Forest", "Island"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Manual;
+    let squandered = s.force_permanent_on_battlefield(0, "Squandered Resources");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    for id in [forest, island] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    let card = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    cast_card(&mut s, card);
+    let island_object = s.game().permanent_object(island).unwrap();
+    let offered_lands: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::SelectCard { object, .. } => Some(*object),
+            _ => None,
+        })
+        .collect();
+    assert!(!offered_lands.contains(&island_object), "{offered_lands:?}");
+    let offered_sources: Vec<_> =
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ActivateAbility { permanent, .. }
+                | Action::TapForMana { permanent, .. } => Some(*permanent),
+                _ => None,
+            })
+            .collect();
+    assert!(
+        offered_sources.contains(&squandered),
+        "{:?}",
+        s.action_space()
+    );
+}
+
+/// CR 613.1d, 608.2h: the sacrificed dual land is read as it stood, so
+/// Blood Moon leaves only the Mountain's `{R}`.
+#[test]
+fn squandered_resources_reads_the_sacrificed_dual_land_under_blood_moon() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Squandered Resources",
+        "Blood Moon",
+        "Steam Vents",
+        "Llanowar Elves",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Squandered Resources");
+    s.force_permanent_on_battlefield(1, "Blood Moon");
+    let vents = s.force_permanent_on_battlefield(0, "Steam Vents");
+    s.game_mut().state.permanents[vents]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(castable(&mut s, bolt));
+    assert!(!castable(&mut s, elves));
 }
 
 /// CR 605.3b: finalizing characteristics keeps the cost-dependent output

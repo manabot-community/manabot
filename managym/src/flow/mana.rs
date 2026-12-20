@@ -5356,15 +5356,14 @@ impl Game {
                     continue;
                 }
                 let chosen = self.mana_cost_choice(&board, player, permanent, ability);
-                let paid_types = matches!(
-                    output,
+                let paid_how = match output {
                     Effect::AddManaOfType {
-                        of: ManaTypeSource::PaidCouldProduce(_)
-                    }
-                );
-                let outputs = if let Some(sacrifice) = chosen
-                    .as_ref()
-                    .filter(|cost| paid_types && cost.how == How::Sacrificed)
+                        of: ManaTypeSource::PaidCouldProduce(how),
+                    } => Some(*how),
+                    _ => None,
+                };
+                let outputs = if let Some(sacrifice) =
+                    chosen.as_ref().filter(|cost| Some(cost.how) == paid_how)
                 {
                     // Each candidate land offers what it could produce now.
                     let mut seen = FastHashSet::default();
@@ -8956,17 +8955,16 @@ impl Game {
         }
         // CR 608.2h: what the sacrificed permanents could produce is read
         // before they leave, under the layers as they stand.
-        let mut paid_producible = PaymentReceipt::default();
-        if matches!(
-            activation.output,
-            Effect::AddManaOfType {
-                of: ManaTypeSource::PaidCouldProduce(How::Sacrificed)
-            }
-        ) {
+        let mut paid_producible = activation.chosen.clone();
+        if let Effect::AddManaOfType {
+            of: ManaTypeSource::PaidCouldProduce(how),
+        } = &activation.output
+        {
             let mut types = ManaTypeSet::EMPTY;
             let views: Vec<_> = self.with_layer_board(|board| {
                 activation
-                    .sacrificed()
+                    .chosen
+                    .paid_as(*how)
                     .filter_map(|object| self.state.permanent_of(object))
                     .map(|id| (id, board.view_arc(id)))
                     .collect()
