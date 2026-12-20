@@ -1624,3 +1624,42 @@ fn the_eternal_wanderer_plus_one_with_no_creature_to_exile_still_adds_loyalty_an
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
+
+/// The Eternal Wanderer: no more than one creature can attack her each combat.
+#[test]
+fn the_eternal_wanderer_is_offered_to_only_one_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::{choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::combat::AttackTarget,
+        state::permanent::CounterKind,
+    };
+
+    let mut s = combat_priority_setup(&["Gray Ogre", "The Eternal Wanderer"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wanderer = s.force_permanent_on_battlefield(1, "The Eternal Wanderer");
+    crate::support::game::set_counters(&mut s, wanderer, CounterKind::Loyalty, 5);
+    clear_summoning_sickness(&mut s, first);
+    clear_summoning_sickness(&mut s, second);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    let wanderer_object = s.game().permanent_object(wanderer);
+    let at_wanderer = |a: &Action| matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(p)), .. } if Some(*p) == wanderer_object);
+    assert!(s.action_space().actions.iter().any(at_wanderer));
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(p)), .. }
+            if Some(*p) == wanderer_object)
+    });
+    if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let remaining = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| at_wanderer(a))
+            .count();
+        assert_eq!(remaining, 0, "second attacker cannot also attack her");
+    }
+}
