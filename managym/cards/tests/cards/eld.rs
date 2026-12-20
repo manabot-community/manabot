@@ -3951,3 +3951,49 @@ fn gingerbrute_stays_blocked_when_evasion_is_activated_after_the_block() {
     assert!(combat.blocked.contains(&brute), "still blocked");
     assert_eq!(combat.attacker_to_blockers[&brute], vec![ogre]);
 }
+
+#[test]
+fn the_royal_scions_loyalty_abilities() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::keywords,
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword, game_object::PlayerId, permanent::CounterKind, target::Target,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["The Royal Scions", "Gray Ogre"]);
+    let scions = enter_battlefield(&mut s, "The Royal Scions");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+
+    // +1: draw then discard (hand size unchanged).
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    activate(&mut s, scions, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.zones.size(ZoneType::Hand, PlayerId(0)), hand);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // +1: +2/+0, first strike and trample until end of turn.
+    activate(&mut s, scions, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // -8: draw four, then damage equal to the cards in hand to any target.
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    let life = s.life(1);
+    activate(&mut s, scions, 2);
+    crate::support::play::settle_targeting_opponent(&mut s);
+    let in_hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) as i32;
+    assert_eq!(s.life(1), life - in_hand);
+}

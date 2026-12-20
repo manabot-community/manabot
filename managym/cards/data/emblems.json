@@ -475,5 +475,36 @@
       }
     ],
     "text_box": "Your Ring-bearer is legendary and can't be blocked by creatures with greater power.\nWhenever your Ring-bearer attacks, draw a card, then discard a card.\nWhenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat.\nWhenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life."
+  },
+  {
+    "key": "emblem.elspeth_knight_errant",
+    "label": "Emblem — Elspeth, Knight-Errant",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_types_any": ["Artifact", "Creature", "Enchantment", "Land"]}
+          }
+        },
+        "modifications": [{"AddKeywords": ["indestructible"]}]
+      }
+    ],
+    "text_box": "Artifacts, creatures, enchantments, and lands you control have indestructible."
+  },
+  {
+    "key": "emblem.gideon_ally_of_zendikar",
+    "label": "Emblem — Gideon, Ally of Zendikar",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Creatures you control get +1/+1."
   }
 ]
