@@ -350,4 +350,21 @@ mod brimaz {
         let blockers = &combat.attacker_to_blockers[&ogre];
         assert!(blockers.contains(&brimaz) && blockers.contains(&cats[0]));
     }
+    /// The Cat Soldier enters attacking but was never declared as an
+    /// attacker (CR 508.4), so "whenever a creature attacks" abilities skip it.
+    #[test]
+    fn the_attacking_cat_soldier_does_not_trigger_attack_abilities() {
+        let mut s = five_color_setup(&[BRIMAZ, "Sabotage Strategist"]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        s.force_permanent_on_battlefield(1, "Sabotage Strategist");
+        clear_summoning_sickness(&mut s, brimaz);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, brimaz);
+        settle(&mut s);
+        let cat = s.battlefield_permanents_named(0, CAT)[0];
+        assert!(attacking(&s, cat));
+        assert_eq!(s.game().characteristics(brimaz).power, 2, "Brimaz was shrunk");
+        assert_eq!(s.game().characteristics(cat).power, 1, "the Cat was not");
+    }
+
 }
