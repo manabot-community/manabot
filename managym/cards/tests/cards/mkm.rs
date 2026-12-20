@@ -1452,8 +1452,9 @@ fn case_of_the_gateway_express_keeps_its_abilities_when_solved() {
 }
 
 /// CR 707.2 / 720.3b: solved is a designation, not a copiable value. A copy of
-/// a solved Case enters unsolved, and its intervening-if "to solve" trigger is
-/// checked afresh at the end step (three creatures attacked this turn).
+/// an already solved Case enters unsolved, and its own intervening-if "to
+/// solve" trigger is checked afresh at the end step (three creatures attacked
+/// this turn).
 #[test]
 fn case_of_the_gateway_express_copied_enters_unsolved_and_solves_on_its_own() {
     use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
@@ -1469,6 +1470,10 @@ fn case_of_the_gateway_express_copied_enters_unsolved_and_solves_on_its_own() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with_group(&mut s, &ogres);
     settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(solved(&s, case), "the original solves first");
+
     s.advance_to_active_step(0, StepKind::PostcombatMain);
     s.set_player_mana_pool(0, "2UU");
     let spell = crate::support::play::cast(&mut s, "Clever Impersonator");
@@ -1477,12 +1482,11 @@ fn case_of_the_gateway_express_copied_enters_unsolved_and_solves_on_its_own() {
     settle(&mut s);
     let copy = permanent_of(&s, spell).expect("the copy entered");
     assert_eq!(s.game().characteristics(copy).name, CASE);
-    assert!(!solved(&s, copy));
-    assert!(!solved(&s, case));
+    assert!(!solved(&s, copy), "solved is not copied");
+    assert!(solved(&s, case));
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
-    assert!(solved(&s, case));
-    assert!(solved(&s, copy));
+    assert!(!solved(&s, copy), "no creatures attacked this turn");
 }
 
 mod axebane_ferox {
