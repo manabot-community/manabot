@@ -1221,6 +1221,31 @@ mod the_akroan_war {
         assert!(permanent_of(&s, ogre_card).is_none(), "2 damage kills it");
     }
 
+    /// Rulings 7d7307877d24 / b89358e03c67: the Saga is sacrificed only after
+    /// its last chapter resolves, and the stolen creature then returns.
+    #[test]
+    fn the_saga_is_sacrificed_after_chapter_three_and_the_stolen_creature_returns() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (war_card, ogre_card) = (card_of(&s, war), card_of(&s, ogre));
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[ogre].as_ref().unwrap().controller,
+            PlayerId(0)
+        );
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        assert!(permanent_of(&s, war_card).is_none(), "sacrificed");
+        let back = permanent_of(&s, ogre_card).expect("the untapped Ogre survives");
+        assert_eq!(
+            s.game().state.permanents[back].as_ref().unwrap().controller,
+            PlayerId(1)
+        );
+    }
+
     #[test]
     fn chapter_three_has_each_tapped_creature_deal_its_power_to_itself() {
         let mut s = five_color_setup(&[
@@ -1314,6 +1339,33 @@ mod elspeth_conquers_death {
             can_cast(&s, ogre),
             "creature spells cost their printed price"
         );
+    }
+
+    /// Ruling 0442975e49c4: cost increases apply before reductions, so with
+    /// the {2} tax and a {1} generic reduction Lightning Bolt costs {1}{R}
+    /// (reducing first would leave {R} to be taxed up to {2}{R}).
+    #[test]
+    fn tax_applies_before_a_generic_reduction() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Elspeth Conquers Death",
+            "Artist's Talent",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Elspeth Conquers Death");
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        next_precombat_main_of(&mut s, 1);
+        let talent = s.force_permanent_on_battlefield(1, "Artist's Talent");
+        s.set_player_mana_pool(1, "2R");
+        crate::support::play::activate(&mut s, talent, 0);
+        crate::support::play::settle(&mut s);
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(1, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, bolt), "{{R}} cannot pay {{1}}{{R}}");
+        s.set_player_mana_pool(1, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, bolt), "tax {{2}} then reduction {{1}}");
     }
 
     /// Chapter III returns a creature or planeswalker card and either counter
