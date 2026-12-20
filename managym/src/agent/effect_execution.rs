@@ -137,6 +137,7 @@ execution_fields! {
     CHOSEN_REVEALED_CARDS, "chosen revealed cards", 1_080_414_221;
     REVEALED_CHOICES_REMAINING, "revealed choices remaining", 1_426_029_656;
     CARD_TYPE_TO_CHOOSE, "card type to choose", 793_427_075;
+    SUBTYPE_TO_CHOOSE, "subtype to choose", 1_445_107_762;
     CHOSEN_SO_FAR, "chosen so far", 1_868_745_638;
     CHOSEN_BY_EARLIER_PLAYERS, "chosen by earlier players", 1_399_316_420;
     VOTER, "voter", 2_090_189_070;
@@ -2711,6 +2712,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             if let Some(walk) = walk {
                 if let Some(card_type) = walk.card_type {
                     out.field(field::CARD_TYPE_TO_CHOOSE, &card_type);
+                    out.objects(field::CHOSEN_SO_FAR, &walk.chosen);
+                } else if let Some(subtype) = &walk.subtype {
+                    out.field(field::SUBTYPE_TO_CHOOSE, &subtype.as_str());
                     out.objects(field::CHOSEN_SO_FAR, &walk.chosen);
                 } else {
                     out.objects(field::CHOSEN_BY_EARLIER_PLAYERS, &walk.chosen);

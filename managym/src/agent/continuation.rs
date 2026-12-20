@@ -1599,6 +1599,8 @@ mod tests {
                     greatest_power: false,
                     card_types: Vec::new(),
                     card_type: None,
+                    subtypes: Vec::new(),
+                    subtype: None,
                     next_type: 0,
                     waiting: vec![],
                     chosen: vec![],

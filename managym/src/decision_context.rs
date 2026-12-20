@@ -1512,6 +1512,9 @@ impl Game {
                     let kind = crate::agent::ability_description::card_type(card_type);
                     view.instruction = format!("Choose a permanent of type {kind}.");
                 }
+                if let Some(subtype) = &walk.subtype {
+                    view.instruction = format!("Choose a permanent of subtype {subtype}.");
+                }
                 // CR 101.4: choices from public zones are known to later choosers.
                 if *origin != crate::flow::decision::SelectionOrigin::Hand
                     && !walk.chosen.is_empty()

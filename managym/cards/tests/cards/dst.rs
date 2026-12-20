@@ -7,6 +7,7 @@ use crate::support::{
     inspect::{card_of, keywords, now, permanent, top_spell, zone_of},
     play::{
         activate, attack_with, cast, cast_card, castable, choose, choose_mode, select_card, settle,
+        spend_colorless,
     },
 };
 use managym::{
@@ -526,4 +527,77 @@ fn skullclamp_kills_an_x_one_creature_and_draws_two() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 0);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+fn on_battlefield(s: &Scenario, card: managym::state::game_object::ObjectId) -> bool {
+    zone_of(s, card) == Some(ZoneType::Battlefield)
+}
+
+#[test]
+fn sundering_titan_enters_and_destroys_one_land_of_each_basic_land_type() {
+    // CR 205.3i, CR 101.4: a dual land may be chosen for both of its types
+    // when it is the only land of each, and absent types are skipped.
+    let mut s = five_color_setup(&["Sundering Titan", "Stomping Ground"]);
+    let own_plains = s.force_permanent_on_battlefield(0, "Plains");
+    let dual = s.force_permanent_on_battlefield(1, "Stomping Ground");
+    let swamp = s.force_permanent_on_battlefield(1, "Swamp");
+    let cards = [own_plains, dual, swamp].map(|id| card_of(&s, id));
+    cast(&mut s, "Sundering Titan");
+    settle(&mut s);
+    for card in cards {
+        assert!(!on_battlefield(&s, card));
+    }
+}
+
+#[test]
+fn sundering_titan_lets_a_dual_land_be_chosen_for_both_types_while_another_survives() {
+    // Ruling: the same land may be chosen for each of its basic land types.
+    let mut s = five_color_setup(&["Sundering Titan", "Stomping Ground"]);
+    let plains = s.force_permanent_on_battlefield(1, "Plains");
+    let dual = s.force_permanent_on_battlefield(1, "Stomping Ground");
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let [plains, dual, mountain, forest] =
+        [plains, dual, mountain, forest].map(|id| card_of(&s, id));
+    cast(&mut s, "Sundering Titan");
+    spend_colorless(&mut s);
+    for _ in 0..6 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let context = s
+        .game()
+        .decision_context(managym::state::game_object::PlayerId(0))
+        .unwrap();
+    assert!(
+        context.instruction.contains("subtype Mountain"),
+        "{}",
+        context.instruction
+    );
+    // Mountain choice: the dual land or the Mountain.
+    select_card(&mut s, mountain);
+    // Forest choice: the dual land is still eligible.
+    select_card(&mut s, dual);
+    settle(&mut s);
+    assert!(!on_battlefield(&s, plains));
+    assert!(!on_battlefield(&s, mountain));
+    assert!(!on_battlefield(&s, dual));
+    assert!(on_battlefield(&s, forest));
+}
+
+#[test]
+fn sundering_titan_leaving_the_battlefield_also_destroys_lands() {
+    let mut s = five_color_setup(&["Sundering Titan", "Fumigate"]);
+    s.force_permanent_on_battlefield(0, "Sundering Titan");
+    let island = s.force_permanent_on_battlefield(1, "Island");
+    let island = card_of(&s, island);
+    cast(&mut s, "Fumigate");
+    settle(&mut s);
+    assert!(!on_battlefield(&s, island));
 }

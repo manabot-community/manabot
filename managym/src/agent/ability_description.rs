@@ -4799,7 +4799,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             "Starting with you, each player votes for one of {}. For all tied for most votes: {}",
             selector_description(triggering, candidates), effects_description_in(triggering, effects)
         ),
-        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, greatest_power, card_types, effects } => format!(
+        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, greatest_power, card_types, subtypes, effects } => format!(
             "{}{} chooses {}{}{} from among {}{}{}{}. Then: {}",
             if *by_you { "You choose for: " } else { "" },
             match (chooser, *starting_with_you) {
@@ -4812,7 +4812,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 (min, Some(max)) if min == max => value_description(triggering, min),
                 (_, Some(max)) => format!("up to {}", value_description(triggering, max)),
             },
-            if card_types.is_empty() {
+            if let Some(subtypes) = subtypes {
+                format!(" for each of {}", subtypes.join(", "))
+            } else if card_types.is_empty() {
                 String::new()
             } else {
                 format!(" for each of {}", card_types.iter().map(|&kind| card_type(kind)).collect::<Vec<_>>().join(", "))
