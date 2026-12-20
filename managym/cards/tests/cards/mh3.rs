@@ -6012,12 +6012,7 @@ fn spymasters_vault_fizzles_when_its_creature_leaves() {
 }
 
 fn land_subtypes(s: &Scenario, id: PermanentId) -> Vec<String> {
-    s.game()
-        .characteristics(id)
-        .subtypes
-        .iter()
-        .cloned()
-        .collect()
+    s.game().characteristics(id).subtypes.to_vec()
 }
 
 /// Magus of the Moon makes Yavimaya a Mountain without abilities, so it never
