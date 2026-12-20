@@ -2289,3 +2289,137 @@ fn bomat_courier_leaving_keeps_its_cache_exiled() {
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
 }
+
+/// Paradoxical Outcome returns any number of nonland, nontoken permanents you
+/// control (the land is not a legal target) and draws one card per card
+/// returned, counting only cards that reached your hand.
+#[test]
+fn paradoxical_outcome_draws_for_each_nonland_nontoken_permanent_returned() {
+    use crate::support::{
+        inspect::hand,
+        play::{cast, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre", "Sol Ring", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let foe = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(0, "Island");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Paradoxical Outcome");
+    assert!(
+        !s.choose_target(Target::Permanent(land)),
+        "lands are not targets"
+    );
+    assert!(
+        !s.choose_target(Target::Permanent(foe)),
+        "only your permanents"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 4, "two returned and two drawn");
+    assert!(s.game().state.permanents[land].is_some());
+}
+
+/// "Any number" includes zero targets, and a token is not a legal target
+/// ("nontoken"): the spell resolves, returns nothing, and draws nothing.
+#[test]
+fn paradoxical_outcome_with_no_targets_or_only_a_token_draws_nothing() {
+    use crate::support::play::{cast, resolve_top};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre"]);
+    let token = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Paradoxical Outcome");
+    assert!(
+        !s.choose_target(Target::Permanent(token)),
+        "tokens are not targets"
+    );
+    crate::support::play::choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    let before = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before, "drew nothing");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Cadet").len(),
+        1,
+        "the token stays"
+    );
+}
+
+/// A permanent you control but don't own goes to its owner's hand and does
+/// not count toward the draw.
+#[test]
+fn paradoxical_outcome_does_not_count_a_permanent_you_do_not_own() {
+    use crate::support::play::{cast, resolve_top};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let stolen = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Paradoxical Outcome");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(stolen)));
+    spend_colorless(&mut s);
+    // The scenario seam models a completed control-change effect in response.
+    let stolen_object = s.game().state.permanents[stolen].as_ref().unwrap().object;
+    s.game_mut().state[stolen_object].owner = PlayerId(1);
+    let (mine_hand, theirs_hand) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(1, ZoneType::Hand),
+    );
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        mine_hand + 2,
+        "one returned, one drawn"
+    );
+    assert_eq!(
+        s.zone_size(1, ZoneType::Hand),
+        theirs_hand + 1,
+        "owner gets the stolen card"
+    );
+}
+
+/// A melded permanent returns as both of its cards and draws one per card.
+#[test]
+#[ignore = "360802: draw count reads Moved objects, so a melded permanent counts once, not per component card"]
+fn paradoxical_outcome_draws_for_each_card_of_a_melded_permanent() {
+    use crate::support::{cards::meld_chittering_host, play::resolve_top};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Graf Rats", "Midnight Scavengers"]);
+    let (host, _) = meld_chittering_host(&mut s, 0);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Paradoxical Outcome");
+    s.set_player_mana_pool(0, "20WWWWWWUUUUUUBBBBBBRRRRRRGGGGGG");
+    crate::support::play::cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(host)));
+    spend_colorless(&mut s);
+    let before = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 4,
+        "two cards returned, two drawn"
+    );
+}

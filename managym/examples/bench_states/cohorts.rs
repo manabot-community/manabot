@@ -65,4 +65,5 @@ cohorts! {
     cube_events => "cube_events.rs",
     cube_copies => "cube_copies.rs",
     cube_utility_lands => "cube_utility_lands.rs",
+    cube_selection => "cube_selection.rs",
 }

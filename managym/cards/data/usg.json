@@ -301,6 +301,32 @@
     "text_box": "{T}: Add {G} for each creature you control."
   },
   {
+    "key": "usg.gamble",
+    "scryfall_id": "0ee0f160-7339-4d98-8a8c-f08889ee52f5",
+    "name": "Gamble",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"}]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "min": 1,
+        "max": 1,
+        "random": true,
+        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+      },
+      "ShuffleLibrary"
+    ],
+    "text_box": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle."
+  },
+  {
     "key": "usg.phyrexian_tower",
     "scryfall_id": "4f915cf0-6273-4896-bf24-fb0ec17b6096",
     "name": "Phyrexian Tower",
