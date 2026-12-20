@@ -340,6 +340,22 @@ mod yuffie {
     }
 
     /// Ruling: an illegal target means the ability does nothing.
+    /// Ruling 1a9834: Yuffie cannot attach an Equipment that is a creature,
+    /// which CR 301.5c forbids from being attached.
+    #[test]
+    fn yuffie_does_not_attach_an_equipment_that_cannot_legally_attach() {
+        let mut s = five_color_setup(&[YUFFIE, "Sol Ring", "Lion Sash"]);
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        let sash = s.force_permanent_on_battlefield(0, "Lion Sash");
+        enter_and_settle(&mut s, YUFFIE);
+        settle(&mut s);
+        assert!(s.game().state.permanents[sash]
+            .as_ref()
+            .unwrap()
+            .attached_to
+            .is_none());
+    }
+
     #[test]
     fn yuffie_trigger_with_an_illegal_target_does_nothing() {
         let (mut s, yuffie, ring) = yuffie_entered_with_trigger_on_stack();

@@ -189,6 +189,29 @@ mod astrid_peth {
         assert_eq!(counters(&s, astrid), 0);
     }
 
+    /// Ruling 467dbf: an explore instructed for a creature that has since left
+    /// the battlefield still reveals and resolves, with no counter to place.
+    #[test]
+    fn explore_still_happens_after_astrid_has_left_the_battlefield() {
+        let mut s = five_color_setup(&[ASTRID, "Forest"]);
+        pin_top(&mut s, &["Forest"]);
+        enter_and_settle(&mut s, ASTRID);
+        let astrid = crate::support::inspect::permanent_named(&s, ASTRID);
+        let food = crate::support::inspect::permanent_named(&s, "Food Token");
+        s.set_player_mana_pool(0, "2");
+        activate_first(&mut s, food);
+        crate::support::play::spend_colorless(&mut s);
+        let astrid_object = s.game().state.permanents[astrid].as_ref().unwrap().object;
+        crate::support::game::move_card(
+            &mut s,
+            astrid_object,
+            managym::state::zone::ZoneType::Graveyard,
+        );
+        let before = hand(&s, 0).len();
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "the land still goes to hand");
+    }
+
     #[test]
     fn exploring_a_nonland_puts_a_counter_on_astrid() {
         let mut s = five_color_setup(&[ASTRID, "Gray Ogre"]);

@@ -371,3 +371,45 @@ mod brimaz {
         assert_eq!(s.game().characteristics(cat).power, 1, "the Cat was not");
     }
 }
+
+/// Ruling aef171: the Cat Soldier's controller picks its defender as it
+/// enters, independent of the player or planeswalker Brimaz attacks.
+#[test]
+fn brimaz_cat_soldier_chooses_its_own_defender() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        inspect::offered_targets,
+        play::{attack_with, settle},
+    };
+    use managym::{
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+    let mut s = combat_priority_setup(&["Brimaz, King of Oreskos", "Ajani Resolute"]);
+    let brimaz = s.force_permanent_on_battlefield(0, "Brimaz, King of Oreskos");
+    clear_summoning_sickness(&mut s, brimaz);
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, brimaz);
+    s.pass_priority();
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Player(PlayerId(1))));
+    assert!(offered.contains(&Target::Permanent(walker)));
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Cat Soldier Token")[0];
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(matches!(
+        combat.defender(brimaz),
+        Some(AttackTarget::Player(_))
+    ));
+    assert_eq!(
+        combat.defender(token),
+        Some(AttackTarget::Permanent(walker_object))
+    );
+}

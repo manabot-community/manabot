@@ -2058,3 +2058,53 @@ mod anim_pakal {
         );
     }
 }
+
+/// Ruling fe8d2e: each Gnome token enters attacking its own chosen player or
+/// planeswalker, whatever the other attackers attack.
+#[test]
+fn anim_pakal_gnomes_each_choose_a_different_defender() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        play::attack_with,
+    };
+    use managym::{
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+    let mut s =
+        combat_priority_setup(&["Anim Pakal, Thousandth Moon", "Gray Ogre", "Ajani Resolute"]);
+    let pakal = s.force_permanent_on_battlefield(0, "Anim Pakal, Thousandth Moon");
+    set_counters(&mut s, pakal, CounterKind::PlusOnePlusOne, 1);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let mut picks = vec![Target::Permanent(walker), Target::Player(PlayerId(1))];
+    for _ in 0..40 {
+        let wanted = picks.last().copied().unwrap();
+        if s.choose_target(wanted) {
+            picks.pop();
+            if picks.is_empty() {
+                break;
+            }
+        } else {
+            s.pass_priority();
+        }
+    }
+    crate::support::play::settle(&mut s);
+    let gnomes = s.battlefield_permanents_named(0, "Gnome Token");
+    assert_eq!(gnomes.len(), 2);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    let mut defenders: Vec<_> = gnomes.iter().map(|g| combat.defender(*g)).collect();
+    defenders.sort_by_key(|d| format!("{d:?}"));
+    assert!(defenders.contains(&Some(AttackTarget::Permanent(walker_object))));
+    assert!(defenders
+        .iter()
+        .any(|d| matches!(d, Some(AttackTarget::Player(_)))));
+}

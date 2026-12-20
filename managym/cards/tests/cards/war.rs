@@ -2532,3 +2532,87 @@ mod niv_mizzet_reborn {
         assert_eq!(hand(&s, 0).len(), 4);
     }
 }
+
+/// Ruling aa5d06: when flashback's exile replacement competes with Feather's,
+/// the controller may apply Feather's first, and the card then returns to
+/// hand at the next end step.
+#[test]
+fn feather_applied_before_flashback_returns_the_card_to_hand() {
+    use crate::support::play::choose_replacement;
+    let mut outcomes = Vec::new();
+    for pick in 0..2 {
+        let mut s = five_color_setup(&["Feather, the Redeemed", "Firebolt"]);
+        let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Firebolt");
+        move_card(&mut s, bolt, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "4R");
+        let in_graveyard = now(&s, bolt);
+        cast_card(&mut s, in_graveyard);
+        assert!(s.choose_target(Target::Permanent(feather)));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        choose_replacement(&mut s, pick);
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        outcomes.push(zone_of(&s, now(&s, bolt)));
+    }
+    outcomes.sort_by_key(|z| format!("{z:?}"));
+    assert_eq!(
+        outcomes,
+        vec![Some(ZoneType::Exile), Some(ZoneType::Hand)],
+        "one order returns the flashback card, the other leaves it exiled"
+    );
+}
+
+/// Ruling 789933: a spell whose own instructions exile it is not put into the
+/// graveyard, so Feather neither exiles it nor returns it.
+#[test]
+fn feather_does_not_return_a_spell_that_exiles_itself() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Echocasting Symposium"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let spell = force_new_card_in_hand(&mut s, 0, "Echocasting Symposium");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, spell);
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+}
+
+/// Ruling c89a15: a spell you cast but do not own goes to its owner's
+/// graveyard, so Feather's replacement never exiles it and it never returns.
+#[test]
+fn feather_ignores_a_spell_you_cast_but_do_not_own() {
+    use crate::support::{
+        game::pin_library_top,
+        play::{enter_until_target, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Feather, the Redeemed",
+        "Gonti, Lord of Luxury",
+        "Lightning Bolt",
+    ]);
+    let top = pin_library_top(&mut s, 1, &["Lightning Bolt", "Forest", "Forest", "Forest"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    enter_until_target(&mut s, "Gonti, Lord of Luxury");
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "BBBB");
+    cast_card(&mut s, top[0]);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Graveyard));
+}
