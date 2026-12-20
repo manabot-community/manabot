@@ -1,4 +1,5 @@
 bro.awaken_the_woods
+bro.bitter_reunion
 bro.brotherhoods_end
 bro.bushwhack
 bro.goblin_firebomb
