@@ -3818,6 +3818,36 @@ fn rottenmouth_viper_trigger_discards_or_loses_four_life() {
     }
 }
 
+/// CR 101.2, 701.21a: a permanent that can't be sacrificed isn't offered, so
+/// choosing it can't dodge the four life; a sacrificeable one still is.
+#[test]
+fn rottenmouth_viper_trigger_never_offers_permanents_that_cant_be_sacrificed() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{
+        card::{Restriction, StaticAbility, StaticScope},
+        effect::Modification,
+    };
+
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ability = StaticAbility::restriction(StaticScope::This, Restriction::CantBeSacrificed);
+    until_end_of_turn(&mut s, ogre, Modification::GrantStatic(Box::new(ability)));
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[ogre].is_some(),
+        "the protected permanent stays"
+    );
+    s.assert_life(1, 16);
+}
+
 /// 2024-07-26 ruling: when the Viper leaves before its trigger resolves, the
 /// blight counters it last had on the battlefield set the number of choices.
 #[test]

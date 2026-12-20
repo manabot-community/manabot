@@ -1082,6 +1082,7 @@
                         "clause": {
                           "zones": ["Battlefield"],
                           "whose": {"controlled_by": "You"},
+                          "can_be_sacrificed": true,
                           "none_of": [{"card_type": "Land"}]
                         }
                       },
@@ -1157,6 +1158,7 @@
                         "clause": {
                           "zones": ["Battlefield"],
                           "whose": {"controlled_by": "You"},
+                          "can_be_sacrificed": true,
                           "none_of": [{"card_type": "Land"}]
                         }
                       },

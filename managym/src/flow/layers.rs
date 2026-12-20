@@ -5515,6 +5515,13 @@ impl DerivedStatus<'_> {
         }
     }
 
+    fn can_be_sacrificed(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.can_be_sacrificed(*id),
+            Self::Entering { .. } | Self::Departed { .. } => true,
+        }
+    }
+
     fn modified(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_modified(*id),
@@ -5694,6 +5701,7 @@ impl CharacteristicView<'_> {
                 && p.designation.is_none_or(|d| self.designations.has(d))
                 && (!p.tapped || self.tapped)
                 && (!p.untapped || !self.tapped)
+                && (!p.can_be_sacrificed || self.derived.can_be_sacrificed())
                 && (!p.dealt_damage_this_turn || self.dealt_damage_this_turn)
                 && (!p.has_dealt_damage_this_turn || self.derived.has_dealt_damage_this_turn())
                 && p.counter_put_by_you_this_turn.is_none_or(|kind| {
