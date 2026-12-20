@@ -5,9 +5,13 @@ use crate::support::{
     inspect::{card_of, top_activation, zone_of},
     play::{activate, settle},
 };
-use managym::state::{
-    payment::{How, Toward},
-    zone::ZoneType,
+use managym::{
+    agent::observation::Observation,
+    state::{
+        game_object::PlayerId,
+        payment::{How, Toward},
+        zone::ZoneType,
+    },
 };
 
 /// Feldon's Cane is exiled, not sacrificed, as its ability is activated: the
@@ -412,6 +416,42 @@ fn transmute_artifact_puts_an_artifact_of_equal_value_onto_the_battlefield() {
     let (sacrificed, found) = transmute("The Rack", None);
     assert_eq!(sacrificed, Some(ZoneType::Graveyard));
     assert_eq!(found, Some(ZoneType::Battlefield));
+}
+
+/// While Transmute Artifact waits on the optional payment of the difference,
+/// the opponent's observation does not expose the found artifact in the owner's
+/// library (CR 401.5), and the owner's observation round-trips through JSON.
+#[test]
+fn transmute_artifact_suspended_on_the_payment_hides_the_found_artifact() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::library_card,
+        play::{cast_card, pass_until, pay_rest, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Transmute Artifact",
+        "Candelabra of Tawnos",
+        "Ravenous Amulet",
+    ]);
+    let sacrificed = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let sacrificed = card_of(&s, sacrificed);
+    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    select_card(&mut s, sacrificed);
+    let artifact = library_card(&s, 0, "Ravenous Amulet");
+    select_card(&mut s, artifact);
+    assert!(s.game().state.suspended_decision.is_some());
+    let id = s.game().state[artifact].id.0 as i32;
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent.opponent_cards.iter().all(|card| card.id != id));
+    assert!(opponent.agent_cards.iter().all(|card| card.id != id));
+    let owner = Observation::for_player(s.game(), PlayerId(0));
+    let restored: Observation = serde_json::from_str(&owner.to_json()).unwrap();
+    assert_eq!(restored.to_json(), owner.to_json());
 }
 
 /// A greater artifact enters if its owner pays the difference (the sacrificed
