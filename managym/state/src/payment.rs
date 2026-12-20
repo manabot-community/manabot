@@ -198,6 +198,10 @@ struct Paid {
     /// The creature type chosen while paying (CR 601.2b).
     #[serde(skip_serializing_if = "Option::is_none")]
     creature_type: Option<String>,
+    /// CR 106.7 / 608.2h: the types the permanent sacrificed to pay could
+    /// produce, as last known when it was sacrificed (`ManaTypeSet` bits).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    producible_mana: u8,
     /// The defender of the attacker returned to pay ninjutsu (CR 702.49a).
     #[serde(skip_serializing_if = "Option::is_none")]
     attack_target: Option<crate::game_object::AttackTarget>,
@@ -211,6 +215,7 @@ static NOTHING: Paid = Paid {
     cast_with: None,
     cast_origin: None,
     creature_type: None,
+    producible_mana: 0,
     attack_target: None,
 };
 
@@ -263,6 +268,7 @@ impl PaymentReceipt {
             cast_with: _,
             cast_origin: _,
             creature_type: _,
+            producible_mana: _,
             attack_target: _,
         } = paid;
         for SpentMana {
@@ -321,6 +327,15 @@ impl PaymentReceipt {
             receipt.choose_creature_type(name);
         }
         receipt
+    }
+
+    /// CR 608.2h: remember what the permanent sacrificed to pay could produce.
+    pub fn record_producible_mana(&mut self, types: crate::mana::ManaTypeSet) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).producible_mana = types.bits();
+    }
+
+    pub fn producible_mana(&self) -> crate::mana::ManaTypeSet {
+        crate::mana::ManaTypeSet::from_bits(self.paid().producible_mana)
     }
 
     /// Record the defender the returned attacker was attacking (CR 702.49a).

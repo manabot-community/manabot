@@ -499,3 +499,45 @@ fn natural_order_sacrifice_is_paid_before_anyone_can_respond() {
     );
     assert_eq!(s.zone_size(0, ZoneType::Stack), 1);
 }
+
+/// CR 106.7, 608.2h: the sacrificed land's own producible types fund the
+/// payment, read from the land as it stood before it left, even though the
+/// ability only names "that land".
+#[test]
+fn squandered_resources_pays_with_the_sacrificed_lands_types() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, pay_rest, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let cases: &[(&[&str], &str, bool)] = &[
+        (&[], "Llanowar Elves", false),
+        (&["Forest"], "Llanowar Elves", true),
+        (&["Plains"], "Llanowar Elves", false),
+        (&["Wastes"], "Llanowar Elves", false),
+        (&["Plaza of Heroes"], "Llanowar Elves", true),
+        (&["Mana Confluence"], "Llanowar Elves", true),
+        (&["Reflecting Pool", "Forest"], "Llanowar Elves", true),
+        (&["Reflecting Pool", "Plains"], "Llanowar Elves", false),
+        (&["Reflecting Pool"], "Llanowar Elves", false),
+    ];
+    for &(lands, spell, payable) in cases {
+        let names = [&["Squandered Resources", spell][..], lands].concat();
+        let mut s = five_color_unfunded_setup(&names);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Squandered Resources");
+        for &land in lands {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        assert_eq!(castable(&mut s, card), payable, "{lands:?} {spell}");
+        if payable {
+            cast_card(&mut s, card);
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, spell).len(), 1);
+            assert!(s.battlefield_permanents_named(0, lands[0]).len() <= 1);
+        }
+    }
+}

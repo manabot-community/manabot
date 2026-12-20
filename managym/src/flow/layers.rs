@@ -1487,6 +1487,12 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                 reads.zone(ZoneType::Exile);
             }
             Effect::AddManaOfType {
+                of: ManaTypeSource::PaidCouldProduce(_),
+            } => {
+                // The sacrificed permanent's outputs are read at activation.
+                reads.fields |= ABILITIES | SUBTYPES | CARD_TYPES;
+            }
+            Effect::AddManaOfType {
                 of: ManaTypeSource::CouldProduce(predicate),
             } => {
                 // The other permanents' own mana abilities report the state

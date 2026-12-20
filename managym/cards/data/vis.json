@@ -183,6 +183,21 @@
     "text_box": "Untap all creatures that attacked this turn. After this main phase, there is an additional combat phase followed by an additional main phase."
   },
   {
+    "key": "vis.squandered_resources",
+    "scryfall_id": "fcddbea7-3025-47b1-a597-2d2b2711fb81",
+    "name": "Squandered Resources",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Land"}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": {"PaidCouldProduce": "Sacrificed"}}]
+      }
+    ],
+    "text_box": "Sacrifice a land: Add one mana of any type that land could produce."
+  },
+  {
     "key": "vis.vampiric_tutor",
     "scryfall_id": "0a07cba3-2e8d-48ec-a6f8-4d2edfcd833d",
     "name": "Vampiric Tutor",

@@ -2764,6 +2764,9 @@ pub enum ManaTypeSource {
     /// (CR 607.2a, 106.1a): colorless cards add no type, and the colors are
     /// read from the cards as they are in exile now.
     ColorsOfExiledWithSource,
+    /// A type a permanent sacrificed to pay for this ability could produce
+    /// (CR 106.7, 608.2h), as it last existed on the battlefield.
+    PaidCouldProduce(How),
 }
 
 /// Whose control a moved card enters under, when not the resolving player's.
