@@ -1174,7 +1174,7 @@ impl Game {
         }
         let board = self.layer_board();
         self.iter_battlefield_permanents(player)
-            .filter(|&permanent_id| self.can_block(&board, permanent_id))
+            .filter(|&permanent_id| self.creature_can_block(&board, permanent_id))
             .collect()
     }
 
@@ -1182,7 +1182,7 @@ impl Game {
     /// 509.1a-b): an untapped creature that no prohibition keeps from
     /// blocking every attacker. Pairwise restrictions are
     /// [`Self::blocker_can_block_attacker`]'s.
-    fn can_block(&self, board: &LayerBoard, id: PermanentId) -> bool {
+    fn creature_can_block(&self, board: &LayerBoard, id: PermanentId) -> bool {
         let Some(permanent) = self.state.permanents[id].as_ref() else {
             return false;
         };
@@ -1191,11 +1191,6 @@ impl Game {
             && view.is_creature()
             && !self.has_restriction_on(board, id, Restriction::CantAttackOrBlock)
             && !self.has_restriction_on(board, id, Restriction::CantBlock)
-            // CR 611.2c: a player-scoped rule also binds creatures that arrive later.
-            && !self.player_has(
-                permanent.controller,
-                &crate::state::effect::Modification::Restriction(Restriction::CantBlock),
-            )
             // CR 702.147a.
             && !view.keywords.has(Keyword::Decayed)
     }
@@ -1209,15 +1204,17 @@ impl Game {
         let Some(attacker) = self.state.permanents[attacker_id].as_ref() else {
             return false;
         };
-        if !self.can_block(board, blocker_id) {
+        if !self.creature_can_block(board, blocker_id) {
+            return false;
+        }
+        // CR 611.2c also binds creatures that arrived after the restriction.
+        let controller = self.live_permanent(blocker_id).controller;
+        if !self.player_can_block(controller) {
             return false;
         }
         let blocker_view = board.view(blocker_id);
         let attacker_view = board.view(attacker_id);
-        let blocker_source = super::resolution::TargetingSource::layered(
-            self.live_permanent(blocker_id).controller,
-            blocker_view,
-        );
+        let blocker_source = super::resolution::TargetingSource::layered(controller, blocker_view);
 
         if blocker_view.static_abilities.iter().any(|ability| {
             matches!(ability, StaticAbility::BlockRestriction(restriction)

@@ -24,7 +24,7 @@ use crate::{
         card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
         payment::{How, PaymentReceipt, Toward},
-        stack_object::TargetAnswers,
+        stack_object::{AnnouncedCosts, TargetAnswers},
     },
 };
 
@@ -162,7 +162,7 @@ struct TargetContext<'a> {
     triggering_amount: i32,
     spent: &'a PaymentReceipt,
     /// Costs the source announced; `TimesKicked` bounds read them (CR 702.33c).
-    announced_costs: Option<&'a crate::state::stack_object::AnnouncedCosts>,
+    announced_costs: &'a AnnouncedCosts,
     follows_departure: bool,
     /// The triggering event's object (CR 603.3d), read by `Triggering` bounds.
     trigger_context: Option<Target>,
@@ -180,7 +180,7 @@ impl<'a> TargetContext<'a> {
             x: i32::from(cast.x),
             triggering_amount: 0,
             spent: PaymentReceipt::none(),
-            announced_costs: Some(&cast.announced_costs),
+            announced_costs: &cast.announced_costs,
             follows_departure: false,
             trigger_context: None,
             triggering_player: None,
@@ -196,7 +196,7 @@ impl<'a> TargetContext<'a> {
             x: trigger.x,
             triggering_amount: trigger.triggering_amount,
             spent: &trigger.spent,
-            announced_costs: Some(&trigger.announced_costs),
+            announced_costs: &trigger.announced_costs,
             follows_departure: trigger.follows_departure,
             trigger_context: trigger.context,
             triggering_player: trigger.player,
@@ -215,8 +215,7 @@ impl<'a> TargetContext<'a> {
 
     /// CR 702.33: an optional additional cost was paid.
     fn kicked(self) -> bool {
-        self.announced_costs
-            .is_some_and(crate::state::stack_object::AnnouncedCosts::has_optional_additional_cost)
+        self.announced_costs.has_optional_additional_cost()
     }
 
     fn minimum(self, clause: TargetClauseRef) -> usize {
@@ -296,6 +295,7 @@ impl Game {
         x: i32,
         spent: &'a PaymentReceipt,
     ) -> TargetContext<'a> {
+        static NO_COSTS: AnnouncedCosts = AnnouncedCosts::NONE;
         TargetContext {
             controller,
             identity: self
@@ -304,7 +304,7 @@ impl Game {
             x,
             triggering_amount: 0,
             spent,
-            announced_costs: None,
+            announced_costs: &NO_COSTS,
             follows_departure: false,
             trigger_context: None,
             triggering_player: None,
@@ -742,7 +742,7 @@ impl Game {
             );
             frame.triggering_amount = context.triggering_amount;
             frame.spent = context.spent.clone();
-            frame.announced_costs = context.announced_costs.cloned().unwrap_or_default();
+            frame.announced_costs = context.announced_costs.clone();
             frame
         };
         if let Some(value) = clause.max_value() {

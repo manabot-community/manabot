@@ -3617,6 +3617,13 @@ mod kitsa_otterball_elite {
         (s, kitsa)
     }
 
+    fn copy_bolt(s: &mut Scenario, kitsa: managym::state::game_object::PermanentId) {
+        s.set_player_mana_pool(0, "2");
+        activate(s, kitsa, 1);
+        let bolt = crate::support::inspect::stack_spell_card(s, "Lightning Bolt");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+    }
+
     /// The copy ability is gated on live layered power (prowess counts), not
     /// printed power; the loot ability is not gated at all.
     #[test]
@@ -3639,13 +3646,7 @@ mod kitsa_otterball_elite {
     fn copies_a_spell_you_control_without_casting_it() {
         let (mut s, kitsa) = kitsa_with_bolt_on_stack(1);
         s.force_permanent_on_battlefield(0, "Guttersnipe");
-        s.set_player_mana_pool(0, "2");
-        activate(&mut s, kitsa, 1);
-        assert!(
-            s.choose_target(managym::state::game_object::Target::StackSpell(
-                crate::support::inspect::stack_spell_card(&s, "Lightning Bolt")
-            ))
-        );
+        copy_bolt(&mut s, kitsa);
         resolve_top(&mut s);
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         resolve_top(&mut s);
@@ -3659,13 +3660,7 @@ mod kitsa_otterball_elite {
     #[test]
     fn copy_still_resolves_after_power_drops_below_three() {
         let (mut s, kitsa) = kitsa_with_bolt_on_stack(1);
-        s.set_player_mana_pool(0, "2");
-        activate(&mut s, kitsa, 1);
-        assert!(
-            s.choose_target(managym::state::game_object::Target::StackSpell(
-                crate::support::inspect::stack_spell_card(&s, "Lightning Bolt")
-            ))
-        );
+        copy_bolt(&mut s, kitsa);
         until_end_of_turn(
             &mut s,
             kitsa,

@@ -810,7 +810,12 @@ fn play_grant_face_down_adventure_only_ends_when_its_source_leaves() {
         .unwrap()
         .arrival
         .into_id();
-    game.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None, None);
+    game.let_look_at_face_down(
+        exiled,
+        FaceDownViewer::Player(owner),
+        None,
+        Default::default(),
+    );
     // Construct a source-linked CR 716.3a permission independently of the death trigger.
     let mut grant = PlayGrant::new(
         exiled,

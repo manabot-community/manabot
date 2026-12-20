@@ -17,9 +17,9 @@ use crate::state::{
         CastManaValue, CastWindow, CompareOp, Condition, CopyTargets, DamageKind,
         DamageRecipientFilter, DayNight, DelayedEventRef, DelayedExpiry, DelayedFrequency, Effect,
         EffectValue, EntersUnder, EntryCounters, Except, ExileStop, ExileViewer, HistoryTurn,
-        KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, ManaTypeSource, ObjectClause,
-        ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity, PlayerSelector,
-        SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind, TargetChooser,
+        KeywordAction, LibraryEnd, LinkedChooser, LinkedExile, LookDuration, ManaTypeSource,
+        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, Per, PlayerQuantity,
+        PlayerSelector, SpellTargetFilter, SpellTargetQuantifier, StackAbilityKind, TargetChooser,
         TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
         TriggerSubject, TurnCount, TurnOccurrence, TurnStep, Whose,
     },
@@ -4671,7 +4671,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 ExileViewer::SourceController => "Each player who controls this permanent may look at",
             },
             selector_description(triggering, what),
-            if *until == Some(PlayDuration::ThisTurn) { "this turn".to_string() } else { format!("for as long as {} exiled", if plural_objects(triggering, what) { "they remain" } else { "it remains" }) },
+            match until {
+                LookDuration::ThisTurn => "this turn",
+                LookDuration::WhileExiled if plural_objects(triggering, what) => "for as long as they remain exiled",
+                LookDuration::WhileExiled => "for as long as it remains exiled",
+            },
             condition.as_ref().map(|condition| format!(" if {}", condition_text_in(triggering, condition))).unwrap_or_default()
         ),
         ExileLinked { chooser, zone, predicate, up_to, terms, player, .. } => format!("{} {} {} {} from {}; {}", match chooser { LinkedChooser::Controller => "You exile", LinkedChooser::Owner => "That player exiles" }, if *up_to { "up to one" } else { "a" }, predicate_description(predicate, "card"), match zone { ZoneType::Battlefield => "they control", ZoneType::Hand => "they reveal from hand", _ => "" }, player_description(triggering, player), match &terms.cost { PlayCost::WaterbendManaValue => "for as long as you control this, you may cast it during your turn by waterbending {X}, where X is its mana value", _ if terms.flash => "during your turn, you may cast it as though it had flash, spending mana of any type", _ => "while this permanent’s controller meets its condition, they may cast it spending mana of any type" }),
@@ -5763,29 +5767,21 @@ fn modification_sentence(
             Restriction::AttacksEachCombat => {
                 format!("{subject} {} each combat if able{until}", verb("attacks", "attack"))
             }
-            Restriction::CantBlock => match affected {
-                ObjectSelector::Players(PlayerSelector::You) => {
-                    format!("Creatures you control can't block{until}")
-                }
-                ObjectSelector::Players(_) => {
+            Restriction::CantBlock => {
+                let affects_player = match affected {
+                    ObjectSelector::Players(_) => true,
+                    ObjectSelector::Target(declared) => declared.as_deref().or(triggering.active_target)
+                        .is_some_and(|spec| spec.players.is_some() && spec.objects.is_empty() && spec.abilities.is_none()),
+                    _ => false,
+                };
+                if affects_player {
                     let player = selector_description(triggering, affected);
-                    format!("Creatures {player} controls can't block{until}")
+                    let controls = verb("controls", "control");
+                    format!("Creatures {player} {controls} can't block{until}")
+                } else {
+                    format!("{subject} can't block{until}")
                 }
-                ObjectSelector::Target(declared)
-                    if declared
-                        .as_deref()
-                        .or(triggering.active_target)
-                        .is_some_and(|spec| {
-                            spec.players.is_some()
-                                && spec.objects.is_empty()
-                                && spec.abilities.is_none()
-                        }) =>
-                {
-                    let player = selector_description(triggering, affected);
-                    format!("Creatures {player} controls can't block{until}")
-                }
-                _ => format!("{subject} can't block{until}"),
-            },
+            }
             Restriction::CantBeBeamedUp => format!("{subject} can't be beamed up{until}"),
             Restriction::CantPhaseIn => format!("Permanents can't phase in{until}"),
             Restriction::BlocksEachCombat => format!("{subject} {} each combat if able{until}", verb("blocks", "block")),

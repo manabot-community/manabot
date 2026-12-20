@@ -27,6 +27,7 @@ use crate::{
         statics::{Asker, PlayerPlayRules},
     },
     state::{
+        ability::LookDuration,
         card::{CardType, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, ObjectId, PlayerId, PublicId},
         mana::ManaCost,
@@ -449,7 +450,12 @@ impl Game {
                     },
                 )
             });
-            self.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None, None);
+            self.let_look_at_face_down(
+                exiled,
+                FaceDownViewer::Player(owner),
+                None,
+                LookDuration::WhileExiled,
+            );
         }
         self.complete_announcement(Announcement::Foretell);
         self.state.priority_mut().on_non_pass_action();
@@ -606,12 +612,11 @@ impl Game {
         object: ObjectId,
         viewer: FaceDownViewer,
         condition: Option<crate::state::ability::Condition>,
-        until: Option<PlayDuration>,
+        until: LookDuration,
     ) {
         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
             return;
         }
-        debug_assert!(matches!(until, None | Some(PlayDuration::ThisTurn)));
         if let Some(record) = self
             .state
             .cast_permissions_mut()
@@ -621,7 +626,7 @@ impl Game {
         {
             record.viewer = Some(viewer);
             record.condition = condition;
-            record.ends_this_turn = until == Some(PlayDuration::ThisTurn);
+            record.ends_this_turn = until == LookDuration::ThisTurn;
         }
     }
 
@@ -712,17 +717,15 @@ impl Game {
         let stale = |game: &Self, record: &FaceDownExile| {
             game.state.zones.zone_of(record.object) != Some(ZoneType::Exile)
         };
-        let look_ends = |record: &FaceDownExile| record.ends_this_turn;
         let permissions = &self.state.cast_permissions;
         // Cleanup with nothing to expire writes nothing, so warmed caches
         // survive every ordinary turn boundary.
         if permissions.spent_types.is_empty()
             && permissions.grants.iter().all(keeps)
-            && !permissions.face_down.iter().any(look_ends)
             && !permissions
                 .face_down
                 .iter()
-                .any(|record| stale(self, record))
+                .any(|record| record.ends_this_turn || stale(self, record))
         {
             return;
         }
@@ -734,14 +737,12 @@ impl Game {
         let permissions = self.state.cast_permissions_mut();
         permissions.spent_types.clear();
         let mut live = live.into_iter();
-        permissions
-            .face_down
-            .retain(|_| live.next().unwrap_or(true));
-        for record in permissions.face_down.iter_mut().filter(|r| look_ends(r)) {
-            record.viewer = None;
-            record.condition = None;
-            record.ends_this_turn = false;
-        }
+        permissions.face_down.retain_mut(|record| {
+            if record.ends_this_turn {
+                *record = FaceDownExile::new(record.object);
+            }
+            live.next().unwrap_or(true)
+        });
         permissions.grants.retain(keeps);
     }
 

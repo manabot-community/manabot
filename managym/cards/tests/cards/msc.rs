@@ -235,14 +235,9 @@ fn cast_batroc(s: &mut Scenario, kicks: u8) {
             s,
             |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == usize::from(kicks)),
         );
-    }
-    for _ in 0..256 {
-        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
-            return;
-        }
-        if !s.take_action_by_type(managym::agent::action::ActionType::PriorityPassPriority) {
-            return;
-        }
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+    } else {
+        settle(s);
     }
 }
 
@@ -251,7 +246,6 @@ fn batroc_the_leaper_unkicked_is_a_two_two_with_no_targets() {
     let mut s = five_color_setup(&[BATROC]);
     s.advance_to_active_step(0, StepKind::Main);
     cast_batroc(&mut s, 0);
-    settle(&mut s);
     let batroc = permanent_named(&s, BATROC);
     assert_eq!(counters(&s, batroc), 0);
     s.assert_life(1, 20);
@@ -262,13 +256,13 @@ fn batroc_the_leaper_kicked_twice_hits_up_to_two_targets_for_its_power() {
     let mut s = five_color_setup(&[BATROC, "Gray Ogre", "Craw Wurm"]);
     s.advance_to_active_step(0, StepKind::Main);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let bears = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
     cast_batroc(&mut s, 2);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     assert!(
-        !s.choose_target(Target::Permanent(bears)),
+        !s.choose_target(Target::Permanent(wurm)),
         "a third target exceeds X = 2"
     );
     settle(&mut s);
@@ -306,19 +300,18 @@ fn batroc_the_leaper_damage_uses_live_then_last_known_power() {
     use crate::support::game::set_counters;
     use managym::state::permanent::CounterKind;
 
-    for (pumped, removed, life) in [(true, false, 15), (false, true, 16)] {
+    for (removed, life) in [(false, 15), (true, 16)] {
         let mut s = five_color_setup(&[BATROC]);
         s.advance_to_active_step(0, StepKind::Main);
         cast_batroc(&mut s, 2);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         let batroc = permanent_named(&s, BATROC);
-        if pumped {
-            set_counters(&mut s, batroc, CounterKind::PlusOnePlusOne, 3);
-        }
         if removed {
             let card = crate::support::inspect::card_of(&s, batroc);
             move_card(&mut s, card, ZoneType::Graveyard);
+        } else {
+            set_counters(&mut s, batroc, CounterKind::PlusOnePlusOne, 3);
         }
         settle(&mut s);
         s.assert_life(1, life);

@@ -264,7 +264,7 @@ fn old_one_eye_may_decline_to_discard() {
 /// and the card in hand (ruling: no player can respond in between).
 #[test]
 fn old_one_eye_returns_to_hand_after_discarding_two_cards() {
-    use crate::support::{inspect::offered_cards, play::pass_until};
+    use crate::support::play::{choose, pass_until};
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         state::zone::ZoneType,
@@ -272,14 +272,7 @@ fn old_one_eye_returns_to_hand_after_discarding_two_cards() {
     let (mut s, eye) = old_one_eye_first_main(3);
     for _ in 0..2 {
         pass_until(&mut s, ActionSpaceKind::Discard);
-        let first = offered_cards(&s)[0];
-        s.step_action(
-            s.action_space()
-                .actions
-                .iter()
-                .position(|a| matches!(a, Action::SelectCard { object, .. } if *object == first))
-                .unwrap(),
-        );
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
     }
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(old_one_eye_zone(&s, eye), Some(ZoneType::Hand));

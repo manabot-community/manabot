@@ -684,24 +684,6 @@ fn gush_returns_two_islands_instead_of_paying_and_draws_two() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
 
-/// Thalia's tax is still paid in mana on top of the alternative cost; an
-/// Island may be tapped for it first and then returned.
-#[test]
-fn gush_still_pays_a_cost_increase_in_mana() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand},
-        play::castable,
-    };
-
-    let mut s = five_color_unfunded_setup(&["Gush", "Thalia, Guardian of Thraben"]);
-    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
-    s.force_permanent_on_battlefield(0, "Island");
-    s.force_permanent_on_battlefield(0, "Island");
-    let card = force_new_card_in_hand(&mut s, 0, "Gush");
-    // Tapping an Island for mana first still lets Gush return it.
-    assert!(castable(&mut s, card));
-}
-
 /// Under Thalia, floating {U} pays the {1} tax; both Islands are
 /// then returned for Gush's alternative cost and two cards are drawn. With the
 /// Islands tapped and no mana floating, the tax cannot be paid.
@@ -718,6 +700,10 @@ fn gush_pays_thalias_tax_with_a_tapped_island_then_returns_both() {
     let second = s.force_permanent_on_battlefield(0, "Island");
     let card = force_new_card_in_hand(&mut s, 0, "Gush");
 
+    assert!(
+        castable(&mut s, card),
+        "an untapped Island can fund the tax"
+    );
     for island in [first, second] {
         s.game_mut().state.permanents[island]
             .as_mut()

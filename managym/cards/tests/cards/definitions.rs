@@ -2885,16 +2885,6 @@ impl Visitor for SilentFields {
         }
         if let Some(effect) = node.downcast_ref::<Effect>() {
             self.hand_discards(effect);
-            // The look-at record only distinguishes `ThisTurn` from unbounded.
-            if let Effect::MayLookAtWhileExiled { until, .. } = effect {
-                if !matches!(
-                    until,
-                    None | Some(managym::state::permission::PlayDuration::ThisTurn)
-                ) {
-                    self.findings
-                        .push(format!("MayLookAtWhileExiled ignores until {until:?}"));
-                }
-            }
         }
         if let Some(face) = node.downcast_ref::<PrintedCharacteristics>() {
             if let Some(rule) = face.spell_modes() {
@@ -2999,28 +2989,6 @@ fn rejects_hand_to_graveyard_move_discards() {
     ] {
         assert_eq!(found(effect), Vec::<String>::new());
     }
-}
-
-#[test]
-fn rejects_a_look_at_duration_the_engine_ignores() {
-    use managym::state::permission::PlayDuration;
-    let look = |until| Effect::MayLookAtWhileExiled {
-        what: ObjectSelector::Zone(ZoneType::Exile),
-        viewer: Default::default(),
-        condition: None,
-        until,
-    };
-    let found = |until| {
-        let mut definition = PrintedCharacteristics::default();
-        definition.spell_effects = vec![look(until)].into();
-        silent_fields(&definition)
-    };
-    assert!(found(None).is_empty());
-    assert!(found(Some(PlayDuration::ThisTurn)).is_empty());
-    assert_eq!(
-        found(Some(PlayDuration::WhileControllingSource)),
-        ["MayLookAtWhileExiled ignores until Some(WhileControllingSource)"]
-    );
 }
 
 #[test]

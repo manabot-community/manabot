@@ -1162,8 +1162,11 @@ mod kiki_jiki_mirror_breaker {
 
     const KIKI: &str = "Kiki-Jiki, Mirror Breaker";
 
-    fn copies(s: &Scenario, name: &str) -> Vec<PermanentId> {
-        s.battlefield_permanents_named(0, name)
+    fn ogre_copy(s: &Scenario, original: PermanentId) -> PermanentId {
+        s.battlefield_permanents_named(0, "Gray Ogre")
+            .into_iter()
+            .find(|&id| id != original)
+            .expect("token copy")
     }
 
     /// The token copy has haste and is sacrificed at the next end step.
@@ -1172,29 +1175,20 @@ mod kiki_jiki_mirror_breaker {
         let mut s = five_color_setup(&[KIKI, "Gray Ogre"]);
         let kiki = s.force_permanent_on_battlefield(0, KIKI);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
         activate(&mut s, kiki, 0);
+        assert!(
+            !s.choose_target(Target::Permanent(theirs)),
+            "opponent's creature"
+        );
         assert!(!s.choose_target(Target::Permanent(kiki)), "legendary");
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
-        let token = *copies(&s, "Gray Ogre")
-            .iter()
-            .find(|p| **p != ogre)
-            .expect("token copy");
+        let token = ogre_copy(&s, ogre);
         assert!(crate::support::inspect::keywords(&s, token).has(Keyword::Haste));
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
-        assert_eq!(copies(&s, "Gray Ogre"), vec![ogre]);
-    }
-
-    /// Only creatures you control can be copied.
-    #[test]
-    fn cannot_target_an_opposing_creature() {
-        let mut s = five_color_setup(&[KIKI, "Gray Ogre"]);
-        let kiki = s.force_permanent_on_battlefield(0, KIKI);
-        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.force_permanent_on_battlefield(0, "Gray Ogre");
-        activate(&mut s, kiki, 0);
-        assert!(!s.choose_target(Target::Permanent(theirs)));
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
     }
 
     /// The end-step sacrifice still happens after Kiki-Jiki has left.
@@ -1210,7 +1204,7 @@ mod kiki_jiki_mirror_breaker {
         crate::support::game::move_card(&mut s, kiki_card, ZoneType::Graveyard);
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
-        assert_eq!(copies(&s, "Gray Ogre"), vec![ogre]);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
     }
 
     /// The copy takes the copiable values only: counters on the original do
@@ -1230,10 +1224,7 @@ mod kiki_jiki_mirror_breaker {
         activate(&mut s, kiki, 0);
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
-        let token = *copies(&s, "Gray Ogre")
-            .iter()
-            .find(|p| **p != ogre)
-            .expect("token copy");
+        let token = ogre_copy(&s, ogre);
         assert_eq!(counters(&s, token), 0);
         assert_eq!(s.game().characteristics(token).pt(), (2, 2));
     }
@@ -1248,9 +1239,9 @@ mod kiki_jiki_mirror_breaker {
         activate(&mut s, kiki, 0);
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
-        assert_eq!(copies(&s, "Gray Ogre").len(), 3);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
-        assert_eq!(copies(&s, "Gray Ogre"), vec![ogre]);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
     }
 }

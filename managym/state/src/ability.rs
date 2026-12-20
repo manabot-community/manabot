@@ -2184,6 +2184,32 @@ impl ExileViewer {
     }
 }
 
+/// How long a player may look at a face-down exiled card.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+#[author(default)]
+pub enum LookDuration {
+    #[default]
+    WhileExiled,
+    ThisTurn,
+}
+
+impl LookDuration {
+    fn while_exiled(&self) -> bool {
+        *self == Self::WhileExiled
+    }
+}
+
 /// Ownership and control restrictions relative to the ability's controller.
 #[derive(
     managym_state_derive::Authoring,
@@ -5511,10 +5537,8 @@ pub enum Effect {
         viewer: ExileViewer,
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Box<Condition>>,
-        /// Only `ThisTurn` ends the look-at permission early; the card stays
-        /// face down.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        until: Option<crate::permission::PlayDuration>,
+        #[serde(skip_serializing_if = "LookDuration::while_exiled")]
+        until: LookDuration,
     },
     /// Append the live objects `what` names to this frame's `remembered`
     /// bindings (deduplicated by exact object), for later exclusion or use.
@@ -9658,7 +9682,7 @@ impl Effect {
                 what: ObjectSelector::Moved,
                 viewer,
                 condition: None,
-                until: None,
+                until: LookDuration::WhileExiled,
             },
         ]
     }
