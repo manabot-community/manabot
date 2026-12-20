@@ -620,7 +620,7 @@ fn bloodbraid_elf_cascades_into_a_cheaper_spell() {
         .is_empty());
 }
 
-/// 2021-06-18 ruling (CR 708.4b/702.85a): cascade compares a split card's
+/// 2021-06-18 ruling (CR 708.4/702.85a): cascade compares a split card's
 /// combined mana value, so Consign // Oblivion (7) is passed over, while
 /// Life // Death (3) is cheaper than the Elf and one half may be cast.
 #[test]
