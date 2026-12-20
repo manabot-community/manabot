@@ -3881,6 +3881,71 @@ fn rottenmouth_viper_trigger_never_offers_permanents_that_cant_be_sacrificed() {
     s.assert_life(1, 20);
 }
 
+/// 2024-07-26 rulings: one simultaneous commit mixes a token sacrifice, a
+/// nontoken sacrifice and a hand discard; the fourth blight counter goes
+/// unpaid and costs 4 life. The opponent's hand stays hidden from the
+/// Viper's controller while the choice is pending.
+#[test]
+fn rottenmouth_viper_mixed_commit_sacrifices_token_and_card_and_discards() {
+    use crate::support::{game::set_counters, inspect::zone_of};
+    use managym::{agent::observation::Observation, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Rottenmouth Viper", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let token = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(1))
+        .unwrap();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let [permanent] = s.battlefield_permanents_named(0, "Rottenmouth Viper")[..] else {
+        panic!("the Viper entered with its trigger on the stack");
+    };
+    set_counters(&mut s, permanent, CounterKind::Blight, 3);
+    resolve_top(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    let hidden = Observation::for_player(s.game(), PlayerId(0))
+        .opponent_cards
+        .iter()
+        .filter(|card| card.zone == ZoneType::Hand)
+        .count();
+    assert_eq!(hidden, 0, "the pending discard choice stays private");
+    let token_object = s.game().state.permanents[token].as_ref().unwrap().object;
+    let ogre_object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    for object in [Some(token_object), Some(ogre_object), None] {
+        let pick = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| match (a, object) {
+                (Action::SelectCard { object: o, .. }, Some(want)) => *o == want,
+                (Action::SelectCard { object: o, .. }, None) => {
+                    *o != token_object && *o != ogre_object
+                }
+                _ => false,
+            })
+            .expect("the next card is offered");
+        s.step_action(pick);
+    }
+    let finish = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| !matches!(a, Action::SelectCard { .. }))
+        .expect("the opponent may stop choosing");
+    s.step_action(finish);
+    settle(&mut s);
+    assert!(s.game().state.permanents[token].is_none());
+    assert!(s.game().state.permanents[ogre].is_none());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    s.assert_life(1, 16);
+}
+
 /// 2024-07-26 ruling: when the Viper leaves before its trigger resolves, the
 /// blight counters it last had on the battlefield set the number of choices.
 #[test]
