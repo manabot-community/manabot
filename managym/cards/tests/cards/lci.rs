@@ -8,7 +8,7 @@ use crate::support::{
 use crate::support::{
     game::{force_new_card_in_hand, plant_in_graveyard, Scenario},
     inspect::{counters_of, now, permanent_of, tapped},
-    play::choose,
+    play::{choose, hand_gain_after_attack},
 };
 use managym::state::{
     card::{CardType, Keyword},
@@ -1872,4 +1872,281 @@ fn souls_of_the_lost_can_be_cast_by_discarding_a_card() {
         s.battlefield_permanents_named(0, "Souls of the Lost").len(),
         1
     );
+}
+
+fn kutzil_board() -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Gray Ogre"]);
+    let kutzil = s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, kutzil);
+    clear_summoning_sickness(&mut s, ogre);
+    (s, kutzil, ogre)
+}
+
+/// Kutzil draws only for a creature whose power exceeds its base power
+/// (CR 208.4): a counter counts, an unbuffed attacker does not, and two
+/// buffed attackers dealing damage together draw once.
+#[test]
+fn kutzil_draws_once_when_creatures_with_power_above_base_power_hit_a_player() {
+    use crate::support::game::set_counters;
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 0);
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 1);
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    set_counters(&mut s, kutzil, CounterKind::PlusOnePlusOne, 1);
+    assert_eq!(
+        hand_gain_after_attack(&mut s, &[kutzil, ogre]),
+        1,
+        "one batched trigger"
+    );
+}
+
+/// Layer 7b sets base power and layer 7c does not (CR 613.4): a creature set
+/// to base 5 with no buffs does not draw, but a +1/+0 pump on a base 1 does.
+#[test]
+fn kutzil_reads_base_power_after_layer_7b_but_before_layer_7c() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let set_base = |power| Modification::SetBasePt {
+        power: Some(power),
+        toughness: Some(power),
+    };
+    let (mut s, kutzil, ogre) = kutzil_board();
+    until_end_of_turn(&mut s, ogre, set_base(5));
+    assert_eq!(s.game().characteristics(ogre).power, 5);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 0);
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    until_end_of_turn(&mut s, ogre, set_base(1));
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::ModifyPt {
+            power: 1,
+            toughness: 0,
+        },
+    );
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 1);
+}
+
+/// CR 604.3, 208.4: a characteristic-defining power is part of base power,
+/// so Tarmogoyf at 1 power is not "greater than its base power".
+#[test]
+fn kutzil_treats_a_characteristic_defining_power_as_base_power() {
+    use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Tarmogoyf", "Gray Ogre"]);
+    let kutzil = s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    let goyf = s.force_permanent_on_battlefield(0, "Tarmogoyf");
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, kutzil);
+    clear_summoning_sickness(&mut s, goyf);
+    assert_eq!(s.game().characteristics(goyf).power, 1);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, goyf]), 0);
+}
+
+/// A base 0/0 creature whose bonus raises its power has power greater than
+/// its base power, so it draws.
+#[test]
+fn kutzil_counts_a_zero_base_creature_whose_bonus_raises_its_power() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let (mut s, kutzil, ogre) = kutzil_board();
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::SetBasePt {
+            power: Some(0),
+            toughness: Some(0),
+        },
+    );
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::ModifyPt {
+            power: 2,
+            toughness: 2,
+        },
+    );
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    assert_eq!(hand_gain_after_attack(&mut s, &[kutzil, ogre]), 1);
+}
+
+/// Layer 7e switching a 2/4 gives 4/2: its power now exceeds its base power
+/// of 2 (CR 613.4d), so it draws.
+#[test]
+fn kutzil_counts_a_creature_whose_power_and_toughness_were_switched() {
+    use crate::support::game::{clear_summoning_sickness, until_end_of_turn};
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Giant Spider"]);
+    let kutzil = s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+    clear_summoning_sickness(&mut s, kutzil);
+    clear_summoning_sickness(&mut s, spider);
+    assert_eq!(hand_gain_after_attack(&mut s, &[spider]), 0);
+
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Giant Spider"]);
+    let kutzil = s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    let spider = s.force_permanent_on_battlefield(0, "Giant Spider");
+    clear_summoning_sickness(&mut s, kutzil);
+    clear_summoning_sickness(&mut s, spider);
+    until_end_of_turn(&mut s, spider, Modification::SwitchPt);
+    assert_eq!(s.game().characteristics(spider).power, 4);
+    assert_eq!(hand_gain_after_attack(&mut s, &[spider]), 1);
+}
+
+/// "Your opponents can't cast spells during your turn": an instant is
+/// blocked in Kutzil's controller's turn and allowed in the opponent's own.
+#[test]
+fn kutzil_stops_opponents_casting_only_during_its_controllers_turn() {
+    use crate::support::game::{force_lands, force_new_card_in_hand};
+    use crate::support::play::castable;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Kutzil, Malamet Exemplar", "Think Twice"]);
+    s.force_permanent_on_battlefield(0, "Kutzil, Malamet Exemplar");
+    force_lands(&mut s, 1, "Island", 2);
+    let twice = force_new_card_in_hand(&mut s, 1, "Think Twice");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.pass_priority();
+    assert!(
+        !castable(&mut s, twice),
+        "blocked on Kutzil's controller's turn"
+    );
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(
+        castable(&mut s, twice),
+        "allowed on the opponent's own turn"
+    );
+}
+
+mod anim_pakal {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, tapped},
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    const PAKAL: &str = "Anim Pakal, Thousandth Moon";
+    const GNOME: &str = "Gnome Token";
+
+    #[test]
+    fn attacking_with_a_non_gnome_grows_pakal_and_makes_that_many_attacking_gnomes() {
+        let mut s = five_color_setup(&[PAKAL, "Gray Ogre"]);
+        let pakal = s.force_permanent_on_battlefield(0, PAKAL);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(counters(&s, pakal), 1);
+        let gnomes = s.battlefield_permanents_named(0, GNOME);
+        assert_eq!(gnomes.len(), 1);
+        assert!(tapped(&s, gnomes[0]));
+    }
+
+    #[test]
+    fn gnome_tokens_do_not_trigger_it_again() {
+        let mut s = five_color_setup(&[PAKAL]);
+        let pakal = s.force_permanent_on_battlefield(0, PAKAL);
+        clear_summoning_sickness(&mut s, pakal);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, pakal);
+        settle(&mut s);
+        assert_eq!(counters(&s, pakal), 1);
+        assert_eq!(s.battlefield_permanents_named(0, GNOME).len(), 1);
+    }
+    /// CR 608.2h: with Pakal gone, the trigger uses the counters it last had.
+    #[test]
+    fn gnomes_use_last_known_counters_when_pakal_left_before_the_trigger_resolved() {
+        let mut s = five_color_setup(&[PAKAL, "Gray Ogre"]);
+        let pakal = s.force_permanent_on_battlefield(0, PAKAL);
+        crate::support::game::set_counters(
+            &mut s,
+            pakal,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            2,
+        );
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        let pakal_object = s.game().state.permanents[pakal].as_ref().unwrap().object;
+        crate::support::game::move_card(
+            &mut s,
+            pakal_object,
+            managym::state::zone::ZoneType::Graveyard,
+        );
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, GNOME).len(),
+            2,
+            "two counters when it was last on the battlefield"
+        );
+    }
+}
+
+/// Ruling fe8d2e: each Gnome token enters attacking its own chosen player or
+/// planeswalker, whatever the other attackers attack.
+#[test]
+fn anim_pakal_gnomes_each_choose_a_different_defender() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        play::attack_with,
+    };
+    use managym::{
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+    let mut s =
+        combat_priority_setup(&["Anim Pakal, Thousandth Moon", "Gray Ogre", "Ajani Resolute"]);
+    let pakal = s.force_permanent_on_battlefield(0, "Anim Pakal, Thousandth Moon");
+    set_counters(&mut s, pakal, CounterKind::PlusOnePlusOne, 1);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    let mut picks = vec![Target::Permanent(walker), Target::Player(PlayerId(1))];
+    for _ in 0..40 {
+        let wanted = picks.last().copied().unwrap();
+        if s.choose_target(wanted) {
+            picks.pop();
+            if picks.is_empty() {
+                break;
+            }
+        } else {
+            s.pass_priority();
+        }
+    }
+    crate::support::play::settle(&mut s);
+    let gnomes = s.battlefield_permanents_named(0, "Gnome Token");
+    assert_eq!(gnomes.len(), 2);
+    let combat = s.game().state.combat.as_ref().unwrap();
+    for &gnome in &gnomes {
+        assert!(crate::support::inspect::permanent(&s, gnome).attacking);
+        assert!(combat.attacker_to_blockers.contains_key(&gnome));
+    }
+    let mut defenders: Vec<_> = gnomes.iter().map(|g| combat.defender(*g)).collect();
+    defenders.sort_by_key(|d| format!("{d:?}"));
+    assert!(defenders.contains(&Some(AttackTarget::Permanent(walker_object))));
+    assert!(defenders
+        .iter()
+        .any(|d| matches!(d, Some(AttackTarget::Player(_)))));
 }

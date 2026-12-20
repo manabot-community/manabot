@@ -36,6 +36,8 @@ mod tmp;
 mod tmt;
 #[path = "cards/tor.rs"]
 mod tor;
+#[path = "cards/trc.rs"]
+mod trc;
 #[path = "cards/trk.rs"]
 mod trk;
 #[path = "cards/tsp.rs"]
@@ -58,6 +60,8 @@ mod voc;
 mod war;
 #[path = "cards/who.rs"]
 mod who;
+#[path = "cards/woc.rs"]
+mod woc;
 #[path = "cards/woe.rs"]
 mod woe;
 #[path = "cards/wth.rs"]

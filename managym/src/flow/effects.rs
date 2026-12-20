@@ -196,6 +196,12 @@ impl Game {
                 _ => None,
             });
         let mut pt_objects = Vec::new();
+        // CR 603.7e: the delayed return belongs to the replacement's source.
+        let returns_from_exile = matches!(
+            &modification,
+            Modification::Replacement(effect)
+                if matches!(**effect, ReplacementEffect::ExileOnResolve { returns: true, .. })
+        );
         let keeps_player_source = matches!(
             modification,
             Modification::Replacement(_)
@@ -215,7 +221,9 @@ impl Game {
                 affected,
                 modification: modification.clone(),
                 duration,
-                source_object: if matches!(affected, Affected::Player(_)) && keeps_player_source {
+                source_object: if (matches!(affected, Affected::Player(_)) && keeps_player_source)
+                    || returns_from_exile
+                {
                     effect_source
                 } else {
                     source_object

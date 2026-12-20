@@ -24,6 +24,8 @@ fn token(key: &str) -> Effect {
         tapped: false,
         base_pt: None,
         attach_to: None,
+        attacking: false,
+        blocking: None,
     }
 }
 

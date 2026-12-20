@@ -111,6 +111,14 @@ pub(crate) struct ZoneEntry {
     /// (CR 608.2n).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub resolved_spell: bool,
+    /// The resolved spell is exiled with "return it to your hand at the
+    /// beginning of the next end step" (CR 603.7a).
+    /// The replacement's source, which owns that delayed trigger (CR 603.7e).
+    #[serde(
+        serialize_with = "crate::state::game_object::exact",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub exile_return: Option<ObjectId>,
     /// Rebound (CR 702.88a) progress of the spell's own move.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rebound: Option<Rebound>,
@@ -430,6 +438,7 @@ impl ZoneEntry {
             ZoneType::Exile => Self {
                 adventure_player: self.adventure_player,
                 rebound: self.rebound,
+                exile_return: self.exile_return,
                 face_down: self.face_down,
                 counters: self.counters.clone(),
                 ..Self::default()
@@ -1082,9 +1091,14 @@ impl ReplacementCandidate {
             CandidateEffect::ReboundExile => return "Exile with rebound".into(),
         };
         match effect {
-            ReplacementEffect::ExileOnResolve { counter } => {
-                format!("Exile with a {} counter", counter_description(*counter))
+            ReplacementEffect::ExileOnResolve {
+                counter: Some(counter),
+                ..
+            } => format!("Exile with a {} counter", counter_description(*counter)),
+            ReplacementEffect::ExileOnResolve { returns: true, .. } => {
+                "Exile, then return to hand at end step".into()
             }
+            ReplacementEffect::ExileOnResolve { .. } => "Exile instead".into(),
             ReplacementEffect::ExileInstead
             | ReplacementEffect::GraveyardInstead {
                 to: ReplacementZone::Exile,
@@ -2225,7 +2239,8 @@ fn prevent_all_damage() -> ReplacementEffect {
 }
 
 #[derive(Default)]
-pub(super) struct MoveKnowledge {
+pub(super) struct MoveContext {
+    pub known_creature: bool,
     pub shown_printing: Option<CardDefId>,
     pub decklist_recorded: bool,
 }
@@ -3041,6 +3056,7 @@ impl Game {
                 }
             }
         }
+        let known_creature = self.plain_attacking_tokens(batch);
         let mut recorded = [false; 2];
         for (pending, (departing_lki, reveals_departure)) in batch.events.iter().zip(departing) {
             let event = &pending.event;
@@ -3174,7 +3190,10 @@ impl Game {
                 ) if self.presentation.is_some() => self.object_event_ref(*object_id),
                 _ => None,
             };
-            let mut knowledge = MoveKnowledge::default();
+            let mut context = MoveContext {
+                known_creature,
+                ..Default::default()
+            };
             if let ProposedEvent::ZoneMove {
                 object_id,
                 from,
@@ -3211,12 +3230,12 @@ impl Game {
                         _ => false,
                     }
                 {
-                    knowledge.decklist_recorded = recorded[owner.0];
+                    context.decklist_recorded = recorded[owner.0];
                     recorded[owner.0] = true;
                 } else {
                     recorded[owner.0] = false;
                 }
-                knowledge.shown_printing = if reveals_departure {
+                context.shown_printing = if reveals_departure {
                     reveal
                 } else {
                     revealed_to_hand.then_some(card.definition_id)
@@ -3262,7 +3281,7 @@ impl Game {
             let mut result = self.commit_proposed_event(
                 event,
                 appearance,
-                knowledge,
+                context,
                 departing_lki,
                 &mut followups,
             );
@@ -3918,6 +3937,53 @@ impl Game {
             || (matches!(binding, EventBinding::Created { attacking: true })
                 && self.state.combat.is_some()
                 && controller == self.active_player())
+    }
+
+    // Check the same type invariant as EnteringPermanent::unmodified_types
+    // before the first insertion invalidates the board. No member can add
+    // a layer effect or change another member's type during commit.
+    fn plain_attacking_tokens(&self, batch: &EventBatch) -> bool {
+        if !matches!(batch.binding, EventBinding::Created { attacking: true })
+            || batch.events.len() < 2
+        {
+            return false;
+        }
+        let mut definition = None;
+        batch.events.iter().all(|pending| {
+            let ProposedEvent::ZoneMove {
+                object_id,
+                from: None,
+                to: ZoneType::Battlefield,
+                entry,
+            } = &pending.event
+            else {
+                return false;
+            };
+            if pending.suppressed
+                || !pending.applied.is_empty()
+                || entry.attack_target.is_none()
+                || !self.state.zones.is_latest(*object_id)
+                || *entry
+                    != (ZoneEntry {
+                        tapped: entry.tapped,
+                        attack_target: entry.attack_target,
+                        controller: entry.controller,
+                        ..Default::default()
+                    })
+            {
+                return false;
+            }
+            let token = self.state.entry_object(*object_id);
+            token.kind() == ObjectKind::Token
+                && token.definition_id == *definition.get_or_insert(token.definition_id)
+                && token.copy().is_none()
+                && token.form_faces().is_none()
+                && token.statics.is_empty()
+                && token.types.is_creature()
+        }) && definition
+            .and_then(|id| default_content_pack().row(id))
+            .is_some_and(|row| row.kind == crate::cards::content_pack::DefinitionKind::Token)
+            && !self.layer_board().has_layers_before_power
     }
 
     /// The physical tokens of a creation whose replacements have finished,
@@ -4724,10 +4790,14 @@ impl Game {
                 out.extend(self.state.effects.on(object).filter_map(|record| {
                     match &record.modification {
                         Modification::Replacement(effect)
-                            if matches!(**effect, ReplacementEffect::ExileOnResolve { .. }) =>
+                            if matches!(
+                                **effect,
+                                ReplacementEffect::ExileOnResolve { yours, .. }
+                                    if !yours || self.state[object].owner == record.controller
+                            ) =>
                         {
                             Some(ReplacementCandidate::effect_replacement(
-                                object,
+                                record.source_object.unwrap_or(object),
                                 record,
                                 record.controller,
                                 (**effect).clone(),
@@ -5921,11 +5991,16 @@ impl Game {
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
-                ReplacementEffect::ExileOnResolve { counter },
+                ReplacementEffect::ExileOnResolve {
+                    counter, returns, ..
+                },
             ) => {
                 *to = ZoneType::Exile;
                 *entry = entry.for_zone(*to);
-                entry.counters.change(*counter, 1);
+                if let Some(counter) = counter {
+                    entry.counters.change(*counter, 1);
+                }
+                entry.exile_return = returns.then_some(identity.source);
             }
             (
                 ProposedEvent::ZoneMove { to, entry, .. },
@@ -6387,7 +6462,7 @@ impl Game {
         &mut self,
         event: &ProposedEvent,
         appearance: Option<LatestAppearance>,
-        knowledge: MoveKnowledge,
+        context: MoveContext,
         lki: Option<PermanentLki>,
         followups: &mut Vec<ProposedEvent>,
     ) -> EventResult {
@@ -6455,7 +6530,7 @@ impl Game {
                     appearance,
                     to,
                     entry.for_zone(to),
-                    knowledge,
+                    context,
                     lki,
                     followups,
                 ));
