@@ -3945,6 +3945,21 @@ fn cast_free(s: &mut Scenario, id: ObjectId) {
     choose(s, |a| !matches!(a, Action::PassPriority { .. }));
 }
 
+/// The two-spell cap counts one turn: the next turn of yours casts free again.
+#[test]
+fn fires_of_invention_cap_resets_on_the_next_turn() {
+    let (mut s, ids) = fires_with_lands(4, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    for id in &ids[..2] {
+        cast_free(&mut s, *id);
+        settle(&mut s);
+    }
+    assert!(!can_cast(&s, ids[2]));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ids[2]));
+}
+
 /// Oracle ruling (2019-10-04): Fires beats any permission to cast on another
 /// player's turn, and a third spell can't be cast on your own.
 #[test]

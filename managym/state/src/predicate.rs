@@ -151,10 +151,6 @@ pub enum SourceRelation {
     /// spell, including {X} and cost increases (CR 601.2h, 202.3e); a source
     /// that was not cast spent none (Mockingbird).
     ManaValueAtMostManaSpentToCast,
-    /// Mana value at most the number of lands the asking source's controller
-    /// controls (Fires of Invention). The count is the source controller's
-    /// even when another player casts the spell.
-    ManaValueAtMostYourLands,
     /// Power greater than the asking source's current power (Skulk, CR
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
@@ -177,6 +173,10 @@ pub enum SourceRelation {
     /// The asking source itself ("her", "this permanent", CR 109.1): the
     /// exact appearance that carries the ability.
     This,
+    /// Mana value at most the number of lands the asking source's controller
+    /// controls (Fires of Invention). The count is the source controller's
+    /// even when another player casts the spell.
+    ManaValueAtMostYourLands,
 }
 
 #[derive(Clone, Copy)]
