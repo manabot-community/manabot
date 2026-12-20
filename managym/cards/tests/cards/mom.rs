@@ -1248,6 +1248,107 @@ mod invasion_of_gobakhan {
         }));
     }
 
+    /// Ruling 2023-04-14 (1b773d): a token or non-transforming copy of a Siege
+    /// that is defeated stays exiled; there is no back face to cast.
+    #[test]
+    fn a_nontransforming_siege_copy_stays_exiled_when_defeated() {
+        use crate::support::{
+            game::{five_color_setup, force_new_card_in_hand},
+            inspect::{permanent_of, zone_of},
+            play::{cast_card, resolve_top, spend_colorless},
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&[SIEGE, "Clever Impersonator", "Serra Angel"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let imp = force_new_card_in_hand(&mut s, 0, "Clever Impersonator");
+        cast_card(&mut s, imp);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(
+            s.game().state.permanent_of(siege_object).unwrap()
+        )));
+        settle(&mut s);
+        let copy = permanent_of(&s, imp).expect("Impersonator entered");
+        assert_eq!(counters_of(&s, copy, CounterKind::Defense), 3);
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        clear_summoning_sickness(&mut s, angel);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let copy_object = s.game().state.permanents[copy].as_ref().unwrap().object;
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == angel && *o == copy_object),
+        );
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert!(permanent_of(&s, imp).is_none());
+        assert_eq!(zone_of(&s, imp), Some(ZoneType::Exile));
+    }
+
+    /// Rulings 2023-04-14 (ae26c5, 80f9db): a permanent that becomes a copy of a
+    /// Siege has its controller choose a protector (the opponent, so it can be
+    /// attacked), and a transforming double-faced card that is such a copy is
+    /// exiled when defeated and cast transformed. Defense counters stand in for
+    /// the ones Nesting Grounds would move onto it first.
+    #[test]
+    fn a_transforming_siege_copy_is_attackable_and_cast_transformed_when_defeated() {
+        use crate::support::{
+            game::{five_color_setup, force_new_card_in_hand, set_counters},
+            play::{cast_card, resolve_everything, spend_colorless},
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[SIEGE, "Outland Liberator", "Mirrorform", "Serra Angel"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        // At night, nightbound Frenzied Trapbreaker stays on its back face.
+        s.game_mut()
+            .scenario_set_day_night(managym::state::ability::DayNight::Night);
+        let liberator = s.force_permanent_on_battlefield(0, "Outland Liberator");
+        set_counters(&mut s, liberator, CounterKind::Defense, 3);
+        let mirror = force_new_card_in_hand(&mut s, 0, "Mirrorform");
+        cast_card(&mut s, mirror);
+        assert!(s.choose_target(Target::Permanent(
+            s.game().state.permanent_of(siege_object).unwrap()
+        )));
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let copy_object = s.game().state.permanents[liberator]
+            .as_ref()
+            .unwrap()
+            .object;
+        assert!(s.game().characteristics(liberator).types.is_battle());
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        clear_summoning_sickness(&mut s, angel);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(
+            siege_is_attackable(&mut s, copy_object),
+            "the opponent protects it"
+        );
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == angel && *o == copy_object),
+        );
+        settle(&mut s);
+        for _ in 0..8 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::CastSpell {
+                    profile: managym::state::card::SpellProfile::BackFace,
+                    ..
+                }
+            )
+        });
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, "Frenzied Trapbreaker");
+        assert_eq!(back.len(), 1, "cast again from exile transformed");
+    }
+
     /// Declining the cast leaves the Siege exiled.
     #[test]
     fn declined_defeat_cast_stays_exiled() {

@@ -208,7 +208,10 @@ fn hildibrand_manderville_graveyard_cast_follows_adventure_timing_and_cost() {
 
     s.advance_to_active_step(1, StepKind::Main);
     s.pass_priority();
-    assert_eq!(s.action_space().player, Some(managym::state::game_object::PlayerId(0)));
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(0))
+    );
     s.set_player_mana_pool(0, "2");
     assert!(cast_profiles(&mut s, card).is_empty(), "the cost is unpaid");
     s.set_player_mana_pool(0, "2B");

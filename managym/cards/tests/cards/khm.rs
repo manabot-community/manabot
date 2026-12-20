@@ -2091,7 +2091,10 @@ fn valki_activated_in_response_to_itself_chooses_on_resolution() {
     activate(&mut s, valki_permanent, 0);
     choose_mode(&mut s, 4);
     // Nothing is chosen on activation: Valki is still Valki with both abilities stacked.
-    assert_eq!(s.game().characteristics(valki_permanent).name, "Valki, God of Lies");
+    assert_eq!(
+        s.game().characteristics(valki_permanent).name,
+        "Valki, God of Lies"
+    );
     // The exiled card is chosen as the ability resolves (LookAndSelect), not on activation.
     crate::support::play::resolve_top(&mut s);
     assert_eq!(
@@ -2101,8 +2104,14 @@ fn valki_activated_in_response_to_itself_chooses_on_resolution() {
     assert_eq!(s.action_space().actions.len(), 2);
     s.step_action(0);
     let first = s.game().characteristics(valki_permanent).name.clone();
-    assert!(["Hill Giant", "Giant Spider"].contains(&first.as_str()), "{first}");
-    assert_eq!(s.action_space().kind, managym::agent::action::ActionSpaceKind::Priority);
+    assert!(
+        ["Hill Giant", "Giant Spider"].contains(&first.as_str()),
+        "{first}"
+    );
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority
+    );
     // Priority between the two abilities (the stack still holds the other one).
     crate::support::play::resolve_top(&mut s);
     assert_eq!(
@@ -2111,8 +2120,14 @@ fn valki_activated_in_response_to_itself_chooses_on_resolution() {
     );
     s.step_action(1);
     let second = s.game().characteristics(valki_permanent).name.clone();
-    assert!(["Hill Giant", "Giant Spider"].contains(&second.as_str()), "{second}");
-    assert_ne!(first, second, "each resolution copies a different exiled creature");
+    assert!(
+        ["Hill Giant", "Giant Spider"].contains(&second.as_str()),
+        "{second}"
+    );
+    assert_ne!(
+        first, second,
+        "each resolution copies a different exiled creature"
+    );
 }
 
 /// Clarion Spirit triggers on exactly your second spell each turn, even when
