@@ -607,12 +607,24 @@ impl Game {
             if eligible.len() <= usize::from(max) {
                 continue;
             }
+            if max == 0 {
+                // Nothing can be chosen, so nothing is asked: every covered
+                // permanent just stays tapped (an empty `SelectObjects`
+                // would offer candidates `step` then rejects).
+                self.apply_continuous(
+                    Some(source),
+                    player,
+                    eligible
+                        .into_iter()
+                        .map(crate::state::effect::Affected::Object),
+                    Modification::Restriction(Restriction::DoesntUntap),
+                    EffectDuration::YourNextUntapStep,
+                );
+                continue;
+            }
             let mut frame = EffectFrame::new(player, Vec::new());
             frame.completion = FrameCompletion::Continue;
             frame.bind_source(Some(source), Some(source));
-            // A zero limit chooses nothing, and an empty choice runs
-            // `if_declined`: the restriction must still reach every
-            // unchosen permanent or the step would ask again forever.
             let restrict = vec![Effect::ApplyContinuous {
                 affected: ObjectSelector::Unselected,
                 modification: Modification::Restriction(Restriction::DoesntUntap),
@@ -636,7 +648,7 @@ impl Game {
                     may: false,
                     walk: None,
                     effects: restrict.clone(),
-                    if_declined: restrict,
+                    if_declined: Vec::new(),
                 },
             });
             return self.suspended_decision_action_space();

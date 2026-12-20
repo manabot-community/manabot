@@ -3403,6 +3403,43 @@ fn winter_orb_asks_nothing_for_one_tapped_land() {
     assert!(!tapped(&s, land));
 }
 
+/// CR 502.3, 101.2: an untap limit of zero asks nothing (there is nothing to
+/// choose), keeps every covered tapped land tapped, and untaps the rest.
+#[test]
+fn zero_untap_limit_asks_nothing_and_keeps_matching_permanents_tapped() {
+    use managym::state::{
+        card::StaticAbility,
+        effect::{Affected, EffectDuration, Modification},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lands: Vec<_> = ["Mountain", "Island"]
+        .into_iter()
+        .map(|name| s.force_permanent_on_battlefield(0, name))
+        .collect();
+    for id in lands.iter().copied().chain([ogre]) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    let ogre_object = s.game().permanent_object(ogre).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Object(ogre_object)],
+        Modification::GrantStatic(Box::new(StaticAbility::UntapLimit {
+            predicate: CardPredicate::land(),
+            max: 0,
+            condition: None,
+        })),
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(lands.iter().all(|&id| tapped(&s, id)), "lands stay tapped");
+    assert!(!tapped(&s, ogre), "non-matching permanents untap");
+}
+
 /// Rulings 2016-06-08: Winter Orb has no ability of its own that taps it; only
 /// another effect can. Urza's mana ability taps Winter Orb as a cost, and a
 /// tapped Winter Orb no longer limits the untap step.
