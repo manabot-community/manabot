@@ -3588,7 +3588,6 @@ fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
         .has(Keyword::Trample));
 }
 
-<<<<<<< HEAD
 fn cast_scrapshooter(s: &mut Scenario, promise: bool) -> ObjectId {
     let scrapshooter = crate::support::game::force_new_card_in_hand(s, 0, "Scrapshooter");
     cast_card(s, scrapshooter);
@@ -3786,7 +3785,8 @@ fn rottenmouth_viper_uses_last_known_blight_counters_when_it_leaves() {
     move_card(&mut s, viper, ZoneType::Graveyard);
     settle(&mut s);
     s.assert_life(1, 12);
-=======
+}
+
 mod kitsa_otterball_elite {
     use super::*;
     use crate::support::{
@@ -3877,5 +3877,4 @@ mod kitsa_otterball_elite {
         settle(&mut s);
         assert_eq!(s.life(1), 14);
     }
->>>>>>> 0c51239345aad26cbe2f200b476d560cb8a906b4
 }

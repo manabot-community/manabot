@@ -172,7 +172,6 @@ fn sicarian_infiltrator_draws_for_each_arrival_including_spell_copies() {
     }
 }
 
-<<<<<<< HEAD
 /// Mawloc fights up to one opposing creature as it enters; a creature that
 /// would die from the fight is exiled instead.
 #[test]
@@ -190,7 +189,8 @@ fn mawloc_fights_and_exiles_the_creature_it_kills() {
     assert!(s.choose_target(Target::Permanent(ogre)));
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
-=======
+}
+
 /// Player 0's first main phase with Old One Eye in the graveyard and exactly
 /// `cards` cards in hand (set after the draw step, before the trigger resolves).
 fn old_one_eye_first_main(
@@ -333,5 +333,4 @@ fn old_one_eye_makes_a_tyranid_and_gives_other_creatures_trample() {
     assert!(keywords(&s, tokens[0]).has(Keyword::Trample));
     assert!(keywords(&s, ogre).has(Keyword::Trample));
     assert!(!keywords(&s, theirs).has(Keyword::Trample));
->>>>>>> 0c51239345aad26cbe2f200b476d560cb8a906b4
 }
