@@ -2452,3 +2452,21 @@ fn feather_leaves_a_countered_spell_in_the_graveyard() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
 }
+
+/// A spell with several targets is exiled when any one of them is a creature
+/// you control, and still returns at the end step.
+#[test]
+fn feather_exiles_a_multi_target_spell_if_one_target_is_your_creature() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Arc Trail"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let arc = force_new_card_in_hand(&mut s, 0, "Arc Trail");
+    cast_card(&mut s, arc);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Hand));
+}
