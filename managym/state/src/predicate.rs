@@ -151,6 +151,10 @@ pub enum SourceRelation {
     /// spell, including {X} and cost increases (CR 601.2h, 202.3e); a source
     /// that was not cast spent none (Mockingbird).
     ManaValueAtMostManaSpentToCast,
+    /// Mana value at most the number of lands the asking source's controller
+    /// controls (Fires of Invention). The count is the source controller's
+    /// even when another player casts the spell.
+    ManaValueAtMostYourLands,
     /// Power greater than the asking source's current power (Skulk, CR
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
@@ -186,6 +190,9 @@ pub struct PredicateSource<'a> {
     /// Whether the asking source's controller controls a legendary
     /// permanent with the given name, as its characteristics are now.
     pub legendary_name_you_control: Option<&'a dyn Fn(&str) -> bool>,
+    /// How many lands the asking source's controller controls, as their
+    /// characteristics are now (Fires of Invention, CR 305.1).
+    pub lands_you_control: Option<&'a dyn Fn() -> u32>,
     /// The asking source's current power, when it is on the battlefield.
     pub power: Option<i32>,
     /// The asking source's controller ("you"), when it has one.
@@ -249,6 +256,9 @@ impl SourceRelation {
             Self::ManaValueAtMostManaSpentToCast => source
                 .mana_spent
                 .is_some_and(|spent| i32::from(mana_value()) <= spent),
+            Self::ManaValueAtMostYourLands => source
+                .lands_you_control
+                .is_some_and(|lands| u32::from(mana_value()) <= lands()),
             Self::ManaValueAtMostSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) <= source_power),
@@ -1000,6 +1010,7 @@ impl CardPredicate {
                     SourceRelation::ChosenParity
                         | SourceRelation::ManaValueEqualsChosenNumber
                         | SourceRelation::ManaValueAtMostSourcePower
+                        | SourceRelation::ManaValueAtMostYourLands
                         | SourceRelation::ManaValueAtMostManaSpentToCast
                         | SourceRelation::ManaValueEqualsSourcePower
                 )
@@ -1160,6 +1171,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            lands_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1319,6 +1331,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            lands_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1449,6 +1462,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            lands_you_control: None,
             power: None,
             controller: None,
             object: None,
@@ -1470,6 +1484,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            lands_you_control: None,
             power: None,
             controller: None,
             object: Some(source_id),
@@ -1519,6 +1534,7 @@ mod tests {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            lands_you_control: None,
             power: None,
             controller: None,
             object: None,

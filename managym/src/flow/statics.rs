@@ -2066,6 +2066,7 @@ impl Game {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                lands_you_control: None,
                 power: None,
                 controller: None,
                 object: None,
@@ -2105,6 +2106,7 @@ impl Game {
             exiled_name: None,
             exiled_card_types: None,
             legendary_name_you_control: None,
+            lands_you_control: None,
             power: matches!(
                 predicate.source_relation,
                 Some(
@@ -2166,8 +2168,19 @@ impl Game {
                 })
             })
         };
+        let lands_you_control = || {
+            let Some(controller) = source.as_ref().and_then(|source| source.controller) else {
+                return 0;
+            };
+            self.with_layer_board(|board| {
+                self.iter_battlefield_permanents(controller)
+                    .filter(|&id| board.view(id).is_land())
+                    .count() as u32
+            })
+        };
         let source = source.map(|source| PredicateSource {
             legendary_name_you_control: Some(&legendary_name),
+            lands_you_control: Some(&lands_you_control),
             ..source
         });
         self.with_linked_predicate_source(asker, source, matches)

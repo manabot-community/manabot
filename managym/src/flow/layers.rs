@@ -931,6 +931,7 @@ impl ReadSet {
             Some(SourceRelation::ChosenColor) => COLORS,
             Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
             // Mana value is not a layered field; `reads_mana_value` covers it.
+            Some(SourceRelation::ManaValueAtMostYourLands) => CARD_TYPES | CONTROL,
             Some(
                 SourceRelation::ChosenParity
                 | SourceRelation::ManaValueEqualsChosenNumber
@@ -4215,6 +4216,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 exiled_name: None,
                 exiled_card_types: None,
                 legendary_name_you_control: None,
+                lands_you_control: None,
                 power: None,
                 controller: Some(self.controller(id)),
                 object: source.map(|source| source.object),

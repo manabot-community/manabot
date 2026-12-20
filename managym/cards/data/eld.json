@@ -617,6 +617,23 @@
     "text_box": "Vigilance, trample\nWhen this creature enters, if you cast it from your hand, create three Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nSacrifice three Foods: Return this card from your graveyard to the battlefield. Activate only during your turn."
   },
   {
+    "key": "eld.fires_of_invention",
+    "scryfall_id": "27e27681-9221-4e64-8c78-e153a86bc6e0",
+    "name": "Fires of Invention",
+    "mana_cost": "{3}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {"static": "PlayerHas", "modification": {"CantCast": {}}, "condition": {"Not": "YourTurn"}},
+      {"static": "PlayerHas", "modification": {"CantCastMoreThan": {"each_turn": 2}}},
+      {
+        "static": "SpellsHaveAlternative",
+        "predicate": {"source_relation": "ManaValueAtMostYourLands"},
+        "cost": {"Pay": {"cost": {"Mana": "{0}"}}}
+      }
+    ],
+    "text_box": "You can cast spells only during your turn and you can cast no more than two spells each turn.\nYou may pay {0} rather than pay the mana cost for spells you cast with mana value less than or equal to the number of lands you control."
+  },
+  {
     "key": "eld.giant_killer",
     "scryfall_id": "75754468-2850-42e6-ab22-61ff7b9d1214",
     "name": "Giant Killer",

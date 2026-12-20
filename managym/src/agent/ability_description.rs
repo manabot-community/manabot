@@ -2154,6 +2154,9 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
                 SourceRelation::ManaValueAtMostManaSpentToCast => {
                     "with mana value less than or equal to the mana spent to cast this permanent"
                 }
+                SourceRelation::ManaValueAtMostYourLands => {
+                    "with mana value less than or equal to the number of lands you control"
+                }
                 SourceRelation::ManaValueAtMostSourcePower => {
                     "with mana value less than or equal to this permanent's power"
                 }
