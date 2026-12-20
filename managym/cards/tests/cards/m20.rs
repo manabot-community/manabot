@@ -2109,3 +2109,58 @@ fn elvish_reclaimer_grows_with_graveyard_lands_and_fetches_tapped() {
     assert_eq!(fetched.len(), 1);
     assert!(tapped(&s, fetched[0]));
 }
+
+/// Cavalier of Thorns puts one land from the revealed top five onto the
+/// battlefield and the other four into the graveyard.
+#[test]
+fn cavalier_of_thorns_puts_a_revealed_land_onto_the_battlefield_and_mills_the_rest() {
+    use crate::support::{game::pin_library_top, play::enter_and_settle};
+    let mut s = five_color_setup(&[
+        "Cavalier of Thorns",
+        "Gray Ogre",
+        "Hill Giant",
+        "Forest",
+        "Sol Ring",
+        "Serra Angel",
+    ]);
+    let top = pin_library_top(
+        &mut s,
+        0,
+        &["Gray Ogre", "Hill Giant", "Forest", "Sol Ring", "Serra Angel"],
+    );
+    enter_and_settle(&mut s, "Cavalier of Thorns");
+    let zones: Vec<_> = top.iter().map(|&o| zone_of(&s, now(&s, o))).collect();
+    assert_eq!(
+        zones,
+        [
+            Some(ZoneType::Graveyard),
+            Some(ZoneType::Graveyard),
+            Some(ZoneType::Battlefield),
+            Some(ZoneType::Graveyard),
+            Some(ZoneType::Graveyard)
+        ]
+    );
+}
+
+/// When Cavalier dies, exiling it puts another graveyard card on top of the
+/// library; the dying Cavalier is not a legal target for its own trigger.
+#[test]
+fn cavalier_of_thorns_dies_exiles_itself_to_stack_another_card_on_the_library() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{move_and_settle, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Cavalier of Thorns", "Gray Ogre"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let ogre = move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    let id = s.force_permanent_on_battlefield(0, "Cavalier of Thorns");
+    let card = crate::support::inspect::card_of(&s, id);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+}

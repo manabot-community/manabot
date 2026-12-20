@@ -171,3 +171,22 @@ fn sicarian_infiltrator_draws_for_each_arrival_including_spell_copies() {
         assert_eq!(hand(&s, 0).len(), before + bodies);
     }
 }
+
+/// Mawloc fights up to one opposing creature as it enters; a creature that
+/// would die from the fight is exiled instead.
+#[test]
+fn mawloc_fights_and_exiles_the_creature_it_kills() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Mawloc", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    enter_until_target(&mut s, "Mawloc");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
