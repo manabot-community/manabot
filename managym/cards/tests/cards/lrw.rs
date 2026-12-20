@@ -1207,3 +1207,55 @@ fn thoughtseize_takes_a_nonland_card_and_loses_two_life_regardless() {
     settle(&mut s);
     s.assert_life(0, 18);
 }
+
+/// Hideaway 4 hides one card; `{U}, {T}` plays it free only if some library
+/// has twenty or fewer cards (21 fails, 20 succeeds).
+#[test]
+fn shelldock_isle_plays_the_hidden_land_only_when_a_library_is_small() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library, library_card, now, zone_of},
+        play::{activate, command, pass_until, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Shelldock Isle", "Forest", "Gray Ogre", "Elixir"]);
+    let top = pin_top(&mut s, &["Forest", "Gray Ogre", "Elixir", "Gray Ogre"]);
+    let entered = library_card(&s, 0, "Shelldock Isle");
+    move_card(&mut s, entered, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    crate::support::play::settle(&mut s);
+    let isle = crate::support::inspect::permanent_of(&s, now(&s, entered)).unwrap();
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().state.permanents[isle].as_mut().unwrap().tapped = false;
+    while library(&s, 0).len() > 21 {
+        let card = *library(&s, 0).last().unwrap();
+        move_card(&mut s, card, ZoneType::Graveyard);
+    }
+    s.set_player_mana_pool(0, "UU");
+    activate(&mut s, isle, 0);
+    resolve_top(&mut s);
+    assert_eq!(
+        zone_of(&s, now(&s, top[0])),
+        Some(ZoneType::Exile),
+        "21 cards"
+    );
+
+    s.game_mut().state.permanents[isle].as_mut().unwrap().tapped = false;
+    let card = *library(&s, 0).last().unwrap();
+    move_card(&mut s, card, ZoneType::Graveyard);
+    activate(&mut s, isle, 0);
+    resolve_top(&mut s);
+    let exiled = now(&s, top[0]);
+    command(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled),
+    );
+    crate::support::play::settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Battlefield));
+}

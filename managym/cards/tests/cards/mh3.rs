@@ -5896,3 +5896,28 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
         assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
     }
 }
+
+/// Spymaster's Vault connives X for the creatures that died this turn.
+#[test]
+fn spymasters_vault_connives_for_each_creature_that_died_this_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup, pin_top},
+        inspect::counters_of,
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Elixir", "Swamp"]);
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, vault);
+    s.set_player_mana_pool(0, "B");
+    pin_top(&mut s, &["Elixir", "Swamp"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+        0,
+        "no creature died: X is 0"
+    );
+}

@@ -1836,5 +1836,20 @@
       }
     ],
     "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhen this creature enters, search your library for a card, put that card into your graveyard, then shuffle."
+  },
+  {
+    "key": "mh2.yavimaya_cradle_of_growth",
+    "scryfall_id": "4e4b6e22-93b2-4896-bba5-0ceaa5d8ea3c",
+    "name": "Yavimaya, Cradle of Growth",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"predicate": {"card_type": "Land"}}},
+        "modifications": [{"AddSubtypes": ["Forest"]}]
+      }
+    ],
+    "text_box": "Each land is a Forest in addition to its other land types."
   }
 ]

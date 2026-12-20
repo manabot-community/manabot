@@ -3931,3 +3931,16 @@ fn silverbluff_bridge_is_an_indestructible_artifact_land_for_blue_or_red() {
         assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
     }
 }
+
+/// Yavimaya makes every land a Forest, including itself and opposing lands.
+#[test]
+fn yavimaya_cradle_of_growth_makes_every_land_a_forest() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Yavimaya, Cradle of Growth", "Island"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Island");
+    let yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+    for land in [theirs, yavimaya] {
+        assert!(s.game().characteristics(land).has_subtype("Forest"));
+    }
+    assert!(s.game().characteristics(theirs).has_subtype("Island"));
+}

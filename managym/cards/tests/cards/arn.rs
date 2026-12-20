@@ -85,3 +85,23 @@ fn city_of_brass_deals_one_damage_through_the_stack_when_tapped() {
     settle(&mut s);
     s.assert_life(0, 19);
 }
+
+/// CR 608.2c: Bazaar draws two, then discards three; with an empty hand the
+/// drawn cards are discarded and the missing discard does nothing.
+#[test]
+fn bazaar_of_baghdad_draws_two_then_discards_three() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::hand,
+        play::{activate, settle},
+    };
+    let mut s = five_color_unfunded_setup(&["Bazaar of Baghdad", "Gray Ogre", "Elixir"]);
+    let bazaar = s.force_permanent_on_battlefield(0, "Bazaar of Baghdad");
+    clear_summoning_sickness(&mut s, bazaar);
+    pin_top(&mut s, &["Gray Ogre", "Elixir"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, bazaar, 0);
+    settle(&mut s);
+    assert!(hand(&s, 0).is_empty(), "both drawn cards were discarded");
+    s.assert_zone_size(0, managym::state::zone::ZoneType::Graveyard, 2);
+}

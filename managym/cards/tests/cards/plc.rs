@@ -316,3 +316,33 @@ fn damnation_destroys_a_creature_with_a_regeneration_shield() {
     settle(&mut s);
     assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
 }
+
+/// Urborg makes every land a Swamp in addition to its other types (both
+/// players', and itself), keeping names; Yavimaya does the same for Forest,
+/// and with both a land gets both types.
+#[test]
+fn urborg_and_yavimaya_add_a_land_type_to_every_land_on_the_battlefield() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&[
+        "Urborg, Tomb of Yawgmoth",
+        "Yavimaya, Cradle of Growth",
+        "Island",
+        "Plains",
+    ]);
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    let theirs = s.force_permanent_on_battlefield(1, "Plains");
+    let hand_island = crate::support::game::move_to_hand(&mut s, "Plains");
+    let _ = hand_island;
+    let urborg = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
+    for land in [island, theirs, urborg] {
+        assert!(s.game().characteristics(land).has_subtype("Swamp"));
+        assert!(!s.game().characteristics(land).has_subtype("Forest"));
+    }
+    assert_eq!(s.game().characteristics(island).name, "Island");
+    assert!(s.game().characteristics(island).has_subtype("Island"));
+    let yavimaya = s.force_permanent_on_battlefield(1, "Yavimaya, Cradle of Growth");
+    for land in [island, theirs, urborg, yavimaya] {
+        let c = s.game().characteristics(land);
+        assert!(c.has_subtype("Swamp") && c.has_subtype("Forest"));
+    }
+}

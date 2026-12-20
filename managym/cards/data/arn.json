@@ -1,5 +1,19 @@
 [
   {
+    "key": "arn.bazaar_of_baghdad",
+    "scryfall_id": "ff37b863-f8c4-4584-8cc2-ac0e096e583f",
+    "name": "Bazaar of Baghdad",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard", "count": 3}]
+      }
+    ],
+    "text_box": "{T}: Draw two cards, then discard three cards."
+  },
+  {
     "key": "arn.city_of_brass",
     "scryfall_id": "f4e32327-380d-471e-813b-4c27477787ce",
     "name": "City of Brass",

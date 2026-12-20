@@ -2109,3 +2109,30 @@ fn elvish_reclaimer_grows_with_graveyard_lands_and_fetches_tapped() {
     assert_eq!(fetched.len(), 1);
     assert!(tapped(&s, fetched[0]));
 }
+
+/// Field of the Dead needs seven differently named lands; the entering
+/// land counts (CR 603.4 intervening if).
+#[test]
+fn field_of_the_dead_makes_a_zombie_only_with_seven_distinct_land_names() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let names = [
+        "Field of the Dead",
+        "Plains",
+        "Island",
+        "Swamp",
+        "Mountain",
+        "Forest",
+        "Wastes",
+    ];
+    let mut s = five_color_setup(&names);
+    for name in &names[1..6] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    enter_and_settle(&mut s, "Field of the Dead");
+    assert!(
+        s.battlefield_permanents_named(0, "Zombie Token").is_empty(),
+        "six names"
+    );
+    enter_and_settle(&mut s, "Wastes");
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+}
