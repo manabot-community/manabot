@@ -2210,6 +2210,27 @@ mod kumano_faces_kakkazan {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     }
 
+    /// The damage record survives a cold snapshot restore: a creature your
+    /// Bolt hit earlier this turn is still exiled when it dies afterwards.
+    #[test]
+    fn the_damage_record_survives_a_snapshot_restore() {
+        let mut s = five_color_setup(&[ETCHING, "Lightning Bolt", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, ETCHING);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let card = card_of(&s, wurm);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+        let snapshot = s.snapshot();
+        s.restore(&snapshot);
+        assert_eq!(s.snapshot().state_digest(), snapshot.state_digest());
+        set_counters(&mut s, wurm, CounterKind::MinusOneMinusOne, 4);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
     /// A creature that dies with no damage from you is not exiled.
     #[test]
     fn a_creature_that_dies_without_your_damage_goes_to_the_graveyard() {
