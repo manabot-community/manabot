@@ -252,7 +252,10 @@ impl Game {
                 let attackable = if view.types.is_battle() {
                     self.protector(id) == Some(opponent)
                 } else {
-                    view.types.is_planeswalker() && self.state.permanents[id].as_ref().is_some_and(|p| p.controller == opponent)
+                    view.types.is_planeswalker()
+                        && self.state.permanents[id]
+                            .as_ref()
+                            .is_some_and(|p| p.controller == opponent)
                 };
                 attackable.then(|| {
                     AttackTarget::Permanent(self.permanent_object(id).expect("battlefield"))

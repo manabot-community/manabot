@@ -3029,10 +3029,19 @@ mod rooms {
         assert_eq!(shown(&s, room), (String::new(), 0));
         assert_eq!(
             unlock_offers(&mut s),
-            vec![Designation::LeftDoorUnlocked, Designation::RightDoorUnlocked]
+            vec![
+                Designation::LeftDoorUnlocked,
+                Designation::RightDoorUnlocked
+            ]
         );
         choose(&mut s, |a| {
-            matches!(a, Action::UnlockDoor { door: Designation::RightDoorUnlocked, .. })
+            matches!(
+                a,
+                Action::UnlockDoor {
+                    door: Designation::RightDoorUnlocked,
+                    ..
+                }
+            )
         });
         pay_rest(&mut s);
         settle(&mut s);

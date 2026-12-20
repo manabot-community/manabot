@@ -1002,7 +1002,10 @@ impl Game {
             .flatten()
             .filter(move |link| {
                 self.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
-                    && self.state.emblem_named_objects().any(|named| named == link.source)
+                    && self
+                        .state
+                        .emblem_named_objects()
+                        .any(|named| named == link.source)
             })
             .map(|link| link.exiled_object);
         let marked_play =

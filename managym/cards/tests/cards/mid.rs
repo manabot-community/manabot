@@ -974,9 +974,7 @@ fn outland_liberator_sacrifices_to_destroy_an_artifact() {
     assert!(s
         .battlefield_permanents_named(0, "Outland Liberator")
         .is_empty());
-    assert!(s
-        .battlefield_permanents_named(1, "Sol Ring")
-        .is_empty());
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
 }
 
 /// Reckless Stormseeker gives +1/+0 and haste at day, +2/+0 and trample at

@@ -1,6 +1,6 @@
 use super::effects::ActivationLock;
-use crate::state::permanent::Designation;
 use crate::state::card::NameFilter;
+use crate::state::permanent::Designation;
 use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // action.rs
 // Player action computation and action space construction.
@@ -1945,12 +1945,19 @@ impl Game {
             if !self.state[object].subtypes.iter().any(|s| s == "Room") {
                 continue;
             }
-            for door in [Designation::LeftDoorUnlocked, Designation::RightDoorUnlocked] {
+            for door in [
+                Designation::LeftDoorUnlocked,
+                Designation::RightDoorUnlocked,
+            ] {
                 if self
                     .locked_door_cost(object, door)
                     .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
                 {
-                    actions.push(Action::UnlockDoor { player, object, door });
+                    actions.push(Action::UnlockDoor {
+                        player,
+                        object,
+                        door,
+                    });
                 }
             }
         }

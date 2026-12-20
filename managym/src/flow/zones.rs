@@ -1079,7 +1079,10 @@ impl Game {
             door,
             Designation::LeftDoorUnlocked | Designation::RightDoorUnlocked
         ));
-        let Some(true) = self.state.edit_permanent(id, |p| p.set_designation(door, true)) else {
+        let Some(true) = self
+            .state
+            .edit_permanent(id, |p| p.set_designation(door, true))
+        else {
             return false;
         };
         self.show_room_doors(id);

@@ -1640,10 +1640,7 @@ const KYTHEON: &str = "Kytheon, Hero of Akros";
 const GIDEON: &str = "Gideon, Battle-Forged";
 
 fn kytheon_attacks_with(others: usize) -> crate::support::game::Scenario {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        play::attack_with_group,
-    };
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
     let mut s = five_color_setup(&[KYTHEON, "Gray Ogre"]);
     s.game_mut().skip_trivial = false;
     let kytheon = s.force_permanent_on_battlefield(0, KYTHEON);
@@ -1663,7 +1660,10 @@ fn kytheon_attacks_with(others: usize) -> crate::support::game::Scenario {
 /// combat, returning under its owner's control with Gideon's printed loyalty.
 #[test]
 fn kytheon_transforms_at_end_of_combat_after_two_other_attackers() {
-    use crate::support::{inspect::{counters_of, permanent_named}, play::resolve_top};
+    use crate::support::{
+        inspect::{counters_of, permanent_named},
+        play::resolve_top,
+    };
     use managym::state::permanent::CounterKind;
     let mut s = kytheon_attacks_with(2);
     s.advance_to_active_step(0, StepKind::PostcombatMain);
@@ -1713,7 +1713,10 @@ fn gideon_battle_forged_makes_a_creature_attack_him_next_turn() {
     assert_eq!((forced, optional), (vec![ogre], vec![]));
 }
 
-fn gideon_in_postcombat_main() -> (crate::support::game::Scenario, managym::state::game_object::PermanentId) {
+fn gideon_in_postcombat_main() -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
     use crate::support::play::resolve_top;
     let mut s = kytheon_attacks_with(2);
     s.advance_to_active_step(0, StepKind::PostcombatMain);

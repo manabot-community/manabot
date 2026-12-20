@@ -7,8 +7,8 @@ use crate::{
     flow::{statics::Characteristics, turn::TurnState},
     state::{
         ability::{
-            Actor, AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction, TriggerCondition,
-            TurnCount, TurnOccurrence,
+            Actor, AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction,
+            TriggerCondition, TurnCount, TurnOccurrence,
         },
         card::{CardDefId, Keyword},
         game_object::ObjectId,

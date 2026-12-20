@@ -642,7 +642,13 @@ fn format_offer_label(
                 .retained_base()
                 .1
                 .split_halves()
-                .map(|(left, right)| if *door == crate::state::permanent::Designation::LeftDoorUnlocked { left } else { right });
+                .map(|(left, right)| {
+                    if *door == crate::state::permanent::Designation::LeftDoorUnlocked {
+                        left
+                    } else {
+                        right
+                    }
+                });
             match half {
                 Some(half) => format!("Unlock {}", half.name),
                 None => "Unlock door".into(),

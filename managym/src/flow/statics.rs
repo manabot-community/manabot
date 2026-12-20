@@ -2978,7 +2978,9 @@ impl Game {
             return None;
         }
         self.effects_on(attacker)
-            .filter(|effect| effect.duration != crate::state::effect::EffectDuration::ControllersNextTurn)
+            .filter(|effect| {
+                effect.duration != crate::state::effect::EffectDuration::ControllersNextTurn
+            })
             .find_map(|effect| effect.modification.required_defender())
     }
 

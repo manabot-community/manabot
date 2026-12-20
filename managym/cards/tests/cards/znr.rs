@@ -1252,14 +1252,17 @@ fn brightclimb_pathway_offers_both_faces_and_the_back_taps_for_black() {
             .actions
             .iter()
             .filter_map(|a| match a {
-                Action::PlayLand { object, profile, .. } if *object == card => Some(*profile),
+                Action::PlayLand {
+                    object, profile, ..
+                } if *object == card => Some(*profile),
                 _ => None,
             })
             .collect();
         assert_eq!(faces, vec![SpellProfile::Front, SpellProfile::BackFace]);
-        choose(&mut s, |a| {
-            matches!(a, Action::PlayLand { object, profile: p, .. } if *object == card && *p == profile)
-        });
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: p, .. } if *object == card && *p == profile),
+        );
         let land = permanent_of(&s, card).unwrap();
         assert_eq!(s.game().characteristics(land).name, name);
     }

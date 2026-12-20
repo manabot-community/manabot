@@ -216,8 +216,13 @@ pub enum ExileReturn {
     /// A `Never` link whose source a command-zone emblem names (CR 114.4):
     /// the emblem keeps reading it after the source leaves.
     Retained,
-    UntilSourceLeaves { to: ZoneType },
-    UntilOpponentBecomesMonarch { holder: PlayerId, to: ZoneType },
+    UntilSourceLeaves {
+        to: ZoneType,
+    },
+    UntilOpponentBecomesMonarch {
+        holder: PlayerId,
+        to: ZoneType,
+    },
 }
 
 // Preserve existing digest bytes. Battlefield returns omit the field entirely.

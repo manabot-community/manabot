@@ -1580,10 +1580,7 @@ fn valki_exiles_a_creature_card_and_x_makes_it_a_copy() {
     activate(&mut s, valki_permanent, 0);
     choose_mode(&mut s, 4);
     settle(&mut s);
-    assert_eq!(
-        s.game().characteristics(valki_permanent).name,
-        "Hill Giant"
-    );
+    assert_eq!(s.game().characteristics(valki_permanent).name, "Hill Giant");
 
     // Leaving the battlefield returns the exiled card to its owner's hand.
     let _ = move_card(&mut s, valki, ZoneType::Graveyard);
@@ -1615,7 +1612,10 @@ fn tibalt_emblem_keeps_exiled_cards_playable_after_tibalt_leaves() {
     });
     settle(&mut s);
     let walker = permanent_of(&s, tibalt).expect("Tibalt on the battlefield");
-    assert_eq!(s.game().characteristics(walker).name, "Tibalt, Cosmic Impostor");
+    assert_eq!(
+        s.game().characteristics(walker).name,
+        "Tibalt, Cosmic Impostor"
+    );
     assert_eq!(s.zone_size(0, ZoneType::Command), 1);
 
     activate(&mut s, walker, 0);
@@ -1640,7 +1640,11 @@ fn birgi_lets_boast_twice_and_keeps_cast_mana_through_the_turn() {
         play::{activate, attack_with, cast_card, pay_rest, resolve_everything, settle},
     };
 
-    let mut s = combat_priority_setup(&["Usher of the Fallen", "Birgi, God of Storytelling", "Hill Giant"]);
+    let mut s = combat_priority_setup(&[
+        "Usher of the Fallen",
+        "Birgi, God of Storytelling",
+        "Hill Giant",
+    ]);
     let usher = s.force_permanent_on_battlefield(0, "Usher of the Fallen");
     clear_summoning_sickness(&mut s, usher);
     s.force_permanent_on_battlefield(0, "Birgi, God of Storytelling");
@@ -1658,7 +1662,8 @@ fn birgi_lets_boast_twice_and_keeps_cast_mana_through_the_turn() {
         }
     }
     assert_eq!(
-        s.battlefield_permanents_named(0, "Human Warrior Token").len(),
+        s.battlefield_permanents_named(0, "Human Warrior Token")
+            .len(),
         2
     );
 

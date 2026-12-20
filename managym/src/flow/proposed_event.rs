@@ -5451,9 +5451,7 @@ impl Game {
                 .loyalty
                 .filter(|&n| n > 0 && face.types.is_planeswalker());
             // CR 310.4b: a battle enters with its printed defense in counters.
-            let defense = face
-                .defense
-                .filter(|&n| n > 0 && face.types.is_battle());
+            let defense = face.defense.filter(|&n| n > 0 && face.types.is_battle());
             let lore = face.is_saga().then_some(1);
             let read_ahead = face.keywords.has(crate::state::card::Keyword::ReadAhead);
             let keyword_counters = face
@@ -5467,8 +5465,8 @@ impl Game {
                 (CounterKind::Defense, defense),
                 (CounterKind::Lore, lore),
             ]
-                .into_iter()
-                .chain(keyword_counters)
+            .into_iter()
+            .chain(keyword_counters)
             {
                 if let Some(count) = count {
                     entries.push(ReplacementCandidate::rule(

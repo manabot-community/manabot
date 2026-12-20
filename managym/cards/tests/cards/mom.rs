@@ -1308,11 +1308,7 @@ mod invasion_of_gobakhan {
     /// owner may then cast it from exile for {2} more.
     #[test]
     fn etb_exiles_a_nonland_card_and_taxes_its_owner_two() {
-        use crate::support::{
-            game::force_new_card_in_hand,
-            inspect::zone_of,
-            play::pass_until,
-        };
+        use crate::support::{game::force_new_card_in_hand, inspect::zone_of, play::pass_until};
         use managym::state::zone::ZoneType;
         let mut s = combat_priority_setup(&[SIEGE, "Gray Ogre"]);
         let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
@@ -1320,16 +1316,24 @@ mod invasion_of_gobakhan {
         crate::support::game::move_card(&mut s, siege_object, ZoneType::Battlefield);
         s.game_mut().scenario_refresh_priority().unwrap();
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre));
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre),
+        );
         settle(&mut s);
         let exiled = s
             .game()
             .state
             .latest_objects()
-            .find_map(|(i, o)| (o.name == "Gray Ogre" && zone_of(&s, i) == Some(ZoneType::Exile)).then_some(i))
+            .find_map(|(i, o)| {
+                (o.name == "Gray Ogre" && zone_of(&s, i) == Some(ZoneType::Exile)).then_some(i)
+            })
             .expect("the Ogre was exiled");
         let casts = |s: &mut crate::support::game::Scenario| {
-            s.action_space().actions.iter().any(|a| matches!(a, Action::CastSpell { object, .. } if *object == exiled))
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::CastSpell { object, .. } if *object == exiled))
         };
         s.advance_to_active_step(1, StepKind::Main);
         s.set_player_mana_pool(1, "RRRR");
