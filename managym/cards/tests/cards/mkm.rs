@@ -1451,6 +1451,40 @@ fn case_of_the_gateway_express_keeps_its_abilities_when_solved() {
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
 }
 
+/// CR 707.2 / 720.3b: solved is a designation, not a copiable value. A copy of
+/// a solved Case enters unsolved, and its intervening-if "to solve" trigger is
+/// checked afresh at the end step (three creatures attacked this turn).
+#[test]
+fn case_of_the_gateway_express_copied_enters_unsolved_and_solves_on_its_own() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let mut s = five_color_setup(&[CASE, "Gray Ogre", "Clever Impersonator"]);
+    let case = s.force_permanent_on_battlefield(0, CASE);
+    let ogres: Vec<_> = (0..3)
+        .map(|_| {
+            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, id);
+            id
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &ogres);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "2UU");
+    let spell = crate::support::play::cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(case)));
+    settle(&mut s);
+    let copy = permanent_of(&s, spell).expect("the copy entered");
+    assert_eq!(s.game().characteristics(copy).name, CASE);
+    assert!(!solved(&s, copy));
+    assert!(!solved(&s, case));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(solved(&s, case));
+    assert!(solved(&s, copy));
+}
+
 #[test]
 fn cryptic_coat_cloaks_the_top_card_and_attaches_to_it() {
     use crate::support::{
