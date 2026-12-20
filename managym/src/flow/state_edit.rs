@@ -829,7 +829,7 @@ impl Game {
         } else {
             self.state.turn.turn_number
         };
-        self.install_permanent(arrival, controller, entry, entry_turn, !ready);
+        self.install_permanent(arrival, controller, entry, entry_turn, !ready, false);
         self.capture_object_move(arrival, from, Some(ZoneType::Battlefield), controller);
     }
 

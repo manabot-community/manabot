@@ -1732,7 +1732,7 @@ impl Game {
             BeholdTypeOption::Type(name) => {
                 payment.owed[0] = CostComponent::Behold {
                     predicate: Box::new(CardPredicate {
-                        subtype: Some(name.to_owned()),
+                        subtype: Some(name.into()),
                         ..(**predicate).clone()
                     }),
                     remaining: *count,

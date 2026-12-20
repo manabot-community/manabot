@@ -2,16 +2,19 @@
 
 use crate::support::game::planeswalker_with_loyalty;
 use crate::support::{
-    game::{five_color_setup, until_end_of_turn},
-    inspect::permanent_named,
+    game::{five_color_setup, force_new_card_in_hand, move_card, until_end_of_turn},
+    inspect::{now, permanent_named, top_spell, zone_of},
     play::{
-        activate_first, play_and_settle, select_card, settle, settle_targeting_opponent,
-        spend_colorless, target_opponent,
+        activate_first, cast_card, pay_rest, play_and_settle, resolve_everything, resolve_top,
+        select_card, settle, settle_targeting_opponent, spend_colorless, target_opponent,
     },
 };
+use managym::flow::turn::StepKind;
 use managym::state::{
     card::{Keyword, Keywords},
     effect::Modification,
+    game_object::Target,
+    zone::ZoneType,
 };
 
 #[test]
@@ -2381,4 +2384,273 @@ fn jace_wielder_of_mysteries_plus_one_does_nothing_if_the_target_gains_protectio
     settle(&mut s);
     assert_eq!(library(&s, 1).len(), lib1, "nothing milled");
     assert_eq!(hand(&s, 0).len(), hand0, "nothing drawn");
+}
+
+/// Cast Lightning Bolt from player 0's hand at `target`, leaving it on the stack.
+fn bolt_at(
+    s: &mut crate::support::game::Scenario,
+    target: Target,
+) -> managym::state::game_object::ObjectId {
+    let bolt = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    cast_card(s, bolt);
+    assert!(s.choose_target(target));
+    pay_rest(s);
+    bolt
+}
+
+/// A spell that targets your creature is exiled as it resolves and returns
+/// to your hand at the next end step (CR 608.2n, 603.7a), even after
+/// Feather has left the battlefield.
+#[test]
+fn feather_exiles_a_spell_on_your_creature_and_returns_it_at_end_step() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    resolve_everything(&mut s);
+    let exiled = now(&s, bolt);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
+    move_card(&mut s, feather_object, ZoneType::Graveyard);
+    // CR 603.7e: Feather owns the delayed trigger, even after it leaves.
+    assert_eq!(
+        s.game().state.delayed_triggers[0].source_identity.object(),
+        feather_object
+    );
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Hand));
+}
+
+/// CR 400.7: a spell that has left exile since Feather exiled it is a new
+/// object, so the stale end-step trigger does not return it.
+#[test]
+fn feathers_delayed_return_misses_a_card_that_left_exile() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    resolve_everything(&mut s);
+    let exiled = now(&s, bolt);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    let departed = move_card(&mut s, exiled, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, departed)), Some(ZoneType::Graveyard));
+}
+
+/// Only a spell that targets one of your creatures is exiled; a bolt at the
+/// opponent goes to the graveyard and stays there.
+#[test]
+fn feather_ignores_a_spell_that_targets_only_the_opponent() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
+/// A countered spell never resolves, so Feather neither exiles nor returns it.
+#[test]
+fn feather_leaves_a_countered_spell_in_the_graveyard() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt", "Counterspell"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    resolve_top(&mut s);
+    let bolt_spell = top_spell(&s).object;
+    let counter = force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
+/// A spell with several targets is exiled when any one of them is a creature
+/// you control, and still returns at the end step.
+#[test]
+fn feather_exiles_a_multi_target_spell_if_one_target_is_your_creature() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Arc Trail"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let arc = force_new_card_in_hand(&mut s, 0, "Arc Trail");
+    cast_card(&mut s, arc);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Hand));
+}
+
+/// Feather's replacement effect and delayed trigger are set up as the spell
+/// is cast (CR 603.7a, 608.2n): Feather leaving before the spell resolves
+/// changes neither.
+#[test]
+fn feather_leaving_before_the_spell_resolves_still_exiles_and_returns_it() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Arc Trail"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let arc = force_new_card_in_hand(&mut s, 0, "Arc Trail");
+    cast_card(&mut s, arc);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
+    move_card(&mut s, feather_object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, arc)), Some(ZoneType::Hand));
+}
+
+/// A spell whose only target is gone fizzles (CR 608.2b): it is put into the
+/// graveyard without resolving, so Feather neither exiles nor returns it.
+#[test]
+fn feather_does_not_exile_or_return_a_fizzled_spell() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let bolt = bolt_at(&mut s, Target::Permanent(feather));
+    let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
+    move_card(&mut s, feather_object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Graveyard));
+}
+
+mod niv_mizzet_reborn {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::hand,
+        play::{cast, settle, spend_colorless},
+    };
+
+    #[test]
+    fn takes_one_card_for_each_exact_color_pair_and_bottoms_the_rest() {
+        let mut s = five_color_setup(&[
+            "Niv-Mizzet Reborn",
+            "Dovin's Veto",
+            "Soul Manipulation",
+            "Fight to the Death",
+            "Mortify",
+            "Gray Ogre",
+        ]);
+        pin_library_top(
+            &mut s,
+            0,
+            &[
+                "Dovin's Veto",
+                "Soul Manipulation",
+                "Fight to the Death",
+                "Mortify",
+                "Gray Ogre",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+            ],
+        );
+        cast(&mut s, "Niv-Mizzet Reborn");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 4);
+    }
+}
+
+/// Ruling aa5d06: when flashback's exile replacement competes with Feather's,
+/// the controller may apply Feather's first, and the card then returns to
+/// hand at the next end step.
+#[test]
+fn feather_applied_before_flashback_returns_the_card_to_hand() {
+    use crate::support::play::choose_replacement;
+    let mut outcomes = Vec::new();
+    for pick in 0..2 {
+        let mut s = five_color_setup(&["Feather, the Redeemed", "Firebolt"]);
+        let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Firebolt");
+        move_card(&mut s, bolt, ZoneType::Graveyard);
+        s.set_player_mana_pool(0, "4R");
+        let in_graveyard = now(&s, bolt);
+        cast_card(&mut s, in_graveyard);
+        assert!(s.choose_target(Target::Permanent(feather)));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        choose_replacement(&mut s, pick);
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        outcomes.push(zone_of(&s, now(&s, bolt)));
+    }
+    outcomes.sort_by_key(|z| format!("{z:?}"));
+    assert_eq!(
+        outcomes,
+        vec![Some(ZoneType::Exile), Some(ZoneType::Hand)],
+        "one order returns the flashback card, the other leaves it exiled"
+    );
+}
+
+/// Ruling 789933: a spell whose own instructions exile it is not put into the
+/// graveyard, so Feather neither exiles it nor returns it.
+#[test]
+fn feather_does_not_return_a_spell_that_exiles_itself() {
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Echocasting Symposium"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let spell = force_new_card_in_hand(&mut s, 0, "Echocasting Symposium");
+    s.set_player_mana_pool(0, "4UU");
+    cast_card(&mut s, spell);
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+}
+
+/// Ruling c89a15: a spell you cast but do not own goes to its owner's
+/// graveyard, so Feather's replacement never exiles it and it never returns.
+#[test]
+fn feather_ignores_a_spell_you_cast_but_do_not_own() {
+    use crate::support::{
+        game::pin_library_top,
+        play::{enter_until_target, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[
+        "Feather, the Redeemed",
+        "Gonti, Lord of Luxury",
+        "Lightning Bolt",
+    ]);
+    let top = pin_library_top(&mut s, 1, &["Lightning Bolt", "Forest", "Forest", "Forest"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    enter_until_target(&mut s, "Gonti, Lord of Luxury");
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "BBBB");
+    cast_card(&mut s, top[0]);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Graveyard));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Graveyard));
 }

@@ -2,6 +2,7 @@ tle.aang_air_nomad
 tle.aardvark_sloth
 tle.allied_teamwork
 tle.animal_attendant
+tle.appa_aangs_companion
 tle.capital_guard
 tle.deer_dog
 tle.dragon_moose

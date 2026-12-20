@@ -2058,6 +2058,8 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         counter_put_by_you_this_turn,
         crewed_source_this_turn,
         equipped,
+        enchanted,
+        power_greater_than_base_power,
         modified,
         min_mana_value,
         max_mana_value,
@@ -2074,6 +2076,12 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if *equipped {
         terms.push("equipped".into());
+    }
+    if *enchanted {
+        terms.push("enchanted".into());
+    }
+    if *power_greater_than_base_power {
+        terms.push("with power greater than its base power".into());
     }
     if *modified {
         terms.push("modified".into());
@@ -2105,7 +2113,7 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
             terms.push(exclusion_description(excluded));
         }
     }
-    terms.extend(subtype.iter().cloned());
+    terms.extend(subtype.iter().map(ToString::to_string));
     if !subtypes_any.is_empty() {
         terms.push(format!("({})", subtypes_any.join(" or ")));
     }
@@ -5005,15 +5013,26 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             };
             format!("{} attached to {host}", token_creation_description("a", false, token, false, false))
         }
-        CreateToken { token, count: EffectValue::Fixed(1), tapped_and_attacking, tapped, base_pt: Some(size), attach_to: None } => {
+        CreateToken { token, count, tapped, attacking, blocking, base_pt: None, attach_to: None, .. } if *attacking || blocking.is_some() => {
+            let quantity = match count {
+                EffectValue::Fixed(count) => count.to_string(),
+                count => value_description(triggering.targeting_only(), count),
+            };
+            let created = token_creation_description(&quantity, *count != EffectValue::Fixed(1), token, *tapped, false);
+            match blocking {
+                Some(attacker) => format!("{created} that's blocking {}", selector_description(triggering, attacker)),
+                None => format!("{created} that's attacking"),
+            }
+        }
+        CreateToken { token, count: EffectValue::Fixed(1), tapped_and_attacking, tapped, base_pt: Some(size), attach_to: None, attacking: false, blocking: None, } => {
             let (power, toughness) = &**size;
             let (pt, explanation) = pt_description(triggering, power, toughness, false);
             let created = token_creation_description(&format!("a {pt}"), false, token, *tapped, *tapped_and_attacking);
             format!("{created}{explanation}")
         }
         CreateToken { base_pt: Some(_), .. } => unreachable!("a sized creation makes one token"),
-        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped, base_pt: None, attach_to: None } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
-        CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None, attach_to: None } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering.targeting_only(), count)),
+        CreateToken { token, count: EffectValue::Fixed(count), tapped_and_attacking, tapped, base_pt: None, attach_to: None, attacking: false, blocking: None, } => token_creation_description(&count.to_string(), *count != 1, token, *tapped, *tapped_and_attacking),
+        CreateToken { token, count, tapped_and_attacking, tapped, base_pt: None, attach_to: None, .. } => format!("{}, where X is {}",token_creation_description("X", true, token, *tapped, *tapped_and_attacking),value_description(triggering.targeting_only(), count)),
         GainLife { who: PlayerSelector::You, amount: EffectValue::Fixed(amount) } => format!("You gain {amount} life"),
         GainLife { who: PlayerSelector::You, amount } => format!("You gain life equal to {}", value_description(triggering, amount)),
         GainLife { who, amount } => format!("{} gains {} life", capitalized(player_description(triggering, who)), value_description(triggering, amount)),
@@ -6160,11 +6179,21 @@ fn continuous_replacement_description(
         ReplacementEffect::Riot { .. } => format!(
             "{subject} enters with your choice of a +1/+1 counter or haste"
         ),
-        ReplacementEffect::ExileOnResolve { counter } => format!(
-            "As {} resolves, exile it with a {} counter on it instead of putting it into its owner's graveyard",
-            subject.to_lowercase(),
-            counter.name()
-        ),
+        ReplacementEffect::ExileOnResolve { counter, yours, returns } => {
+            let with = counter
+                .map(|counter| format!(" with a {} counter on it", counter.name()))
+                .unwrap_or_default();
+            let whose = if *yours { "your" } else { "its owner's" };
+            let back = if *returns {
+                ". If you do, return it to your hand at the beginning of the next end step"
+            } else {
+                ""
+            };
+            format!(
+                "As {} resolves, exile it{with} instead of putting it into {whose} graveyard{back}",
+                subject.to_lowercase(),
+            )
+        }
         ReplacementEffect::ExileInstead => format!(
             "If {} would leave the battlefield{until}, exile it instead",
             subject.to_lowercase()
@@ -7142,6 +7171,8 @@ mod tests {
                 tapped,
                 base_pt: None,
                 attach_to: None,
+                attacking: false,
+                blocking: None,
             }])
         };
         let counted = || ObjectSelector::graveyard(Actor::You, CardPredicate::creature()).count();

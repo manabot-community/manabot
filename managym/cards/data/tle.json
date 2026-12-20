@@ -183,6 +183,95 @@
     "text_box": "{T}: Add one mana of any color. If that mana is spent to cast a non-Human creature spell, that creature enters with an additional +1/+1 counter on it."
   },
   {
+    "key": "tle.appa_aangs_companion",
+    "scryfall_id": "1c5ae0d3-26e4-4d10-85ae-0578cf90eead",
+    "name": "Appa, Aang's Companion",
+    "mana_cost": "{3}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bison", "Ally"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "attacking": true,
+                  "none_of": [{"keyword": "flying"}],
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["flying"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Appa attacks, another target attacking creature without flying gains flying until end of turn."
+  },
+  {
+    "key": "tle.avatar_kyoshi_earthbender",
+    "scryfall_id": "30c055b8-a332-4c4b-86e3-86b8bf085e29",
+    "name": "Avatar Kyoshi, Earthbender",
+    "mana_cost": "{5}{G}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Avatar"],
+    "power": 6,
+    "toughness": 6,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Earthbend", "count": 8, "what": "Target"},
+                {"effect": "Untap", "what": "Target"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": "YourTurn",
+        "modifications": [{"AddKeywords": ["hexproof"]}]
+      }
+    ],
+    "text_box": "During your turn, Avatar Kyoshi has hexproof.\nAt the beginning of combat on your turn, earthbend 8, then untap that land. (Target land you control becomes a 0/0 creature with haste that's still a land. Put eight +1/+1 counters on it. When it dies or is exiled, return it to the battlefield tapped.)"
+  },
+  {
     "key": "tle.bumis_feast_lecture",
     "scryfall_id": "f29ba4cb-112a-4065-883b-94d1e154b83f",
     "name": "Bumi's Feast Lecture",
@@ -763,6 +852,53 @@
       }
     ],
     "text_box": "Lifelink (Damage dealt by this creature also causes you to gain that much life.)\nWhen Katara enters, put a +1/+1 counter on each other creature you control."
+  },
+  {
+    "key": "tle.katara_waterbending_master",
+    "scryfall_id": "02d07692-9a18-434a-876f-7311349178c2",
+    "name": "Katara, Waterbending Master",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior", "Ally"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"Not": "YourTurn"},
+            "condition": {"when": "Casts", "who": "You"}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "experience", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "DrawCards",
+                  "count": {
+                    "value": "Player",
+                    "who": "You",
+                    "quantity": {"Counters": "experience"}
+                  }
+                },
+                {"effect": "Discard"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell during an opponent's turn, you get an experience counter.\nWhenever Katara attacks, you may draw a card for each experience counter you have. If you do, discard a card."
   },
   {
     "key": "tle.kindly_customer",

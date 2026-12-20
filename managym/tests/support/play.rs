@@ -337,6 +337,14 @@ pub fn attack_with(s: &mut Scenario, attacker: PermanentId) {
     attack_with_group(s, &[attacker]);
 }
 
+pub fn hand_gain_after_attack(s: &mut Scenario, attackers: &[PermanentId]) -> usize {
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(s, attackers);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.zone_size(0, ZoneType::Hand) - before
+}
+
 /// Declare every requested attacker and decline the others.
 pub fn attack_with_group(s: &mut Scenario, attackers: &[PermanentId]) {
     let mut declared = 0;

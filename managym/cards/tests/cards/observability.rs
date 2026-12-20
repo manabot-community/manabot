@@ -346,7 +346,9 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::replacement(ReplacementEffect::ExileInstead)),
         permanent(Modification::replacement(
             ReplacementEffect::ExileOnResolve {
-                counter: CounterKind::Dream,
+                counter: Some(CounterKind::Dream),
+                yours: false,
+                returns: false,
             },
         )),
         (true, Modification::KeepUnspentMana(Color::Red)),
