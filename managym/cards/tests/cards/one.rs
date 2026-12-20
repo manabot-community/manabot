@@ -1410,6 +1410,11 @@ fn skrelv_defector_mite_ability_stacks_toxic_and_restricts_blockers_by_chosen_co
             s.pass_priority();
             choose_entry_value(&mut s, color);
             settle(&mut s);
+            // Stand in for an untap effect (Voltaic Key) so Skrelv can activate again.
+            s.game_mut().state.permanents[skrelv]
+                .as_mut()
+                .unwrap()
+                .tapped = false;
         }
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, ally);

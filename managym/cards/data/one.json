@@ -600,7 +600,7 @@
     "key": "one.skrelv_defector_mite",
     "scryfall_id": "2e55ca48-0fe0-44bd-9453-02cda0b7f5da",
     "name": "Skrelv, Defector Mite",
-    "mana_cost": "{W/P}",
+    "mana_cost": "{W}",
     "supertypes": ["Legendary"],
     "types": ["Creature", "Artifact"],
     "subtypes": ["Phyrexian", "Mite"],
@@ -608,7 +608,8 @@
     "toughness": 1,
     "activated_abilities": [
       {
-        "mana_cost": "{3}{W/P}",
+        "mana_cost": "{W/P}",
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
         "effects": [
           {
             "effect": "TargetClause",
