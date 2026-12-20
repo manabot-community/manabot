@@ -1017,3 +1017,53 @@ fn hullbreacher_competes_with_the_drawing_players_replacement() {
     // The first draw is ordered; the chosen replacement then decides the second.
     assert_ne!(outcomes[0], outcomes[1], "the two orders differ");
 }
+
+mod emberwilde_captain {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        play::{attack_with, enter_and_settle, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::PlayerId,
+    };
+
+    fn opponent_attacks(monarch: bool, hand: usize) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Emberwilde Captain", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Emberwilde Captain");
+        if !monarch {
+            s.game_mut().state.monarch = Some(PlayerId(1));
+        }
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        for _ in 0..hand {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+            "opponent declares attackers".into(),
+        );
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn becomes_the_monarch_when_it_enters() {
+        let mut s = five_color_setup(&["Emberwilde Captain"]);
+        enter_and_settle(&mut s, "Emberwilde Captain");
+        assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    }
+
+    #[test]
+    fn deals_damage_equal_to_the_attackers_hand_size() {
+        let s = opponent_attacks(true, 3);
+        assert!(s.life(1) <= 17, "life {}", s.life(1));
+    }
+
+    #[test]
+    fn does_nothing_when_you_are_not_the_monarch() {
+        let s = opponent_attacks(false, 3);
+        s.assert_life(1, 20);
+    }
+}

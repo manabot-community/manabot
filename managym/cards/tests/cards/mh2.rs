@@ -4053,3 +4053,44 @@ fn priest_of_fell_rites_reanimates_and_unearths() {
     };
     assert!(s.game().characteristics(back).keywords.has(Keyword::Haste));
 }
+
+mod master_of_death {
+    //! Surveil 2 on entering; recurs from the graveyard at its owner's upkeep
+    //! for 1 life.
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{pass_until, pay_or_decline, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    fn upkeep_with_master_in_graveyard(
+        pay: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+    ) {
+        let mut s = five_color_setup(&["Master of Death"]);
+        let master = plant_in_graveyard(&mut s, 0, "Master of Death");
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, pay);
+        settle(&mut s);
+        (s, master)
+    }
+
+    #[test]
+    fn pays_one_life_at_upkeep_to_return_to_hand() {
+        let (s, master) = upkeep_with_master_in_graveyard(true);
+        assert_eq!(zone_of(&s, now(&s, master)), Some(ZoneType::Hand));
+        s.assert_life(0, 19);
+    }
+
+    #[test]
+    fn declining_keeps_it_in_the_graveyard() {
+        let (s, master) = upkeep_with_master_in_graveyard(false);
+        assert_eq!(zone_of(&s, now(&s, master)), Some(ZoneType::Graveyard));
+        s.assert_life(0, 20);
+    }
+}

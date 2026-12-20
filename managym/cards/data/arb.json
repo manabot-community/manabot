@@ -59,6 +59,58 @@
     "text_box": "Destroy target nonland permanent and all other permanents with the same name as that permanent."
   },
   {
+    "key": "arb.qasali_pridemage",
+    "scryfall_id": "75256550-bbe0-499d-909e-af10691749c2",
+    "name": "Qasali Pridemage",
+    "mana_cost": "{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Object",
+            "attackers": "Alone"
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "Triggering",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Enchantment"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Exalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\n{1}, Sacrifice this creature: Destroy target artifact or enchantment."
+  },
+  {
     "key": "arb.sen_triplets",
     "scryfall_id": "418f8ecb-544b-430c-8ae9-61aaaf2dfba6",
     "name": "Sen Triplets",

@@ -682,3 +682,38 @@ fn thopter_foundry_may_sacrifice_itself_and_never_a_token() {
     assert!(offered.contains(&ring));
     assert!(!offered.contains(&token_card));
 }
+
+mod qasali_pridemage {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn exalted_counts_declared_attackers() {
+        crate::support::cards::exalted_counts_declared_attackers("Qasali Pridemage");
+    }
+
+    #[test]
+    fn sacrifices_itself_to_destroy_an_artifact_or_enchantment() {
+        let mut s = five_color_setup(&["Qasali Pridemage", "Sol Ring"]);
+        let pridemage = s.force_permanent_on_battlefield(0, "Qasali Pridemage");
+        clear_summoning_sickness(&mut s, pridemage);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let (pridemage_card, ring_card) = (card_of(&s, pridemage), card_of(&s, ring));
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, pridemage, 0);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ring)));
+        resolve_top(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, pridemage_card)),
+            Some(ZoneType::Graveyard)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, ring_card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+}

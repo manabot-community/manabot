@@ -2126,7 +2126,13 @@ fn cavalier_of_thorns_puts_a_revealed_land_onto_the_battlefield_and_mills_the_re
     let top = pin_library_top(
         &mut s,
         0,
-        &["Gray Ogre", "Hill Giant", "Forest", "Sol Ring", "Serra Angel"],
+        &[
+            "Gray Ogre",
+            "Hill Giant",
+            "Forest",
+            "Sol Ring",
+            "Serra Angel",
+        ],
     );
     enter_and_settle(&mut s, "Cavalier of Thorns");
     let zones: Vec<_> = top.iter().map(|&o| zone_of(&s, now(&s, o))).collect();

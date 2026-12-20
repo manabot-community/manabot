@@ -887,6 +887,40 @@
     "text_box": "Replicate {U} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target spell unless its controller pays {2}."
   },
   {
+    "key": "mh2.master_of_death",
+    "scryfall_id": "b9775175-6763-4826-afc8-dc520a235c36",
+    "name": "Master of Death",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Wizard"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"}
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Life": 1},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nAt the beginning of your upkeep, if this card is in your graveyard, you may pay 1 life. If you do, return it to your hand."
+  },
+  {
     "key": "mh2.mine_collapse",
     "scryfall_id": "56e2e8b5-660d-4469-a4fe-2367dfadb709",
     "name": "Mine Collapse",
