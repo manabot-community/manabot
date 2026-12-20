@@ -67,4 +67,5 @@ cohorts! {
     cube_utility_lands => "cube_utility_lands.rs",
     cube_creature_costs => "cube_creature_costs.rs",
     cube_selection => "cube_selection.rs",
+    cube_attachments => "cube_attachments.rs",
 }
