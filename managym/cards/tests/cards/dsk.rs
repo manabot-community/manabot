@@ -3015,3 +3015,40 @@ fn clockwork_percussionist_dying_on_the_opponents_turn_is_playable_on_your_next_
     s.advance_to_active_step(0, StepKind::Main);
     assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
 }
+
+/// Twitching Doll's mana ability adds a nest counter at once; sacrificing it
+/// makes a Spider for each counter it had (last known information).
+#[test]
+fn twitching_doll_counts_nests_and_makes_spiders_at_sorcery_speed() {
+    use crate::support::play::{activate, choose_mode};
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_unfunded_setup(&["Twitching Doll"]);
+    s.allow_priority_floats();
+    let doll = s.force_permanent_on_battlefield(0, "Twitching Doll");
+    clear_summoning_sickness(&mut s, doll);
+    activate(&mut s, doll, 0);
+    choose_mode(&mut s, 4);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+    assert_eq!(counters_of(&s, doll, CounterKind::Nest), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    s.game_mut().state.permanents[doll].as_mut().unwrap().tapped = false;
+    set_counters(&mut s, doll, CounterKind::Nest, 2);
+    set_counters(&mut s, doll, CounterKind::PlusOnePlusOne, 1);
+    activate(&mut s, doll, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Spider Token").len(), 3);
+    assert!(s.battlefield_permanents_named(0, "Twitching Doll").is_empty());
+}
+
+#[test]
+fn twitching_doll_without_counters_makes_no_spiders() {
+    use crate::support::play::activate;
+    let mut s = five_color_unfunded_setup(&["Twitching Doll"]);
+    let doll = s.force_permanent_on_battlefield(0, "Twitching Doll");
+    clear_summoning_sickness(&mut s, doll);
+    activate(&mut s, doll, 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Spider Token").is_empty());
+}

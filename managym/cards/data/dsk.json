@@ -1182,5 +1182,53 @@
       }
     ],
     "text_box": "When Toby enters, create a 4/4 white Beast creature token with \"This token can't attack or block alone.\"\nAs long as you control four or more creature tokens, creature tokens you control have flying."
+  },
+  {
+    "key": "dsk.twitching_doll",
+    "scryfall_id": "0b47d003-bbdb-4c58-a648-3f0d7474f326",
+    "notes": [
+      "The counter is part of the mana ability's effect, so it resolves at once, off the stack (CR 605.1a, 605.3b)."
+    ],
+    "name": "Twitching Doll",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Spider", "Toy"],
+    "power": 2,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "PutCounters", "on": "This", "kind": "nest", "amount": 1}
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "CreateToken",
+            "token": "token.spider_2_2_g_reach",
+            "count": {"value": "Property", "of": "This", "property": "TotalCounters"}
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color. Put a nest counter on this creature.\n{T}, Sacrifice this creature: Create a 2/2 green Spider creature token with reach for each counter on this creature. Activate only as a sorcery."
   }
 ]

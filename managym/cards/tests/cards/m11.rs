@@ -1229,3 +1229,30 @@ fn grave_titan_makes_two_zombies_on_enter_and_on_attack() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 4);
 }
+
+/// Steel Overseer counts only your artifact creatures, itself included.
+#[test]
+fn steel_overseer_pumps_each_artifact_creature_you_control_including_itself() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::counters_of;
+    use crate::support::play::{activate, settle};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Steel Overseer", "Foreboding Statue", "Gray Ogre", "Sol Ring"]);
+    let overseer = s.force_permanent_on_battlefield(0, "Steel Overseer");
+    let statue = s.force_permanent_on_battlefield(0, "Foreboding Statue");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let theirs = s.force_permanent_on_battlefield(1, "Foreboding Statue");
+    clear_summoning_sickness(&mut s, overseer);
+    activate(&mut s, overseer, 0);
+    settle(&mut s);
+    let plus = |s: &crate::support::game::Scenario, id| {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    };
+    assert_eq!(plus(&s, overseer), 1);
+    assert_eq!(plus(&s, statue), 1);
+    assert_eq!(plus(&s, ogre), 0);
+    assert_eq!(plus(&s, ring), 0);
+    assert_eq!(plus(&s, theirs), 0);
+}

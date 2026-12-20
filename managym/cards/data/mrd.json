@@ -325,6 +325,31 @@
     "text_box": "{T}: Add {C}.\n{T}: Add {U} or {B}. This artifact deals 1 damage to you."
   },
   {
+    "key": "mrd.talisman_of_impulse",
+    "scryfall_id": "a00b65f7-70d0-4bbd-ac13-be24cc3374ee",
+    "name": "Talisman of Impulse",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {U} or {G}. This artifact deals 1 damage to you."
+  },
+  {
     "key": "mrd.talisman_of_indulgence",
     "scryfall_id": "e14011b3-56ce-4b93-833f-d8403809159c",
     "name": "Talisman of Indulgence",
@@ -373,6 +398,31 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}: Add {W} or {U}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mrd.talisman_of_unity",
+    "scryfall_id": "d6cc8a5a-b98b-4758-a168-bf2ef738fb05",
+    "name": "Talisman of Unity",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {W}. This artifact deals 1 damage to you."
   },
   {
     "key": "mrd.thirst_for_knowledge",

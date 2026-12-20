@@ -501,6 +501,26 @@
     "text_box": "{T}: Add {U} for each artifact you control."
   },
   {
+    "key": "usg.voltaic_key",
+    "scryfall_id": "1aa4baf7-4693-4c55-af04-2fa5d901d701",
+    "name": "Voltaic Key",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Untap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Untap target artifact."
+  },
+  {
     "key": "usg.yawgmoths_will",
     "scryfall_id": "6d3e3c3a-d351-4d91-8884-312d4b6f540d",
     "name": "Yawgmoth's Will",
