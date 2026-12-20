@@ -5733,6 +5733,11 @@ impl PrintedCharacteristics {
         self.inset_definition(SpellProfile::Swapped(TextSwap::Bestow))
     }
 
+    /// A combined Room card whose halves are its doors (CR 709.5).
+    pub fn is_room_card(&self) -> bool {
+        self.split_halves().is_some() && self.subtypes.iter().any(|subtype| subtype == "Room")
+    }
+
     /// What a Room shows with these doors unlocked (CR 709.5): a locked
     /// door's half is ignored, so one unlocked door shows that half, both
     /// show this combined card (`None`), and neither shows only the shared

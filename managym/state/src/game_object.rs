@@ -883,6 +883,10 @@ pub struct ObjectForm {
     copy: Option<crate::effect::CopyEffect>,
     /// The choice made for an emblem or conspiracy (CR 114.1, 702.106a).
     chosen: Option<Arc<crate::permanent::ValueChoice>>,
+    /// The combined card of a copy of a Room while it shows only its
+    /// unlocked doors (CR 709.5c). A Room card keeps its own combined card as
+    /// `backing`; a copy's `backing` is the physical card it returns to.
+    room: Option<Arc<PrintedCharacteristics>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1315,15 +1319,27 @@ impl Object {
     /// Show a Room's characteristics for its unlocked doors (CR 709.5),
     /// re-deriving from the combined card kept as the backing.
     pub fn show_room_doors(&mut self, left: bool, right: bool) {
-        let (id, combined) = self
-            .form
-            .as_deref_mut()
-            .and_then(|form| form.backing.take())
-            .unwrap_or_else(|| (self.definition_id, Arc::clone(&self.definition)));
+        let copy = self.copy().is_some();
+        let form = self.form.as_deref_mut();
+        let (id, combined) = if copy {
+            let id = self.definition_id;
+            let combined = form
+                .and_then(|form| form.room.take())
+                .unwrap_or_else(|| Arc::clone(&self.definition));
+            (id, combined)
+        } else {
+            form.and_then(|form| form.backing.take())
+                .unwrap_or_else(|| (self.definition_id, Arc::clone(&self.definition)))
+        };
         match combined.room_face(left, right) {
             None => self.show(id, combined),
             Some(face) => {
-                self.form.get_or_insert_with(Default::default).backing = Some((id, combined));
+                let form = self.form.get_or_insert_with(Default::default);
+                if copy {
+                    form.room = Some(combined);
+                } else {
+                    form.backing = Some((id, combined));
+                }
                 self.show(id, face);
             }
         }
@@ -1389,6 +1405,7 @@ impl Object {
     fn settle_form(&mut self) {
         let ordinary = self.form.as_deref().is_some_and(|form| {
             form.backing.is_none()
+                && form.room.is_none()
                 && form.chosen.is_none()
                 && form.face_down.is_none()
                 && form.copy.is_none()
@@ -1434,8 +1451,19 @@ impl Object {
         Arc::clone(self.copiable_face())
     }
 
+    /// The face a copy effect copies. A Room permanent copies its combined
+    /// card, not the half its unlocked doors show (CR 709.5c).
     pub fn copiable_face(&self) -> &Arc<PrintedCharacteristics> {
-        &self.definition
+        let form = self.form.as_deref().filter(|form| form.face_down.is_none());
+        form.and_then(|form| {
+            form.room.as_ref().or_else(|| {
+                form.backing
+                    .as_ref()
+                    .map(|(_, combined)| combined)
+                    .filter(|combined| combined.is_room_card())
+            })
+        })
+        .unwrap_or(&self.definition)
     }
 
     pub fn shares_definition_with(&self, other: &Self) -> bool {

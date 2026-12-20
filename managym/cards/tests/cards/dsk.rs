@@ -3070,31 +3070,33 @@ mod rooms {
     /// CR 709.5c, 709.5d: copying a Room copies both halves, and a permanent
     /// entering as a copy of a Room enters with both doors locked.
     #[test]
-    #[ignore = "room-copy: Clever Impersonator copying a Room dies on entry (cause untraced); Room copy entry lacks show_room_doors"]
     fn a_clone_of_a_room_enters_with_both_doors_locked_and_can_unlock_either() {
-        use crate::support::play::{cast, resolve_top, spend_colorless};
+        use crate::support::play::{cast, resolve_top};
         use managym::state::game_object::Target;
         let mut s = five_color_setup(&[ANNEX, "Clever Impersonator"]);
         let card = move_to_hand(&mut s, ANNEX);
         cast_profile(&mut s, card, SpellProfile::SplitLeft);
         settle(&mut s);
         let room = permanent_of(&s, card).unwrap();
+        s.set_player_mana_pool(0, "2UU");
         let clone = cast(&mut s, "Clever Impersonator");
-        spend_colorless(&mut s);
         resolve_top(&mut s);
         assert!(s.choose_target(Target::Permanent(room)));
         settle(&mut s);
         let copy = permanent_of(&s, clone).expect("entered");
+        let copy_object = s.game().state.permanents[copy].as_ref().unwrap().object;
         let permanent = s.game().state.permanents[copy].as_ref().unwrap();
         assert!(!permanent.has_designation(Designation::LeftDoorUnlocked));
         assert!(!permanent.has_designation(Designation::RightDoorUnlocked));
         assert_eq!(shown(&s, copy), (String::new(), 0));
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        s.game_mut().scenario_refresh_priority().unwrap();
         let copy_offers: Vec<_> = s
             .action_space()
             .actions
             .iter()
             .filter_map(|a| match a {
-                Action::UnlockDoor { object, door, .. } if *object == clone => Some(*door),
+                Action::UnlockDoor { object, door, .. } if *object == copy_object => Some(*door),
                 _ => None,
             })
             .collect();

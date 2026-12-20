@@ -1936,7 +1936,7 @@ impl Game {
         if permanent.has_designation(door.designation()) {
             return None;
         }
-        let (left, right) = self.state[object].retained_base().1.split_halves()?;
+        let (left, right) = self.state[object].copiable_face().split_halves()?;
         let half = match door {
             RoomDoor::Left => left,
             RoomDoor::Right => right,
