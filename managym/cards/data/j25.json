@@ -1,5 +1,32 @@
 [
   {
+    "key": "j25.anep_vizier_of_hazoret",
+    "scryfall_id": "295658c4-7ab8-473d-abe1-0b6303b6850f",
+    "name": "Anep, Vizier of Hazoret",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Jackal", "Warrior"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["trample"],
+    "statics": [
+      {
+        "static": "MayExertAsAttacks",
+        "when_you_do": [
+          {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"play_lands": true}
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nYou may exert Anep as it attacks. When you do, exile the top two cards of your library. Until the end of your next turn, you may play those cards. (An exerted creature won't untap during your next untap step.)"
+  },
+  {
     "key": "j25.frontline_heroism",
     "scryfall_id": "e78eda51-255a-4421-9b6f-025a432e9df9",
     "name": "Frontline Heroism",

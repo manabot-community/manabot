@@ -1,0 +1,22 @@
+[
+  {
+    "key": "trc.voq_torchbearer",
+    "scryfall_id": "0b4d2344-d615-4982-b656-44419565121a",
+    "name": "Voq, Torchbearer",
+    "mana_cost": "{3}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Klingon", "Spy"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {"This": {"zones": ["Graveyard"], "card_type": "Creature"}},
+        "exceptions": [{"AddSubtypes": ["Klingon", "Spy"]}, {"AddKeywords": ["menace"]}]
+      }
+    ],
+    "text_box": "Menace\nChoH'a' — You may have Voq enter as a copy of a creature card in a graveyard, except he's a Klingon Spy in addition to his other types and has menace."
+  }
+]

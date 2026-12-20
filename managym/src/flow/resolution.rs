@@ -1988,6 +1988,37 @@ impl Game {
         });
     }
 
+    /// CR 603.7a: "return it to your hand at the beginning of the next end
+    /// step", for the exact card just exiled in place of the graveyard. A
+    /// card that has since left exile is a new object (CR 400.7) and stays.
+    /// The replacement's source owns the trigger (CR 603.7e).
+    pub(super) fn schedule_exile_return(&mut self, exiled: ObjectId, source: ObjectId) {
+        use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+        self.add_delayed_trigger(DelayedTrigger {
+            departed: None,
+            remembered: vec![crate::state::binding::ObjectBinding {
+                object: exiled,
+                selection: None,
+                known_to: [PlayerId(0), PlayerId(1)]
+                    .map(|viewer| self.sees_printing(exiled, viewer)),
+            }],
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
+            controller: self.state[exiled].owner,
+            source_identity: AbilitySource::new(source, Some(source)),
+            effects: DelayedEffects::new(vec![Effect::move_to(
+                ObjectSelector::Remembered,
+                ZoneType::Hand,
+            )]),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+            source_transforms: None,
+        });
+    }
+
     /// CR 603.7a/g, 514.3a: sacrifice the permanent this spell became at the
     /// next cleanup, independent of its later abilities and controller.
     pub(super) fn schedule_cleanup_sacrifice(&mut self, entered: ObjectId, controller: PlayerId) {
@@ -2960,6 +2991,35 @@ impl Game {
                 || !self
                     .choice_candidates(&decision, Asker::Frame(frame))
                     .is_empty();
+        }
+        // CR 608.2d: a mandatory selection from a zone holding fewer than
+        // `min` cards, or a reveal from an empty library, can't be chosen.
+        match first {
+            // A search of a library or graveyard may find nothing (CR 701.23a),
+            // so only a hand selection is dropped when it can't be filled.
+            Effect::SelectObjects {
+                from: from @ ObjectSelector::Zone(ZoneType::Hand),
+                predicate,
+                slots,
+                min,
+                may: false,
+                random: false,
+                ..
+            } if *min > 0 && slots.is_empty() => {
+                let predicate = self.captured_selection_predicate(predicate, frame);
+                return self
+                    .select(from, frame)
+                    .into_iter()
+                    .filter(|&object| {
+                        self.matches_selection_predicate(from, frame, object, &predicate)
+                    })
+                    .count()
+                    >= *min;
+            }
+            Effect::RevealLibraryTop => {
+                return self.state.zones.size(ZoneType::Library, frame.controller) > 0;
+            }
+            _ => {}
         }
         // CR 121.2b, 608.2d: a player can't choose to draw more cards than
         // their draw allowance leaves.
@@ -6444,6 +6504,8 @@ impl Game {
                 tapped,
                 base_pt,
                 attach_to,
+                attacking,
+                blocking,
             } => {
                 let count = self.effect_value(count, frame).max(0);
                 // Nothing to attach to once the named object or player is
@@ -6464,9 +6526,18 @@ impl Game {
                         self.effect_value(toughness, frame),
                     )
                 });
+                // CR 509.3g: the named creature must still be attacking;
+                // otherwise the token is created not blocking.
+                let blocked_attacker = blocking
+                    .as_ref()
+                    .and_then(|attacker| self.select_one_or_lki(attacker, frame))
+                    .filter(|&attacker| {
+                        self.lookup_current_permanent(attacker)
+                            .is_ok_and(|id| self.live_permanent(id).attacking)
+                    });
                 frame.batch = Some(self.event_batch(
                     EventBinding::Created {
-                        attacking: *tapped_and_attacking,
+                        attacking: *tapped_and_attacking || *attacking,
                     },
                     [ProposedEvent::CreateTokens {
                         definition: Box::new(TokenSource::Registered {
@@ -6478,6 +6549,8 @@ impl Game {
                         added: None,
                         entry: ZoneEntry {
                             tapped: *tapped || *tapped_and_attacking,
+                            enters_attacking: *attacking,
+                            blocked_attacker,
                             attached_to,
                             ..Default::default()
                         },
@@ -6509,6 +6582,8 @@ impl Game {
                     tapped: false,
                     base_pt: Some(Box::new((size.clone(), size.clone()))),
                     attach_to: None,
+                    attacking: false,
+                    blocking: None,
                 }];
                 // "You" is the enduring permanent's controller (CR 701.63a).
                 frame
@@ -6530,6 +6605,8 @@ impl Game {
                     tapped: false,
                     base_pt: None,
                     attach_to: None,
+                    attacking: false,
+                    blocking: None,
                 }];
                 // CR 113.8: the triggered ability's controller makes the choice.
                 self.resolve_counters_or_tokens(frame, object, amount, servos)

@@ -2413,6 +2413,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 (false, false, false, None) if plot => generic,
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
+                (false, true, _, Some(_)) => matching && !floor,
                 (true, _, _, Some(_)) => matching && if own_ability { generic } else { !floor },
                 (false, false, true, Some(target)) => equip && target == "This" && generic,
                 _ => false,
@@ -3120,6 +3121,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Avacyn, Angel of Horror",
             "Avenger of the Fallen",
             "Berserk",
             "Biolume Egg",
@@ -3247,6 +3249,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         &[
             "Alchemist's Gambit",
             "Coalstoke Gearhulk",
+            "Dragonhawk, Fate's Tempest",
             "Esper Terra",
             "Esper Terra",
             "Esper Terra",

@@ -5840,6 +5840,16 @@ pub enum Effect {
         /// enchant that object or player (CR 303.4g).
         #[serde(skip_serializing_if = "Option::is_none", default)]
         attach_to: Option<AttachHost>,
+        /// "create a [token] that's attacking" (CR 508.4): enters attacking,
+        /// untapped unless `tapped` is also set; its controller chooses the
+        /// defender and it triggers no "whenever attacks" abilities.
+        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+        attacking: bool,
+        /// "create a [token] that's blocking [that creature]" (CR 509.3g):
+        /// enters blocking the named attacker; still created, not blocking,
+        /// when that creature is no longer attacking.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        blocking: Option<ObjectSelector>,
     },
     /// "[what] endures N" (CR 701.63a): its controller puts N +1/+1
     /// counters on it, or else creates an N/N white Spirit `token`. N is read
@@ -8423,9 +8433,14 @@ impl Effect {
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
             Effect::CreateToken {
-                attach_to: Some(AttachHost::Permanent(host)),
+                attach_to,
+                blocking,
                 ..
-            } => f(host),
+            } => match attach_to {
+                Some(AttachHost::Permanent(host)) => f(host),
+                _ => None,
+            }
+            .or_else(|| blocking.as_ref().and_then(&mut f)),
             Effect::Move {
                 what, attach_to, ..
             } => f(what).or_else(|| match attach_to {
@@ -8479,7 +8494,6 @@ impl Effect {
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
             | Self::CreateEmblem { .. }
-            | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::Incubate { .. }
             | Self::Fabricate { .. }
@@ -9460,6 +9474,8 @@ impl Effect {
             tapped: false,
             base_pt: None,
             attach_to: None,
+            attacking: false,
+            blocking: None,
         }
     }
 
@@ -9476,6 +9492,8 @@ impl Effect {
             tapped: false,
             base_pt: Some(Box::new((power.into(), toughness.into()))),
             attach_to: None,
+            attacking: false,
+            blocking: None,
         }
     }
 
@@ -11033,6 +11051,8 @@ mod tests {
             tapped: false,
             base_pt,
             attach_to: None,
+            attacking: false,
+            blocking: None,
         };
         let copy = |count, exceptions| Effect::CreateTokenCopy {
             count,

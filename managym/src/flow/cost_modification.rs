@@ -239,6 +239,14 @@ impl Game {
                     matches!(modifier.subject, CostSubject::This) && modifier.target.is_some()
                 }) && self.static_ability_functions(object, ability)
             })
+            || self.with_layer_board(|board| {
+                board.play_rules.iter().any(|rules| {
+                    rules.spell_cost_modifiers.iter().any(|source| {
+                        source.modifier.target.is_some()
+                            && matches!(source.modifier.subject, CostSubject::Spells { .. })
+                    })
+                })
+            })
     }
 
     fn own_spell_modifiers(
@@ -538,9 +546,27 @@ impl Game {
                 cost,
                 modifier,
                 || {
-                    i32::from(
-                        self.spell_modifier_applies(modifier, controller, source, object, cast),
-                    )
+                    if !self.spell_modifier_applies(modifier, controller, source, object, cast) {
+                        return 0;
+                    }
+                    // "Spells you cast that target a creature cost {2} less" (CR 601.2f).
+                    match &modifier.target {
+                        None => 1,
+                        Some(test) => match targets {
+                            Some(targets) => self.target_multiplier(
+                                test,
+                                controller,
+                                source.unwrap_or(object),
+                                targets.iter().copied(),
+                            ),
+                            None => self.target_multiplier(
+                                test,
+                                controller,
+                                source.unwrap_or(object),
+                                candidates(),
+                            ),
+                        },
+                    }
                 },
                 evaluate(controller, source),
             );

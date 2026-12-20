@@ -768,6 +768,68 @@
     "text_box": "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
   },
   {
+    "key": "mh3.eladamri_korvecdal",
+    "scryfall_id": "dfdabdda-bd46-4ea2-8b37-5d7f6cec6aff",
+    "name": "Eladamri, Korvecdal",
+    "mana_cost": "{1}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Tap": [{"predicate": {"card_type": "Creature"}, "count": 2}, "Printed"]}
+        ],
+        "mana_cost": "{G}",
+        "restrictions": {"own_turn_only": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {
+                      "effect": "If",
+                      "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Creature"]},
+                      "then": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                    }
+                  ]
+                }
+              ],
+              [
+                "RevealLibraryTop",
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Creature"]},
+                  "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Battlefield"}]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Creature"}}
+      }
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\n{G}, {T}, Tap two untapped creatures you control: Reveal a card from your hand or the top card of your library. If you reveal a creature card this way, put it onto the battlefield. Activate only during your turn."
+  },
+  {
     "key": "mh3.emperor_of_bones",
     "scryfall_id": "edfbba55-38b1-4994-ba6f-de09af4098dc",
     "name": "Emperor of Bones",
