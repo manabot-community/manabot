@@ -1287,8 +1287,7 @@ fn scourge_of_the_skyclaves_kicked_trigger_resolves_before_the_spell() {
     use crate::support::play::{cast_card, choose, settle, spend_colorless};
     use managym::agent::action::Action;
 
-    for (mine, theirs, left_mine, left_theirs, size) in
-        [(20, 20, 10, 10, 10), (19, 20, 9, 10, 10)]
+    for (mine, theirs, left_mine, left_theirs, size) in [(20, 20, 10, 10, 10), (19, 20, 9, 10, 10)]
     {
         let mut s = five_color_setup(&["Scourge of the Skyclaves"]);
         s.game_mut().scenario_set_life(PlayerId(0), mine);

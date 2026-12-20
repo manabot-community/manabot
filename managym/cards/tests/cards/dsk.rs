@@ -3275,3 +3275,105 @@ fn dissection_tools_sacrificing_the_equipped_creature_or_the_target() {
     assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
     assert_eq!(permanent(&s, tools).attached_object(), Some(ogre_object));
 }
+
+mod omnivorous_flytrap {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::counters_of,
+        play::{attack_with, enter_and_settle, enter_until_target, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    const FOUR_TYPES: [&str; 4] = ["Gray Ogre", "Sol Ring", "Forest", "Giant Growth"];
+    const SIX_TYPES: [&str; 6] = [
+        "Gray Ogre",
+        "Sol Ring",
+        "Forest",
+        "Giant Growth",
+        "Divination",
+        "Pacifism",
+    ];
+    const DECK: [&str; 9] = [
+        "Omnivorous Flytrap",
+        "Hill Giant",
+        "Gray Ogre",
+        "Sol Ring",
+        "Forest",
+        "Giant Growth",
+        "Divination",
+        "Pacifism",
+        "Rancor",
+    ];
+
+    fn plus(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> i32 {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    }
+
+    /// Delirium 4: two targets split the two counters one apiece.
+    #[test]
+    fn four_types_split_two_counters_between_two_targets() {
+        let mut s = five_color_setup(&DECK);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let enemy = s.force_permanent_on_battlefield(1, "Hill Giant");
+        for name in FOUR_TYPES {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        enter_until_target(&mut s, "Omnivorous Flytrap");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(enemy)));
+        settle(&mut s);
+        assert_eq!((plus(&s, giant), plus(&s, enemy)), (1, 1));
+    }
+
+    /// Delirium 6 doubles whatever the targets now hold, counting counters
+    /// already there.
+    #[test]
+    fn six_types_double_the_counters_on_the_targets() {
+        let mut s = five_color_setup(&DECK);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        crate::support::game::set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+        for name in SIX_TYPES {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        enter_until_target(&mut s, "Omnivorous Flytrap");
+        let flytrap_targets = crate::support::inspect::offered_targets(&s);
+        assert!(flytrap_targets.contains(&Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(plus(&s, giant), 6, "(1 + 2) doubled");
+    }
+
+    /// Below four card types the trigger is never put on the stack.
+    #[test]
+    fn three_types_do_nothing() {
+        let mut s = five_color_setup(&DECK);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        for name in &FOUR_TYPES[..3] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        enter_and_settle(&mut s, "Omnivorous Flytrap");
+        assert_eq!(plus(&s, giant), 0);
+    }
+
+    /// The same intervening-if guards the attack trigger.
+    #[test]
+    fn attacking_with_delirium_adds_counters() {
+        let mut s = five_color_setup(&DECK);
+        let flytrap = s.force_permanent_on_battlefield(0, "Omnivorous Flytrap");
+        clear_summoning_sickness(&mut s, flytrap);
+        for name in FOUR_TYPES {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, flytrap);
+        assert!(s.choose_target(Target::Permanent(flytrap)));
+        settle(&mut s);
+        assert_eq!(plus(&s, flytrap), 2);
+    }
+}

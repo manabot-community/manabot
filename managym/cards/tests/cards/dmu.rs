@@ -1799,3 +1799,86 @@ mod anointed_peacekeeper {
         }
     }
 }
+
+mod quirion_beastcaller {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, set_counters, Scenario},
+        inspect::counters_of,
+        play::{bolt, cast_card, settle, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PermanentId, Target},
+        permanent::CounterKind,
+    };
+
+    const DECK: [&str; 5] = [
+        "Lightning Bolt",
+        "Quirion Beastcaller",
+        "Gray Ogre",
+        "Hill Giant",
+        "Divination",
+    ];
+
+    fn plus(s: &Scenario, id: PermanentId) -> i32 {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    }
+
+    /// Only creature spells grow it.
+    #[test]
+    fn grows_for_creature_spells_only() {
+        let mut s = five_color_setup(&DECK);
+        let caller = s.force_permanent_on_battlefield(0, "Quirion Beastcaller");
+        for name in ["Divination", "Gray Ogre"] {
+            let card = move_to_hand(&mut s, name);
+            cast_card(&mut s, card);
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        assert_eq!(plus(&s, caller), 1);
+    }
+
+    /// Its dying counters are the budget (last known information); each
+    /// chosen creature gets its announced share.
+    #[test]
+    fn death_divides_its_counters_among_targets() {
+        let mut s = five_color_setup(&DECK);
+        let caller = s.force_permanent_on_battlefield(0, "Quirion Beastcaller");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        set_counters(&mut s, caller, CounterKind::PlusOnePlusOne, 2);
+        bolt(&mut s, caller);
+        bolt(&mut s, caller);
+        settle_with_targets(&mut s, &[ogre, giant]);
+        assert_eq!((plus(&s, ogre), plus(&s, giant)), (1, 1));
+    }
+
+    /// With no counters the trigger still goes on the stack, targetless.
+    #[test]
+    fn death_without_counters_has_nothing_to_divide() {
+        let mut s = five_color_setup(&DECK);
+        let caller = s.force_permanent_on_battlefield(0, "Quirion Beastcaller");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        bolt(&mut s, caller);
+        settle(&mut s);
+        assert_eq!(plus(&s, ogre), 0);
+    }
+
+    fn settle_with_targets(s: &mut Scenario, targets: &[PermanentId]) {
+        for _ in 0..20 {
+            let offered = crate::support::inspect::offered_targets(s);
+            let Some(&t) = targets
+                .iter()
+                .map(|t| Target::Permanent(*t))
+                .collect::<Vec<_>>()
+                .iter()
+                .find(|t| offered.contains(t))
+            else {
+                break;
+            };
+            if !s.choose_target(t) {
+                break;
+            }
+        }
+        settle(s);
+    }
+}

@@ -538,13 +538,23 @@
                 "value": "Arithmetic",
                 "op": "Sub",
                 "left": 20,
-                "right": {"value": "Player", "who": "EachPlayer", "quantity": "LifeTotal", "aggregate": "Max"}
+                "right": {
+                  "value": "Player",
+                  "who": "EachPlayer",
+                  "quantity": "LifeTotal",
+                  "aggregate": "Max"
+                }
               },
               "toughness": {
                 "value": "Arithmetic",
                 "op": "Sub",
                 "left": 20,
-                "right": {"value": "Player", "who": "EachPlayer", "quantity": "LifeTotal", "aggregate": "Max"}
+                "right": {
+                  "value": "Player",
+                  "who": "EachPlayer",
+                  "quantity": "LifeTotal",
+                  "aggregate": "Max"
+                }
               }
             }
           }
