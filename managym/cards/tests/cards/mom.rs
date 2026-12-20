@@ -1318,6 +1318,33 @@ mod invasion_of_gobakhan {
         );
     }
 
+    /// Ruling 2023-04-14 (6e15f4): a battle that stops being a battle is removed
+    /// from combat, so the creature that attacked it deals it no damage.
+    #[test]
+    fn an_attacked_battle_that_stops_being_a_battle_takes_no_combat_damage() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::{card::CardType, effect::Modification};
+        let mut s = combat_priority_setup(&[SIEGE, "Gray Ogre"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == attacker && *o == siege_object),
+        );
+        settle(&mut s);
+        let siege = s.game().state.permanent_of(siege_object).unwrap();
+        let before = counters_of(&s, siege, CounterKind::Defense);
+        until_end_of_turn(
+            &mut s,
+            siege,
+            Modification::RemoveTypes(vec![CardType::Battle]),
+        );
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(counters_of(&s, siege, CounterKind::Defense), before);
+    }
+
     /// CR 310.10: a battle that is also a creature can't block.
     #[test]
     fn an_animated_battle_cannot_block() {
