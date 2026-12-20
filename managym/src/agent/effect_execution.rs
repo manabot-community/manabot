@@ -874,6 +874,7 @@ impl<'a> Projection<'a> {
                 self.objects(field::STILL_TO_CONNIVE, remaining);
             }
             FrameCompletion::Frame(_)
+            | FrameCompletion::Manifested(_)
             | FrameCompletion::Selection(_)
             | FrameCompletion::Pass(_)
             | FrameCompletion::ResolutionPayment(_) => {
@@ -1441,7 +1442,10 @@ impl<'a> Projection<'a> {
         match entry.face {
             EntryFace::Transformed => self.field(field::ENTERS_TRANSFORMED, &true),
             EntryFace::ModalBack => self.field(field::ENTERS_BACK_FACE_UP, &true),
-            EntryFace::Front | EntryFace::FaceDown | EntryFace::Melded { .. } => {}
+            EntryFace::Front
+            | EntryFace::FaceDown
+            | EntryFace::Cloaked
+            | EntryFace::Melded { .. } => {}
         }
         if let Some(attachment) = entry.attached_to {
             self.attachment(field::ENTERS_ATTACHED_TO, attachment);

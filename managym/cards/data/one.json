@@ -453,6 +453,52 @@
     "text_box": "Target creature gains deathtouch and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
   },
   {
+    "key": "one.ossification",
+    "scryfall_id": "0da03224-c1af-438f-96c2-b0e41e1070b7",
+    "name": "Ossification",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "supertype": "basic",
+          "card_type": "Land"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Creature", "Planeswalker"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Enchant basic land you control\nWhen this Aura enters, exile target creature or planeswalker an opponent controls until this Aura leaves the battlefield."
+  },
+  {
     "key": "one.ovika_enigma_goliath",
     "scryfall_id": "b298cf34-7aa5-4f97-a86c-7f28d2113b87",
     "name": "Ovika, Enigma Goliath",

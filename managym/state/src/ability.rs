@@ -1163,6 +1163,9 @@ pub enum TriggerCondition {
     },
     /// Match the face now showing (CR 708.8, 603.2).
     TurnedFaceUp { subject: TriggerSubject },
+    /// CR 701.3a, 603.2: the subject Aura, Equipment or Fortification became
+    /// attached to a permanent; `Triggering` is the host it attached to.
+    BecomesAttached { subject: TriggerSubject },
     /// CR 508.3f, 509.3g: unblocked when blocker declaration finishes.
     AttacksUnblocked {
         subject: TriggerSubject,
@@ -1470,11 +1473,12 @@ pub enum Condition {
     SpellManaFrom(CardPredicate),
     /// CR 702.62b: this card is suspended.
     SourceSuspended,
-    /// "if you're the monarch" / "if an opponent is the monarch" (CR 726.1):
-    /// the one monarch, if any, is a player `who` selects relative to the
-    /// controller.
+    /// "if you're the monarch" / "if an opponent is the monarch" / "unless
+    /// that player is the monarch" (CR 726.1): the one monarch, if any, is a
+    /// player `who` selects. Read without an effect frame, only `You`,
+    /// `EachOpponent`, `EachPlayer` and `AttachedController` mean anything.
     Monarch {
-        who: Actor,
+        who: PlayerSelector,
     },
 }
 
@@ -1682,6 +1686,8 @@ pub enum AttackedKind {
     Any,
     /// Only the player who is monarch at declaration (CR 508.3a, 726.1).
     Monarch,
+    /// Only the player the source Aura enchants (CR 508.3a, 303.4).
+    EnchantedPlayer,
 }
 
 impl AttackedKind {
@@ -2773,6 +2779,9 @@ pub enum PlayerSelector {
     /// The player the source Aura enchants, as it is or last existed
     /// ("enchanted player", CR 303.4, 702.5d).
     EnchantedPlayer,
+    /// The controller of the permanent the source is attached to ("that
+    /// player", CR 303.4, 301.5), readable by conditions without a frame.
+    AttachedController,
     /// The owner of the resolving ability's source, as it is or last existed
     /// ("Gandalf's owner", CR 108.3).
     SourceOwner,
@@ -2845,6 +2854,7 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
+            | Self::AttachedController
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::ResolvingController
@@ -2860,7 +2870,9 @@ impl PlayerSelector {
             Self::TriggeringPlayer | Self::TriggeringPlayersOpponents => {
                 read == ContextRead::TriggeringEventValue
             }
-            Self::EnchantedPlayer => read == ContextRead::SourceAttachment,
+            Self::EnchantedPlayer | Self::AttachedController => {
+                read == ContextRead::SourceAttachment
+            }
             Self::SourceOwner | Self::ChosenPlayer => read == ContextRead::SourceObject,
             Self::You
             | Self::EachOpponent
@@ -2907,6 +2919,7 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
+            | Self::AttachedController
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::OwnerOf(_)
@@ -5881,10 +5894,21 @@ pub enum Effect {
             skip_serializing_if = "ObjectSelector::is_this"
         )]
         attachment: ObjectSelector,
+        #[author(default = ObjectSelector::This)]
+        #[serde(
+            default = "ObjectSelector::this",
+            skip_serializing_if = "ObjectSelector::is_this"
+        )]
         what: ObjectSelector,
         /// "You may attach": a `Chosen` attachment may be declined.
         #[serde(skip_serializing_if = "std::ops::Not::not", default)]
         optional: bool,
+        /// "Attach this Aura to [player]" without targeting (CR 303.4d):
+        /// the source Aura moves to the player if it can enchant them,
+        /// ignoring hexproof, instead of attaching to `what`. Attaching to
+        /// the player it already enchants does nothing (CR 701.3b).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_player: Option<PlayerSelector>,
     },
     /// "Distribute `count` [kind] counters among any number of tapped
     /// creatures your opponents control": the controller places them one
@@ -5999,6 +6023,10 @@ pub enum Effect {
         count: EffectValue,
     },
     ManifestDread,
+    /// Put the top card of the controller's library onto the battlefield
+    /// face down as a 2/2 creature with ward {2} (CR 701.58a). The permanent
+    /// is `Moved` for what follows.
+    Cloak,
     /// The controller privately splits their library prefix, or reveals it
     /// for an opponent to split. The other player chooses a pile for the
     /// controller's hand. The rest go to the controller's graveyard.
@@ -7889,6 +7917,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8078,6 +8107,7 @@ impl Effect {
             | Self::EnterRoom { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Investigate { .. }
             | Self::Proliferate
@@ -8273,6 +8303,7 @@ impl Effect {
             | Self::EnterRoom { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8465,6 +8496,7 @@ impl Effect {
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8508,6 +8540,10 @@ impl Effect {
             | Self::GainLife { who, .. }
             | Self::SetLifeTotal { who, .. }
             | Self::BecomeMonarch { player: who, .. }
+            | Self::Attach {
+                to_player: Some(who),
+                ..
+            }
             | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
@@ -8631,6 +8667,7 @@ impl Effect {
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8814,6 +8851,7 @@ impl Effect {
             | Self::Connive { .. }
             | Self::Learn
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::PutTopCardsInHand { .. }
@@ -9754,6 +9792,7 @@ impl Effect {
             attachment: ObjectSelector::This,
             what,
             optional: false,
+            to_player: None,
         }
     }
 
@@ -10373,6 +10412,7 @@ impl TriggerCondition {
             | Self::EntersTheBattlefield { .. }
             | Self::Transforms { .. }
             | Self::TurnedFaceUp { .. }
+            | Self::BecomesAttached { .. }
             | Self::ControlChanged { .. }
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }

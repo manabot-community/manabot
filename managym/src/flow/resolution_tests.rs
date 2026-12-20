@@ -12697,21 +12697,37 @@ fn inline_mana_split_commits_the_complete_replaced_output_once() {
 fn monarch_condition_reads_the_crown_relative_to_the_controller() {
     let (me, them) = (PlayerId(0), PlayerId(1));
     let (mut game, _, _) = fixture(me);
-    let holds = |game: &Game, who: Actor| {
+    let holds = |game: &Game, who: crate::state::ability::PlayerSelector| {
         game.check_condition(&crate::state::ability::Condition::Monarch { who }, me, None)
     };
-    for who in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
-        assert!(!holds(&game, who), "no monarch yet: {who:?}");
+    for who in [
+        crate::state::ability::PlayerSelector::You,
+        crate::state::ability::PlayerSelector::EachOpponent,
+        crate::state::ability::PlayerSelector::EachPlayer,
+    ] {
+        assert!(!holds(&game, who.clone()), "no monarch yet: {who:?}");
     }
     game.become_monarch(me);
-    assert!(holds(&game, Actor::You));
-    assert!(!holds(&game, Actor::Opponent));
-    assert!(holds(&game, Actor::AnyPlayer));
+    assert!(holds(&game, crate::state::ability::PlayerSelector::You));
+    assert!(!holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachOpponent
+    ));
+    assert!(holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachPlayer
+    ));
     let revision = game.state.revisions();
     game.become_monarch(them);
-    assert!(!holds(&game, Actor::You));
-    assert!(holds(&game, Actor::Opponent));
-    assert!(holds(&game, Actor::AnyPlayer));
+    assert!(!holds(&game, crate::state::ability::PlayerSelector::You));
+    assert!(holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachOpponent
+    ));
+    assert!(holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachPlayer
+    ));
     assert_ne!(
         game.state.revisions(),
         revision,
@@ -12735,7 +12751,9 @@ fn monarch_condition_gates_a_static_layer_effect_as_the_crown_moves() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].statics = vec![StaticAbility::continuous(
         StaticScope::This,
-        Some(Condition::Monarch { who: Actor::You }),
+        Some(Condition::Monarch {
+            who: crate::state::ability::PlayerSelector::You,
+        }),
         vec![Modification::AddTypes(vec![CardType::Artifact])],
     )];
     assert!(!game.characteristics(source).types.is_artifact());

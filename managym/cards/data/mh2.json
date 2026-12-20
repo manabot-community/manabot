@@ -71,6 +71,52 @@
     "text_box": "Flying\nWhenever this creature enters or attacks, target opponent sacrifices a creature or planeswalker of their choice, discards a card, and loses 3 life. You draw a card and gain 3 life."
   },
   {
+    "key": "mh2.barbed_spike",
+    "scryfall_id": "c75c8631-e630-402b-a559-f1b1aa49763c",
+    "name": "Barbed Spike",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1},
+            {"effect": "Attach", "attachment": "This", "what": "CreatedThisWay"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, create a 1/1 colorless Thopter artifact creature token with flying, then attach this Equipment to it.\nEquipped creature gets +1/+0.\nEquip {2}"
+  },
+  {
     "key": "mh2.blazing_rootwalla",
     "scryfall_id": "4404fc9c-ef02-479c-9638-0cc163f0b48f",
     "name": "Blazing Rootwalla",

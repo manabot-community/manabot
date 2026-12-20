@@ -687,3 +687,21 @@ fn blue_green_and_green_white_talismans_ping_only_for_colored_mana() {
     talisman_pings_only_for_colored_mana("Talisman of Impulse", ["U", "G"]);
     talisman_pings_only_for_colored_mana("Talisman of Unity", ["G", "W"]);
 }
+
+/// Bonesplitter: equip {1} gives +2/+0.
+#[test]
+fn bonesplitter_equips_for_one_and_gives_plus_two_power() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Bonesplitter", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bone = s.force_permanent_on_battlefield(0, "Bonesplitter");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, bone, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+}

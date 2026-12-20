@@ -361,3 +361,61 @@ fn synth_eradicator_pays_three_energy_to_deal_three_damage() {
         0
     );
 }
+
+mod pre_war_formalwear {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{keywords, observed, permanent},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    /// Returns a creature card with mana value 3 or less and attaches itself:
+    /// +2/+2 and vigilance.
+    #[test]
+    fn enters_returning_a_cheap_creature_and_equipping_it() {
+        let mut s = five_color_setup(&["Pre-War Formalwear", "Gray Ogre", "Craw Wurm"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        enter_until_target(&mut s, "Pre-War Formalwear");
+        assert!(
+            !s.choose_target(Target::GraveyardCard(wurm)),
+            "mana value 6 is not offered"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        let gear = s.battlefield_permanents_named(0, "Pre-War Formalwear")[0];
+        assert_eq!(
+            permanent(&s, gear).attached_object(),
+            Some(permanent(&s, ogre).object)
+        );
+        assert_eq!(
+            (observed(&s, ogre).power, observed(&s, ogre).toughness),
+            (4, 4)
+        );
+        assert!(keywords(&s, ogre).has(Keyword::Vigilance));
+    }
+
+    /// If the returned creature cannot be equipped (here: protection from
+    /// artifacts) it still returns, and the Equipment stays unattached.
+    #[test]
+    fn a_returned_creature_that_cannot_be_equipped_leaves_it_unattached() {
+        use managym::state::card::{CardType, SourceQuality, StaticAbility};
+        let mut s = five_color_setup(&["Pre-War Formalwear", "Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let object = crate::support::inspect::now(&s, ogre);
+        s.game_mut().state[object]
+            .statics
+            .push(StaticAbility::Protection(SourceQuality::CardType(
+                CardType::Artifact,
+            )));
+        enter_until_target(&mut s, "Pre-War Formalwear");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        let gear = s.battlefield_permanents_named(0, "Pre-War Formalwear")[0];
+        assert!(permanent(&s, gear).attached_to.is_none());
+        assert_eq!(observed(&s, ogre).power, 2);
+    }
+}

@@ -216,6 +216,74 @@
     "text_box": "The next creature card you play this turn can be played as though it had flash.\nDraw a card."
   },
   {
+    "key": "fut.sword_of_the_meek",
+    "scryfall_id": "e9f13705-6ede-4c29-a2b4-a082bf69e9c5",
+    "name": "Sword of the Meek",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {
+                    "min_power": 1,
+                    "min_toughness": 1,
+                    "max_toughness": 1,
+                    "card_type": "Creature",
+                    "max_power": 1
+                  }
+                }
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Move", "what": "This", "to": "Battlefield"},
+                {"effect": "Attach", "attachment": "Moved", "what": "Triggering"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +1/+2.\nEquip {2}\nWhenever a 1/1 creature you control enters, you may return this card from your graveyard to the battlefield, then attach it to that creature."
+  },
+  {
     "key": "fut.tarmogoyf",
     "scryfall_id": "b6876d9e-0908-43ac-8542-09c7aa02b5ba",
     "notes": ["Disa's named token uses the card's Oracle characteristics (CR 111.11)."],

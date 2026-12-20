@@ -524,6 +524,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
         TriggerCondition::TurnedFaceUp { .. } => EventKinds::of(EventKind::PermanentTurnedFaceUp),
+        TriggerCondition::BecomesAttached { .. } => EventKinds::of(EventKind::PermanentAttached),
         TriggerCondition::Transforms { or_enters, .. } => {
             let transforms = EventKinds::of(EventKind::PermanentTransformed);
             if *or_enters {
@@ -1313,6 +1314,13 @@ impl Game {
         }
     }
 
+    pub(super) fn emit_permanent_attached(&mut self, attachment: PermanentId, host: PermanentId) {
+        let kind = EventKind::PermanentAttached;
+        if self.may_watch(EventKinds::of(kind)) || self.delayed_watches(kind) {
+            self.emit_trigger_event(GameEvent::PermanentAttached { attachment, host });
+        }
+    }
+
     pub(super) fn emit_attackers_unblocked(&mut self) {
         let kind = EventKind::AttackersUnblocked;
         if !self.watches(EventKinds::of(kind)) && !self.delayed_watches(kind) {
@@ -1885,7 +1893,9 @@ impl Game {
                                 reads_cast_origin: rule.reads(ContextRead::SourceCastOrigin),
                                 context,
                                 remembered,
-                                player: self.event_player(leaf, event, &member),
+                                player: self.event_player(leaf, event, &member, || {
+                                    rule.reads(ContextRead::TriggeringEventValue)
+                                }),
                                 amount: event_amount(event, &member),
                                 limit,
                                 follows_departure: self.trigger_follows_departure(
@@ -2148,6 +2158,9 @@ impl Game {
                     (AttackedKind::Any, _) => true,
                     (AttackedKind::Monarch, AttackTarget::Player(player)) => {
                         self.state.monarch == Some(player)
+                    }
+                    (AttackedKind::EnchantedPlayer, AttackTarget::Player(player)) => {
+                        self.enchanted_player(source_object) == Some(player)
                     }
                     (
                         AttackedKind::Player | AttackedKind::PlayerOrPlaneswalker,
@@ -2812,6 +2825,9 @@ impl Game {
                 stack_ability: Some(id),
                 ..
             } if reads_triggering => Some(Target::StackAbility(*id)),
+            GameEvent::PermanentAttached { host, .. } if reads_triggering => {
+                Some(Target::Permanent(*host))
+            }
             GameEvent::ControlChanged { permanent, .. }
             | GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentTransformed { permanent }
@@ -2919,12 +2935,14 @@ impl Game {
         leaf: &TriggerCondition,
         event: &GameEvent,
         member: &TriggerMember,
+        reads_event_value: impl FnOnce() -> bool,
     ) -> Option<PlayerId> {
         match event {
             GameEvent::PermanentTurnedFaceUp { permanent } => self.state.permanents[*permanent]
                 .as_ref()
                 .map(|p| p.controller),
             GameEvent::AttackersUnblocked { player, .. } => Some(*player),
+            GameEvent::AttackersDeclared { player, .. } if reads_event_value() => Some(*player),
             GameEvent::BlocksAssigned(_) => match member {
                 TriggerMember::Combatant(id) => {
                     self.state.permanents[*id].as_ref().map(|p| p.controller)
@@ -3380,7 +3398,9 @@ impl Game {
                                     event,
                                     reads_remembered,
                                 ),
-                                player: self.event_player(leaf, event, &member),
+                                player: self.event_player(leaf, event, &member, || {
+                                    program.reads(ContextRead::TriggeringEventValue)
+                                }),
                                 amount: event_amount(event, &member),
                                 follows_departure: trigger.source_ref().is_some_and(|source| {
                                     self.trigger_follows_departure(
@@ -3956,7 +3976,7 @@ impl Game {
                     let Ability::Triggered {
                         condition: full @ TriggerCondition::InGraveyard { condition },
                         intervening_if,
-                        ..
+                        program,
                     } = ability
                     else {
                         continue;
@@ -4000,21 +4020,44 @@ impl Game {
                             remembered: &[],
                         },
                         training_attackers,
-                        &mut |_, _, cause| {
-                            matched.get_or_insert(cause);
+                        &mut |leaf, member, cause| {
+                            matched.get_or_insert_with(|| {
+                                // The triggering object ("a 1/1 creature you
+                                // control enters") binds like a battlefield
+                                // trigger's (CR 603.4).
+                                let context = self.trigger_context(
+                                    leaf,
+                                    program.reads(ContextRead::TriggeringObject),
+                                    &member,
+                                    event,
+                                );
+                                let player = program
+                                    .reads(ContextRead::TriggeringEventValue)
+                                    .then(|| self.event_player(leaf, event, &member, || true))
+                                    .flatten();
+                                (cause, context, player)
+                            });
                         },
                     );
-                    if let Some(cause) = matched.filter(|_| {
+                    if let Some((cause, context, player)) = matched.filter(|_| {
                         intervening_if.as_ref().is_none_or(|condition| {
                             self.check_intervening_if(condition, owner, object, None, None)
                         })
                     }) {
-                        fired.push((object, ability_index, owner, limit.map(|_| key), cause));
+                        fired.push((
+                            object,
+                            ability_index,
+                            owner,
+                            limit.map(|_| key),
+                            cause,
+                            context,
+                            player,
+                        ));
                     }
                 }
             }
         }
-        for (object, ability_index, owner, key, cause) in fired {
+        for (object, ability_index, owner, key, cause, context, player) in fired {
             if let Some(key) = key {
                 self.spend_once_each_turn(key);
             }
@@ -4023,12 +4066,15 @@ impl Game {
             if let Some(fact) = cause {
                 self.presentation_trigger_cause(id, fact);
             }
-            self.state.pending_triggers_mut().push(PendingTrigger::new(
+            let mut trigger = PendingTrigger::new(
                 id,
                 owner,
                 AbilitySource::new(object, source_ref),
                 ability_index,
-            ));
+            );
+            trigger.context = context;
+            trigger.player = player;
+            self.state.pending_triggers_mut().push(trigger);
         }
     }
 
@@ -4822,6 +4868,10 @@ impl Game {
             ) if (wanted.is_none() || wanted == toward) && (*first_this_turn || !only_first) => {
                 self.subject_matches_permanent(subject, owner, *permanent)
             }
+            (
+                TriggerCondition::BecomesAttached { subject },
+                GameEvent::PermanentAttached { attachment, .. },
+            ) => self.subject_matches_permanent(subject, owner, *attachment),
             (
                 TriggerCondition::TurnedFaceUp { subject },
                 GameEvent::PermanentTurnedFaceUp { permanent },

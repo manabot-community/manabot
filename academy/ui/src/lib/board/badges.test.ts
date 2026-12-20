@@ -206,6 +206,11 @@ describe('effective battlefield state', () => {
     ]);
   });
 
+  it('shows a face-down creature that cannot be turned face up', () => {
+    const coat = creature({ restrictions: [{ kind: 'cant_turn_face_up', source: 'Unable to Scream' }] });
+    expect(board(coat).map(badgeReading)).toEqual(["Can't turn face up · Unable to Scream"]);
+  });
+
   it('names a keyword counter as the source of its keyword, on one chip', () => {
     const mai = creature({ counters: { double_strike: 1 }, keywords: ['double_strike'], keyword_grants: { double_strike: { counter: true } },
       keyword_abilities: [{ label: 'Prowess' }] });
