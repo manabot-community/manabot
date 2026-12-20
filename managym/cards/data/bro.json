@@ -678,6 +678,134 @@
     "text_box": "When this creature enters, you may discard a card. If you do, draw a card.\nUnearth {1}{R} ({1}{R}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
   },
   {
+    "key": "bro.steel_seraph",
+    "scryfall_id": "1b6ef5f5-4058-4f89-a573-9e2da87a9f2e",
+    "name": "Steel Seraph",
+    "mana_cost": "{6}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Angel"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["flying"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["vigilance"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["lifelink"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Prototype": {
+        "name": "Steel Seraph",
+        "mana_cost": "{1}{W}{W}",
+        "types": ["Creature", "Artifact"],
+        "subtypes": ["Angel"],
+        "power": 3,
+        "toughness": 3,
+        "keywords": ["flying"],
+        "abilities": [
+          {
+            "Triggered": {
+              "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+              "program": [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    },
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [
+                    {
+                      "effect": "ChooseOne",
+                      "options": [
+                        [
+                          {
+                            "effect": "ApplyContinuous",
+                            "affected": "Target",
+                            "modification": {"AddKeywords": ["flying"]},
+                            "duration": "EndOfTurn"
+                          }
+                        ],
+                        [
+                          {
+                            "effect": "ApplyContinuous",
+                            "affected": "Target",
+                            "modification": {"AddKeywords": ["vigilance"]},
+                            "duration": "EndOfTurn"
+                          }
+                        ],
+                        [
+                          {
+                            "effect": "ApplyContinuous",
+                            "affected": "Target",
+                            "modification": {"AddKeywords": ["lifelink"]},
+                            "duration": "EndOfTurn"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "text_box": "Prototype {1}{W}{W} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nFlying\nAt the beginning of combat on your turn, target creature you control gains your choice of flying, vigilance, or lifelink until end of turn."
+      }
+    },
+    "text_box": "Prototype {1}{W}{W} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nFlying\nAt the beginning of combat on your turn, target creature you control gains your choice of flying, vigilance, or lifelink until end of turn."
+  },
+  {
     "key": "bro.the_mightstone_and_weakstone",
     "scryfall_id": "02aea379-b444-46a3-82f4-3038f698d4f4",
     "name": "The Mightstone and Weakstone",

@@ -1561,3 +1561,50 @@ fn the_mightstone_and_weakstone_mana_can_pay_an_activated_ability() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, clamp));
 }
+
+/// Steel Seraph's combat trigger lets its controller choose which of flying,
+/// vigilance, or lifelink the target gains; the prototype is a 3/3 flier.
+#[test]
+fn steel_seraph_prototype_grants_chosen_keyword_at_combat() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::keywords,
+        play::{cast_profiles, choose_mode, command, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, SpellProfile},
+            game_object::Target,
+            player::ManaPayment,
+        },
+    };
+
+    let mut s = five_color_setup(&["Steel Seraph"]);
+    let card = move_to_hand(&mut s, "Steel Seraph");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    assert_eq!(
+        cast_profiles(&mut s, card),
+        [SpellProfile::Front, SpellProfile::Prototype]
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let (_, _) = command(&mut s, |action| {
+        matches!(
+            action,
+            managym::agent::action::Action::CastSpell { object, profile, .. }
+                if *object == card && *profile == SpellProfile::Prototype
+        )
+    });
+    settle(&mut s);
+    let seraph = s.battlefield_permanents_named(0, "Steel Seraph")[0];
+    assert_eq!(s.game().characteristics(seraph).pt(), (3, 3));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(seraph)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert!(keywords(&s, seraph).has(Keyword::Lifelink));
+    assert!(!keywords(&s, seraph).has(Keyword::Vigilance));
+}
