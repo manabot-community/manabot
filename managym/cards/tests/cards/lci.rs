@@ -1702,7 +1702,11 @@ fn souls_of_the_lost_defines_pt_in_every_zone() {
     s.game_mut()
         .state
         .place_object(in_exile, PlayerId(0), ZoneType::Exile);
-    assert_eq!(s.game().object_pt(in_exile), (2, 3), "exile: Ogre + gy Souls");
+    assert_eq!(
+        s.game().object_pt(in_exile),
+        (2, 3),
+        "exile: Ogre + gy Souls"
+    );
 }
 
 /// The additional cost is a discard or a sacrifice; with neither a card in
