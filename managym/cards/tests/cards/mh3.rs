@@ -5901,26 +5901,12 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
 /// Swamp entering with it, so it enters tapped.
 #[test]
 fn spymasters_vault_entering_with_its_first_swamp_enters_tapped() {
-    use crate::support::{
-        game::{five_color_setup, force_lands, move_to_hand, pin_top},
-        inspect::tapped,
-        play::{cast_card, choose_mode, pass_until, select_card, settle, spend_colorless},
-    };
-    use managym::agent::action::ActionSpaceKind;
+    use crate::support::{cards::resolve_genesis_wave_into, game::force_lands};
     for existing in [0, 1] {
         let mut s = five_color_setup(&["Spymaster's Vault", "Genesis Wave"]);
         force_lands(&mut s, 0, "Swamp", existing);
         s.set_player_mana_pool(0, "2GGG");
-        let top = pin_top(&mut s, &["Spymaster's Vault", "Swamp"]);
-        let wave = move_to_hand(&mut s, "Genesis Wave");
-        cast_card(&mut s, wave);
-        choose_mode(&mut s, 2);
-        spend_colorless(&mut s);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        for card in top {
-            select_card(&mut s, card);
-        }
-        settle(&mut s);
+        resolve_genesis_wave_into(&mut s, &["Spymaster's Vault", "Swamp"], 2);
         let vault = s.battlefield_permanents_named(0, "Spymaster's Vault")[0];
         assert_eq!(tapped(&s, vault), existing == 0, "{existing} Swamps before");
     }
@@ -5929,12 +5915,6 @@ fn spymasters_vault_entering_with_its_first_swamp_enters_tapped() {
 /// Spymaster's Vault connives X for the creatures that died this turn.
 #[test]
 fn spymasters_vault_connives_for_each_creature_that_died_this_turn() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_unfunded_setup, pin_top},
-        inspect::counters_of,
-        play::{activate, settle},
-    };
-    use managym::state::permanent::CounterKind;
     let mut s = five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Elixir", "Swamp"]);
     let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -5956,15 +5936,6 @@ fn spymasters_vault_connives_for_each_creature_that_died_this_turn() {
 /// counter and no player gets priority in between.
 #[test]
 fn spymasters_vault_connive_draws_discards_and_counts_atomically() {
-    use crate::support::{
-        game::{clear_summoning_sickness, five_color_unfunded_setup, move_card, pin_top},
-        inspect::{counters_of, hand},
-        play::activate,
-    };
-    use managym::{
-        agent::action::ActionSpaceKind,
-        state::{permanent::CounterKind, zone::ZoneType},
-    };
     let mut s =
         five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Hill Giant", "Elixir"]);
     let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
@@ -6011,55 +5982,31 @@ fn spymasters_vault_fizzles_when_its_creature_leaves() {
     assert!(tapped(&s, vault), "the cost stays paid");
 }
 
-fn land_subtypes(s: &Scenario, id: PermanentId) -> Vec<String> {
-    s.game().characteristics(id).subtypes.to_vec()
-}
-
-/// Magus of the Moon makes Yavimaya a Mountain without abilities, so it never
-/// makes lands Forests, whichever entered first.
+/// A type-setting effect removes Yavimaya's ability regardless of timestamp.
 #[test]
-fn magus_of_the_moon_turns_off_yavimaya_in_either_order() {
-    for magus_first in [true, false] {
-        let mut s =
-            five_color_setup(&["Yavimaya, Cradle of Growth", "Magus of the Moon", "Island"]);
-        let island = s.force_permanent_on_battlefield(1, "Island");
-        let yavimaya;
-        if magus_first {
-            s.force_permanent_on_battlefield(0, "Magus of the Moon");
-            yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
-        } else {
-            yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
-            s.force_permanent_on_battlefield(0, "Magus of the Moon");
+fn magus_and_harbinger_turn_off_yavimaya_in_either_order() {
+    let land = "Yavimaya, Cradle of Growth";
+    for (creature, basic, replacement) in [
+        ("Magus of the Moon", "Island", "Mountain"),
+        ("Harbinger of the Seas", "Mountain", "Island"),
+    ] {
+        for order in [[creature, land], [land, creature]] {
+            let mut s = five_color_setup(&[land, creature, basic]);
+            let theirs = s.force_permanent_on_battlefield(1, basic);
+            for name in order {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            let yavimaya = permanent_named(&s, land);
+            assert_eq!(
+                s.game().characteristics(theirs).subtypes.as_slice(),
+                [basic],
+                "{order:?}"
+            );
+            assert_eq!(
+                s.game().characteristics(yavimaya).subtypes.as_slice(),
+                [replacement],
+                "{order:?}"
+            );
         }
-        assert_eq!(land_subtypes(&s, island), ["Island"], "{magus_first}");
-        assert_eq!(land_subtypes(&s, yavimaya), ["Mountain"], "{magus_first}");
-    }
-}
-
-/// Harbinger of the Seas turns Yavimaya into an Island without abilities, so a
-/// basic Mountain stays a Mountain and the nonbasic land is only an Island.
-#[test]
-fn harbinger_of_the_seas_turns_off_yavimaya_in_either_order() {
-    for harbinger_first in [true, false] {
-        let mut s = five_color_setup(&[
-            "Yavimaya, Cradle of Growth",
-            "Harbinger of the Seas",
-            "Mountain",
-        ]);
-        let mountain = s.force_permanent_on_battlefield(1, "Mountain");
-        let yavimaya;
-        if harbinger_first {
-            s.force_permanent_on_battlefield(0, "Harbinger of the Seas");
-            yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
-        } else {
-            yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
-            s.force_permanent_on_battlefield(0, "Harbinger of the Seas");
-        }
-        assert_eq!(
-            land_subtypes(&s, mountain),
-            ["Mountain"],
-            "{harbinger_first}"
-        );
-        assert_eq!(land_subtypes(&s, yavimaya), ["Island"], "{harbinger_first}");
     }
 }

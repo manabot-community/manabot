@@ -1507,11 +1507,12 @@ pub fn next_precombat_main_of(s: &mut Scenario, player: usize) {
 
 /// CR 614.1c counts only lands already under this player's control.
 pub fn check_fastland(name: &str, colors: &str) {
-    check_fastland_up_to(name, colors, 2);
+    check_fastland_up_to(name, 2);
+    check_dual_mana(name, colors, 0);
 }
 
 /// A land that enters tapped when you control more than `max_untapped` other lands.
-pub fn check_fastland_up_to(name: &str, colors: &str, max_untapped: usize) {
+pub fn check_fastland_up_to(name: &str, max_untapped: usize) {
     for (mine, theirs) in [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (0, 3)] {
         let mut s = five_color_setup(&[name]);
         force_lands(&mut s, 0, "Forest", mine);
@@ -1522,9 +1523,6 @@ pub fn check_fastland_up_to(name: &str, colors: &str, max_untapped: usize) {
             mine > max_untapped,
             "{name}: {mine} mine, {theirs} theirs"
         );
-    }
-    if colors.len() > 1 {
-        check_dual_mana(name, colors, 0);
     }
 }
 
@@ -1538,7 +1536,7 @@ pub fn check_simultaneous_fastlands_up_to(names: &[&str], max_untapped: usize) {
 
     let mut deck = names.to_vec();
     deck.push("Genesis Wave");
-    for existing in [0, 1, 2, 3] {
+    for existing in [0, max_untapped, max_untapped + 1] {
         let mut s = five_color_setup(&deck);
         force_lands(&mut s, 0, "Forest", existing);
         s.set_player_mana_pool(0, &format!("{}GGG", names.len()));

@@ -2204,13 +2204,9 @@ fn field_of_the_dead_rechecks_seven_names_on_resolution() {
 /// X=8 puts five basics, Wastes and two Fields onto the battlefield at once.
 #[test]
 fn field_of_the_dead_counts_and_triggers_for_lands_entering_simultaneously() {
-    use crate::support::{
-        game::{five_color_setup, move_to_hand, pin_top},
-        play::{cast_card, choose_mode, pass_until, select_card, settle, spend_colorless},
-    };
-    use managym::agent::action::ActionSpaceKind;
-    let mut s = five_color_setup(&[
-        "Genesis Wave",
+    use crate::support::{cards::resolve_genesis_wave_into, game::five_color_setup};
+    let lands = [
+        "Field of the Dead",
         "Field of the Dead",
         "Plains",
         "Island",
@@ -2218,30 +2214,12 @@ fn field_of_the_dead_counts_and_triggers_for_lands_entering_simultaneously() {
         "Mountain",
         "Forest",
         "Wastes",
-    ]);
+    ];
+    let mut deck = lands.to_vec();
+    deck.push("Genesis Wave");
+    let mut s = five_color_setup(&deck);
     s.set_player_mana_pool(0, "8GGG");
-    let top = pin_top(
-        &mut s,
-        &[
-            "Field of the Dead",
-            "Field of the Dead",
-            "Plains",
-            "Island",
-            "Swamp",
-            "Mountain",
-            "Forest",
-            "Wastes",
-        ],
-    );
-    let wave = move_to_hand(&mut s, "Genesis Wave");
-    cast_card(&mut s, wave);
-    choose_mode(&mut s, 8);
-    spend_colorless(&mut s);
-    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    for card in top {
-        select_card(&mut s, card);
-    }
-    settle(&mut s);
+    resolve_genesis_wave_into(&mut s, &lands, lands.len());
     assert_eq!(
         s.battlefield_permanents_named(0, "Zombie Token").len(),
         16,

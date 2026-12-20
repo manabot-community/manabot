@@ -331,8 +331,6 @@ fn urborg_and_yavimaya_add_a_land_type_to_every_land_on_the_battlefield() {
     ]);
     let island = s.force_permanent_on_battlefield(0, "Island");
     let theirs = s.force_permanent_on_battlefield(1, "Plains");
-    let hand_island = crate::support::game::move_to_hand(&mut s, "Plains");
-    let _ = hand_island;
     let urborg = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
     for land in [island, theirs, urborg] {
         assert!(s.game().characteristics(land).has_subtype("Swamp"));
@@ -361,12 +359,7 @@ fn urborg_and_yavimaya_type_only_lands_on_the_battlefield() {
     let hand_island = crate::support::game::move_to_hand(&mut s, "Island");
     let urborg = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
     let yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
-    let printed = &s.game().state[hand_island];
-    assert!(printed
-        .subtypes
-        .iter()
-        .all(|t| t != "Swamp" && t != "Forest"));
-    for card in [card_of(&s, urborg), card_of(&s, yavimaya)] {
+    for card in [hand_island, card_of(&s, urborg), card_of(&s, yavimaya)] {
         let printed = &s.game().state[card];
         assert!(printed
             .subtypes
@@ -379,31 +372,23 @@ fn urborg_and_yavimaya_type_only_lands_on_the_battlefield() {
 /// its abilities, so no land becomes a Swamp, whichever came first.
 #[test]
 fn urborg_loses_its_ability_under_magus_of_the_moon_in_either_order() {
-    use crate::support::game::five_color_setup;
-    for magus_first in [true, false] {
-        let mut s = five_color_setup(&["Urborg, Tomb of Yawgmoth", "Magus of the Moon", "Island"]);
+    let land = "Urborg, Tomb of Yawgmoth";
+    let magus = "Magus of the Moon";
+    for order in [[magus, land], [land, magus]] {
+        let mut s = five_color_setup(&[land, magus, "Island"]);
         let island = s.force_permanent_on_battlefield(1, "Island");
-        let (urborg, _) = if magus_first {
-            let m = s.force_permanent_on_battlefield(0, "Magus of the Moon");
-            (
-                s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth"),
-                m,
-            )
-        } else {
-            let u = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
-            (u, s.force_permanent_on_battlefield(0, "Magus of the Moon"))
-        };
+        for name in order {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        let urborg = crate::support::inspect::permanent_named(&s, land);
         assert!(
             !s.game().characteristics(island).has_subtype("Swamp"),
-            "{magus_first}"
+            "{order:?}"
         );
-        assert!(
-            !s.game().characteristics(urborg).has_subtype("Swamp"),
-            "{magus_first}"
-        );
-        assert!(
-            s.game().characteristics(urborg).has_subtype("Mountain"),
-            "{magus_first}"
+        assert_eq!(
+            s.game().characteristics(urborg).subtypes.as_slice(),
+            ["Mountain"],
+            "{order:?}"
         );
     }
 }

@@ -312,30 +312,36 @@ fn gemstone_mine_with_no_counters_stays_and_cannot_be_activated() {
     assert!(!offered, "no counter to remove, so no activation");
 }
 
+fn enchanted_mine_on_last_counter(s: &mut Scenario) -> managym::state::game_object::PermanentId {
+    use crate::support::game::set_counters;
+    use managym::state::{
+        game_object::AttachmentTarget,
+        mana::Color,
+        permanent::{CounterKind, ValueChoice},
+    };
+    let mine = s.force_permanent_on_battlefield(0, "Gemstone Mine");
+    set_counters(s, mine, CounterKind::Mining, 1);
+    let host = s.game().state.permanents[mine].as_ref().unwrap().object;
+    let aura = s.force_permanent_on_battlefield(0, "Shimmerwilds Growth");
+    let aura = s.game_mut().state.permanents[aura].as_mut().unwrap();
+    aura.attached_to = Some(AttachmentTarget::Permanent(host));
+    aura.chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    mine
+}
+
 /// CR 106.12a, 605.3b: an Aura on Gemstone Mine triggers when the land is
 /// tapped, before the land sacrifices itself on its last counter, so the
 /// enchanted-land bonus still adds its mana.
 #[test]
 fn gemstone_mine_last_counter_still_triggers_an_attached_mana_aura() {
     use crate::support::{
-        game::{five_color_unfunded_setup, set_counters},
+        game::five_color_unfunded_setup,
         play::{activate, choose_mode},
     };
-    use managym::state::{
-        game_object::AttachmentTarget,
-        mana::{Color, Mana},
-        permanent::{CounterKind, ValueChoice},
-    };
-
+    use managym::state::mana::Mana;
     let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth", "Gemstone Mine"]);
-    let mine = s.force_permanent_on_battlefield(0, "Gemstone Mine");
-    set_counters(&mut s, mine, CounterKind::Mining, 1);
-    let host = s.game().state.permanents[mine].as_ref().unwrap().object;
-    let aura = s.force_permanent_on_battlefield(0, "Shimmerwilds Growth");
-    let aura = s.game_mut().state.permanents[aura].as_mut().unwrap();
-    aura.attached_to = Some(AttachmentTarget::Permanent(host));
-    aura.chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
-    s.game_mut().mana_floats[0] = managym::state::player::ManaFloats::All;
+    let mine = enchanted_mine_on_last_counter(&mut s);
+    s.allow_priority_floats();
     s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
     s.set_player_mana_pool(0, "");
     activate(&mut s, mine, 0);
@@ -350,51 +356,34 @@ fn gemstone_mine_last_counter_still_triggers_an_attached_mana_aura() {
 #[test]
 fn gemstone_mine_last_counter_pays_a_two_mana_spell_in_either_payment_mode() {
     use crate::support::{
-        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
         play::{cast_card, pay_rest, tap_for_mana},
     };
-    use managym::state::{
-        game_object::AttachmentTarget,
-        permanent::{CounterKind, ValueChoice},
-        player::ManaPayment,
-    };
-
-    for manual in [true, false] {
+    use managym::state::player::ManaPayment;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
         let mut s =
             five_color_unfunded_setup(&["Mind Stone", "Shimmerwilds Growth", "Gemstone Mine"]);
         s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
         s.game_mut().skip_trivial = true;
-        s.game_mut().mana_payment[0] = if manual {
-            ManaPayment::Manual
-        } else {
-            ManaPayment::Auto
-        };
-        let mine = s.force_permanent_on_battlefield(0, "Gemstone Mine");
-        set_counters(&mut s, mine, CounterKind::Mining, 1);
-        let host = s.game().state.permanents[mine].as_ref().unwrap().object;
-        let aura = s.force_permanent_on_battlefield(0, "Shimmerwilds Growth");
-        let aura = s.game_mut().state.permanents[aura].as_mut().unwrap();
-        aura.attached_to = Some(AttachmentTarget::Permanent(host));
-        aura.chosen = Some(std::sync::Arc::new(ValueChoice::Color(
-            managym::state::mana::Color::Blue,
-        )));
+        s.game_mut().mana_payment[0] = payment;
+        let mine = enchanted_mine_on_last_counter(&mut s);
         let spell = force_new_card_in_hand(&mut s, 0, "Mind Stone");
         s.set_player_mana_pool(0, "");
         s.game_mut().scenario_refresh_priority().unwrap();
         cast_card(&mut s, spell);
-        if manual && s.game().state.permanents[mine].is_some() {
+        if payment == ManaPayment::Manual && s.game().state.permanents[mine].is_some() {
             tap_for_mana(&mut s, mine);
         }
         pay_rest(&mut s);
         assert!(
             s.game().state.permanents[mine].is_none(),
-            "manual={manual}: the mine was sacrificed while paying"
+            "payment={payment:?}: the mine was sacrificed while paying"
         );
         let on_battlefield = s.battlefield_permanents_named(0, "Mind Stone").len();
         assert_eq!(
             on_battlefield + s.game().state.stack_objects.len(),
             1,
-            "manual={manual}: the spell was cast"
+            "payment={payment:?}: the spell was cast"
         );
     }
 }

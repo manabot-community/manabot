@@ -1567,12 +1567,12 @@ fn oswald_fiddlebender_can_fail_to_find() {
 #[test]
 fn afr_manlands_enter_tapped_with_two_or_more_other_lands() {
     use crate::support::play::{check_fastland_up_to, check_simultaneous_fastlands_up_to};
-    for (name, color) in [
-        ("Cave of the Frost Dragon", "W"),
-        ("Den of the Bugbear", "R"),
-        ("Hall of Storm Giants", "U"),
+    for name in [
+        "Cave of the Frost Dragon",
+        "Den of the Bugbear",
+        "Hall of Storm Giants",
     ] {
-        check_fastland_up_to(name, color, 1);
+        check_fastland_up_to(name, 1);
         check_simultaneous_fastlands_up_to(&[name, name], 1);
     }
 }
