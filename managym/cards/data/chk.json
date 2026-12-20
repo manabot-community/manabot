@@ -251,6 +251,37 @@
     "text_box": "Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it."
   },
   {
+    "key": "chk.senseis_divining_top",
+    "scryfall_id": "4a08ca06-58db-4ce6-b490-be4bea8956a1",
+    "name": "Sensei's Divining Top",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 3},
+            "max": 0,
+            "if_declined": [
+              {"effect": "Move", "library_end": "Top", "what": "Unselected", "to": "Library"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "Move", "library_end": "Top", "what": "This", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "{1}: Look at the top three cards of your library, then put them back in any order.\n{T}: Draw a card, then put this artifact on top of its owner's library."
+  },
+  {
     "key": "chk.shizo_deaths_storehouse",
     "scryfall_id": "2de9a046-3db1-436e-b666-ba96e2e8c5db",
     "name": "Shizo, Death's Storehouse",
