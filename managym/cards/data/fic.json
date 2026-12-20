@@ -209,7 +209,7 @@
               },
               "max": 1,
               "may": true,
-              "effects": [{"effect": "Attach", "attachment": "Selected", "what": "This"}]
+              "effects": [{"effect": "Attach", "attachment": "Selected"}]
             }
           ]
         }

@@ -550,10 +550,7 @@
                       "to": "Exile",
                       "linked": "WithSource"
                     },
-                    {
-                      "effect": "MayLookAtWhileExiled",
-                      "what": "Moved"
-                    },
+                    {"effect": "MayLookAtWhileExiled", "what": "Moved"},
                     {
                       "effect": "GrantPlay",
                       "what": "Moved",
