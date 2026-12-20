@@ -10029,6 +10029,8 @@ fn emblem_naming_a_source_projects_the_exiled_object_edge() {
     let set = AbilitySet::Printed(game.state[source].definition_id);
     game.state
         .link_exile(source, set, exiled, ExileReturn::Never);
+    // CR 114.4: the emblem outlives its source, so the edge must not need it on the battlefield.
+    game.move_object(source, ZoneType::Graveyard);
     game.scenario_refresh_priority().unwrap();
     let hill = default_content_pack()
         .definition_id("Hill Giant")
