@@ -7,7 +7,7 @@ use crate::{
     flow::{statics::Characteristics, turn::TurnState},
     state::{
         ability::{
-            AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction, TriggerCondition,
+            Actor, AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction, TriggerCondition,
             TurnCount, TurnOccurrence,
         },
         card::{CardDefId, Keyword},
@@ -603,6 +603,9 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
     fn field(&mut self, _owner: &'static str, field: &'static str, value: &dyn Any) {
         let set = value.downcast_ref::<bool>() == Some(&true);
         let reads = match field {
+            "damaged_by" if value.downcast_ref::<Actor>().is_some_and(|a| !a.is_any()) => {
+                HistoryReads::DAMAGE_PAIRS
+            }
             "dealt_damage_this_turn" if set => HistoryReads::DAMAGE_TAKEN,
             "has_dealt_damage_this_turn" if set => HistoryReads::DAMAGE_DEALT,
             "counter_put_by_you_this_turn"

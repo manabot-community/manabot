@@ -2153,6 +2153,15 @@ impl TrackedState {
 
     /// Trigger matching and resolution read hits directly. Neither the layer
     /// board nor the index of potential trigger sources depends on them.
+    /// `recipient` was dealt positive damage by a source `controller` controlled.
+    pub(crate) fn record_damage_controller(&mut self, controller: PlayerId, recipient: ObjectId) {
+        self.note_turn_or_stack_write();
+        let entry = (controller, recipient);
+        if !self.state.turn.damage_controllers.contains(&entry) {
+            self.state.turn.damage_controllers.push(entry);
+        }
+    }
+
     pub(crate) fn damage_history_mut(&mut self) -> &mut DamageHistory {
         self.note_turn_or_stack_write();
         &mut self.state.turn.damage_pairs

@@ -690,6 +690,12 @@ pub struct TurnState {
     /// to players is `combat_hit_sources`.
     #[serde(skip_serializing_if = "DamageHistory::is_empty")]
     pub damage_pairs: DamageHistory,
+    /// The controller of the source at the moment it dealt each positive
+    /// damage to a permanent (CR 608.2h), read by "dealt damage this turn by
+    /// a source you controlled". Derived from the same events as
+    /// `damage_pairs`, so it stays out of the digest.
+    #[serde(skip)]
+    pub damage_controllers: EcoVec<(PlayerId, ObjectId)>,
     /// Each distinct appearance of a source dealing combat damage to a
     /// player this turn, in the order dealt.
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
@@ -1053,6 +1059,7 @@ impl TurnState {
             counters_put_this_turn: EcoVec::new(),
             targeted_this_turn: EcoVec::new(),
             damage_pairs: Default::default(),
+            damage_controllers: Default::default(),
             combat_hit_sources: EcoVec::new(),
             history: Default::default(),
             graveyard_arrivals: EcoVec::new(),
@@ -1407,6 +1414,7 @@ impl TurnState {
         // Turn-scoped counters reset with the turn.
 
         self.damage_pairs.0.clear();
+        self.damage_controllers.clear();
         self.combat_hit_sources.clear();
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();

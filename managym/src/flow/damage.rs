@@ -295,6 +295,9 @@ impl Game {
                 let event_target = self.object_event_ref(object_ref);
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
+                    if let Some(controller) = self.source_controller(source) {
+                        self.state.record_damage_controller(controller, object_ref);
+                    }
                 }
                 if view.is_creature() && deals_damage_as_counters(keywords) {
                     self.state

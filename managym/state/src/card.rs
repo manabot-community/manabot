@@ -1841,6 +1841,10 @@ pub enum ReplacementEffect {
     ExileIfWouldDie {
         #[serde(skip_serializing_if = "Whose::is_any")]
         whose: Whose,
+        /// Only a creature dealt damage this turn by a source this player
+        /// controlled as it dealt it (CR 608.2h).
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        damaged_by: Actor,
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,

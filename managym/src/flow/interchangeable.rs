@@ -558,6 +558,7 @@ impl<'a> ReferenceCensus<'a> {
             drawn_this_turn,
             entered_this_turn: _, // gated in `same_permanent_state_cheap`
             damage_pairs,
+            damage_controllers: _, // recipients are in `damage_pairs`
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,

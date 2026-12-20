@@ -992,6 +992,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AsEntersCreateEmblem { emblem: "emblem.tibalt_cosmic_impostor".into() },
         ExileIfWouldDie {
             whose,
+            damaged_by: Actor::You,
             predicate: creature(),
             then: vec![Effect::gain_life(1)],
             linked: true,

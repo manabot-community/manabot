@@ -1171,5 +1171,86 @@
       }
     ],
     "text_box": "When this creature enters, each opponent discards a card."
+  },
+  {
+    "key": "neo.kumano_faces_kakkazan",
+    "scryfall_id": "28d92cad-45b0-479d-97fc-c175f3a3f259",
+    "name": "Kumano Faces Kakkazan",
+    "mana_cost": "{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "Union": [
+                  {"Players": "EachOpponent"},
+                  {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Planeswalker"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"NextSpellOfType": "Creature"},
+              "modification": {
+                "Replacement": {
+                  "replace": "EntersWithCounters",
+                  "on": "This",
+                  "kind": "plus_one_plus_one",
+                  "count": 1
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "transformed": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter.)\nI \u2014 This Saga deals 1 damage to each opponent and each planeswalker they control.\nII \u2014 When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.\nIII \u2014 Exile this Saga, then return it to the battlefield transformed under your control.",
+    "back_face": {
+      "name": "Etching of Kumano",
+      "color_override": ["Red"],
+      "types": ["Enchantment", "Creature"],
+      "subtypes": ["Human", "Shaman"],
+      "power": 2,
+      "toughness": 2,
+      "keywords": ["haste"],
+      "replacement_effects": [
+        {
+          "replace": "ExileIfWouldDie",
+          "damaged_by": "You",
+          "predicate": {"card_type": "Creature"}
+        }
+      ],
+      "text_box": "Haste\nIf a creature dealt damage this turn by a source you controlled would die, exile it instead."
+    }
   }
 ]

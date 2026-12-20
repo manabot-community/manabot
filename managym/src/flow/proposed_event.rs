@@ -4634,8 +4634,12 @@ impl Game {
             out.extend(matching_sources(
                 sources(),
                 move |source, controller, effect| {
-                    matches!(effect, ReplacementEffect::ExileIfWouldDie { whose, predicate, .. }
+                    matches!(effect, ReplacementEffect::ExileIfWouldDie { whose, predicate, damaged_by, .. }
                     if whose.matches(controller, permanent.controller, || Some(self.state[object].owner))
+                        && (damaged_by.is_any()
+                            || self.state.turn.damage_controllers.iter().any(|&(by, hit)| {
+                                hit == object && damaged_by.includes(controller, by)
+                            }))
                         && self.permanent_matches_predicate(id, predicate, Asker::Source(source)))
                 },
             ));
@@ -7680,6 +7684,7 @@ mod tests {
         game.state[creature].replacement_effects = vec![
             ReplacementEffect::ExileIfWouldDie {
                 whose: Whose::controlled_by(Actor::You),
+                damaged_by: Actor::AnyPlayer,
                 predicate: CardPredicate::creature(),
                 then: Vec::new(),
                 linked: false,
@@ -9127,6 +9132,7 @@ mod tests {
         let object = game.permanent_object(source).unwrap();
         game.state[object].replacement_effects = vec![ReplacementEffect::ExileIfWouldDie {
             whose: Whose::controlled_by(Actor::Opponent),
+            damaged_by: Actor::AnyPlayer,
             predicate: CardPredicate::creature(),
             then: Vec::new(),
             linked: false,
@@ -9198,6 +9204,7 @@ mod tests {
             branch.state[source].replacement_effects = vec![
                 ReplacementEffect::ExileIfWouldDie {
                     whose,
+                    damaged_by: Actor::AnyPlayer,
                     predicate: CardPredicate::creature(),
                     then: vec![],
                     linked: false,
@@ -9286,6 +9293,7 @@ mod tests {
         let watcher_object = game.permanent_object(watcher).unwrap();
         game.state[watcher_object].replacement_effects = vec![ReplacementEffect::ExileIfWouldDie {
             whose: Whose::controlled_by(Actor::Opponent),
+            damaged_by: Actor::AnyPlayer,
             predicate: CardPredicate::creature(),
             then: Vec::new(),
             linked: false,
