@@ -940,8 +940,6 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
         has_no_abilities: _,
         has_adventure: _,
         modified: _,
-        enchanted: _,
-        base_power: _,
         entered_face_down: _,
         face_down: _,
         chosen: _,

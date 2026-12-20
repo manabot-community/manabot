@@ -392,13 +392,6 @@ pub struct BattlefieldFacts {
     /// battlefield triggers can look back at its counters and attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub modified: bool,
-    /// It had an Aura attached immediately before it left (CR 303.4).
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub enchanted: bool,
-    /// Its power after layers 7a and 7b only (CR 208.4), so "power greater
-    /// than its base power" reads after it left.
-    #[serde(skip_serializing_if = "crate::is_zero")]
-    pub base_power: i32,
     /// The exact object's battlefield entry turn, zero for a preexisting object.
     #[serde(skip_serializing_if = "crate::is_zero")]
     pub entry_turn: u32,

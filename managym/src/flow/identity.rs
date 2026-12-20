@@ -409,11 +409,9 @@ impl Game {
         // are only needed when using the abilities.
         let characteristics = self.layer_view(permanent_id);
         let mut modified = !permanent.counters.is_empty();
-        let mut enchanted = false;
         let mut attachments = Vec::new();
         for id in self.attachments(permanent_id) {
             modified = modified || self.attachment_modifies(id, permanent.controller);
-            enchanted = enchanted || self.with_layer_view(id, |view| view.has_subtype("Aura"));
             if let Some(object) = self.permanent_object(id) {
                 attachments.push(object);
             }
@@ -442,8 +440,6 @@ impl Game {
                 in_combat: self.permanent_in_combat(permanent_id),
                 tapped: permanent.tapped,
                 modified,
-                enchanted,
-                base_power: characteristics.base_power,
                 entry_turn: permanent.entry_turn,
                 entered_face_down: permanent.entered_face_down,
                 face_down: definition.is_face_down(),

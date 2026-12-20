@@ -5662,8 +5662,7 @@ impl DerivedStatus<'_> {
     fn enchanted(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_enchanted(*id),
-            Self::Departed { facts, .. } => facts.enchanted,
-            Self::Entering { .. } => false,
+            Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }
 
@@ -5774,7 +5773,7 @@ pub(super) fn matches_departure(
         enchanted: None,
         modified: None,
         power: lki.power,
-        base_power: facts.base_power,
+        base_power: lki.power,
         toughness: lki.toughness,
         is_legendary: facts.is_legendary,
         token: facts.token,
