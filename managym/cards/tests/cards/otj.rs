@@ -2229,3 +2229,23 @@ fn outcaster_trailblazer_adds_mana_and_draws_for_big_creatures() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 1, "4-power Angel draws");
 }
+
+/// Assimilation Aegis leaving before its entry trigger resolves exiles nothing.
+#[test]
+fn assimilation_aegis_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{enter_until_target, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Assimilation Aegis", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    let object = s.game().permanent_object(aegis).expect("aegis object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}

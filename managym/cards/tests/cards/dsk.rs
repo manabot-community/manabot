@@ -3069,3 +3069,30 @@ fn unable_to_scream_stops_a_manifest_from_turning_face_up_and_ends_with_the_aura
     let view = s.game().characteristics(id);
     assert_eq!((view.power, view.toughness), (0, 2));
 }
+
+/// Dissection Tools leaving before its entry trigger resolves still manifests dread.
+#[test]
+fn dissection_tools_leaving_before_its_trigger_resolves_still_manifests_dread() {
+    use crate::support::{
+        game::move_card,
+        inspect::now,
+        play::{cast, resolve_top, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Dissection Tools", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let [kept, _milled] = pin_top(&mut s, &["Gray Ogre", "Forest"])
+        .try_into()
+        .unwrap();
+    cast(&mut s, "Dissection Tools");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let tools = permanent_named(&s, "Dissection Tools");
+    let object = s.game().permanent_object(tools).expect("tools object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    select_card(&mut s, kept);
+    settle(&mut s);
+    let object = now(&s, kept);
+    assert!(s.game().lookup_current_permanent(object).is_ok());
+    assert!(s.game().state[object].is_face_down());
+}

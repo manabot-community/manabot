@@ -780,7 +780,10 @@ fn chained_to_the_rocks_leaving_before_its_trigger_resolves_exiles_nothing() {
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
     s.set_player_mana_pool(0, "W");
     let aura = cast(&mut s, "Chained to the Rocks");
-    pass_until(&mut s, managym::agent::action::ActionSpaceKind::ChooseTarget);
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
     assert!(s.choose_target(Target::Permanent(mountain)));
     for _ in 0..6 {
         use managym::agent::action::ActionSpaceKind;
@@ -789,15 +792,18 @@ fn chained_to_the_rocks_leaving_before_its_trigger_resolves_exiles_nothing() {
             assert!(s.choose_target(Target::Permanent(giant)));
         }
         if !s.game().state.stack_objects.is_empty()
-            && !s.battlefield_permanents_named(0, "Chained to the Rocks").is_empty()
+            && !s
+                .battlefield_permanents_named(0, "Chained to the Rocks")
+                .is_empty()
         {
             break;
         }
         s.pass_priority();
     }
-    let object = s.game().permanent_object(
-        s.battlefield_permanents_named(0, "Chained to the Rocks")[0],
-    ).expect("aura object");
+    let object = s
+        .game()
+        .permanent_object(s.battlefield_permanents_named(0, "Chained to the Rocks")[0])
+        .expect("aura object");
     move_card(&mut s, object, ZoneType::Graveyard);
     crate::support::play::settle(&mut s);
     let _ = aura;

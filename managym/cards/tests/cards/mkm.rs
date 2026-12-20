@@ -1363,3 +1363,26 @@ fn cryptic_coat_cloaks_the_top_card_and_attaches_to_it() {
         .expect("cloaked permanent is visible face down");
     assert_eq!(seen.ward_cost, 2);
 }
+
+/// Cryptic Coat leaving before its entry trigger resolves still cloaks.
+#[test]
+fn cryptic_coat_leaving_before_its_trigger_resolves_still_cloaks() {
+    use crate::support::{
+        game::{move_card, pin_top},
+        inspect::{now, permanent_named},
+        play::{cast, resolve_top},
+    };
+    let mut s = five_color_setup(&["Cryptic Coat", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let card = pin_top(&mut s, &["Gray Ogre"])[0];
+    cast(&mut s, "Cryptic Coat");
+    resolve_top(&mut s);
+    let coat = permanent_named(&s, "Cryptic Coat");
+    let object = s.game().permanent_object(coat).expect("coat object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let object = now(&s, card);
+    assert!(s.game().lookup_current_permanent(object).is_ok());
+    assert!(s.game().state[object].is_face_down());
+}
