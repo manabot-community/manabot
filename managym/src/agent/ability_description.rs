@@ -1589,11 +1589,14 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                 )
             }
         }
-        Condition::AttackedThisCombat(predicate) => format!(
+        Condition::AttackedThisCombat {
+            count: 1,
+            predicate,
+        } => format!(
             "{} attacked this combat",
             with_indefinite_article(&predicate_description(predicate, "creature"))
         ),
-        Condition::AttackedThisCombatAtLeast { count, predicate } => format!(
+        Condition::AttackedThisCombat { count, predicate } => format!(
             "{count} or more {}s attacked this combat",
             predicate_description(predicate, "creature")
         ),

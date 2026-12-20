@@ -3302,15 +3302,7 @@ impl Game {
                 .iter()
                 .filter(|cast| Some(cast.object) != source)
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
-            Condition::AttackedThisCombat(predicate) => {
-                self.state.turn.active_player == controller
-                    && self.state.combat.as_ref().is_some_and(|combat| {
-                        combat.attacked.iter().any(|&object| {
-                            self.recorded_object_matches_predicate(object, predicate, asker)
-                        })
-                    })
-            }
-            Condition::AttackedThisCombatAtLeast { count, predicate } => {
+            Condition::AttackedThisCombat { count, predicate } => {
                 self.state.turn.active_player == controller
                     && self.state.combat.as_ref().is_some_and(|combat| {
                         combat
@@ -4822,7 +4814,10 @@ mod cache_tests {
             &mut game,
             id,
             StaticScope::This,
-            Some(Condition::AttackedThisCombat(CardPredicate::default())),
+            Some(Condition::AttackedThisCombat {
+                count: 1,
+                predicate: CardPredicate::default(),
+            }),
             1,
         );
         game.state.begin_combat();

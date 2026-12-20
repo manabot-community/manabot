@@ -404,9 +404,12 @@
           "condition": {"when": "BeginningOf", "step": "EndOfCombat"},
           "intervening_if": {
             "AllOf": [
-              {"if": "AttackedThisCombat", "source_relation": "This", "card_type": "Creature"},
               {
-                "if": "AttackedThisCombatAtLeast",
+                "if": "AttackedThisCombat",
+                "predicate": {"source_relation": "This", "card_type": "Creature"}
+              },
+              {
+                "if": "AttackedThisCombat",
                 "count": 2,
                 "predicate": {"source_relation": "Other", "card_type": "Creature"}
               }

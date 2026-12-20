@@ -1220,15 +1220,14 @@ pub enum Condition {
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
-    /// "if a [quality] attacked this combat": only objects declared as
-    /// attackers in the current combat phase count, even once removed from
-    /// combat (CR 508.4). Reads last known information once they leave.
-    AttackedThisCombat(CardPredicate),
-    /// "if [N] or more [quality] attacked this combat": counts objects
+    /// "if [N or more] [quality] attacked this combat": counts objects
     /// declared as attackers in this combat (CR 508.1a), including ones
     /// since removed from it; creatures put onto the battlefield attacking
-    /// never count (CR 508.4).
-    AttackedThisCombatAtLeast {
+    /// never count (CR 508.4). Reads last known information once they leave.
+    /// `count` defaults to 1 ("a [quality] attacked").
+    AttackedThisCombat {
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_attacker")]
         count: usize,
         predicate: CardPredicate,
     },
@@ -2008,8 +2007,7 @@ impl Condition {
             | Self::HasCitysBlessing
             | Self::Monarch { .. }
             | Self::HasMaxSpeed
-            | Self::AttackedThisCombat(_)
-            | Self::AttackedThisCombatAtLeast { .. }
+            | Self::AttackedThisCombat { .. }
             | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
@@ -2104,8 +2102,7 @@ impl Condition {
             | Self::CastThisTurn {
                 spell: predicate, ..
             }
-            | Self::AttackedThisCombat(predicate)
-            | Self::AttackedThisCombatAtLeast { predicate, .. }
+            | Self::AttackedThisCombat { predicate, .. }
             | Self::AttackingYou(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
@@ -11080,6 +11077,10 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
+}
+
+fn is_one_attacker(count: &usize) -> bool {
+    *count == 1
 }
 
 fn is_one_trigger(max: &u8) -> bool {
