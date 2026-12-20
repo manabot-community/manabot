@@ -127,6 +127,34 @@
     "text_box": "When this Equipment enters, it deals 3 damage to up to one target creature.\nWhenever one or more creatures die, put a rev counter on this Equipment.\nEquipped creature gets +X/+0, where X is the number of rev counters on this Equipment.\nEquip {3}"
   },
   {
+    "key": "dsk.clockwork_percussionist",
+    "scryfall_id": "10986e5a-9fc6-41e2-8352-289328245171",
+    "name": "Clockwork Percussionist",
+    "mana_cost": "{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Monkey", "Toy"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThroughYourNextTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen this creature dies, exile the top card of your library. You may play it until the end of your next turn."
+  },
+  {
     "key": "dsk.enduring_curiosity",
     "scryfall_id": "8616629e-08f9-41ad-bfec-f86c8096f1cb",
     "name": "Enduring Curiosity",

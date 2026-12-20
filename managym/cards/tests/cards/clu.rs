@@ -65,3 +65,167 @@ fn carnage_interpreter_stays_blocked_after_gaining_menace() {
     s.assert_life(1, 20);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+fn scarlett_upkeep() -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    use crate::support::play::settle;
+    let mut s = five_color_setup_counts(&[("Headliner Scarlett", 1), ("Gray Ogre", 20)]);
+    let scarlett = s.force_permanent_on_battlefield(0, "Headliner Scarlett");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    settle(&mut s);
+    (s, scarlett)
+}
+
+/// Headliner Scarlett's upkeep exile is face down; for this turn only, its
+/// controller sees it and may play it. After cleanup neither player may look
+/// at it or play it, and it stays in exile face down (CR 406.3, 514.2).
+#[test]
+fn headliner_scarlett_look_and_play_permission_end_with_the_turn() {
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let (mut s, _) = scarlett_upkeep();
+    let exiled = |s: &managym_test_support::game::Scenario, viewer: usize| {
+        let view = Observation::for_player(s.game(), PlayerId(viewer));
+        view.agent_cards
+            .iter()
+            .chain(&view.opponent_cards)
+            .filter(|c| c.zone == ZoneType::Exile)
+            .map(|c| (c.face_down, !c.cast_permissions.is_empty(), c.registry_key))
+            .collect::<Vec<_>>()
+    };
+    let mine = exiled(&s, 0);
+    assert_eq!(mine.len(), 1, "one card exiled: {mine:?}");
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    assert!(
+        exiled(&s, 1).is_empty(),
+        "the opponent sees no identity or permission for a face-down exile"
+    );
+    assert!(mine[0].0 && mine[0].1, "owner looks at it and may play it");
+
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "stays in exile");
+    for viewer in 0..2 {
+        let after = exiled(&s, viewer);
+        assert!(
+            after.is_empty(),
+            "after cleanup nobody sees or plays the exiled card (viewer {viewer}): {after:?}"
+        );
+    }
+}
+
+/// Scarlett's enters trigger stops every creature the targeted player controls
+/// from blocking this turn, including one that arrives afterward (CR 611.2c);
+/// it does not stop the other player's creatures.
+#[test]
+fn headliner_scarlett_stops_present_and_later_creatures_of_the_target_player_blocking() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::has_action,
+        play::{attack_with, enter_until_target, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::PlayerId, target::Target},
+    };
+
+    for (target, opponent_blocks) in [(1, false), (0, true)] {
+        let mut s = five_color_setup_counts(&[
+            ("Headliner Scarlett", 1),
+            ("Gray Ogre", 4),
+            ("Savannah Lions", 4),
+        ]);
+        s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        enter_until_target(&mut s, "Headliner Scarlett");
+        assert!(s.choose_target(Target::Player(PlayerId(target))));
+        settle(&mut s);
+        s.force_permanent_on_battlefield(1, "Savannah Lions");
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, ogre);
+        let may_block = |s: &_| {
+            has_action(s, |a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            })
+        };
+        if opponent_blocks {
+            pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+            assert!(may_block(&s), "untargeted player's creatures may block");
+        } else {
+            for _ in 0..30 {
+                assert!(
+                    !may_block(&s),
+                    "no creature of the targeted player may block"
+                );
+                if s.game().state.players[1].life < 20 {
+                    break;
+                }
+                s.pass_priority();
+            }
+            s.assert_life(1, 18);
+        }
+    }
+}
+
+/// Ruling: if Headliner Scarlett leaves the battlefield, the exiled card may
+/// still be looked at and played for the rest of the turn.
+#[test]
+fn headliner_scarlett_leaving_play_keeps_the_exiled_card_playable_this_turn() {
+    use crate::support::game::move_card;
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    let (mut s, scarlett) = scarlett_upkeep();
+    let card = crate::support::inspect::card_of(&s, scarlett);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    let view = Observation::for_player(s.game(), PlayerId(0));
+    let exiled: Vec<_> = view
+        .agent_cards
+        .iter()
+        .filter(|c| c.zone == ZoneType::Exile)
+        .collect();
+    assert_eq!(exiled.len(), 1);
+    assert!(exiled[0].face_down && !exiled[0].cast_permissions.is_empty());
+}
+
+/// The restriction Scarlett's enters trigger puts on the targeted player
+/// ends at cleanup (CR 514.2).
+#[test]
+fn headliner_scarlett_block_restriction_expires_at_end_of_turn() {
+    use crate::support::play::{enter_until_target, settle};
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, target::Target},
+    };
+
+    let mut s = five_color_setup_counts(&[("Headliner Scarlett", 1), ("Gray Ogre", 20)]);
+    enter_until_target(&mut s, "Headliner Scarlett");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let restrictions = |s: &managym_test_support::game::Scenario| {
+        Observation::for_player(s.game(), PlayerId(1))
+            .agent
+            .effects
+            .iter()
+            .filter(|effect| effect.modification == "CantBlock")
+            .map(|effect| effect.duration.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(restrictions(&s), ["EndOfTurn"]);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert!(restrictions(&s).is_empty(), "expires at cleanup");
+}

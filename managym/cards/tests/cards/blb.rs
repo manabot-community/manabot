@@ -3584,3 +3584,95 @@ fn manifold_mouse_grants_double_strike_or_trample_chosen_on_resolution() {
         .keywords
         .has(Keyword::Trample));
 }
+
+mod kitsa_otterball_elite {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, until_end_of_turn},
+        play::{activate, choose, offers_ability, pay_rest, target_opponent},
+    };
+    use managym::state::effect::Modification;
+
+    const KITSA: &str = "Kitsa, Otterball Elite";
+
+    fn kitsa_with_bolt_on_stack(pump: i32) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = five_color_setup(&[KITSA, "Lightning Bolt", "Guttersnipe"]);
+        let kitsa = s.force_permanent_on_battlefield(0, KITSA);
+        clear_summoning_sickness(&mut s, kitsa);
+        if pump != 0 {
+            until_end_of_turn(
+                &mut s,
+                kitsa,
+                Modification::ModifyPt {
+                    power: pump,
+                    toughness: 0,
+                },
+            );
+        }
+        cast(&mut s, "Lightning Bolt");
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        // Prowess resolves above the Bolt.
+        resolve_top(&mut s);
+        (s, kitsa)
+    }
+
+    fn copy_bolt(s: &mut Scenario, kitsa: managym::state::game_object::PermanentId) {
+        s.set_player_mana_pool(0, "2");
+        activate(s, kitsa, 1);
+        let bolt = crate::support::inspect::stack_spell_card(s, "Lightning Bolt");
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+    }
+
+    /// The copy ability is gated on live layered power (prowess counts), not
+    /// printed power; the loot ability is not gated at all.
+    #[test]
+    fn copy_ability_needs_power_three_but_loot_does_not() {
+        let (mut s, kitsa) = kitsa_with_bolt_on_stack(0);
+        // Prowess from the Bolt: 2/4.
+        assert_eq!(s.game().characteristics(kitsa).pt().0, 2);
+        assert!(!offers_ability(&mut s, kitsa, 1));
+        assert!(offers_ability(&mut s, kitsa, 0));
+
+        let (mut s, kitsa) = kitsa_with_bolt_on_stack(1);
+        assert_eq!(s.game().characteristics(kitsa).pt().0, 3);
+        assert!(offers_ability(&mut s, kitsa, 1));
+    }
+
+    /// CR 707.10: the copy is put on the stack, not cast (no Guttersnipe
+    /// trigger for it), resolves before the original, and keeps its target
+    /// when the controller declines to choose new ones.
+    #[test]
+    fn copies_a_spell_you_control_without_casting_it() {
+        let (mut s, kitsa) = kitsa_with_bolt_on_stack(1);
+        s.force_permanent_on_battlefield(0, "Guttersnipe");
+        copy_bolt(&mut s, kitsa);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        resolve_top(&mut s);
+        assert_eq!(s.life(1), 17, "the copy resolved first");
+        settle(&mut s);
+        assert_eq!(s.life(1), 14);
+    }
+
+    /// The tap cost is paid on activation, so the ability still resolves when
+    /// power falls below three afterward.
+    #[test]
+    fn copy_still_resolves_after_power_drops_below_three() {
+        let (mut s, kitsa) = kitsa_with_bolt_on_stack(1);
+        copy_bolt(&mut s, kitsa);
+        until_end_of_turn(
+            &mut s,
+            kitsa,
+            Modification::ModifyPt {
+                power: -2,
+                toughness: 0,
+            },
+        );
+        assert_eq!(s.game().characteristics(kitsa).pt().0, 1);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.life(1), 14);
+    }
+}

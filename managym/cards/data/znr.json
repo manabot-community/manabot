@@ -1,5 +1,35 @@
 [
   {
+    "key": "znr.archon_of_emeria",
+    "scryfall_id": "228c1650-da3c-4099-91b6-18e3873c9cdb",
+    "name": "Archon of Emeria",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Archon"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "who": "AnyPlayer",
+        "modification": {"CantCastMoreThan": {"each_turn": 1}}
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"none_of": [{"supertype": "basic"}], "card_type": "Land"}
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nEach player can't cast more than one spell each turn.\nNonbasic lands your opponents control enter tapped."
+  },
+  {
     "key": "znr.bloodchiefs_thirst",
     "scryfall_id": "059e8447-6b1c-4651-a734-a8fea2cbf7b2",
     "name": "Bloodchief's Thirst",
