@@ -4531,3 +4531,78 @@ fn coupled_filter_allows_life_to_cover_a_missing_pip() {
         &[Obligation::mana(ManaCost::parse("1B"))]
     )));
 }
+
+#[test]
+fn coupled_filter_mine_reservations_change_the_last_usable_counter() {
+    use crate::flow::mana::{Obligation, PaymentQuery, SourceReservation};
+
+    let mut game = payment_game(371, [("Forest", 39), ("Gemstone Mine", 1)]);
+    game.keep_opening_hands();
+    let mine = put(&mut game, "Gemstone Mine");
+    let owed = Some(SourceReservation::owed(mine, false, true));
+    let counter = Some(SourceReservation::Counters {
+        permanent: mine,
+        kind: CounterKind::Mining,
+        amount: 1,
+    });
+    for available in 1..=3 {
+        game.state.change_counters(mine, CounterKind::Mining, 1);
+        let model = game.payment_model(PAYER, None);
+        assert!(model.coupled.is_none());
+        let payable = |reservations| {
+            model.payable(PaymentQuery {
+                reservations,
+                ..PaymentQuery::new(&Mana::default(), &[Obligation::mana(ManaCost::parse("1"))])
+            })
+        };
+        assert_eq!(payable([owed, None]), available > 1);
+        assert_eq!(payable([counter, owed]), available > 2);
+        assert_eq!(payable([owed, counter]), available > 2);
+    }
+}
+
+#[test]
+fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
+    use crate::flow::mana::{Obligation, PaymentQuery, SourceReservation};
+
+    let mut game = payment_game(
+        372,
+        [
+            ("Forest", 38),
+            ("Gemstone Mine", 1),
+            ("Urborg, Tomb of Yawgmoth", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let mine = put(&mut game, "Gemstone Mine");
+    game.state.change_counters(mine, CounterKind::Mining, 1);
+    let urborg = put(&mut game, "Urborg, Tomb of Yawgmoth");
+    assert!(game.tap_permanent(urborg, false));
+    let reservations = [Some(SourceReservation::owed(mine, false, true)), None];
+    let model = game.payment_model(PAYER, None);
+    assert!(model.coupled.is_none());
+    let payable = |cost| {
+        model.payable(PaymentQuery {
+            reservations,
+            ..PaymentQuery::new(&Mana::default(), &[Obligation::mana(ManaCost::parse(cost))])
+        })
+    };
+    assert!(payable("B"));
+    assert!(!payable("G"));
+
+    let forest = put(&mut game, "Forest");
+    let model = game.payment_model(PAYER, None);
+    let index = model
+        .sources
+        .iter()
+        .position(|s| s.permanent == forest)
+        .unwrap();
+    let pool = Mana::default();
+    let cost = [Obligation::mana(ManaCost::parse("1R"))];
+    let query = PaymentQuery::new(&pool, &cost).activating(index, 0);
+    assert!(model.payable(query.clone()));
+    assert!(!model.payable(PaymentQuery {
+        reservations,
+        ..query
+    }));
+}

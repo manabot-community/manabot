@@ -146,8 +146,10 @@ pub(super) fn last_counter_sacrifice(suffix: &[Effect]) -> Option<CounterKind> {
         && matches!(
             then.as_slice(),
             [Effect::Sacrifice {
+                who: PlayerSelector::You,
                 what: ObjectSelector::This,
-                ..
+                optional: false,
+                exploit: false,
             }]
         ))
     .then_some(*kind)
@@ -2515,6 +2517,10 @@ impl PaymentModel<'_> {
                     .filter(|cost| cost.kind == kind)
                 {
                     cost.available -= amount;
+                    if ability.facts.counter_tap && cost.available == i32::from(cost.amount) {
+                        ability.source_departure = Some(How::Sacrificed);
+                        return !source.owed;
+                    }
                     return i32::from(cost.amount) <= cost.available;
                 }
             }
@@ -3659,6 +3665,18 @@ impl PaymentModel<'_> {
                             && CoupledPayment::net_shortfall(&self.sources, query.pool, cost)
                         {
                             return Some(false);
+                        }
+                    }
+                    // The index can exclude a tap, but a reservation may remove
+                    // only the mining ability and leave a granted Swamp tap.
+                    for reservation in query.reservations.into_iter().flatten() {
+                        if !reservation.taps()
+                            && self.sources.iter().any(|source| {
+                                source.permanent == reservation.permanent()
+                                    && source.abilities.iter().any(|a| a.facts.counter_tap)
+                            })
+                        {
+                            return None;
                         }
                     }
                     let [first, second] = query
@@ -5467,6 +5485,7 @@ impl Game {
                     tap_source
                         && ability.add_counters().is_none()
                         && ability.mana_cost.mana_value == 0
+                        && ability.mana_cost.x == 0
                         && ability.costs.len() == 2
                         && kind.keyword().is_none()
                         && last_counter_sacrifice(suffix) == Some(kind)
