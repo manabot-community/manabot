@@ -251,7 +251,7 @@
           "label": "Cast Man-o'-War"
         }
       ],
-      "digest": "c45944effcafbace0311baa7bf3d6ff268890e6871fde8a773612a5a1be09086",
+      "digest": "c397648241aca462fdf26a9144ee3abfa176959bdbe95408071f7eeeeb4a7857",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.choose_target",
@@ -1489,7 +1489,7 @@
           "label": "Pass priority"
         }
       ],
-      "digest": "38e23f98103a89574820b5655e674d64037917231212186440fd6b8b6ec59f6e",
+      "digest": "c1ccbe3962f172e1a4dff316b275185503929801bfb6d52e737b81317b3c7f91",
       "frame": {
         "protocol": 1,
         "match_id": "navigation.learn",

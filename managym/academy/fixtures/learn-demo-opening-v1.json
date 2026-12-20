@@ -63,7 +63,7 @@
     {
       "offer_id": 1,
       "label": "Pass priority",
-      "before_digest": "8dbc5c233513246e1fcad6eec6d12e7478f0eb52a19935509b40cdcab5342a07"
+      "before_digest": "679986b81e0085c6a041bf1ba81af25ed7cc58078277c07d35bc4243b2746806"
     },
     {
       "offer_id": 1,
@@ -173,22 +173,22 @@
     {
       "offer_id": 2,
       "label": "Pass priority",
-      "before_digest": "4d082caaa682d5dd702d7aa943833a4011e74d0e18c61ad3bd7ac6e494f688ac"
+      "before_digest": "c3ed66fa13a9082b4b24d802fcbd6afd63654b341c660e931992aa7ddd9ace9b"
     },
     {
       "offer_id": 2,
       "label": "Pass priority",
-      "before_digest": "dac5165f64295d6fc64e91281fb43ea3bb044fb5b1e1270eb1936b6532644540"
+      "before_digest": "58cda3203ab2a06c4b11874cf7293bf2155b280ea2875f90510511add2d3e9b6"
     },
     {
       "offer_id": 2,
       "label": "Pass priority",
-      "before_digest": "cca7bcc81399c7cf5d9400ad7f38125b80a5ad366fc136711bde4e8f388ce0eb"
+      "before_digest": "b9b47f421bb367ac80673ae637c6752889b3439514183322fd5bb477260d7e25"
     },
     {
       "offer_id": 2,
       "label": "Pass priority",
-      "before_digest": "9e2d8eea9a06849f2a0b75ce2f7292fe1b44f0d409ea2135b8542e63f8a1291e"
+      "before_digest": "b2f3ed83f67acee9d139a1fea143f1877fb5a57adfadcd1839e9b26cdcf47a17"
     },
     {
       "offer_id": 2,
@@ -221,7 +221,7 @@
       "before_digest": "19807d2b3ee8a353dd7893b248072988539ecd74d745c6b6975a028986b2e990"
     }
   ],
-  "decision_digest": "38e23f98103a89574820b5655e674d64037917231212186440fd6b8b6ec59f6e",
+  "decision_digest": "c1ccbe3962f172e1a4dff316b275185503929801bfb6d52e737b81317b3c7f91",
   "decision_revision": 56,
   "decision_kind": "LEARN"
 }
