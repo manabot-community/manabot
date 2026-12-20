@@ -1435,3 +1435,42 @@ fn cryptic_coat_with_an_empty_library_cloaks_nothing_and_stays_unattached() {
     assert_eq!(permanent(&s, coat).attached_object(), None);
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
+
+/// Cryptic Coat rulings: a cloaked creature card turns face up by paying its
+/// mana cost, still can after losing its abilities, and the Coat stays attached.
+#[test]
+fn a_cloaked_creature_turns_face_up_for_its_mana_cost_even_without_abilities() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, permanent, permanent_named},
+        play::{cast, resolve_top},
+    };
+    for protected in [false, true] {
+        let mut s = five_color_setup(&["Cryptic Coat", "Gray Ogre", "Witness Protection"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = pin_top(&mut s, &["Gray Ogre"])[0];
+        cast(&mut s, "Cryptic Coat");
+        settle(&mut s);
+        let object = now(&s, card);
+        let id = s.game().lookup_current_permanent(object).unwrap();
+        if protected {
+            s.set_player_mana_pool(0, "2WU");
+            cast(&mut s, "Witness Protection");
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(id)));
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert!(s.game().characteristics(id).abilities_lost);
+        }
+        s.set_player_mana_pool(0, "2R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::TurnFaceUp { object: o, .. } if *o == object),
+        );
+        assert!(!s.game().state[object].is_face_down());
+        assert_eq!(s.game().state[object].name, "Gray Ogre");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        let coat = permanent_named(&s, "Cryptic Coat");
+        assert_eq!(permanent(&s, coat).attached_object(), Some(object));
+    }
+}
