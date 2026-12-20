@@ -3135,6 +3135,49 @@ mod rooms {
         assert_eq!(demons(&s), 1, "one unlock, one Demon");
     }
 
+    /// Ruling: a Room that enters with a door unlocked triggers "unlock" abilities once.
+    #[test]
+    fn starfield_vocalist_triggers_once_on_a_room_cast_as_its_right_door() {
+        let mut s = five_color_setup(&[ANNEX, "Starfield Vocalist"]);
+        s.force_permanent_on_battlefield(0, "Starfield Vocalist");
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(
+            demons(&s),
+            1,
+            "entering with Ritual Chamber unlocked is one unlock"
+        );
+        assert!(unlock_offers(&mut s).contains(&RoomDoor::Left));
+    }
+
+    /// CR 709.5g: a manifested Room is a face-down 2/2 creature and offers no door.
+    #[test]
+    fn a_manifested_room_is_a_face_down_creature_with_no_door_offers() {
+        use crate::support::{
+            inspect::{now, zone_of},
+            play::{cast, resolve_top, select_card, spend_colorless},
+        };
+        let mut s = five_color_setup(&["Dissection Tools", ANNEX]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let [room, milled] = pin_top(&mut s, &[ANNEX, "Forest"]).try_into().unwrap();
+        cast(&mut s, "Dissection Tools");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, room);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+        let object = now(&s, room);
+        assert!(s.game().state[object].is_face_down());
+        let id = s.game().lookup_current_permanent(object).unwrap();
+        let view = s.game().characteristics(id);
+        assert!(view.types.is_creature());
+        assert!(!view.types.is_enchantment());
+        assert_eq!((view.power, view.toughness), (4, 4));
+        assert!(unlock_offers(&mut s).is_empty());
+    }
+
     /// Ruling: a copy of a Room spell keeps the cast door and ignores the other.
     #[test]
     fn a_copy_of_a_room_spell_keeps_the_cast_door() {
