@@ -5316,6 +5316,7 @@ fn subtype_word(category: crate::state::subtype::SubtypeCategory) -> &'static st
     use crate::state::subtype::SubtypeCategory::*;
     match category {
         Artifact => "artifact",
+        Battle => "battle",
         Creature => "creature",
         Enchantment => "enchantment",
         Land => "land",

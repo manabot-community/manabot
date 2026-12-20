@@ -27,6 +27,8 @@
 )]
 pub enum SubtypeCategory {
     Artifact,
+    /// Battle types (CR 310.2): Siege.
+    Battle,
     Creature,
     Enchantment,
     Land,
@@ -34,7 +36,7 @@ pub enum SubtypeCategory {
     Spell,
 }
 
-use SubtypeCategory::{Artifact, Creature, Enchantment, Land, Planeswalker, Spell};
+use SubtypeCategory::{Artifact, Battle, Creature, Enchantment, Land, Planeswalker, Spell};
 
 /// Sorted by name for binary search; `subtype_table_is_sorted` checks it.
 pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
@@ -392,6 +394,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Sheep", Creature),
     ("Shi'ar", Creature),
     ("Shrine", Enchantment),
+    ("Siege", Battle),
     ("Siren", Creature),
     ("Skeleton", Creature),
     ("Skrull", Creature),
@@ -522,8 +525,8 @@ pub(crate) fn subtype_index(subtype: &str) -> Option<usize> {
 
 /// Whether `subtype` is on the list of a card type the object has
 /// (CR 205.3d): kindred uses creature types (CR 205.3m), and instants and
-/// sorceries share spell types (CR 205.3k). Planeswalker and battle types are
-/// not in the table, so nothing corresponds to them.
+/// sorceries share spell types (CR 205.3k). Planeswalker types are not in the
+/// table, so nothing corresponds to them.
 pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -> bool {
     use crate::card::CardType as T;
     let wanted = match card_type {
@@ -532,7 +535,8 @@ pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -
         T::Artifact => Artifact,
         T::Enchantment => Enchantment,
         T::Instant | T::Sorcery => Spell,
-        T::Planeswalker | T::Battle | T::Conspiracy => return false,
+        T::Battle => Battle,
+        T::Planeswalker | T::Conspiracy => return false,
     };
     subtype_category(subtype) == Some(wanted)
 }

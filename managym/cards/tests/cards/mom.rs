@@ -1117,3 +1117,91 @@ fn rampaging_raptor_blocked_does_not_damage_the_planeswalker() {
     assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
     s.assert_life(1, 20);
 }
+
+mod invasion_of_gobakhan {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::counters_of,
+        play::{choose, enter_and_settle, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::AttackTarget, permanent::CounterKind},
+    };
+
+    const SIEGE: &str = "Invasion of Gobakhan";
+    const ARRAY: &str = "Lightshield Array";
+
+    /// CR 310.4b: the Siege enters with its printed defense as counters.
+    #[test]
+    fn enters_with_three_defense_counters() {
+        let mut s = combat_priority_setup(&[SIEGE]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let siege = s.game().state.permanent_of(siege_object).unwrap();
+        assert_eq!(counters_of(&s, siege, CounterKind::Defense), 3);
+    }
+
+    /// CR 310.8a, 506.3d: its controller attacks it; the protector is the
+    /// defending player. Combat damage removes defense counters (CR 120.3h).
+    #[test]
+    fn combat_damage_removes_defense_counters() {
+        let mut s = combat_priority_setup(&[SIEGE, "Gray Ogre"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let siege = s.game().state.permanent_of(siege_object).unwrap();
+        let bears = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, bears);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == bears && *o == siege_object)
+        });
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(counters_of(&s, siege, CounterKind::Defense), 1);
+    }
+
+    /// A defeated Siege (CR 310.11b): exiled, then offered cast transformed.
+    fn defeated_siege_offer() -> crate::support::game::Scenario {
+        let mut s = combat_priority_setup(&[SIEGE, "Serra Angel"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
+        clear_summoning_sickness(&mut s, angel);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(&mut s, |a| {
+            matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == angel && *o == siege_object)
+        });
+        settle(&mut s);
+        for _ in 0..8 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        s
+    }
+
+    /// CR 310.11b, 704.5v: the last counter's trigger exiles the Siege and
+    /// the controller may cast it transformed without paying; it enters as
+    /// Lightshield Array.
+    #[test]
+    fn defeat_casts_the_back_face_free() {
+        let mut s = defeated_siege_offer();
+        choose(&mut s, |a| {
+            matches!(a, Action::CastSpell { profile: managym::state::card::SpellProfile::BackFace, .. })
+        });
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, ARRAY).len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, SIEGE).len(), 0);
+    }
+
+    /// Declining the cast leaves the Siege exiled.
+    #[test]
+    fn declined_defeat_cast_stays_exiled() {
+        let mut s = defeated_siege_offer();
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, ARRAY).len(), 0);
+        assert_eq!(s.battlefield_permanents_named(0, SIEGE).len(), 0);
+    }
+}

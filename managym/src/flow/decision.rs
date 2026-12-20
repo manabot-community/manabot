@@ -6554,6 +6554,10 @@ impl Game {
         for object in objects {
             let definition = &self.state[object];
             let profiles = if offer.transformed {
+                // A modal back is cast as itself, never transformed (CR 712.8b).
+                if definition.modal_back {
+                    continue;
+                }
                 vec![SpellProfile::BackFace]
             } else {
                 definition.spell_profiles().collect()
