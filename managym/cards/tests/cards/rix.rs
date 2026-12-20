@@ -929,3 +929,40 @@ fn reckless_rage_deals_damage_to_both_targets() {
     let hurt = s.game().state.permanents[mine].as_ref().unwrap();
     assert_eq!(hurt.damage, 2);
 }
+
+/// Reckless Rage cannot be cast without both a creature you control and a
+/// creature you don't control, and if one target becomes illegal the other
+/// is still dealt damage.
+#[test]
+fn reckless_rage_needs_both_targets_and_resolves_for_the_legal_one() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{can_cast, card_of, find_owned_card},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    for side in [0usize, 1] {
+        let mut s = five_color_setup(&["Reckless Rage", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(side, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let rage = find_owned_card(&s, 0, "Reckless Rage");
+        assert!(!can_cast(&s, rage), "one side alone is not enough");
+    }
+
+    let mut s = five_color_setup(&["Reckless Rage", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Reckless Rage");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    let my_card = card_of(&s, mine);
+    move_card(&mut s, my_card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[foe].is_none(),
+        "the legal target still takes 4"
+    );
+}

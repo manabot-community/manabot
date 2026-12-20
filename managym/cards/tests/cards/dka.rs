@@ -638,3 +638,47 @@ fn thought_scour_mills_the_target_then_draws() {
         assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
     }
 }
+
+/// Thought Scour does nothing when its target player is illegal on
+/// resolution, and a self-target mills before the draw.
+#[test]
+fn thought_scour_fizzles_and_orders_mill_before_draw() {
+    use crate::support::game::{five_color_setup, player_effect, protection, shorten_library};
+    use crate::support::play::{cast, resolve_top, settle};
+    use managym::state::{
+        card::SourceQuality,
+        effect::EffectDuration,
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Thought Scour"]);
+    cast(&mut s, "Thought Scour");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    player_effect(
+        &mut s,
+        1,
+        protection(SourceQuality::Everything),
+        EffectDuration::EndOfTurn,
+    );
+    let (lib0, lib1) = (
+        s.zone_size(0, ZoneType::Library),
+        s.zone_size(1, ZoneType::Library),
+    );
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), lib1);
+    assert_eq!(s.zone_size(0, ZoneType::Library), lib0, "no draw");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+
+    let mut s = five_color_setup(&["Thought Scour"]);
+    cast(&mut s, "Thought Scour");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    shorten_library(&mut s, 0, 1);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        0,
+        "the card was milled before the draw"
+    );
+}

@@ -1299,3 +1299,62 @@ mod kiki_jiki_mirror_breaker {
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
     }
 }
+
+/// The draw-and-return ability can answer the look ability, and if the Top
+/// has left the battlefield by then the card is drawn and the Top stays put.
+#[test]
+fn senseis_divining_top_second_ability_in_response_and_after_leaving() {
+    use crate::support::{
+        game::move_card,
+        inspect::{hand, library_top},
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Gray Ogre"]);
+    let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+    let top_card = card_of(&s, top);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mut left = s.clone();
+
+    activate(&mut s, top, 0);
+    spend_colorless(&mut s);
+    activate(&mut s, top, 1);
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "drew in response");
+    assert_eq!(
+        s.game().state[library_top(&s, 0)].name,
+        "Sensei's Divining Top"
+    );
+
+    activate(&mut left, top, 1);
+    move_card(&mut left, top_card, ZoneType::Graveyard);
+    let before = hand(&left, 0).len();
+    resolve_top(&mut left);
+    settle(&mut left);
+    assert_eq!(hand(&left, 0).len(), before + 1, "still draws");
+    assert_eq!(zone_of(&left, top_card), Some(ZoneType::Graveyard));
+}
+
+/// Hullbreacher replaces the Top's draw with a Treasure for its controller,
+/// but the rest of the ability still puts the Top on top of the library.
+#[test]
+fn senseis_divining_top_still_goes_on_top_when_hullbreacher_replaces_the_draw() {
+    use crate::support::{
+        inspect::{hand, library_top},
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Hullbreacher"]);
+    let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+    s.force_permanent_on_battlefield(1, "Hullbreacher");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = hand(&s, 0).len();
+    activate(&mut s, top, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before, "the draw was replaced");
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
+    assert_eq!(
+        s.game().state[library_top(&s, 0)].name,
+        "Sensei's Divining Top"
+    );
+}

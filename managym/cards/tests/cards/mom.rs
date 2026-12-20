@@ -1167,3 +1167,44 @@ fn breach_the_multiverse_steals_one_from_each_graveyard_and_makes_your_creatures
     assert!(!s.game().characteristics(ajani).has_subtype("Phyrexian"));
     assert!(!s.game().characteristics(enemy).has_subtype("Phyrexian"));
 }
+
+/// Breach the Multiverse may take a card that was just milled, and a creature
+/// that stops being a creature stops being a Phyrexian.
+#[test]
+fn breach_the_multiverse_takes_milled_cards_and_phyrexian_follows_creature_status() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, pin_top, plant_in_graveyard},
+        play::{
+            animate_land, cast_card, pass_until, pay_rest, resolve_everything, resolve_top,
+            select_card, spend_colorless,
+        },
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&[
+        "Breach the Multiverse",
+        "Savannah Lions",
+        "Ajani Resolute",
+        "Mishra's Factory",
+    ]);
+    let factory = s.force_permanent_on_battlefield(0, "Mishra's Factory");
+    crate::support::game::clear_summoning_sickness(&mut s, factory);
+    animate_land(&mut s, factory, 0, "1");
+    let lions = pin_top(&mut s, &["Savannah Lions"])[0];
+    let ajani = plant_in_graveyard(&mut s, 1, "Ajani Resolute");
+    let spell = force_new_card_in_hand(&mut s, 0, "Breach the Multiverse");
+    s.set_player_mana_pool(0, "20WWWWWWUUUUUUBBBBBBRRRRRRGGGGGG");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    let _ = (lions, ajani, select_card);
+    resolve_everything(&mut s);
+    assert!(!s
+        .battlefield_permanents_named(0, "Savannah Lions")
+        .is_empty());
+    assert!(s.game().characteristics(factory).has_subtype("Phyrexian"));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s.game().characteristics(factory).is_creature());
+    assert!(!s.game().characteristics(factory).has_subtype("Phyrexian"));
+}

@@ -5920,3 +5920,47 @@ fn birthing_ritual_puts_a_creature_up_to_one_more_than_the_sacrificed_value() {
     assert_eq!(zone_of(&s, cub), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
 }
+
+/// Birthing Ritual's trigger needs a creature as the end step begins, and its
+/// resolution does nothing if that creature is gone; X in a revealed card's
+/// cost is 0 for the mana value limit.
+#[test]
+fn birthing_ritual_needs_a_creature_to_trigger_and_to_resolve_and_counts_x_as_zero() {
+    use crate::support::play::select_card;
+
+    // No creature at the beginning of the end step: nothing triggers.
+    let mut s = five_color_unfunded_setup(&["Birthing Ritual", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(crate::support::inspect::stack_text(&s).is_empty());
+
+    // The creature leaves with the trigger on the stack: it resolves to nothing.
+    let mut s = five_color_unfunded_setup(&["Birthing Ritual", "Savannah Lions", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let cub = pin_top(&mut s, &["Bear Cub"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    move_card(&mut s, lions, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cub), Some(ZoneType::Library));
+
+    // A revealed X creature has mana value 0, within the limit of 1.
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Ritual", "Walking Ballista", "Savannah Lions"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let sacrificed = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let sacrificed = card_of(&s, sacrificed);
+    let ballista = pin_top(&mut s, &["Walking Ballista"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, sacrificed);
+    select_card(&mut s, ballista);
+    settle(&mut s);
+    assert_ne!(
+        zone_of(&s, ballista),
+        Some(ZoneType::Library),
+        "entered, then died as a 0/0"
+    );
+}

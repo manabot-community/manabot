@@ -2334,3 +2334,70 @@ fn land_object(
 ) -> managym::state::game_object::ObjectId {
     s.game().state.permanents[land].as_ref().unwrap().object
 }
+
+/// A permanent you control but don't own goes to its owner's hand and does
+/// not count toward the draw.
+#[test]
+fn paradoxical_outcome_does_not_count_a_permanent_you_do_not_own() {
+    use crate::support::play::{cast, resolve_top};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let stolen = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Paradoxical Outcome");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(stolen)));
+    spend_colorless(&mut s);
+    // The scenario seam models a completed control-change effect in response.
+    let stolen_object = s.game().state.permanents[stolen].as_ref().unwrap().object;
+    s.game_mut().state[stolen_object].owner = PlayerId(1);
+    let (mine_hand, theirs_hand) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(1, ZoneType::Hand),
+    );
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        mine_hand + 2,
+        "one returned, one drawn"
+    );
+    assert_eq!(
+        s.zone_size(1, ZoneType::Hand),
+        theirs_hand + 1,
+        "owner gets the stolen card"
+    );
+}
+
+/// A melded permanent returns as both of its cards and draws one per card.
+#[test]
+#[ignore = "3b46735acbe2: draw count reads Moved objects, so a melded permanent counts once, not per component card"]
+fn paradoxical_outcome_draws_for_each_card_of_a_melded_permanent() {
+    use crate::support::{
+        cards::meld_chittering_host,
+        play::{cast, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Graf Rats", "Midnight Scavengers"]);
+    let (host, _) = meld_chittering_host(&mut s, 0);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Paradoxical Outcome");
+    s.set_player_mana_pool(0, "20WWWWWWUUUUUUBBBBBBRRRRRRGGGGGG");
+    crate::support::play::cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(host)));
+    spend_colorless(&mut s);
+    let before = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 4,
+        "two cards returned, two drawn"
+    );
+}

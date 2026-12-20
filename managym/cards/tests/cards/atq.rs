@@ -426,3 +426,52 @@ fn transmute_artifact_pays_the_difference_or_sends_the_artifact_to_the_graveyard
         Some(ZoneType::Graveyard)
     );
 }
+
+/// The sacrifice is an effect of the resolving spell, only one artifact is
+/// sacrificed, and the artifact put onto the battlefield is not cast.
+#[test]
+fn transmute_artifact_sacrifice_is_an_effect_of_one_artifact_and_nothing_is_cast() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::library_card,
+        play::{cast_card, pass_until, pay_rest, resolve_top, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::event::GameEvent};
+
+    let mut s = five_color_setup(&["Transmute Artifact", "Candelabra of Tawnos", "The Rack"]);
+    let first = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let second = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let (first, second) = (card_of(&s, first), card_of(&s, second));
+    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert_eq!(
+        zone_of(&s, first),
+        Some(ZoneType::Battlefield),
+        "not a cost"
+    );
+    assert_eq!(
+        zone_of(&s, second),
+        Some(ZoneType::Battlefield),
+        "not a cost"
+    );
+    resolve_top(&mut s);
+    select_card(&mut s, first);
+    let found = library_card(&s, 0, "The Rack");
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    assert_eq!(
+        zone_of(&s, second),
+        Some(ZoneType::Battlefield),
+        "only one sacrificed"
+    );
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Battlefield));
+    let casts = s
+        .drain_events()
+        .into_iter()
+        .filter(|e| matches!(e, GameEvent::SpellCast { .. }))
+        .count();
+    assert_eq!(casts, 1, "only Transmute Artifact itself was cast");
+}

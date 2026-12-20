@@ -528,3 +528,17 @@ fn demonic_consultation_exiles_six_unrevealed_then_reveals_to_the_named_card() {
     assert_eq!(miss.zone_size(0, Library), 0);
     assert_eq!(hand(&miss, 0).len(), 0);
 }
+
+/// Only names of cards that exist are offered.
+#[test]
+fn demonic_consultation_offers_only_names_of_real_cards() {
+    use crate::support::play::{choose_entry_value, resolve_top};
+
+    let mut s = five_color_setup(&["Demonic Consultation"]);
+    cast(&mut s, "Demonic Consultation");
+    resolve_top(&mut s);
+    let bogus = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        choose_entry_value(&mut s, "Zzz Not A Card")
+    }));
+    assert!(bogus.is_err(), "a nonexistent name is not an option");
+}
