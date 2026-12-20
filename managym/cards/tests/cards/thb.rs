@@ -1140,6 +1140,57 @@ mod the_akroan_war {
         );
     }
 
+    /// Removing lore counters triggers nothing; the chapter fires again when
+    /// the counter returns (CR 714.2c).
+    #[test]
+    fn removing_lore_counters_triggers_nothing_and_a_chapter_fires_again() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        set_counters(&mut s, war, CounterKind::Lore, 0);
+        settle(&mut s);
+        assert!(
+            s.game().state.stack_objects.is_empty(),
+            "removal triggers nothing"
+        );
+        let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(second)));
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[second]
+                .as_ref()
+                .unwrap()
+                .controller,
+            PlayerId(0),
+            "chapter I triggered again"
+        );
+    }
+
+    /// If the Saga leaves before chapter I resolves, nothing is stolen.
+    #[test]
+    fn chapter_one_steals_nothing_when_the_saga_has_left() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let war_card = card_of(&s, war);
+        crate::support::game::move_card(
+            &mut s,
+            war_card,
+            managym::state::zone::ZoneType::Graveyard,
+        );
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[ogre].as_ref().unwrap().controller,
+            PlayerId(1)
+        );
+    }
+
     #[test]
     fn chapter_three_has_each_tapped_creature_deal_its_power_to_itself() {
         let mut s = five_color_setup(&[
@@ -1308,6 +1359,29 @@ mod kiora_bests_the_sea_god {
             "frozen through the untap step"
         );
         assert!(!tapped(&s, plains), "the land untaps");
+    }
+
+    /// Already-tapped permanents don't untap next turn; the freeze outlives
+    /// the Saga; later arrivals untap as normal.
+    #[test]
+    fn chapter_two_freeze_rulings() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Kiora Bests the Sea God", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        tap(&mut s, ogre);
+        reach_chapter(&mut s, saga, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        let saga_card = crate::support::inspect::card_of(&s, saga);
+        crate::support::game::move_card(
+            &mut s,
+            saga_card,
+            managym::state::zone::ZoneType::Graveyard,
+        );
+        let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert!(tapped(&s, ogre), "already tapped, so it doesn't untap");
+        assert!(!tapped(&s, late), "later arrivals untap as normal");
     }
 
     /// Chapter III steals any permanent and untaps it.
