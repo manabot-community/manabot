@@ -247,12 +247,8 @@
             {
               "effect": "May",
               "effects": [
-                {
-                  "effect": "Move",
-                  "what": "This",
-                  "to": "Battlefield",
-                  "attach_to": {"Permanent": "Triggering"}
-                }
+                {"effect": "Move", "what": "This", "to": "Battlefield"},
+                {"effect": "Attach", "attachment": "Moved", "what": "Triggering"}
               ]
             }
           ]

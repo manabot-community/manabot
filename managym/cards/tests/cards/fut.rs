@@ -1278,6 +1278,23 @@ mod sword_of_the_meek {
         }
     }
 
+    /// CR 701.3a / Sword of the Meek ruling: if the 1/1 is gone before the
+    /// trigger resolves, the Sword still returns, unattached.
+    #[test]
+    fn the_sword_returns_unattached_when_the_one_one_leaves_first() {
+        let mut s = five_color_setup(&["Sword of the Meek", "Llanowar Elves"]);
+        let sword = plant_in_graveyard(&mut s, 0, "Sword of the Meek");
+        crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let elves = s.battlefield_permanents_named(0, "Llanowar Elves")[0];
+        let object = s.game().permanent_object(elves).expect("elves object");
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        settle_answering_may(&mut s, true);
+        let sword = permanent_of(&s, crate::support::inspect::now(&s, sword))
+            .expect("sword returned to the battlefield");
+        assert_eq!(permanent(&s, sword).attached_object(), None);
+    }
+
     /// Only a 1/1 qualifies, and only from the graveyard.
     #[test]
     fn other_creatures_and_a_sword_on_the_battlefield_do_not_trigger() {
