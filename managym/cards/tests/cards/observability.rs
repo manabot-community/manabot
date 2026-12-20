@@ -2959,6 +2959,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "blb",
             "offspring_requires_payment_and_the_ability_on_entry",
         ),
+        AdditionalCost::Casualty { .. } => witnessed(
+            "AdditionalCost::Casualty",
+            Seen::Actions("the cast offers the casualty sacrifice as a yes-or-no choice that never marks the spell kicked; paying it puts a copy trigger on the stack"),
+            "Ob Nixilis, the Adversary",
+            "snc",
+            "ob_nixilis_casualty_triggers_only_when_paid_and_never_kicks",
+        ),
     }
 }
 
@@ -3295,6 +3302,10 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Multikicker(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Squad(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::default())),
+        AdditionalCost::Casualty {
+            cost: PaymentCost::Mana(ManaCost::default()),
+            exceptions: Vec::new(),
+        },
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
             PaymentCost::Mana(ManaCost::parse("{3}")),

@@ -253,26 +253,10 @@
     "subtypes": ["Nixilis"],
     "loyalty": 3,
     "additional_costs": [
-      {"Optional": {"cost": "SacrificePowerX", "predicate": {"card_type": "Creature"}}}
-    ],
-    "abilities": [
       {
-        "Triggered": {
-          "condition": "YouCastThis",
-          "program": [
-            {
-              "effect": "If",
-              "condition": "Kicked",
-              "then": [
-                {
-                  "effect": "CopySpell",
-                  "what": "Triggering",
-                  "exceptions": ["Nonlegendary", {"SetLoyalty": "X"}],
-                  "targets": "Keep"
-                }
-              ]
-            }
-          ]
+        "Casualty": {
+          "cost": {"cost": "SacrificePowerX", "predicate": {"card_type": "Creature"}},
+          "exceptions": ["Nonlegendary", {"SetLoyalty": "X"}]
         }
       }
     ],

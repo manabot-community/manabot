@@ -1204,6 +1204,52 @@ fn ob_nixilis_declined_casualty_makes_one_legendary_walker() {
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
 }
 
+/// CR 702.153a: casualty triggers only when its cost was paid, so declining
+/// leaves the spell alone on the stack (no phantom trigger), and paying leaves
+/// the cast unkicked: casualty is not kicker (CR 702.33).
+#[test]
+fn ob_nixilis_casualty_triggers_only_when_paid_and_never_kicks() {
+    for paid in [false, true] {
+        let mut s = five_color_setup(&["Ob Nixilis, the Adversary", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        cast_ob_nixilis(&mut s, paid.then_some(6));
+        let stack = &s.game().state.stack_objects;
+        assert_eq!(stack.len(), if paid { 2 } else { 1 });
+        assert!(stack.iter().all(|object| !object.kicked()));
+    }
+}
+
+/// CR 702.153a, 707.10: the copy is not cast, so it never triggers casualty
+/// again; one payment makes exactly one copy.
+#[test]
+fn ob_nixilis_casualty_copy_does_not_copy_itself() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, Some(4));
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "original and copy");
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "no copy of the copy");
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [3, 4]);
+}
+
+/// CR 702.153a: a creature with power below zero is below every X, so it
+/// cannot be sacrificed and casualty is not offered.
+#[test]
+fn ob_nixilis_casualty_is_not_offered_for_a_negative_power_creature() {
+    use crate::support::play::cast_owned;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[OB_NIXILIS, "Wall of Stone"]);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+    crate::support::game::set_counters(&mut s, wall, CounterKind::MinusOneMinusOne, 1);
+    s.set_player_mana_pool(0, "1BR");
+    cast_owned(&mut s, OB_NIXILIS);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Wall of Stone").len(), 1);
+}
+
 /// X may be less than the sacrificed creature's power (CR 702.153a), down to
 /// zero: a zero-loyalty copy dies to state-based actions.
 #[test]

@@ -665,6 +665,9 @@ impl Game {
                         AdditionalCost::Offspring(cost) => {
                             Some(format!("Offspring {}", payment_description(cost)))
                         }
+                        AdditionalCost::Casualty { cost, .. } => {
+                            Some(format!("Casualty: {}", payment_description(cost)))
+                        }
                     },
                 },
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
