@@ -1,0 +1,147 @@
+<h1>Card &amp; Concept Review — Cube Staples 21 (Enchantments &amp; Continuous Effects, Part 1)</h1>
+
+<p><strong>Area &amp; setup:</strong> Managym rules engine, card catalog, Oracle rulings ledgers, and cross-consumer projections (<code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, Academy) on a two-seat duel setup (local <code>mini-heart</code> checkout serving human play in Academy and neural/heuristic agents via the Python extension) for 18 cube-staple enchantments and four shared engine primitives.</p>
+
+<h2>Domain vs. code concepts</h2>
+
+<table>
+  <thead>
+    <tr>
+      <th>CR domain concept</th>
+      <th>Code representation</th>
+      <th>Alignment</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>CR 726.1 — The monarch designation</strong> ("if you're the monarch")</td>
+      <td><code>Condition::Monarch { who }</code> (on <code>main</code>, used by <code>frc.json</code>) <strong>and</strong> <code>Condition::IsMonarch { who }</code> (added in this branch, used by <code>cmr.json</code> &amp; <code>woc.json</code>)</td>
+      <td><strong>Mismatch (split vocabulary):</strong> two identical variants for one CR concept; <code>IsMonarch</code> was also inserted mid-enum rather than unified into <code>Monarch</code>. Meanwhile, <code>set_monarch</code>'s <code>speed_and_step</code> bump belongs on <code>Condition::Monarch</code> in <code>layers.rs</code>.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 106.7 / 608.2h — Producible mana of a paid permanent</strong> ("could produce", read before departure)</td>
+      <td><code>ManaTypeSource::PaidCouldProduce(How)</code> + <code>PaymentReceipt::producible_mana</code>; <code>statics.rs::finalize_characteristics</code></td>
+      <td><strong>Mismatch (split owner &amp; consumer corruption):</strong> <code>finalize_characteristics</code> skips only <code>ability.mana_exile().is_none()</code>, so <code>game.characteristics(squandered_resources)</code> evaluates <code>PaidCouldProduce</code> against an empty <code>EffectFrame</code> and overwrites the battlefield ability to <code>AddMana(0)</code> for <code>Observation</code>, <code>PolicyInput</code>, <code>text_observation</code>, and Academy. In addition, <code>PaidCouldProduce(How)</code> ignores its <code>How</code> parameter in <code>ability_description.rs</code> and <code>mana.rs</code>, discards <code>activation.chosen</code> when <code>exile</code> is absent, and leaves 0-mana <code>Mana::default()</code> entries in the payment supply scan.</td>
+    </tr>
+    <tr>
+      <td><strong>CR 303.4 / 603.2i — Enchanted permanent &amp; optional once-each-turn copy</strong> (Calix, Guided by Fate)</td>
+      <td><code>CardPredicate::enchanted</code> (clean) + <code>mat.json</code> bare <code>MayOnceEachTurn</code> without a controls guard</td>
+      <td><strong>Mismatch (spurious offer &amp; cap burn):</strong> <code>CardPredicate::enchanted</code> aligns cleanly with <code>equipped</code>/<code>modified</code>, but <code>mat.json</code> omits <code>If(Controls(nonlegendary enchantment))</code> around <code>MayOnceEachTurn</code>. When no nonlegendary enchantment exists, Calix prompts <code>PayOrNot</code> and accepting burns the once-each-turn cap while creating 0 tokens (even though <code>triggers.rs::is_once_on_use</code> already supports <code>If -&gt; MayOnceEachTurn</code>).</td>
+    </tr>
+    <tr>
+      <td><strong>CR 118.9 / 601.3 — Free alternative cost bounded by your lands</strong> (Fires of Invention)</td>
+      <td><code>SourceRelation::ManaValueAtMostYourLands</code> + <code>StaticAbility::PlayerHas</code> + <code>play.rs</code> non-<code>Normal</code> <code>PlayCost</code> exclusion</td>
+      <td><strong>Aligned (minor gaps):</strong> Core rule, cross-zone free cast, and permission-cost exclusion (CR 118.9a) match the CR. Variant should be appended at the end of <code>SourceRelation</code>; XMage edge cases (opponent's exiled card using your land count, X-spell free X=0 vs. paid X&gt;0, resolution-time casts blocked, next-turn cap reset) still need witnesses.</td>
+    </tr>
+    <tr>
+      <td><strong>Composing enchantments &amp; tokens</strong> (Blood Moon, Courser, Glyph Elemental, Static Prison, 3 Overlords + <code>token.everywhere</code>, Fire Nation Occupation, Up the Beanstalk, Spirited Companion, Aphemia, Bitter Reunion)</td>
+      <td>Existing AST primitives &amp; token catalog</td>
+      <td><strong>Aligned:</strong> Zero new engine verbs; <code>token.everywhere</code> matches the <code>iko.indatha_triome</code> multi-subtype land idiom; all 18 Oracle IDs match the assignment (<code>coverage.py report --batch</code> 18/18 ready, <code>rulings_census.py</code> 0 missing across 14 sets, <code>judge_qa_census.py check</code> 0 missing, <code>public_api.py check</code> green). Minor test gap: <code>Static Prison</code> LTB-before-ETB witness omits asserting the controller still gains <code>{E}{E}</code>.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>Review targets (recorded for next pass)</h2>
+
+<p>No prior <code>## Review targets</code> existed in <code>plan.md</code> (decision pass 1). Six concrete targets are recorded in <code>.lf/scratch/plan.md</code> for the next <code>implement</code> pass:</p>
+<ol>
+  <li><strong>Delete duplicate <code>Condition::IsMonarch</code></strong> and unify all Courts onto <code>Condition::Monarch { who }</code> (preserving <code>set_monarch</code>'s revision bump and moving <code>Condition::Monarch</code> to <code>self.state.speed = true</code> in <code>layers.rs</code>).</li>
+  <li><strong>Stop <code>finalize_characteristics</code> from flattening paid-dependent mana outputs to <code>{0}</code></strong> by guarding both <code>mana_exile</code> and <code>PaidCouldProduce</code> with one shared predicate on <code>ActivatedAbilityDefinition</code>, and assert battlefield projection in <code>Observation</code> / <code>PolicyInput</code> / <code>text_observation</code>.</li>
+  <li><strong>Make <code>PaidCouldProduce(How)</code> honor <code>How</code>, preserve <code>activation.chosen</code>, filter 0-mana outputs from payment supply, and test real land sacrifice</strong> (tapped <code>Forest</code> moved to graveyard, heterogeneous <code>Forest</code>+<code>Island</code> and <code>Forest</code>+<code>Dark Depths</code> rejecting <code>{G}{G}</code>, <code>Manual</code> rejecting <code>Island</code> for <code>{G}</code>, and <code>Blood Moon</code> LKI).</li>
+  <li><strong>Guard Calix's <code>MayOnceEachTurn</code> with <code>If(Controls(nonlegendary enchantment))</code></strong> in <code>mat.json</code> and test no-offer / no-cap-burn when only legendary enchantments are controlled, plus Aura copy via <code>AttachOnEntry</code>, declining first of two simultaneous triggers, equipped-only negative, and enchanted-Calix single trigger.</li>
+  <li><strong>Close missing prior-art test scenarios</strong> for <code>Fires of Invention</code> (XMage: opponent's exiled card using your land count, X-spell free X=0 vs. paid X&gt;0, <code>CastDuringResolution</code> blocked, next-turn cap reset; append <code>ManaValueAtMostYourLands</code> at end of <code>SourceRelation</code>) and <code>Static Prison</code> (assert <code>{E}{E}</code> gained when Prison leaves before ETB resolves).</li>
+  <li><strong>Finish handoff verification</strong> after fixes: rebuild extension, re-run Rust &amp; Python projection checks (<code>tests/model/test_pinned_pilot.py</code>, <code>tests/env/test_observation.py</code>, <code>tests/infra/test_card_coverage_audit.py</code>, <code>tests/academy/</code>), and run bounded foreground seeded QA across <code>Auto</code> and <code>Manual</code> payment modes.</li>
+</ol>
+
+<h2>Biggest mismatches &amp; recommendations</h2>
+
+<h3>1. Split Monarch vocabulary (<code>Condition::IsMonarch</code> vs. <code>Condition::Monarch</code>)</h3>
+
+<p>While this branch was developed, <code>Condition::Monarch { who: Actor }</code> landed on <code>main</code> (with <code>frc.json</code> and <code>resolution_tests.rs</code>). Merging <code>main</code> kept both variants side by side with identical fields and identical runtime evaluation.</p>
+
+<lf-diff path="managym/src/flow/statics.rs" lines="3278-3291">
+  <lf-note line="3286">Duplicate of line 3279 (<code>Condition::Monarch</code>). Delete <code>IsMonarch</code> and point <code>cmr.json</code> &amp; <code>woc.json</code> at <code>Monarch</code>.</lf-note>
+</lf-diff>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <p><strong>Current (split across two identical variants):</strong></p>
+    <lf-file path="managym/state/src/ability.rs" lines="1215-1226"></lf-file>
+    <lf-file path="managym/state/src/ability.rs" lines="1450-1458"></lf-file>
+  </div>
+  <div slot="after">
+    <p><strong>Recommended (one CR 726.1 variant + layer invalidation):</strong></p>
+    <pre><code>// state/src/ability.rs: keep only Condition::Monarch { who: Actor }
+// flow/layers.rs: move Condition::Monarch { .. } into self.state.speed = true
+// flow/game.rs: keep self.revisions.speed_and_step += 1 in set_monarch
+// cards/data/{cmr,woc}.json: {"if": "Monarch", "who": "You"}</code></pre>
+  </div>
+</lf-component>
+
+<h3>2. <code>finalize_characteristics</code> corrupts <code>Squandered Resources</code> for every downstream consumer</h3>
+
+<p><code>start_mana_ability</code> reads the un-finalized <code>layer_view</code>, so activating <code>Squandered Resources</code> still works. Every downstream observer — <code>decision_memory.rs</code> (<code>PolicyInput</code>), <code>observation.rs</code> (<code>Observation</code>, <code>text_observation</code>, Academy) — reads <code>game.characteristics(id)</code>, which calls <code>finalize_characteristics</code>. Because line 1910 checks only <code>ability.mana_exile().is_none()</code>, it evaluates <code>PaidCouldProduce</code> with an empty <code>EffectFrame</code> and overwrites the battlefield ability's effect to <code>AddMana(0)</code>.</p>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <p><strong>Current (<code>statics.rs</code> exempts only <code>mana_exile</code>):</strong></p>
+    <lf-file path="managym/src/flow/statics.rs" lines="1907-1921"></lf-file>
+    <lf-file path="managym/src/agent/decision_memory.rs" lines="369-384"></lf-file>
+  </div>
+  <div slot="after">
+    <p><strong>Recommended (one predicate for paid-object-dependent mana outputs):</strong></p>
+    <pre><code>// ActivatedAbilityDefinition::output_depends_on_payment(&amp;self) -&gt; bool:
+//   self.mana_exile().is_some()
+//   || matches!(
+//       self.mana_parts(),
+//       Some((Effect::AddManaOfType { of: ManaTypeSource::PaidCouldProduce(_) }, _))
+//   )
+//
+// statics.rs:
+//   if ability.mana_cost.x == 0
+//       &amp;&amp; ability.has_dynamic_mana_output()
+//       &amp;&amp; !ability.output_depends_on_payment()</code></pre>
+  </div>
+</lf-component>
+
+<h3>3. Calix offers a spurious copy choice and burns its once-each-turn cap when no nonlegendary enchantment exists</h3>
+
+<lf-component name="before-after">
+  <div slot="before">
+    <p><strong>Current (<code>mat.json</code> bare <code>MayOnceEachTurn</code>):</strong></p>
+    <lf-file path="managym/cards/data/mat.json" lines="56-75"></lf-file>
+  </div>
+  <div slot="after">
+    <p><strong>Recommended (guard with <code>If(Controls)</code>; supported by <code>triggers.rs:1780</code>):</strong></p>
+    <pre><code>"program": [
+  {
+    "effect": "If",
+    "condition": {
+      "if": "Controls",
+      "predicate": {
+        "none_of": [{"supertype": "Legendary"}],
+        "card_type": "Enchantment"
+      }
+    },
+    "then": [
+      {
+        "effect": "MayOnceEachTurn",
+        "effects": [{ "effect": "CreateTokenCopy", "of": { ... } }]
+      }
+    ]
+  }
+]</code></pre>
+  </div>
+</lf-component>
+
+<h2>Findings &amp; open questions</h2>
+
+<ul>
+  <li><strong>[This work — small]</strong> Unify <code>Condition::IsMonarch</code> into <code>Condition::Monarch</code> and wire layer invalidation on <code>Condition::Monarch</code>.</li>
+  <li><strong>[This work — small]</strong> Guard <code>PaidCouldProduce</code> in <code>statics.rs::finalize_characteristics</code> so battlefield <code>Observation</code> / <code>PolicyInput</code> / <code>text_observation</code> / Academy do not see <code>AddMana(0)</code>; add projection witness.</li>
+  <li><strong>[This work — medium]</strong> Honor <code>How</code> in <code>PaidCouldProduce(How)</code> across <code>ability_description.rs</code> and <code>mana.rs</code>, record <code>producible_mana</code> onto <code>activation.chosen</code>, filter 0-mana outputs out of payment supply, and replace <code>vis.rs</code>'s untapped-land test with real tapped-land sacrifice, heterogeneous-land coupled payment (<code>Auto</code> and <code>Manual</code>), and <code>Blood Moon</code> LKI witnesses.</li>
+  <li><strong>[This work — small]</strong> Wrap Calix's <code>MayOnceEachTurn</code> in <code>If(Controls(nonlegendary enchantment))</code> and add missing Forge/XMage scenarios in <code>mat.rs</code>.</li>
+  <li><strong>[This work — small]</strong> Append <code>SourceRelation::ManaValueAtMostYourLands</code> at the end of <code>SourceRelation</code>; add missing XMage scenarios in <code>eld.rs</code> and assert <code>{E}{E}</code> in <code>mh3.rs</code> Static Prison LTB-before-ETB test; rebuild extension and run Python projection + bounded seeded QA.</li>
+  <li><strong>[Deferred note — separate outcome if needed]</strong> <code>layers.rs::Eval::predicate_source</code> sets <code>lands_you_control: None</code> (matching <code>legendary_name_you_control: None</code>); no layer-evaluated <code>Continuous</code> static currently reads either relation.</li>
+  <li><strong>[Deferred note — CI]</strong> <code>scripts/card_tests.py</code> requires <code>cargo-nextest</code> (absent on this host; covered by CI).</li>
+</ul>
