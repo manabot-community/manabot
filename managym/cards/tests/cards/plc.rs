@@ -447,3 +447,49 @@ fn farseek_ignores_urborg_when_searching_the_library() {
     assert!(!offered.contains(&library_card(&s, 0, "Forest")));
     assert!(!offered.contains(&library_card(&s, 0, "Urborg, Tomb of Yawgmoth")));
 }
+
+/// Rulings 2021-03-19 / 2021-06-18: Urborg and Yavimaya give every land
+/// "{T}: Add {B}" / "{T}: Add {G}" as separate choices, never an additive
+/// {B}{G}. An Island that also kept its own {U} ability pays one color only.
+#[test]
+fn urborg_and_yavimaya_grant_separate_mana_choices_not_additive_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    for (yavimaya, two_lands, castable_decay) in [
+        (true, false, false),
+        (true, true, true),
+        (false, true, false),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Urborg, Tomb of Yawgmoth",
+            "Yavimaya, Cradle of Growth",
+            "Island",
+            "Plains",
+            "Abrupt Decay",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let urborg = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
+        s.game_mut().state.permanents[urborg]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        if yavimaya {
+            let y = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+            s.game_mut().state.permanents[y].as_mut().unwrap().tapped = true;
+        }
+        s.force_permanent_on_battlefield(0, "Island");
+        if two_lands {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let decay = move_to_hand(&mut s, "Abrupt Decay");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        assert_eq!(
+            castable(&mut s, decay),
+            castable_decay,
+            "yavimaya {yavimaya}, two lands {two_lands}"
+        );
+    }
+}

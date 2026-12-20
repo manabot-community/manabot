@@ -68,10 +68,11 @@ fn city_of_brass_deals_one_damage_through_the_stack_when_tapped() {
     };
     use managym::state::mana::Mana;
 
-    let mut s = five_color_unfunded_setup(&["City of Brass"]);
+    let mut s = five_color_unfunded_setup(&["City of Brass", "Lightning Bolt"]);
     s.allow_priority_floats();
     let city = s.force_permanent_on_battlefield(0, "City of Brass");
     clear_summoning_sickness(&mut s, city);
+    let bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, city, 0);
     choose_mode(&mut s, 3);
@@ -82,6 +83,16 @@ fn city_of_brass_deals_one_damage_through_the_stack_when_tapped() {
         "trigger on the stack"
     );
     s.assert_life(0, 20);
+    // Respond with the mana already produced: the Bolt resolves first.
+    crate::support::play::cast_card(&mut s, bolt);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    s.pass_priority();
+    s.pass_priority();
+    s.assert_life(1, 17);
+    s.assert_life(0, 20);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "trigger still waits");
     settle(&mut s);
     s.assert_life(0, 19);
 }
