@@ -4200,6 +4200,36 @@ fn innkeepers_talent_level_two_grants_ward_to_permanents_with_counters() {
     assert!(!has_ward(&s, marked), "no counters, no ward");
 }
 
+/// Ruling e25238aa5db5: a ward trigger already on the stack keeps working after
+/// the permanent loses its Innkeeper's Talent ward.
+#[test]
+fn innkeepers_talent_ward_trigger_still_taxes_after_the_counters_are_removed() {
+    use crate::support::{
+        game::{force_new_card_in_hand, set_counters},
+        inspect::permanent,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    let mut s = five_color_setup(&["Innkeeper's Talent", "Gray Ogre", "Lightning Bolt"]);
+    let talent = s.force_permanent_on_battlefield(0, "Innkeeper's Talent");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+    level_up(&mut s, talent, "G");
+    assert!(s.game().characteristics(ogre).ward.is_some());
+    s.advance_to_active_step(1, StepKind::Main);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    crate::support::play::cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 0);
+    assert!(s.game().characteristics(ogre).ward.is_none());
+    s.pass_priority();
+    s.pass_priority();
+    pay_or_decline(&mut s, false);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, ogre).damage, 0, "countered by the old ward");
+}
+
 /// Let the cast trigger resolve up to its "you may discard" choice.
 fn rummage_prompt(s: &mut Scenario) {
     for _ in 0..4 {
@@ -4272,6 +4302,66 @@ fn artists_talent_level_two_makes_noncreature_spells_cost_one_generic_less() {
         Some(ZoneType::Graveyard),
         "{{1}}{{U}} paid for {{2}}{{U}}"
     );
+}
+
+/// Ruling 1d9bdf34af33: when every point of damage is prevented, the extra 2
+/// from level three no longer applies.
+#[test]
+fn artists_talent_adds_nothing_when_all_the_damage_is_prevented() {
+    use crate::support::game::force_new_card_in_hand;
+    use managym::flow::turn::StepKind;
+    for protected in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Artist's Talent",
+            "Teferi's Protection",
+            "Fiery Confluence",
+        ]);
+        let talent = s.force_permanent_on_battlefield(0, "Artist's Talent");
+        level_up(&mut s, talent, "2R");
+        level_up(&mut s, talent, "2R");
+        assert_eq!(class_level(&s, talent), 3);
+        if protected {
+            s.advance_to_active_step(1, StepKind::Main);
+            let shield = force_new_card_in_hand(&mut s, 1, "Teferi's Protection");
+            s.set_player_mana_pool(1, "2W");
+            crate::support::play::cast_card(&mut s, shield);
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "2RRR");
+        cast(&mut s, "Fiery Confluence");
+        for mode in [1, 1, 1] {
+            choose_mode(&mut s, mode);
+        }
+        rummage_prompt(&mut s);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        s.assert_life(1, if protected { 20 } else { 8 });
+    }
+}
+
+/// Ruling 77e106384691: the added 2 damage comes from the original source, so a
+/// lifelink creature that bites gains life for all of it.
+#[test]
+fn artists_talent_extra_damage_is_dealt_by_the_original_source() {
+    use crate::support::{game::clear_summoning_sickness, inspect::card_of};
+    let mut s = five_color_setup(&["Artist's Talent", "Desperate Farmer", "Bite Down", "Gray Ogre"]);
+    let talent = s.force_permanent_on_battlefield(0, "Artist's Talent");
+    level_up(&mut s, talent, "2R");
+    level_up(&mut s, talent, "2R");
+    let farmer = s.force_permanent_on_battlefield(0, "Desperate Farmer");
+    clear_summoning_sickness(&mut s, farmer);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "1G");
+    cast(&mut s, "Bite Down");
+    assert!(s.choose_target(Target::Permanent(farmer)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    rummage_prompt(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    s.assert_life(0, 24);
 }
 
 /// Level 1 draws once per turn however many tokens arrive; level 2 copies a
