@@ -420,11 +420,6 @@ pub struct CardPredicate {
     /// "untapped" (CR 701.26): only permanents that are not tapped.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub untapped: bool,
-    /// "can be sacrificed" (CR 701.21a, 101.2): no restriction forbids
-    /// sacrificing this permanent. Battlefield-only; card-only matching
-    /// refuses it.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub can_be_sacrificed: bool,
     /// "That entered this turn": the exact battlefield incarnation (CR 400.7).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub entered_this_turn: bool,
@@ -621,7 +616,6 @@ impl CardPredicate {
                 attacking_you: false,
                 tapped: false,
                 untapped: false,
-                can_be_sacrificed: false,
                 entered_this_turn: false,
                 from_battlefield_this_turn: false,
                 put_into_graveyard_this_turn: false,
@@ -1075,7 +1069,6 @@ impl CardPredicate {
                 && p.designation.is_none()
                 && !p.tapped
                 && !p.untapped
-                && !p.can_be_sacrificed
                 && !p.entered_this_turn
                 && (!p.from_battlefield_this_turn || arrival == Some(GraveyardArrival::Battlefield))
                 && (!p.put_into_graveyard_this_turn || arrival.is_some())

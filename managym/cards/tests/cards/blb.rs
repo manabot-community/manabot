@@ -3881,6 +3881,35 @@ fn rottenmouth_viper_trigger_never_offers_permanents_that_cant_be_sacrificed() {
     s.assert_life(1, 20);
 }
 
+/// CR 101.2, 701.9a, 701.21a: Tamiyo, Collector of Tales stops the Viper's
+/// controller from making her controller sacrifice or discard, so nothing is
+/// offered and the four life is lost.
+#[test]
+fn rottenmouth_viper_trigger_offers_nothing_under_tamiyo_collector_of_tales() {
+    use crate::support::inspect::zone_of;
+
+    let mut s = five_color_setup(&[
+        "Rottenmouth Viper",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Tamiyo, Collector of Tales",
+    ]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(1, "Tamiyo, Collector of Tales");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(0, "5B");
+    let viper = crate::support::game::force_new_card_in_hand(&mut s, 0, "Rottenmouth Viper");
+    cast_card(&mut s, viper);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some());
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    s.assert_life(1, 16);
+}
+
 /// 2024-07-26 rulings: one simultaneous commit mixes a token sacrifice, a
 /// nontoken sacrifice and a hand discard; the fourth blight counter goes
 /// unpaid and costs 4 life. The opponent's hand stays hidden from the

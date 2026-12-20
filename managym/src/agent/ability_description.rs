@@ -2043,7 +2043,6 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
         has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
         crewed_source_this_turn,
-        can_be_sacrificed,
         equipped,
         modified,
         min_mana_value,
@@ -2055,9 +2054,6 @@ pub(crate) fn predicate_description(p: &CardPredicate, noun: &str) -> String {
     }
     if let Some(d) = designation {
         terms.push(d.name().replace('_', "-"));
-    }
-    if *can_be_sacrificed {
-        terms.push("that can be sacrificed".into());
     }
     if *untapped {
         terms.push("untapped".into());

@@ -4805,6 +4805,7 @@ impl Game {
                                 && total_mv.is_none_or(|limit| {
                                     i32::from(self.object_mana_value(object)) <= limit
                                 })
+                                && !self.selection_refused(frame, object, effects)
                         })
                         .collect()
                 };
@@ -7773,6 +7774,31 @@ impl Game {
             ObjectSelector::Attached => self.frame_attached_object(frame).filter(known),
             _ => self.select(what, frame).into_iter().next(),
         }
+    }
+
+    /// CR 101.2: a chosen permanent or card is never offered when the
+    /// selection's own `effects` would sacrifice it (CR 701.21a) or discard
+    /// it (CR 701.9a) and a restriction forbids that, so a refused choice
+    /// cannot count toward "for each one you didn't choose".
+    fn selection_refused(&self, frame: &EffectFrame, object: ObjectId, effects: &[Effect]) -> bool {
+        let names_selected =
+            |what: &ObjectSelector| *super::value::selector_base(what) == ObjectSelector::Selected;
+        effects.iter().any(|effect| match effect {
+            Effect::Simultaneously { effects } => self.selection_refused(frame, object, effects),
+            Effect::Sacrifice { what, .. } if names_selected(what) => {
+                self.state.permanent_of(object).is_some_and(|id| {
+                    !self.can_be_sacrificed(id)
+                        || self.state.permanents[id].as_ref().is_some_and(|permanent| {
+                            self.effect_sacrifice(frame, permanent).is_none()
+                        })
+                })
+            }
+            Effect::DiscardCards { what } if names_selected(what) => {
+                self.state.zones.zone_of(object) == Some(ZoneType::Hand)
+                    && self.discard_prohibited(object, DiscardCause::effect(frame))
+            }
+            _ => false,
+        })
     }
 
     fn matches_selection_predicate(

@@ -1184,7 +1184,6 @@ fn observed_predicate_atoms(
         has_dealt_damage_this_turn,
         counter_put_by_you_this_turn,
         crewed_source_this_turn,
-        can_be_sacrificed: _,
         equipped,
         modified,
         card_type: _,
