@@ -2034,20 +2034,26 @@
                   "effects": [
                     {"effect": "Sacrifice", "what": "Selected"},
                     {
-                      "effect": "SelectCards",
-                      "from": {"Zone": "Library"},
-                      "predicate": {
-                        "any_of": [
-                          {"card_type": "Creature"},
-                          {"supertype": "basic", "card_type": "Land"}
-                        ]
-                      },
-                      "max": 1,
-                      "effects": [
-                        {"effect": "Move", "what": "Selected", "to": "Hand"},
-                        "ShuffleLibrary"
-                      ],
-                      "if_declined": ["ShuffleLibrary"]
+                      "effect": "If",
+                      "condition": "Moved",
+                      "then": [
+                        {
+                          "effect": "SelectCards",
+                          "from": {"Zone": "Library"},
+                          "predicate": {
+                            "any_of": [
+                              {"card_type": "Creature"},
+                              {"supertype": "basic", "card_type": "Land"}
+                            ]
+                          },
+                          "max": 1,
+                          "effects": [
+                            {"effect": "Move", "what": "Selected", "to": "Hand"},
+                            "ShuffleLibrary"
+                          ],
+                          "if_declined": ["ShuffleLibrary"]
+                        }
+                      ]
                     }
                   ]
                 }

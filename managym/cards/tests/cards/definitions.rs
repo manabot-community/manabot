@@ -3189,6 +3189,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Tasha Yar, Out of Time",
             "Teferi, Hero of Dominaria",
             "Test of Priorities",
+            "The Eternal Wanderer",
             "The Fire Crystal",
             "Through the Breach",
             "Touch the Spirit Realm",

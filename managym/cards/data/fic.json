@@ -325,9 +325,17 @@
           "program": [
             {"effect": "Discard"},
             {
-              "effect": "DealDamage",
-              "amount": {"value": "Property", "of": "CardsThisWay", "property": "ManaValue"},
-              "what": {"Players": "EachOpponent"}
+              "effect": "If",
+              "condition": {"if": "CardsThisWayMatch"},
+              "then": [
+                {
+                  "effect": "WhenYouDo",
+                  "x": {"value": "Property", "of": "CardsThisWay", "property": "ManaValue"},
+                  "program": [
+                    {"effect": "DealDamage", "amount": "X", "what": {"Players": "EachOpponent"}}
+                  ]
+                }
+              ]
             },
             {"effect": "DrawCards", "count": 2}
           ]
@@ -451,6 +459,7 @@
                     {"tapped": true, "card_type": "Creature"}
                   ]
                 },
+                "min": 1,
                 "max": 1
               },
               "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]

@@ -504,6 +504,41 @@ mod summon_sagas {
     }
 
     #[test]
+    fn kujata_burn_is_a_reflexive_trigger_that_waits_on_the_stack_after_the_draw() {
+        // CR 603.12: "When you discard a card this way" triggers after chapter
+        // III finishes, so both draws land first and the burn can be answered.
+        let mut s =
+            five_color_setup(&["Lightning Bolt", "Summon: Kujata", "Craw Wurm", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Kujata");
+        crate::support::game::clear_hand(&mut s, 0);
+        let wurm = force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+        reach_chapter(&mut s, saga, 3);
+        resolve_top(&mut s);
+        crate::support::play::select_card(&mut s, wurm);
+        assert_eq!(hand(&s, 0).len(), 2, "discard one, draw two");
+        assert_eq!(s.life(1), 20, "the burn has not resolved yet");
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "the reflexive trigger waits for priority"
+        );
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 20 - 6);
+    }
+
+    #[test]
+    fn kujata_burn_does_not_trigger_with_an_empty_hand() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Summon: Kujata", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Summon: Kujata");
+        crate::support::game::clear_hand(&mut s, 0);
+        reach_chapter(&mut s, saga, 3);
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2, "still draws two");
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.life(1), 20);
+    }
+
+    #[test]
     fn valigarmanda_exiles_one_instant_or_sorcery_from_each_graveyard_and_casts_it_with_any_mana() {
         use crate::support::{game::plant_in_graveyard, inspect::offered_cards, play::select_card};
         let mut s = five_color_setup(&[

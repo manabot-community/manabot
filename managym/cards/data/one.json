@@ -645,7 +645,7 @@
                   {
                     "effect": "CreateDelayedTrigger",
                     "event": {
-                      "OnNextTurn": {"when": "BeginningOf", "step": "End", "whose": "Opponent"}
+                      "Whenever": {"when": "BeginningOf", "step": "End", "whose": "Opponent"}
                     },
                     "frequency": "Once",
                     "expiry": "Never",
