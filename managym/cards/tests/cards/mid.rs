@@ -750,6 +750,111 @@ fn decayed_zombie_made_at_end_step_attacks_only_on_the_next_turn() {
     }));
 }
 
+mod bloodthirsty_adversary {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard, Scenario},
+        inspect::{counters_of, library_card, offered_cards, zone_of},
+        play::{choose, choose_mode, pass_until, pay_committed, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{ObjectId, PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    const SPELLS: [&str; 3] = ["Lightning Bolt", "Shock", "Fiery Confluence"];
+
+    fn enter(pool: &str, graveyard: &[&str], times: usize) -> (Scenario, Vec<ObjectId>) {
+        let mut s = five_color_setup(&["Bloodthirsty Adversary", SPELLS[0], SPELLS[1], SPELLS[2]]);
+        let planted = graveyard
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        s.set_player_mana_pool(0, pool);
+        let id = library_card(&mut s, 0, "Bloodthirsty Adversary");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        if times == 0 {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else {
+            choose_mode(&mut s, times);
+            pay_committed(&mut s);
+        }
+        (s, planted)
+    }
+
+    fn target_cards(s: &mut Scenario, cards: &[ObjectId]) {
+        for &card in cards {
+            assert!(s.choose_target(Target::GraveyardCard(card)));
+        }
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            choose(s, |a| matches!(a, Action::Decline { .. }));
+        }
+    }
+
+    fn counters(s: &Scenario) -> i32 {
+        let adversary = s.battlefield_permanents_named(0, "Bloodthirsty Adversary")[0];
+        counters_of(s, adversary, CounterKind::PlusOnePlusOne)
+    }
+
+    /// CR 118.12: paying zero times makes no reflexive trigger.
+    #[test]
+    fn declining_pays_nothing() {
+        let (mut s, _) = enter("RRRRRR", &["Lightning Bolt"], 0);
+        assert!(s.game().state.stack_objects.is_empty());
+        settle(&mut s);
+        assert_eq!(counters(&s), 0);
+    }
+
+    /// One payment: a counter, then the targeted card is exiled and its copy
+    /// is cast for free from the exile zone.
+    #[test]
+    fn one_payment_exiles_a_spell_and_casts_its_copy() {
+        let (mut s, cards) = enter("RRR", &["Lightning Bolt"], 1);
+        target_cards(&mut s, &cards);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered = offered_cards(&s);
+        assert_eq!(offered.len(), 1);
+        select_card(&mut s, offered[0]);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(counters(&s), 1);
+        assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Exile));
+        assert_eq!(s.life(1), 17);
+    }
+
+    /// "Up to": paying twice with no targets still gives both counters.
+    #[test]
+    fn counters_do_not_need_targets() {
+        let (mut s, _) = enter("RRRRRR", &["Lightning Bolt"], 2);
+        target_cards(&mut s, &[]);
+        settle(&mut s);
+        assert_eq!(counters(&s), 2);
+    }
+
+    /// Only instants and sorceries with mana value 3 or less qualify.
+    #[test]
+    fn mana_value_four_is_not_a_legal_target() {
+        let (mut s, cards) = enter("RRR", &["Fiery Confluence"], 1);
+        assert!(!s.choose_target(Target::GraveyardCard(cards[0])));
+    }
+
+    /// CR 608.2b: when every target has left the graveyard the trigger does
+    /// nothing, counters included.
+    #[test]
+    fn trigger_fizzles_when_its_only_target_leaves() {
+        let (mut s, cards) = enter("RRR", &["Lightning Bolt"], 1);
+        target_cards(&mut s, &cards);
+        move_card(&mut s, cards[0], ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(counters(&s), 0);
+    }
+}
+
 mod intrepid_adversary {
     use crate::support::{
         game::{five_color_setup, five_color_unfunded_setup, move_card, Scenario},

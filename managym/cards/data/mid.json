@@ -61,6 +61,63 @@
     "text_box": "Vigilance\nAdeline's power is equal to the number of creatures you control.\nWhenever you attack, for each opponent, create a 1/1 white Human creature token that's tapped and attacking that player or a planeswalker they control."
   },
   {
+    "key": "mid.bloodthirsty_adversary",
+    "scryfall_id": "196e21ed-6523-40a5-9d53-5864c7dca2cf",
+    "name": "Bloodthirsty Adversary",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{2}{R}"},
+              "repeat": true,
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "x": "TimesPaid",
+                  "program": [
+                    {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": "X"},
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Graveyard"],
+                          "whose": {"owned_by": "You"},
+                          "card_types_any": ["Instant", "Sorcery"],
+                          "max_mana_value": 3
+                        },
+                        "min": 0,
+                        "max_x": true
+                      },
+                      "effects": [
+                        {"effect": "Move", "what": "Targets", "to": "Exile"},
+                        {
+                          "effect": "MayCast",
+                          "from": {"CopiesOf": "Moved"},
+                          "any_number": true,
+                          "cost": "WithoutPayingManaCost"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen this creature enters, you may pay {2}{R} any number of times. When you pay this cost one or more times, put that many +1/+1 counters on this creature, then exile up to that many target instant and/or sorcery cards with mana value 3 or less from your graveyard and copy them. You may cast any number of the copies without paying their mana costs."
+  },
+  {
     "key": "mid.bloodtithe_collector",
     "scryfall_id": "57d5e536-7774-4949-8127-727ae4d8fc80",
     "name": "Bloodtithe Collector",
