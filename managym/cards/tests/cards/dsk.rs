@@ -3025,3 +3025,63 @@ fn overlord_of_the_hauntwoods_makes_a_tapped_everywhere_that_blood_moon_shrinks(
         }
     }
 }
+
+/// Kill player `player`'s Clockwork Percussionist with a Lightning Bolt from
+/// `caster` and settle, returning the exiled top card.
+fn clockwork_dies(
+    s: &mut Scenario,
+    caster: usize,
+    percussionist: PermanentId,
+) -> managym::state::game_object::ObjectId {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::zone_of,
+    };
+    let top = pin_library_top(s, 0, &["Mountain"])[0];
+    s.set_player_mana_pool(caster, "R");
+    let bolt = force_new_card_in_hand(s, caster, "Lightning Bolt");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, bolt);
+    assert!(
+        s.choose_target(managym::state::game_object::Target::Permanent(
+            percussionist
+        ))
+    );
+    settle(s);
+    assert_eq!(zone_of(s, top), Some(ZoneType::Exile));
+    top
+}
+
+/// Dying on your own turn: the exiled land is playable this turn and through
+/// the end of your next turn, then the permission ends (ruling 2024-09-20).
+#[test]
+fn clockwork_percussionist_death_exiles_a_card_playable_through_your_next_turn() {
+    use crate::support::inspect::{can_play_land, now};
+    let mut s = five_color_setup(&["Clockwork Percussionist", "Lightning Bolt", "Mountain"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let creature = s.force_permanent_on_battlefield(0, "Clockwork Percussionist");
+    let top = clockwork_dies(&mut s, 0, creature);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, now(&s, top)), "this turn");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(can_play_land(&s, now(&s, top)), "through your next turn");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
+}
+
+/// Dying on the opponent's turn: playable on your next turn only.
+#[test]
+fn clockwork_percussionist_dying_on_the_opponents_turn_is_playable_on_your_next_turn() {
+    use crate::support::inspect::{can_play_land, now};
+    let mut s = five_color_setup(&["Clockwork Percussionist", "Lightning Bolt", "Mountain"]);
+    let creature = s.force_permanent_on_battlefield(0, "Clockwork Percussionist");
+    s.advance_to_active_step(1, StepKind::Main);
+    let top = clockwork_dies(&mut s, 1, creature);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(can_play_land(&s, now(&s, top)), "your next turn");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
+}

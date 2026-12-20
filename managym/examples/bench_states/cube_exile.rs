@@ -106,6 +106,7 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
                     g.state.cast_permissions.face_down.push(FaceDownExile {
                         object,
                         viewer: None,
+                        ends_this_turn: false,
                         condition: None,
                     });
                 }
