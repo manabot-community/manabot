@@ -263,6 +263,7 @@ impl FrameCompletion {
     pub(super) fn root(&self) -> &Self {
         match self {
             Self::Frame(parent)
+            | Self::Manifested(parent)
             | Self::Selection(parent)
             | Self::Pass(parent)
             | Self::Connive { frame: parent, .. }
@@ -277,6 +278,7 @@ impl FrameCompletion {
         match self {
             Self::Ability(id) => Some(*id),
             Self::Frame(parent)
+            | Self::Manifested(parent)
             | Self::Selection(parent)
             | Self::Pass(parent)
             | Self::Connive { frame: parent, .. }
@@ -304,6 +306,7 @@ impl FrameCompletion {
             | Self::Activated { .. }
             | Self::ManaOutput(_)
             | Self::Frame(_)
+            | Self::Manifested(_)
             | Self::Connive { .. }
             | Self::Selection(_)
             | Self::Pass(_)
@@ -318,6 +321,7 @@ impl FrameCompletion {
             Self::Continue => *self = completion,
             Self::StateBased { next } => next.then(completion),
             Self::Frame(frame)
+            | Self::Manifested(frame)
             | Self::ResolutionPayment(frame)
             | Self::Event { frame, .. }
             | Self::Connive { frame, .. } => frame.completion.then(completion),
