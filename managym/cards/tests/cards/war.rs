@@ -2411,6 +2411,11 @@ fn feather_exiles_a_spell_on_your_creature_and_returns_it_at_end_step() {
     assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
     let feather_object = s.game().state.permanents[feather].as_ref().unwrap().object;
     move_card(&mut s, feather_object, ZoneType::Graveyard);
+    // CR 603.7e: Feather owns the delayed trigger, even after it leaves.
+    assert_eq!(
+        s.game().state.delayed_triggers[0].source_identity.object(),
+        feather_object
+    );
     s.advance_to_active_step(0, StepKind::End);
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, now(&s, bolt)), Some(ZoneType::Hand));

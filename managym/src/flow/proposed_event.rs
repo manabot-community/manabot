@@ -4745,7 +4745,7 @@ impl Game {
                             ) =>
                         {
                             Some(ReplacementCandidate::effect_replacement(
-                                object,
+                                record.source_object.unwrap_or(object),
                                 record,
                                 record.controller,
                                 (**effect).clone(),
