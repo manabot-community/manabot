@@ -3951,3 +3951,40 @@ fn gingerbrute_stays_blocked_when_evasion_is_activated_after_the_block() {
     assert!(combat.blocked.contains(&brute), "still blocked");
     assert_eq!(combat.attacker_to_blockers[&brute], vec![ogre]);
 }
+
+/// Stonecoil Serpent enters with X +1/+1 counters (CR 107.3, CR 614.1c) and
+/// has protection from multicolored (CR 702.16a, CR 105.2b): a multicolored
+/// spell cannot target it but a monocolored one can.
+#[test]
+fn stonecoil_serpent_enters_with_x_counters_and_is_protected_from_multicolored_sources() {
+    use crate::support::inspect::observed;
+    for x in [0, 3] {
+        let mut s =
+            five_color_unfunded_setup(&["Stonecoil Serpent", "Terminate", "Lightning Bolt"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Stonecoil Serpent");
+        s.set_player_mana_pool(0, "3");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, x);
+        settle(&mut s);
+        if x == 0 {
+            assert_eq!(
+                zone_of(&s, crate::support::inspect::now(&s, card)),
+                Some(ZoneType::Graveyard)
+            );
+            continue;
+        }
+        let serpent = permanent_named(&s, "Stonecoil Serpent");
+        assert_eq!(counters_of(&s, serpent, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(observed(&s, serpent).protection_from, ["multicolored"]);
+        s.set_player_mana_pool(0, "BR");
+        let helix = force_new_card_in_hand(&mut s, 0, "Terminate");
+        // The Serpent is the only creature, so a multicolored spell has no legal target.
+        assert!(!castable(&mut s, helix));
+    }
+    let mut s = five_color_setup(&["Stonecoil Serpent", "Lightning Bolt"]);
+    let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(serpent)));
+}

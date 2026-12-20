@@ -3696,6 +3696,8 @@ pub enum SourceQuality {
     OpponentsOf(PlayerId),
     /// Spells that are one or more colors (CR 702.16a).
     ColoredSpells,
+    /// "Protection from multicolored": a source of two or more colors (CR 105.2b).
+    Multicolored,
 }
 
 impl SourceQuality {
@@ -3703,6 +3705,7 @@ impl SourceQuality {
     pub const ALL: &'static [Self] = &[
         Self::Everything,
         Self::Monocolored,
+        Self::Multicolored,
         Self::Color(Color::White),
         Self::Color(Color::Blue),
         Self::Color(Color::Black),
@@ -3735,6 +3738,7 @@ impl SourceQuality {
             Self::OpponentsOf(_) => "your opponents",
             Self::Opponents => "your opponents",
             Self::Monocolored => "monocolored",
+            Self::Multicolored => "multicolored",
             Self::ColoredSpells => "colored spells",
             Self::NotColor(Color::White) => "nonwhite",
             Self::NotColor(Color::Blue) => "nonblue",
@@ -3810,6 +3814,7 @@ impl SourceQuality {
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
             Self::ColoredSpells => QualityLeaf::Variant("SourceQuality::ColoredSpells".into()),
             Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
+            Self::Multicolored => QualityLeaf::Variant("SourceQuality::Multicolored".into()),
             Self::NotColor(color) => QualityLeaf::Variant(format!("NotColor::{color:?}")),
             Self::ChosenPlayer => QualityLeaf::Variant("SourceQuality::ChosenPlayer".into()),
             Self::Player(_) => QualityLeaf::Variant("SourceQuality::Player".into()),

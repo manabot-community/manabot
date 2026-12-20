@@ -236,6 +236,7 @@ pub(crate) fn matches_source_quality(
         }
         SourceQuality::ColoredSpells => source_is_spell && colors != 0,
         SourceQuality::Monocolored => colors.count_ones() == 1,
+        SourceQuality::Multicolored => colors.count_ones() >= 2,
         SourceQuality::NotColor(color) => colors & color.bit() == 0,
         SourceQuality::Color(Color::Colorless) => colors == 0,
         SourceQuality::Color(color) => colors & color.bit() != 0,

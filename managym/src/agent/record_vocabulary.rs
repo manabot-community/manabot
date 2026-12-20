@@ -481,6 +481,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Monocolored,
         NotColor(Color::Green),
         ColoredSpells,
+        Multicolored,
     );
     for &quality in SourceQuality::ALL {
         register_rules(out, &quality);
