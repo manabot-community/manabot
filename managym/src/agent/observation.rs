@@ -1270,7 +1270,7 @@ impl ContinuousEffectData {
         }
     }
 
-    fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
+    pub(crate) fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
         let mut data = Self::new(effect);
         data.name_public_choice(game, effect);
         data

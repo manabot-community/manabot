@@ -12317,7 +12317,7 @@ fn ring_choice_replays_for_both_viewers_and_layouts() {
     }
 }
 
-/// CR 614.9: two Nomads en-Kor shields aimed at two identical creatures stay
+/// CR 614.9: two Nomads en-Kor shields aimed at two different creatures stay
 /// distinguishable when the damaged player orders them (CR 616.1).
 #[test]
 fn nomads_shields_name_their_destinations_in_replacement_order() {
@@ -12375,4 +12375,12 @@ fn nomads_shields_name_their_destinations_in_replacement_order() {
         .filter_map(|(i, a)| matches!(a, Action::ChooseMode { .. }).then_some(i))
         .collect();
     assert_eq!(labels.len(), 2);
+    let shields: Vec<_> = game
+        .state
+        .effects
+        .on(game.permanent_object(nomads).unwrap())
+        .map(|effect| crate::agent::observation::ContinuousEffectData::observed(&game, effect))
+        .filter(|data| data.amount == Some(1))
+        .collect();
+    assert_eq!(shields.len(), 2, "{shields:?}");
 }
