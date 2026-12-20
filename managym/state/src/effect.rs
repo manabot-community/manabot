@@ -322,6 +322,9 @@ pub enum Modification<N = i32> {
     /// The affected player may activate each power-up ability of their
     /// permanents one more time (CR 702.193). Each source stacks.
     ExtraPowerUpActivation,
+    /// During their turn, the affected player may activate each boast ability
+    /// one more time (CR 702.142a). Sources do not stack.
+    ExtraBoastActivation,
     /// The affected player sees their opponents' hands (CR 402.3).
     SeesOpponentsHands,
     /// The source's controller makes the choices for the affected player
@@ -458,6 +461,7 @@ impl<N> Modification<N> {
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
+            | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
@@ -560,6 +564,7 @@ impl<N> Modification<N> {
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
+            | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
@@ -716,6 +721,7 @@ impl<N> Modification<N> {
             Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,
             Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
             Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
+            Self::ExtraBoastActivation => Modification::ExtraBoastActivation,
             Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
             Self::ControlledWhileSearchingLibrary => Modification::ControlledWhileSearchingLibrary,
             Self::SearchedCardsExiled => Modification::SearchedCardsExiled,

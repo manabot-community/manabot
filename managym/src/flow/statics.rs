@@ -2291,6 +2291,8 @@ impl Game {
                 self.static_player_rules(player, &Modification::ExtraPowerUpActivation),
             )
             .unwrap_or(u8::MAX),
+            extra_boast: self.active_player() == player
+                && self.player_has(player, &Modification::ExtraBoastActivation),
             power_up_barred: self
                 .player_effects(player)
                 .any(|effect| effect.modification == Modification::CantActivatePowerUp),

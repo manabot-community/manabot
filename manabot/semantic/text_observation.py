@@ -712,6 +712,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "FirstCoinFlipWins": "wins the first coin flip each turn",
         "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
         "ExtraPowerUpActivation": "may activate each power-up ability one more time",
+        "ExtraBoastActivation": "may activate each boast ability one more time during their turn",
         "SeesOpponentsHands": "sees their opponents' hands",
         "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
         "SearchedCardsExiled": "exiles each card they find while searching their library",

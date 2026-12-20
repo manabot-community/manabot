@@ -25,6 +25,55 @@
     "text_box": "{T}: Target creature gains haste until end of turn. (It can attack and {T} this turn.)"
   },
   {
+    "key": "khm.birgi_god_of_storytelling",
+    "scryfall_id": "44657ab1-0a6a-4a5f-9688-86f239083821",
+    "name": "Birgi, God of Storytelling",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["God"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {
+              "effect": "AddMana",
+              "mana": {"mana": "", "classes": [[{"expiry": "EndOfTurn"}, "{R}"]]}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "ExtraBoastActivation"}],
+    "text_box": "Whenever you cast a spell, add {R}. Until end of turn, you don't lose this mana as steps and phases end.\nCreatures you control can activate their boast abilities twice during each of your turns rather than once.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Harnfel, Horn of Bounty",
+      "mana_cost": "{4}{R}",
+      "supertypes": ["Legendary"],
+      "types": ["Artifact"],
+      "activated_abilities": [
+        {
+          "costs": ["Discard"],
+          "mana_cost": "{0}",
+          "effects": [
+            {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      ],
+      "text_box": "Discard a card: Exile the top two cards of your library. You may play them this turn."
+    }
+  },
+  {
     "key": "khm.dragonkin_berserker",
     "scryfall_id": "e7f22fe4-2390-4c3d-8b5e-0cf398d97f6a",
     "name": "Dragonkin Berserker",

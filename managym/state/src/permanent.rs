@@ -1186,6 +1186,8 @@ pub struct ActivationLimits {
     pub reuse_exhaust: bool,
     /// Extra power-up activations per object (CR 702.193).
     pub extra_power_up: u8,
+    /// Boast abilities may be activated twice each turn (CR 702.142a).
+    pub extra_boast: bool,
     /// Power-up abilities can't be activated at all.
     pub power_up_barred: bool,
 }

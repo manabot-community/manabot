@@ -5065,7 +5065,9 @@ impl Game {
         limits: ActivationLimits,
     ) -> bool {
         let key = self.activation_key(permanent, ability);
-        let used_this_turn = ability.restrictions.once_each_turn && self.once_each_turn_spent(key);
+        let uses_allowed = 1 + u8::from(ability.restrictions.boast && limits.extra_boast);
+        let used_this_turn =
+            ability.restrictions.once_each_turn && self.once_each_turn_reached(key, uses_allowed);
         permanent.activation_used((key.set, key.slot), ability, limits, used_this_turn)
     }
 

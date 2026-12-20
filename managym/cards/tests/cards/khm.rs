@@ -1629,3 +1629,50 @@ fn tibalt_emblem_keeps_exiled_cards_playable_after_tibalt_leaves() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_cast(&s, crate::support::inspect::now(&s, top)));
 }
+
+/// Birgi: each creature boasts twice on its controller's turn, but never a
+/// third time; each cast adds {R} that survives the step change.
+#[test]
+fn birgi_lets_boast_twice_and_keeps_cast_mana_through_the_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, move_to_hand},
+        inspect::can_activate,
+        play::{activate, attack_with, cast_card, pay_rest, resolve_everything, settle},
+    };
+
+    let mut s = combat_priority_setup(&["Usher of the Fallen", "Birgi, God of Storytelling", "Hill Giant"]);
+    let usher = s.force_permanent_on_battlefield(0, "Usher of the Fallen");
+    clear_summoning_sickness(&mut s, usher);
+    s.force_permanent_on_battlefield(0, "Birgi, God of Storytelling");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, usher);
+    settle(&mut s);
+    for boast in 0..3 {
+        s.set_player_mana_pool(0, "20WW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_activate(&s, usher), boast < 2, "boast {boast}");
+        if boast < 2 {
+            activate(&mut s, usher, 0);
+            pay_rest(&mut s);
+            resolve_everything(&mut s);
+        }
+    }
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Warrior Token").len(),
+        2
+    );
+
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast_card(&mut s, giant);
+    settle(&mut s);
+    let kept = s.game().state.players[0]
+        .mana_pool
+        .expiry_total(managym::state::mana::ManaExpiry::EndOfTurn);
+    assert_eq!(kept, 1, "Birgi's {{R}} stays until the turn ends");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
