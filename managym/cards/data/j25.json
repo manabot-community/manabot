@@ -84,6 +84,31 @@
     "text_box": "Trample\nWhen Ivora enters and whenever it deals combat damage to a player, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you discard a card, put a +1/+1 counter on Ivora."
   },
   {
+    "key": "j25.phantasmal_shieldback",
+    "scryfall_id": "3c28ae5c-e773-43bd-a328-c3d6046d24be",
+    "name": "Phantasmal Shieldback",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Turtle", "Illusion"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTargeted", "subject": "This"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature becomes the target of a spell or ability, sacrifice it.\nWhen this creature dies, draw a card."
+  },
+  {
     "key": "j25.plagon_lord_of_the_beach",
     "scryfall_id": "7f8a6bfe-6033-4f6b-ab45-6b553f8b51a1",
     "name": "Plagon, Lord of the Beach",

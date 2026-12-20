@@ -605,6 +605,52 @@
     "text_box": "Igneous Inspiration deals 3 damage to any target.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.leonin_lightscribe",
+    "scryfall_id": "2a465d7b-398c-444b-9eae-331ea2513f6d",
+    "name": "Leonin Lightscribe",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              {
+                "when": "CopiesSpell",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, creatures you control get +1/+1 until end of turn."
+  },
+  {
     "key": "stx.lorehold_command",
     "scryfall_id": "e4f0885f-1049-4a19-853d-f4e6d4bec29e",
     "name": "Lorehold Command",
@@ -811,6 +857,53 @@
       }
     ],
     "text_box": "When this creature enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.quandrix_apprentice",
+    "scryfall_id": "0291c909-bb87-47cb-9b06-5e409e654f15",
+    "name": "Quandrix Apprentice",
+    "mana_cost": "{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              {
+                "when": "CopiesSpell",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 3},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ],
+              "if_declined": [
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, look at the top three cards of your library. You may reveal a land card from among them and put that card into your hand. Put the rest on the bottom of your library in any order."
   },
   {
     "key": "stx.rise_of_extus",

@@ -181,6 +181,60 @@
     "text_box": "Add two mana in any combination of colors.\nDraw a card."
   },
   {
+    "key": "shm.murderous_redcap",
+    "scryfall_id": "5f7171f0-7d42-47c9-ab46-93c2bb42c914",
+    "name": "Murderous Redcap",
+    "mana_cost": "{2}{B/R}{B/R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Assassin"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "This", "property": "Power"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "minus_one_minus_one"}
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "with_counters": [{"kind": "minus_one_minus_one"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it deals damage equal to its power to any target.\nPersist (When this creature dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)"
+  },
+  {
     "key": "shm.painters_servant",
     "scryfall_id": "be407a81-b25a-4e5d-845e-be0cc0d18db8",
     "name": "Painter's Servant",

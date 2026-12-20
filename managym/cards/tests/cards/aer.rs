@@ -1485,3 +1485,45 @@ fn spire_of_industry_colored_mana_is_payable_at_one_life() {
     s.assert_game_over();
     s.assert_winner(1);
 }
+
+mod renegade_rallier {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, offered_targets, zone_of},
+        play::{bolt, enter_and_settle, enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// A permanent leaving first turns revolt on; only MV 2 or less is offered.
+    #[test]
+    fn revolt_returns_a_cheap_permanent_card() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Llanowar Elves",
+            "Gray Ogre",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        enter_until_target(&mut s, "Renegade Rallier");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(elves)));
+        assert!(!offered.contains(&Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(elves)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Battlefield));
+    }
+
+    /// With nothing having left, the trigger is never put on the stack.
+    #[test]
+    fn without_revolt_nothing_returns() {
+        let mut s = five_color_setup(&["Renegade Rallier", "Llanowar Elves"]);
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        enter_and_settle(&mut s, "Renegade Rallier");
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+    }
+}

@@ -1253,3 +1253,70 @@ fn sunken_ruins_filters_hybrid_fee_into_two_mana() {
         assert_eq!(castable(&mut s, culler), expected, "{basic} + Ruins for BB");
     }
 }
+
+mod murderous_redcap {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{counters_of, permanent_of, zone_of},
+        play::{bolt, cast, pass_until, pay_rest, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    /// The enter trigger deals damage equal to its power to any target.
+    #[test]
+    fn enters_dealing_its_power_to_any_target() {
+        let mut s = five_color_setup(&["Murderous Redcap"]);
+        cast(&mut s, "Murderous Redcap");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    /// Persist returns it once with a -1/-1 counter (so the ETB reads power 1),
+    /// and the second death sticks.
+    #[test]
+    fn persists_once_with_a_minus_counter_and_then_stays_dead() {
+        let mut s = five_color_setup(&["Murderous Redcap", "Lightning Bolt"]);
+        let redcap = s.force_permanent_on_battlefield(0, "Murderous Redcap");
+        let card = crate::support::inspect::card_of(&s, redcap);
+        bolt(&mut s, redcap);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 19);
+        let back = permanent_of(&s, card).expect("persisted");
+        assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
+        assert_eq!(s.game().characteristics(back).pt(), (1, 1));
+        bolt(&mut s, back);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+        assert!(permanent_of(&s, card).is_none());
+    }
+
+    /// A creature that already carries a -1/-1 counter does not persist.
+    #[test]
+    fn a_minus_counter_stops_persist() {
+        let mut s = five_color_setup(&["Murderous Redcap", "Lightning Bolt"]);
+        let redcap = s.force_permanent_on_battlefield(0, "Murderous Redcap");
+        let card = crate::support::inspect::card_of(&s, redcap);
+        set_counters(&mut s, redcap, CounterKind::MinusOneMinusOne, 1);
+        bolt(&mut s, redcap);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+}

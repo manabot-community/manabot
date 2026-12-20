@@ -788,3 +788,47 @@ mod hostile_investigator {
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     }
 }
+
+mod oltec_matterweaver {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pay_rest, resolve_top, settle},
+    };
+
+    fn cast_creature(s: &mut crate::support::game::Scenario, mode: usize) {
+        cast(s, "Gray Ogre");
+        pay_rest(s);
+        choose_mode(s, mode);
+        settle(s);
+    }
+
+    /// Mode one makes a Gnome; mode two copies an artifact token, so the second
+    /// creature spell doubles the Gnome.
+    #[test]
+    fn makes_a_gnome_then_copies_it() {
+        let mut s = five_color_setup(&["Oltec Matterweaver", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        cast_creature(&mut s, 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        choose_mode(&mut s, 1);
+        let gnome = s.battlefield_permanents_named(0, "Gnome Token")[0];
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(gnome)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 2);
+    }
+
+    /// The trigger resolves before the cast creature spell does.
+    #[test]
+    fn trigger_resolves_before_the_spell() {
+        let mut s = five_color_setup(&["Oltec Matterweaver", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        choose_mode(&mut s, 0);
+        resolve_top(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+}
