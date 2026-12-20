@@ -2355,67 +2355,53 @@ pub(super) fn evaluate_board<T>(
             }
         }
     }
+    let mut add_static = |source: NodeSource, stamp: Timestamp, index, ability: &StaticAbility| {
+        let object = source.object;
+        let entry = StaticEntry {
+            origin: AbilityOrigin::Object(object),
+            key: NodeKey::from_3(usize::MAX, index, object.slot()),
+            ability: ability.clone(),
+        };
+        if source.zone == ZoneType::Graveyard {
+            reads.graveyard.any = true;
+        }
+        if let Some(node) = build_dynamic_node(
+            source,
+            &game.state[object],
+            None,
+            &entry,
+            EffectTimestamp::new(stamp, stamp),
+        ) {
+            reads.merge(node.reads().state);
+            active_layers |= node.layers();
+            nodes.push(EvalNode::Dynamic(node));
+        }
+    };
     if game.state.zones.size(ZoneType::Command, PlayerId(0)) > 0
         || game.state.zones.size(ZoneType::Command, PlayerId(1)) > 0
     {
         for (seat, source) in game.functioning_command_objects(None) {
             let mut has_static = false;
-            let emblem_id = game.state[source].id;
+            let stamp = Timestamp::entered_at(game.state[source].id);
             for (index, ability) in game.functioning_object_statics_indexed(source) {
                 has_static = true;
-                let entry = StaticEntry {
-                    origin: AbilityOrigin::Object(source),
-                    key: NodeKey::from_3(usize::MAX, index, source.slot()),
-                    ability: ability.clone(),
-                };
-                if let Some(node) = build_dynamic_node(
-                    NodeSource::command(source),
-                    &game.state[source],
-                    None,
-                    &entry,
-                    EffectTimestamp::new(
-                        Timestamp::entered_at(emblem_id),
-                        Timestamp::entered_at(emblem_id),
-                    ),
-                ) {
-                    reads.merge(node.reads().state);
-                    active_layers |= node.layers();
-                    nodes.push(EvalNode::Dynamic(node));
-                }
+                add_static(NodeSource::command(source), stamp, index, ability);
             }
             if has_static {
                 command_static_sources[seat.0].push(source);
             }
         }
     }
-    // CR 113.6m: a static ability that works in a graveyard. Its timestamp is
-    // when the card entered the graveyard (CR 613.7d).
+    // CR 613.7d: use the timestamp of this graveyard appearance.
     if let Some(entries) = game.state.graveyard_static_entries.as_deref() {
         for (&source, &stamp) in entries {
-            for (index, ability) in game.functioning_object_statics_indexed(source) {
-                let StaticAbility::Continuous(effect) = ability else {
-                    continue;
-                };
-                if effect.in_zone != Some(ZoneType::Graveyard) {
-                    continue;
-                }
-                reads.graveyard.any = true;
-                let entry = StaticEntry {
-                    origin: AbilityOrigin::Object(source),
-                    key: NodeKey::from_3(usize::MAX, index, source.slot()),
-                    ability: ability.clone(),
-                };
-                if let Some(node) = build_dynamic_node(
+            for (index, ability) in game.graveyard_continuous_statics(source) {
+                add_static(
                     NodeSource::in_zone(source, ZoneType::Graveyard),
-                    &game.state[source],
-                    None,
-                    &entry,
-                    EffectTimestamp::new(stamp, stamp),
-                ) {
-                    reads.merge(node.reads().state);
-                    active_layers |= node.layers();
-                    nodes.push(EvalNode::Dynamic(node));
-                }
+                    stamp,
+                    index,
+                    ability,
+                );
             }
         }
     }
