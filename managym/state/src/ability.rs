@@ -9,7 +9,6 @@ use super::payment::{How, Toward};
 use super::permanent::CounterKind;
 use super::predicate::CardPredicate;
 use super::zone::{ZoneSet, ZoneType};
-use crate::card::GiftKind;
 
 #[derive(
     managym_state_derive::Authoring,
@@ -160,16 +159,6 @@ impl Ability {
             intervening_if: None,
             program: vec![Effect::draw_cards(1.into())].into(),
         }
-    }
-
-    /// CR 702.174b: a permanent spell's gift is delivered by a triggered
-    /// ability: "When this permanent enters, [the promised opponent gets the
-    /// gift]." Granted on entry only when the gift was promised.
-    pub fn gift_enters(gift: GiftKind, player: PlayerSelector) -> Self {
-        Self::enters(vec![Effect::ForPlayer {
-            player,
-            effects: vec![gift.delivery_effect()],
-        }])
     }
 
     /// CR 702.32a checks whether removal succeeded, even if it took the last counter.

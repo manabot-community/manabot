@@ -3674,6 +3674,60 @@ fn scrapshooter_countered_gives_no_gift() {
     assert_eq!(hand(&s, 1).len(), 0);
 }
 
+/// CR 707.10: a copy of a gifted permanent spell enters with the gift
+/// promised, so both the copy and the original give it.
+#[test]
+fn scrapshooter_spell_copy_inherits_the_promised_gift() {
+    use crate::support::{inspect::hand, play::copy_creature_spell};
+
+    let mut s = five_color_setup(&["Scrapshooter", "Choreographed Sparks"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    let spell = cast_scrapshooter(&mut s, true);
+    copy_creature_spell(&mut s, spell);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Scrapshooter").len(), 2);
+    assert_eq!(hand(&s, 1).len(), 2, "the copy and the original each gift");
+}
+
+/// Ruling: a Clone entering as a copy of a gifted Scrapshooter was never cast,
+/// so its gift was not promised.
+#[test]
+fn scrapshooter_clone_copy_has_no_promised_gift() {
+    use crate::support::{inspect::hand, play::cast_clone_as};
+
+    let mut s = five_color_setup(&["Scrapshooter", "Clone", "Sol Ring"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    cast_scrapshooter(&mut s, true);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 1);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let scrapshooter = permanent_named(&s, "Scrapshooter");
+    cast_clone_as(&mut s, scrapshooter);
+    assert_eq!(hand(&s, 1).len(), 1, "the Clone draws nothing more");
+    assert!(
+        s.game().state.permanents[ring].is_some(),
+        "the Clone's destroy trigger needs a promised gift"
+    );
+}
+
+/// Dress Down on the battlefield strips the entering creature's printed
+/// triggers (CR 603.6a), gift included.
+#[test]
+fn scrapshooter_entering_under_dress_down_gives_no_gift() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Scrapshooter", "Dress Down", "Sol Ring"]);
+    s.game_mut().scenario_clear_hand(PlayerId(1));
+    s.force_permanent_on_battlefield(0, "Dress Down");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    cast_scrapshooter(&mut s, true);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), 0);
+    assert!(s.game().state.permanents[ring].is_some());
+}
+
 fn count_options(s: &mut Scenario) -> Vec<usize> {
     s.action_space()
         .actions
