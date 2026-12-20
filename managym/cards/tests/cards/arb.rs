@@ -620,6 +620,53 @@ fn bloodbraid_elf_cascades_into_a_cheaper_spell() {
         .is_empty());
 }
 
+/// 2021-06-18 ruling (CR 708.4b/702.85a): cascade compares a split card's
+/// combined mana value, so Consign // Oblivion (7) is passed over, while
+/// Life // Death (3) is cheaper than the Elf and one half may be cast.
+#[test]
+fn bloodbraid_elf_cascade_uses_a_split_cards_combined_mana_value() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, pin_top},
+        inspect::zone_of,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Bloodbraid Elf", "Consign // Oblivion", "Life // Death"]);
+    let elf = move_to_hand(&mut s, "Bloodbraid Elf");
+    let pinned = pin_top(&mut s, &["Consign // Oblivion", "Life // Death"]);
+    cast_card(&mut s, elf);
+    spend_colorless(&mut s);
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    let consign = crate::support::inspect::now(&s, pinned[0]);
+    let life = crate::support::inspect::now(&s, pinned[1]);
+    let offered = s.action_space().actions.clone();
+    assert!(
+        !offered
+            .iter()
+            .any(|a| matches!(a, Action::CastSpell { object, .. } if *object == consign)),
+        "combined mana value 7 is not cheaper than the Elf"
+    );
+    assert!(
+        offered.iter().any(|a| matches!(
+            a,
+            Action::CastSpell { object, profile: managym::state::card::SpellProfile::SplitLeft, .. }
+                if *object == life
+        )),
+        "Life (combined value 3) may be cast as one half"
+    );
+    let pick = offered
+        .iter()
+        .position(|a| matches!(a, Action::CastSpell { object, .. } if *object == life))
+        .unwrap();
+    s.step_action(pick);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, life), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, consign), Some(ZoneType::Library));
+}
+
 /// Thopter Foundry sacrifices a nontoken artifact for a Thopter and 1 life;
 /// the Thopter token itself is not a legal sacrifice.
 #[test]
