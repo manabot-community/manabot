@@ -10624,7 +10624,12 @@ fn detectives_phoenix_projects_bestow_price_and_evidence_progress() {
 fn axebane_ferox_ward_projects_collect_evidence_progress() {
     use crate::flow::payment::CostComponent;
     let [payer, owner] = [PlayerId(0), PlayerId(1)];
-    let mut game = priority_fixture(&["Axebane Ferox", "Lightning Strike", "Bear Cub", "Hill Giant"]);
+    let mut game = priority_fixture(&[
+        "Axebane Ferox",
+        "Lightning Strike",
+        "Bear Cub",
+        "Hill Giant",
+    ]);
     let ferox = game
         .scenario_force_battlefield(owner, "Axebane Ferox", true)
         .unwrap();

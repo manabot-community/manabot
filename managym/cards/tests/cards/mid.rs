@@ -1400,8 +1400,8 @@ mod augur_of_autumn {
     /// in hand).
     #[test]
     fn a_suspend_creature_on_top_is_cast_but_not_suspended() {
-        use crate::support::{game::five_color_unfunded_setup, play::cast_card};
         use crate::support::inspect::zone_of;
+        use crate::support::{game::five_color_unfunded_setup, play::cast_card};
         use managym::{agent::action::Action, state::zone::ZoneType};
         let mut s = five_color_unfunded_setup(&[
             "Augur of Autumn",

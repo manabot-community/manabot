@@ -3101,11 +3101,21 @@ fn unstoppable_slasher_returns_under_its_owners_control_after_being_stolen() {
         Modification::Control,
         EffectDuration::EndOfTurn,
     );
-    assert_eq!(s.battlefield_permanents_named(1, "Unstoppable Slasher").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Unstoppable Slasher")
+            .len(),
+        1
+    );
     bolt(&mut s, slasher);
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(1, "Unstoppable Slasher").is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Unstoppable Slasher").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(1, "Unstoppable Slasher")
+        .is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Unstoppable Slasher")
+            .len(),
+        1
+    );
 }
 
 /// Combat damage to a player makes them lose half their life, rounded up.
