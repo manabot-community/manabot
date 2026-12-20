@@ -524,6 +524,12 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 one_or_more(subject, "permanents", attached)
             ),
         },
+        TriggerCondition::BecomesAttached { subject } => {
+            format!(
+                "Whenever {} becomes attached to a permanent",
+                subject_description(subject, attached)
+            )
+        }
         TriggerCondition::TurnedFaceUp { subject } => {
             let when = if matches!(subject, TriggerSubject::This) {
                 "When"

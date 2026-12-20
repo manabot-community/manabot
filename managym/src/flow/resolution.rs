@@ -6566,7 +6566,10 @@ impl Game {
                 let hosts = self.selected_permanents(what, frame);
                 frame.moved.clear();
                 frame.moved_from = Default::default();
-                for permanent_id in hosts {
+                // CR 701.3a: one attachment attaches to one host. Several
+                // hosts (living weapon under a token doubler) are
+                // interchangeable bodies, so the first stands for the choice.
+                if let Some(permanent_id) = hosts.into_iter().next() {
                     if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
                         *attach_to = self
                             .permanent_object(permanent_id)
@@ -8324,8 +8327,15 @@ impl Game {
         };
         state.attached_to = None;
         let object = state.object;
+        self.end_attached_effects(object);
+    }
+
+    /// CR 611.2b: effects lasting while `attachment` stays attached end when
+    /// it is unattached or moves.
+    fn end_attached_effects(&mut self, attachment: ObjectId) {
         self.end_effects(|effect| {
-            effect.duration == EffectDuration::WhileAttached && effect.affects_object(object)
+            effect.duration == EffectDuration::WhileAttached
+                && (effect.affects_object(attachment) || effect.source_object == Some(attachment))
         });
     }
 
@@ -8375,6 +8385,8 @@ impl Game {
             matches!(host, AttachmentTarget::Permanent(_)) && self.has_reconfigure(attachment);
         if reconfigured {
             self.detach_permanent(attachment);
+        } else if let Some(object) = self.permanent_object(attachment) {
+            self.end_attached_effects(object);
         }
         if let Some(permanent) = self.state.permanents[attachment].as_mut() {
             permanent.attached_to = Some(host);
@@ -8388,6 +8400,11 @@ impl Game {
                     Modification::RemoveTypes(vec![CardType::Creature]),
                     EffectDuration::WhileAttached,
                 );
+            }
+            if let AttachmentTarget::Permanent(host_object) = host {
+                if let Ok(host) = self.lookup_current_permanent(host_object) {
+                    self.emit_trigger_event(GameEvent::PermanentAttached { attachment, host });
+                }
             }
         }
     }

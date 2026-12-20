@@ -1117,6 +1117,10 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*creature);
                 self.mark_permanent(*target);
             }
+            GameEvent::PermanentAttached { attachment, host } => {
+                self.mark_permanent(*attachment);
+                self.mark_permanent(*host);
+            }
             GameEvent::PermanentTransformed { permanent }
             | GameEvent::PermanentTurnedFaceUp { permanent }
             | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),

@@ -524,6 +524,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
         TriggerCondition::TurnedFaceUp { .. } => EventKinds::of(EventKind::PermanentTurnedFaceUp),
+        TriggerCondition::BecomesAttached { .. } => EventKinds::of(EventKind::PermanentAttached),
         TriggerCondition::Transforms { or_enters, .. } => {
             let transforms = EventKinds::of(EventKind::PermanentTransformed);
             if *or_enters {
@@ -2805,6 +2806,9 @@ impl Game {
                 stack_ability: Some(id),
                 ..
             } if reads_triggering => Some(Target::StackAbility(*id)),
+            GameEvent::PermanentAttached { host, .. } if reads_triggering => {
+                Some(Target::Permanent(*host))
+            }
             GameEvent::ControlChanged { permanent, .. }
             | GameEvent::PermanentTapped { permanent, .. }
             | GameEvent::PermanentTransformed { permanent }
@@ -4815,6 +4819,10 @@ impl Game {
             ) if (wanted.is_none() || wanted == toward) && (*first_this_turn || !only_first) => {
                 self.subject_matches_permanent(subject, owner, *permanent)
             }
+            (
+                TriggerCondition::BecomesAttached { subject },
+                GameEvent::PermanentAttached { attachment, .. },
+            ) => self.subject_matches_permanent(subject, owner, *attachment),
             (
                 TriggerCondition::TurnedFaceUp { subject },
                 GameEvent::PermanentTurnedFaceUp { permanent },

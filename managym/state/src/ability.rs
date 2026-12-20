@@ -1134,6 +1134,9 @@ pub enum TriggerCondition {
     },
     /// Match the face now showing (CR 708.8, 603.2).
     TurnedFaceUp { subject: TriggerSubject },
+    /// CR 701.3a, 603.2: the subject Aura, Equipment or Fortification became
+    /// attached to a permanent; `Triggering` is the host it attached to.
+    BecomesAttached { subject: TriggerSubject },
     /// CR 508.3f, 509.3g: unblocked when blocker declaration finishes.
     AttacksUnblocked {
         subject: TriggerSubject,
@@ -10346,6 +10349,7 @@ impl TriggerCondition {
             | Self::EntersTheBattlefield { .. }
             | Self::Transforms { .. }
             | Self::TurnedFaceUp { .. }
+            | Self::BecomesAttached { .. }
             | Self::ControlChanged { .. }
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
