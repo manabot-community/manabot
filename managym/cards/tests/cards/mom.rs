@@ -1383,6 +1383,27 @@ mod invasion_of_gobakhan {
         assert_eq!(s.battlefield_permanents_named(0, ARRAY).len(), 0);
     }
 
+    /// Ruling 2023-04-21: only creatures you control as the sacrifice ability
+    /// resolves gain the keywords; a creature entering later does not.
+    #[test]
+    fn lightshield_array_sacrifice_skips_creatures_that_enter_later() {
+        use managym::state::card::Keyword;
+        let mut s = combat_priority_setup(&[ARRAY, "Gray Ogre"]);
+        let array = s.force_permanent_on_battlefield(0, ARRAY);
+        let early = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == array),
+        );
+        settle(&mut s);
+        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let keywords = &s.game().characteristics(late).keywords;
+        assert!(!keywords.has(Keyword::Hexproof));
+        assert!(!keywords.has(Keyword::Indestructible));
+        assert!(s.game().characteristics(early).keywords.has(Keyword::Hexproof));
+    }
+
     /// The ETB looks at the opponent's hand and may exile a nonland card; its
     /// owner may then cast it from exile for {2} more.
     #[test]
