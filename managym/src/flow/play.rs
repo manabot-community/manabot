@@ -13,7 +13,7 @@
 
 use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
-use crate::state::ability::AbilityKey;
+use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -5172,10 +5172,12 @@ impl Game {
         limits: ActivationLimits,
     ) -> bool {
         let mut limits = limits;
-        if ability.loyalty_cost().is_some() {
+        let key = self.activation_key(permanent, ability);
+        // CR 606.3 / CR 607.5: a granted extra activation covers only abilities the
+        // permanent has as printed, not ones another effect supplied.
+        if ability.loyalty_cost().is_some() && matches!(key.set, AbilitySet::Printed(_)) {
             limits.extra_loyalty = self.extra_loyalty_activations(permanent.object);
         }
-        let key = self.activation_key(permanent, ability);
         let used_this_turn = ability.restrictions.once_each_turn && self.once_each_turn_spent(key);
         permanent.activation_used((key.set, key.slot), ability, limits, used_this_turn)
     }

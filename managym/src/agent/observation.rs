@@ -1138,6 +1138,10 @@ impl ContinuousEffectData {
                 (data.power, data.toughness) = (Some(*power), Some(*toughness));
             }
             Modification::SetLoyalty(loyalty) => data.amount = Some(*loyalty),
+            Modification::ExtraLoyaltyActivations(extra) => data.amount = Some(i32::from(*extra)),
+            Modification::AttackTax(_) => {
+                data.describe(modification, &crate::state::ability::ObjectSelector::you());
+            }
             Modification::Restriction(kind) => {
                 if let Restriction::MinBlockers(count) = kind {
                     data.amount = Some(i32::from(*count));
@@ -1212,7 +1216,6 @@ impl ContinuousEffectData {
             | Modification::FirstCoinFlipWins
             | Modification::ReuseExhaustOnceEachTurn
             | Modification::ExtraPowerUpActivation
-            | Modification::ExtraLoyaltyActivations(_)
             | Modification::SeesOpponentsHands
             | Modification::ControlledWhileSearchingLibrary
             | Modification::SearchedCardsExiled
@@ -1225,8 +1228,7 @@ impl ContinuousEffectData {
             | Modification::DamageCantBePrevented(_)
             | Modification::NothingCanBeCountered
             | Modification::EachCreatureAttacksAndAvoidsController
-            | Modification::CreaturesAttackEachCombat
-            | Modification::AttackTax(_) => {}
+            | Modification::CreaturesAttackEachCombat => {}
         }
         data
     }

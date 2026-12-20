@@ -985,7 +985,8 @@ impl Permanent {
     ) {
         if ability.loyalty_cost().is_some() {
             if self.loyalty_activated_this_turn {
-                self.further_loyalty_activations_this_turn += 1;
+                self.further_loyalty_activations_this_turn =
+                    self.further_loyalty_activations_this_turn.saturating_add(1);
             }
             self.loyalty_activated_this_turn = true;
         }
