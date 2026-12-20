@@ -441,3 +441,52 @@ fn ramunap_excavator_graveyard_land_uses_the_land_drop_without_activations() {
     );
     assert!(!can_play_land(&s, second));
 }
+
+/// Earthshaker Khenra's enter trigger targets only creatures whose power is at
+/// most its own (CR 608.2b); the chosen creature can't block, others can.
+#[test]
+fn earthshaker_khenra_targets_power_at_most_its_own_and_stops_that_block() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::play::{attack_with, cast, pay_rest, resolve_top, settle};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre", "Hill Giant"]);
+    let stopped = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Earthshaker Khenra");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(!s.choose_target(Target::Permanent(big)), "power 3 > 2");
+    assert!(s.choose_target(Target::Permanent(stopped)), "power 2 <= 2");
+    settle(&mut s);
+    let khenra = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
+    clear_summoning_sickness(&mut s, khenra);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, khenra);
+    let blocks = crate::walk_block_declaration(&mut s);
+    assert_eq!(blocks, [(big, vec![khenra])]);
+}
+
+/// Eternalize makes a 4/4 token whose own enter trigger compares against
+/// power 4, so a power-3 creature is now a legal target.
+#[test]
+fn earthshaker_khenra_eternalized_token_uses_power_four() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{activate_card, pay_rest, resolve_top, settle};
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Earthshaker Khenra", "Hill Giant"]);
+    let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = plant_in_graveyard(&mut s, 0, "Earthshaker Khenra");
+    activate_card(&mut s, card, 0);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(big)), "power 3 <= 4");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
+    assert_eq!(s.game().characteristics(token).pt(), (4, 4));
+}
