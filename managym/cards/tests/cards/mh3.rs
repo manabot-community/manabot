@@ -5997,5 +5997,5 @@ fn static_prison_leaving_before_its_trigger_resolves_exiles_nothing() {
     move_card(&mut s, prison, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
-    assert_eq!(energy_of(&s, 0), 2, "the controller still gains {E}{E}");
+    assert_eq!(energy_of(&s, 0), 2, "the controller still gains two energy");
 }
