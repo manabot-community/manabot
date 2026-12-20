@@ -672,3 +672,11 @@ fn lightning_greaves_moving_away_removes_haste_from_the_first_creature() {
     assert!(!s.game().characteristics(elves).keywords.has(Keyword::Haste));
     assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
 }
+
+#[test]
+fn talisman_of_indulgence_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana(
+        "Talisman of Indulgence",
+        ["B", "R"],
+    );
+}

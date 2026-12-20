@@ -723,6 +723,41 @@
     "text_box": "Flying\nWhen this creature enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{1}{G}, {T}: Create a Food token.\n{T}, Sacrifice a Food: Add one mana of any color."
   },
   {
+    "key": "eld.gingerbrute",
+    "scryfall_id": "f55fe038-c903-4d92-b689-72dd6d041a91",
+    "name": "Gingerbrute",
+    "mana_cost": "{1}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Food", "Golem"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "BlockRestriction": {"CantBeBlockedBy": {"none_of": [{"keyword": "haste"}]}}
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      }
+    ],
+    "text_box": "Haste\n{1}: This creature can't be blocked this turn except by creatures with haste.\n{2}, {T}, Sacrifice this creature: You gain 3 life."
+  },
+  {
     "key": "eld.heraldic_banner",
     "scryfall_id": "2e349af5-3f25-46d3-908e-83b2f6028b95",
     "name": "Heraldic Banner",

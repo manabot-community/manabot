@@ -3276,6 +3276,10 @@ impl Game {
             Condition::CompletedDungeon => self.state.players[controller.0].dungeon.has_completed_any(),
             Condition::HasEnduringStory => self.state.players[controller.0].enduring_story,
             Condition::HasCitysBlessing => self.state.players[controller.0].citys_blessing,
+            Condition::Monarch { who } => self
+                .state
+                .monarch
+                .is_some_and(|monarch| who.includes(controller, monarch)),
             Condition::HasMaxSpeed => {
                 self.state.players[controller.0].speed >= crate::state::player::MAX_SPEED
             }

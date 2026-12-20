@@ -4,3 +4,4 @@ neo.junji_the_midnight_sky
 neo.kyodai_soul_of_kamigawa
 neo.reckoner_bankbuster
 neo.virus_beetle
+neo.experimental_synthesizer

@@ -1448,6 +1448,12 @@ pub enum Condition {
     SpellManaFrom(CardPredicate),
     /// CR 702.62b: this card is suspended.
     SourceSuspended,
+    /// "if you're the monarch" / "if an opponent is the monarch" (CR 726.1):
+    /// the one monarch, if any, is a player `who` selects relative to the
+    /// controller.
+    Monarch {
+        who: Actor,
+    },
 }
 
 /// "You've cast" serializes as its predicate alone, so definitions keep their
@@ -1994,6 +2000,7 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
+            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::IsMonarch { .. }
             | Self::AttackedThisCombat(_)
@@ -2100,6 +2107,7 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
+            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::IsMonarch { .. }
             | Self::Always
@@ -7227,7 +7235,7 @@ impl ObjectSelector {
             Self::Chosen { clause, except } => {
                 Needs::FRAME.union(exclusion(except)).union(clause.needs())
             }
-            Self::ExiledWithSource => Needs::FRAME.union(Needs::SOURCE),
+            Self::ExiledWithSource => Needs::SOURCE,
             Self::Stack { .. } => Needs::FRAME,
             Self::Target(_)
             | Self::ClauseTarget(_)
