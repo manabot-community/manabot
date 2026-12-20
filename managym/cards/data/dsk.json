@@ -155,6 +155,53 @@
     "text_box": "Haste\nWhen this creature dies, exile the top card of your library. You may play it until the end of your next turn."
   },
   {
+    "key": "dsk.dissection_tools",
+    "scryfall_id": "048bb2c6-91bd-4d6a-a070-c73d8277c264",
+    "name": "Dissection Tools",
+    "mana_cost": "{5}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["ManifestDread", {"effect": "Attach", "attachment": "This", "what": "Moved"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}],
+        "equip": true,
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["deathtouch", "lifelink"]}
+        ]
+      }
+    ],
+    "text_box": "When this Equipment enters, manifest dread, then attach this Equipment to that creature.\nEquipped creature gets +2/+2 and has deathtouch and lifelink.\nEquip—Sacrifice a creature."
+  },
+  {
     "key": "dsk.enduring_curiosity",
     "scryfall_id": "8616629e-08f9-41ad-bfec-f86c8096f1cb",
     "name": "Enduring Curiosity",
@@ -1182,6 +1229,35 @@
       }
     ],
     "text_box": "When Toby enters, create a 4/4 white Beast creature token with \"This token can't attack or block alone.\"\nAs long as you control four or more creature tokens, creature tokens you control have flying."
+  },
+  {
+    "key": "dsk.unable_to_scream",
+    "scryfall_id": "7c59e0cd-10a8-4a32-9c0a-a2c6ef1ed9a6",
+    "name": "Unable to Scream",
+    "mana_cost": "{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          "LoseAllAbilities",
+          {"AddTypes": ["Artifact"]},
+          {"AddSubtypes": ["Toy"]},
+          {"SetBasePt": {"power": 0, "toughness": 2}}
+        ]
+      },
+      {"static": "Restriction", "scope": "Attached", "kind": "CantTurnFaceUp"}
+    ],
+    "text_box": "Enchant creature\nEnchanted creature loses all abilities and is a Toy artifact creature with base power and toughness 0/2 in addition to its other types.\nAs long as enchanted creature is face down, it can't be turned face up."
   },
   {
     "key": "dsk.unholy_annex",

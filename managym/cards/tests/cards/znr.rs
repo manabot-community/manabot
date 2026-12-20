@@ -1267,3 +1267,19 @@ fn brightclimb_pathway_offers_both_faces_and_the_back_taps_for_black() {
         assert_eq!(s.game().characteristics(land).name, name);
     }
 }
+
+/// Maul of the Skyclaves: attaches itself on entry for free; +2/+2 flying and
+/// first strike.
+#[test]
+fn maul_of_the_skyclaves_attaches_on_entry() {
+    use crate::support::{inspect::keywords, play::enter_and_settle};
+    let mut s = five_color_setup(&["Maul of the Skyclaves", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Maul of the Skyclaves");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    let _ = enter_and_settle;
+}

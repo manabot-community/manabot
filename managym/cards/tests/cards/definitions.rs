@@ -1331,6 +1331,7 @@ impl TargetAudit {
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
                 | Effect::ManifestDread
+                | Effect::Cloak
                 | Effect::SeparatePiles { .. }
                 | Effect::Surveil { .. }
                 | Effect::Proliferate

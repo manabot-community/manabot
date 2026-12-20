@@ -540,6 +540,12 @@ pub enum GameEvent {
         permanent: PermanentId,
         door: crate::state::permanent::RoomDoor,
     },
+    /// An Aura, Equipment or Fortification became attached to a permanent
+    /// (CR 701.3a); not emitted when it was already attached to that host (CR 701.3b).
+    PermanentAttached {
+        attachment: PermanentId,
+        host: PermanentId,
+    },
     Investigated {
         player: PlayerId,
     },
@@ -615,6 +621,7 @@ pub enum EventKind {
     CardsExiled,
     CardsPutIntoLibrary,
     PermanentTurnedFaceUp,
+    PermanentAttached,
     DoorUnlocked,
     Investigated,
     AttackersUnblocked,
@@ -683,6 +690,7 @@ impl GameEvent {
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
             GameEvent::PermanentTurnedFaceUp { .. } => EventKind::PermanentTurnedFaceUp,
             GameEvent::DoorUnlocked { .. } => EventKind::DoorUnlocked,
+            GameEvent::PermanentAttached { .. } => EventKind::PermanentAttached,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::MonarchChanged { .. } => EventKind::MonarchChanged,

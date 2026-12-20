@@ -71,7 +71,7 @@ impl ZoneEntry {
     ) -> Permanent {
         let mut permanent = Permanent::new(id, object_id, object);
         permanent.chosen = self.chosen;
-        permanent.entered_face_down = self.face == EntryFace::FaceDown;
+        permanent.entered_face_down = self.face.is_face_down();
         permanent.controller = controller;
         permanent.entry_turn = entry_turn;
         permanent.without_continuous_control = without_continuous_control;
@@ -90,6 +90,9 @@ impl ZoneEntry {
             // A face-down spell's profile has already turned it face down.
             EntryFace::FaceDown if !object.is_face_down() => {
                 object.turn_face_down(PrintedCharacteristics::face_down().clone());
+            }
+            EntryFace::Cloaked if !object.is_face_down() => {
+                object.turn_face_down(PrintedCharacteristics::cloaked().clone());
             }
             EntryFace::Melded { result, .. } if !self.entry_copy => {
                 let row = default_content_pack()
@@ -1594,6 +1597,19 @@ impl Game {
             .map_or(object, |moved| moved.arrival.into_id())
     }
 
+    /// Put the selected card onto the battlefield cloaked in a fixture (CR 701.58a).
+    pub fn cloak(&mut self, object: ObjectId, controller: PlayerId) -> ObjectId {
+        self.latest_appearance(object)
+            .and_then(|appearance| {
+                self.move_object_with_entry(
+                    appearance,
+                    ZoneType::Battlefield,
+                    ZoneEntry::cloaked(controller),
+                )
+            })
+            .map_or(object, |moved| moved.arrival.into_id())
+    }
+
     #[must_use]
     pub(crate) fn move_object_with_entry(
         &mut self,
@@ -1640,6 +1656,7 @@ impl Game {
         }
         let face: &PrintedCharacteristics = match entry.face {
             EntryFace::FaceDown => PrintedCharacteristics::face_down(),
+            EntryFace::Cloaked => PrintedCharacteristics::cloaked(),
             _ if entry.entry_copy => object,
             // CR 702.103e: the bestowed Aura spell enters as the card itself.
             EntryFace::Front if !entry.shows_profile_in(ZoneType::Battlefield) => {
@@ -1738,6 +1755,7 @@ impl Game {
     ) -> PermanentId {
         let id = PermanentId(self.state.permanents.len());
         let target = entry.attack_target;
+        let entered_attached_to = entry.attached_to;
         let public_id = self.state.id_gen_mut().next_id();
         let permanent = entry.permanent(
             public_id,
@@ -1761,6 +1779,14 @@ impl Game {
                     .as_mut()
                     .expect("installed permanent")
                     .attacking = true;
+            }
+        }
+        // CR 303.4f: an Aura that enters attached becomes attached to its host.
+        if let Some(crate::state::game_object::AttachmentTarget::Permanent(host_object)) =
+            entered_attached_to
+        {
+            if let Ok(host) = self.lookup_current_permanent(host_object) {
+                self.emit_permanent_attached(id, host);
             }
         }
         id
@@ -2352,6 +2378,10 @@ impl Game {
         let Some(id) = self.state.permanent_of(object) else {
             return false;
         };
+        // CR 101.2: "can't" beats the special action and any effect.
+        if self.has_restriction(id, crate::state::card::Restriction::CantTurnFaceUp) {
+            return false;
+        }
         if !self.state[object].turn_face_up() {
             return false;
         }

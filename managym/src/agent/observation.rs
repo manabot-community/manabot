@@ -863,7 +863,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 117] = [
+pub const MODIFICATION_NAMES: [&str; 118] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -980,6 +980,7 @@ pub const MODIFICATION_NAMES: [&str; 117] = [
     "UnlimitedLandPlays",
     "AttackRequirement",
     Restriction::CantBlockAlone.name(),
+    Restriction::CantTurnFaceUp.name(),
     "ExtraBoastActivation",
 ];
 
@@ -3312,6 +3313,7 @@ impl Observation {
             | GameEvent::PermanentTransformed { .. }
             | GameEvent::PermanentTurnedFaceUp { .. }
             | GameEvent::DoorUnlocked { .. }
+            | GameEvent::PermanentAttached { .. }
             | GameEvent::ControlChanged { .. }
             | GameEvent::MonarchChanged { .. }
             | GameEvent::DayNightChanged { .. }

@@ -1130,6 +1130,10 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*creature);
                 self.mark_permanent(*target);
             }
+            GameEvent::PermanentAttached { attachment, host } => {
+                self.mark_permanent(*attachment);
+                self.mark_permanent(*host);
+            }
             GameEvent::PermanentTransformed { permanent }
             | GameEvent::PermanentTurnedFaceUp { permanent }
             | GameEvent::DoorUnlocked { permanent, .. }
@@ -1754,6 +1758,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_opt_object(*source_after_cost);
             }
             FrameCompletion::Frame(frame)
+            | FrameCompletion::Manifested(frame)
             | FrameCompletion::Selection(frame)
             | FrameCompletion::Pass(frame)
             | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
@@ -1962,7 +1967,8 @@ impl<'a> ReferenceCensus<'a> {
             EntryFace::Front
             | EntryFace::Transformed
             | EntryFace::ModalBack
-            | EntryFace::FaceDown => {}
+            | EntryFace::FaceDown
+            | EntryFace::Cloaked => {}
             EntryFace::Melded { partner, result: _ } => self.mark_card(*partner),
         }
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));

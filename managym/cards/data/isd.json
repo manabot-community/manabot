@@ -56,6 +56,29 @@
     "text_box": "This spell costs {1} less to cast for each creature on the battlefield.\nBlasphemous Act deals 13 damage to each creature."
   },
   {
+    "key": "isd.dead_weight",
+    "scryfall_id": "7933987e-7b8c-4d5a-804a-708d6bb6d231",
+    "name": "Dead Weight",
+    "mana_cost": "{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": -2, "toughness": -2}}]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets -2/-2."
+  },
+  {
     "key": "isd.delver_of_secrets",
     "scryfall_id": "11bf83bb-c95b-4b4f-9a56-ce7a1816307a",
     "name": "Delver of Secrets",
