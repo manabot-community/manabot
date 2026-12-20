@@ -608,8 +608,8 @@
     "toughness": 1,
     "activated_abilities": [
       {
-        "mana_cost": "{W/P}",
         "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{W/P}",
         "effects": [
           {
             "effect": "TargetClause",
