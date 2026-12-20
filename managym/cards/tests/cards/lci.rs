@@ -2045,7 +2045,11 @@ mod anim_pakal {
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         attack_with(&mut s, ogre);
         let pakal_object = s.game().state.permanents[pakal].as_ref().unwrap().object;
-        crate::support::game::move_card(&mut s, pakal_object, managym::state::zone::ZoneType::Graveyard);
+        crate::support::game::move_card(
+            &mut s,
+            pakal_object,
+            managym::state::zone::ZoneType::Graveyard,
+        );
         settle(&mut s);
         assert_eq!(
             s.battlefield_permanents_named(0, GNOME).len(),
@@ -2053,5 +2057,4 @@ mod anim_pakal {
             "two counters when it was last on the battlefield"
         );
     }
-
 }

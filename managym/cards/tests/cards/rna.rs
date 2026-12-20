@@ -925,5 +925,4 @@ mod judith {
         assert!(s.game().is_game_over());
         assert_eq!(s.life(1), 20, "Judith's ping never happened");
     }
-
 }

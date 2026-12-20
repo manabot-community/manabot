@@ -178,7 +178,10 @@ mod yuffie {
     use managym::{
         agent::action::Action,
         flow::turn::StepKind,
-        state::{game_object::{AttackTarget, ObjectId, PermanentId}, zone::ZoneType},
+        state::{
+            game_object::{AttackTarget, ObjectId, PermanentId},
+            zone::ZoneType,
+        },
     };
 
     /// `attacker` is attacking player 1, who controls `opposing`; Yuffie is
@@ -206,9 +209,10 @@ mod yuffie {
     }
 
     fn offered(s: &Scenario, yuffie: ObjectId) -> bool {
-        s.action_space().actions.iter().any(
-            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == yuffie),
-        )
+        s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == yuffie))
     }
 
     fn start_ninjutsu(s: &mut Scenario, yuffie: ObjectId) {

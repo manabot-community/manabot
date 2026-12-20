@@ -429,5 +429,4 @@ mod anep {
         s.advance_to_active_step(0, StepKind::PostcombatMain);
         assert!(can_play_land(&s, top[0]), "in the second main phase");
     }
-
 }

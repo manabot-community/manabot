@@ -363,8 +363,11 @@ mod brimaz {
         settle(&mut s);
         let cat = s.battlefield_permanents_named(0, CAT)[0];
         assert!(attacking(&s, cat));
-        assert_eq!(s.game().characteristics(brimaz).power, 2, "Brimaz was shrunk");
+        assert_eq!(
+            s.game().characteristics(brimaz).power,
+            2,
+            "Brimaz was shrunk"
+        );
         assert_eq!(s.game().characteristics(cat).power, 1, "the Cat was not");
     }
-
 }

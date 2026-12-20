@@ -4340,8 +4340,9 @@ mod asmoranomardicadaistinaculdacar {
             select_card(&mut s, card);
         }
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(1, "Vampire Nighthawk").is_empty());
+        assert!(s
+            .battlefield_permanents_named(1, "Vampire Nighthawk")
+            .is_empty());
         s.assert_life(1, 20 + 6);
     }
-
 }
