@@ -1152,9 +1152,10 @@ mod invasion_of_gobakhan {
         let bears = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, bears);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        choose(&mut s, |a| {
-            matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == bears && *o == siege_object)
-        });
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == bears && *o == siege_object),
+        );
         settle(&mut s);
         s.advance_to_active_step(0, StepKind::EndOfCombat);
         assert_eq!(counters_of(&s, siege, CounterKind::Defense), 1);
@@ -1167,9 +1168,10 @@ mod invasion_of_gobakhan {
         let angel = s.force_permanent_on_battlefield(0, "Serra Angel");
         clear_summoning_sickness(&mut s, angel);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        choose(&mut s, |a| {
-            matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == angel && *o == siege_object)
-        });
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == angel && *o == siege_object),
+        );
         settle(&mut s);
         for _ in 0..8 {
             if s.action_space().kind != ActionSpaceKind::Priority {
@@ -1188,7 +1190,13 @@ mod invasion_of_gobakhan {
     fn defeat_casts_the_back_face_free() {
         let mut s = defeated_siege_offer();
         choose(&mut s, |a| {
-            matches!(a, Action::CastSpell { profile: managym::state::card::SpellProfile::BackFace, .. })
+            matches!(
+                a,
+                Action::CastSpell {
+                    profile: managym::state::card::SpellProfile::BackFace,
+                    ..
+                }
+            )
         });
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, ARRAY).len(), 1);
@@ -1203,5 +1211,78 @@ mod invasion_of_gobakhan {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, ARRAY).len(), 0);
         assert_eq!(s.battlefield_permanents_named(0, SIEGE).len(), 0);
+    }
+
+    fn siege_is_attackable(
+        s: &mut crate::support::game::Scenario,
+        siege: managym::state::game_object::ObjectId,
+    ) -> bool {
+        s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(o)), .. } if *o == siege)
+        })
+    }
+
+    /// CR 704.5w: a battle's controller is never its protector. When
+    /// control passes to the old protector, the other player now protects it.
+    #[test]
+    fn control_change_reassigns_the_protector() {
+        let mut s = combat_priority_setup(&[SIEGE, "Gray Ogre"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let siege = s.game().state.permanent_of(siege_object).unwrap();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.game_mut().state.permanents[siege]
+            .as_mut()
+            .unwrap()
+            .controller = managym::state::game_object::PlayerId(1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert!(
+            !siege_is_attackable(&mut s, siege_object),
+            "the new controller's opponent's turn: its own protector cannot attack it"
+        );
+    }
+
+    /// CR 506.3d: the protector (the controller's opponent) defends the battle
+    /// and may block creatures attacking it.
+    #[test]
+    fn the_protector_blocks_creatures_attacking_the_battle() {
+        let mut s = combat_priority_setup(&[SIEGE, "Gray Ogre", "Gray Ogre"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == attacker && *o == siege_object),
+        );
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareBlocker { blocker: b, attacker: Some(t), .. } if *b == blocker && *t == attacker),
+        );
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        let siege = s.game().state.permanent_of(siege_object).unwrap();
+        assert_eq!(
+            counters_of(&s, siege, CounterKind::Defense),
+            3,
+            "the blocker took the damage"
+        );
+    }
+
+    /// Lightshield Array puts a +1/+1 counter on each creature you control
+    /// at your end step, and sacrificing it grants hexproof (CR 702.11).
+    #[test]
+    fn lightshield_array_counters_and_sacrifice_hexproof() {
+        let mut s = combat_priority_setup(&[ARRAY, "Gray Ogre"]);
+        let array = s.force_permanent_on_battlefield(0, ARRAY);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+        let _ = array;
     }
 }

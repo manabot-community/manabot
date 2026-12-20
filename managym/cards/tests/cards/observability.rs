@@ -1828,6 +1828,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
         TriggerCondition::PlaysExiledWithThis { .. } => "TriggerCondition::PlaysExiledWithThis",
         TriggerCondition::PlaysLand { .. } => "TriggerCondition::PlaysLand",
+        TriggerCondition::UnlocksDoor { .. } => "TriggerCondition::UnlocksDoor",
     }
 }
 
@@ -2100,6 +2101,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::This,
         },
         TriggerCondition::TappedForMana { subject: this() },
+        TriggerCondition::UnlocksDoor {
+            door: managym_state::permanent::Designation::LeftDoorUnlocked,
+        },
         TriggerCondition::BecomesTargeted {
             subject: this(),
             by: Actor::You,
