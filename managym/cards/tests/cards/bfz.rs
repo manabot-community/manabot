@@ -837,3 +837,25 @@ fn gideon_ally_of_zendikar_loyalty_abilities() {
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
     assert_eq!(s.game().characteristics(knights[0]).pt(), (3, 3));
 }
+
+#[test]
+fn gideon_ally_of_zendikar_becomes_human_soldier_ally_planeswalker_gideon() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{activate, settle},
+    };
+
+    let mut s = five_color_setup(&["Gideon, Ally of Zendikar"]);
+    let gideon = enter_battlefield(&mut s, "Gideon, Ally of Zendikar");
+    activate(&mut s, gideon, 0);
+    settle(&mut s);
+    let c = s.game().characteristics(gideon);
+    assert!(c.types.is_creature() && c.types.is_planeswalker());
+    for subtype in ["Gideon", "Human", "Soldier", "Ally"] {
+        assert!(
+            c.subtypes.iter().any(|t| t == subtype),
+            "missing {subtype}: {:?}",
+            c.subtypes
+        );
+    }
+}
