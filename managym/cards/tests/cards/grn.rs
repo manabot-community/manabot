@@ -816,3 +816,48 @@ mod conclave_tribunal {
         assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
     }
 }
+
+fn pelt_collector_with(
+    extra: &str,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    let mut s = five_color_setup(&["Pelt Collector", extra, "Lightning Bolt"]);
+    let pelt = s.force_permanent_on_battlefield(0, "Pelt Collector");
+    (s, pelt)
+}
+
+/// Whenever another creature you control enters with greater power, it grows;
+/// an equal-power creature leaves it alone (CR 603.4 intervening if).
+#[test]
+fn pelt_collector_grows_only_for_strictly_greater_power() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::state::permanent::CounterKind;
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+    enter_and_settle(&mut s, "Gray Ogre");
+    // Pelt is now 2/2: a second 2-power Ogre is not greater.
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Last-known power counts when another creature dies, and three counters
+/// grant trample.
+#[test]
+fn pelt_collector_counts_dying_power_and_gains_trample_at_three_counters() {
+    use crate::support::{
+        inspect::{counters_of, keywords},
+        play::bolt,
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, pelt, CounterKind::PlusOnePlusOne, 0);
+    assert!(!keywords(&s, pelt).has(Keyword::Trample));
+    bolt(&mut s, ogre);
+    crate::support::play::settle(&mut s);
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+    crate::support::game::set_counters(&mut s, pelt, CounterKind::PlusOnePlusOne, 3);
+    assert!(keywords(&s, pelt).has(Keyword::Trample));
+}
