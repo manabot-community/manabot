@@ -1684,6 +1684,27 @@ fn souls_of_the_lost_counts_permanent_cards_in_your_graveyard() {
     assert_eq!(s.game().characteristics(souls).pt(), (2, 3));
 }
 
+/// CR 604.3: the characteristic-defining ability works in all zones, so a
+/// Souls of the Lost in hand, graveyard (counting itself) or exile has the
+/// same size as one on the battlefield.
+#[test]
+fn souls_of_the_lost_defines_pt_in_every_zone() {
+    use crate::support::game::five_color_setup_counts;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup_counts(&[("Souls of the Lost", 4), ("Gray Ogre", 1)]);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Souls of the Lost");
+    assert_eq!(s.game().object_pt(in_hand), (1, 2), "hand: Ogre only");
+    let in_gy = plant_in_graveyard(&mut s, 0, "Souls of the Lost");
+    assert_eq!(s.game().object_pt(in_gy), (2, 3), "graveyard counts itself");
+    assert_eq!(s.game().object_pt(in_hand), (2, 3), "hand sees the other");
+    let in_exile = force_new_card_in_hand(&mut s, 0, "Souls of the Lost");
+    s.game_mut()
+        .state
+        .place_object(in_exile, PlayerId(0), ZoneType::Exile);
+    assert_eq!(s.game().object_pt(in_exile), (2, 3), "exile: Ogre + gy Souls");
+}
+
 /// The additional cost is a discard or a sacrifice; with neither a card in
 /// hand nor another permanent, the spell cannot be cast.
 #[test]
