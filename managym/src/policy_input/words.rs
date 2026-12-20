@@ -223,4 +223,6 @@ input_words!(TextTerm {
     RingBearer => field("ring_bearer"),
     PhyrexianPaidWithLife => field("phyrexian_paid_with_life"),
     RingTemptations => field("ring_temptations"),
+    LeftDoorUnlocked => field("left_door_unlocked"),
+    RightDoorUnlocked => field("right_door_unlocked"),
 });
