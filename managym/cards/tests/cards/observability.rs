@@ -2302,10 +2302,6 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::SourceDamagedCreatureThisTurn,
         Condition::AttackedThisCombat {
-            count: 1,
-            predicate: CardPredicate::creature(),
-        },
-        Condition::AttackedThisCombat {
             count: 3,
             predicate: CardPredicate::creature(),
         },
