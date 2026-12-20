@@ -1220,6 +1220,34 @@ mod invasion_of_gobakhan {
         assert_eq!(s.battlefield_permanents_named(0, SIEGE).len(), 0);
     }
 
+    /// Ruling 2023-04-14 (087183): a permanent that becomes a copy of a Siege
+    /// has no defense counters (CR 310.4b only applies on entering), so it
+    /// goes to the graveyard (CR 704.5v) without exiling or casting a face.
+    #[test]
+    fn a_siege_copy_without_defense_counters_dies_without_the_defeat_trigger() {
+        use crate::support::{
+            game::{five_color_setup, force_new_card_in_hand},
+            inspect::zone_of,
+            play::{cast_card, spend_colorless},
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&[SIEGE, "Gray Ogre", "Mirrorform"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let siege = s.game().state.permanent_of(siege_object).unwrap();
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let _ = ogre;
+        let mirror = force_new_card_in_hand(&mut s, 0, "Mirrorform");
+        cast_card(&mut s, mirror);
+        assert!(s.choose_target(Target::Permanent(siege)));
+        spend_colorless(&mut s);
+        crate::support::play::resolve_everything(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.battlefield_permanents_named(0, ARRAY).len(), 0);
+        assert!(s.game().state.latest_objects().any(|(i, o)| {
+            o.name == "Gray Ogre" && zone_of(&s, i) == Some(ZoneType::Graveyard)
+        }));
+    }
+
     /// Declining the cast leaves the Siege exiled.
     #[test]
     fn declined_defeat_cast_stays_exiled() {
