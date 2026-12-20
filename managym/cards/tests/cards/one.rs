@@ -1326,3 +1326,102 @@ fn archfiend_of_the_dross_oil_checks_wait_for_the_upkeep_ability_and_use_lki() {
         assert_eq!(s.game().is_game_over(), loses, "oil {oil}");
     }
 }
+
+#[test]
+fn vraska_betrayals_sting_abilities() {
+    use crate::support::{
+        game::{clear_hand, enter_battlefield, five_color_setup, set_counters},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Vraska, Betrayal's Sting", "Gray Ogre"]);
+    let vraska = enter_battlefield(&mut s, "Vraska, Betrayal's Sting");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_hand(&mut s, 0);
+    let life = s.life(0);
+
+    // 0: draw a card, lose 1 life.
+    activate(&mut s, vraska, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    s.assert_life(0, life - 1);
+
+    // -2: the creature becomes a Treasure artifact and stops being a creature.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, vraska, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let types = s.game().characteristics(ogre).types;
+    assert!(types.is_artifact() && !types.is_creature());
+    assert_eq!(zone_of(&s, card_of(&s, ogre)), Some(ZoneType::Battlefield));
+
+    // -9: the opponent gets poison counters up to nine, and no more.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    set_counters(&mut s, vraska, CounterKind::Loyalty, 9);
+    s.game_mut().state.players[1]
+        .counters
+        .change(CounterKind::Poison, 3);
+    activate(&mut s, vraska, 2);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        9
+    );
+}
+
+#[test]
+fn the_eternal_wanderer_abilities() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+
+    // 0: 2/2 double-strike Samurai.
+    activate(&mut s, wanderer, 1);
+    settle(&mut s);
+    let samurai = s.battlefield_permanents_named(0, "Samurai Token");
+    assert_eq!(samurai.len(), 1);
+    assert_eq!(s.game().characteristics(samurai[0]).pt(), (2, 2));
+
+    // +1: exile your own creature; it returns at the beginning of this turn's end step.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, wanderer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+
+    // -4: each player keeps one creature they control.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, wanderer, CounterKind::Loyalty, 4);
+    activate(&mut s, wanderer, 2);
+    settle(&mut s);
+    let mine = s.battlefield_permanents_named(0, "Gray Ogre").len()
+        + s.battlefield_permanents_named(0, "Samurai Token").len();
+    let theirs = s.battlefield_permanents_named(1, "Gray Ogre").len();
+    assert_eq!((mine, theirs), (1, 1));
+}

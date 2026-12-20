@@ -477,6 +477,57 @@
     "text_box": "Flying, menace\nWhen Junji dies, choose one —\n• Each opponent discards two cards and loses 2 life.\n• Put target non-Dragon creature card from a graveyard onto the battlefield under your control. You lose 2 life."
   },
   {
+    "key": "neo.kaito_shizuki",
+    "scryfall_id": "2d35a710-3008-4e27-8afd-6e83329f9917",
+    "name": "Kaito Shizuki",
+    "mana_cost": "{1}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Kaito"],
+    "loyalty": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {"if": "SourceMatches", "entered_this_turn": true},
+          "program": [{"effect": "PhaseOut", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "AttackedThisTurn"},
+              "op": "Lt",
+              "right": 1
+            },
+            "then": [{"effect": "Discard"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.ninja_1_1_u_unblockable", "count": 1}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.kaito_shizuki"}]
+      }
+    ],
+    "text_box": "At the beginning of your end step, if Kaito entered the battlefield this turn, he phases out.\n+1: Draw a card. Then discard a card unless you attacked this turn.\n−2: Create a 1/1 blue Ninja creature token with \"This token can't be blocked.\"\n−7: You get an emblem with \"Whenever a creature you control deals combat damage to a player, search your library for a blue or black creature card, put it onto the battlefield, then shuffle.\""
+  },
+  {
     "key": "neo.kyodai_soul_of_kamigawa",
     "scryfall_id": "cbbfd21e-96f1-4e5b-8546-73bb5a887b98",
     "name": "Kyodai, Soul of Kamigawa",
