@@ -6457,6 +6457,46 @@ fn sphinx_grants_its_target_flashback_alongside_the_printed_cost() {
     }
 }
 
+/// Judge Q&A (Cranial Insertion 4365 Q7): Approach of the Second Sun cast
+/// from the graveyard through Sphinx of Forgotten Lore's granted flashback
+/// is not cast from the hand, so an earlier cast of the same name does not
+/// win (CR 601.2); it gains 7 life and is exiled rather than put into the
+/// library (CR 702.34a).
+#[test]
+fn sphinx_flashbacked_approach_gains_life_and_is_exiled_without_winning() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_from_library},
+        inspect::zone_of,
+        play::{choose, pass_until, resolve_top},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::Target,
+    };
+    let mut s = five_color_setup(&["Sphinx of Forgotten Lore", "Approach of the Second Sun"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let sphinx = s.force_permanent_on_battlefield(0, "Sphinx of Forgotten Lore");
+    clear_summoning_sickness(&mut s, sphinx);
+    let approach = move_from_library(&mut s, 0, "Approach of the Second Sun", ZoneType::Graveyard);
+    std::sync::Arc::make_mut(&mut s.game_mut().state.turn.casts)
+        .record_name(PlayerId(0), "Approach of the Second Sun");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, sphinx);
+    assert!(s.choose_target(Target::GraveyardCard(approach)));
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == approach),
+    );
+    resolve_top(&mut s);
+    assert!(s.game().winner_index().is_none());
+    s.assert_life(0, 27);
+    assert_eq!(zone_of(&s, approach), Some(ZoneType::Exile));
+}
+
 /// Tinybones exiles each card an opponent discards with a stash counter.
 /// On its controller's turn they may play those cards they don't own: a
 /// foreign land enters under their control, either printed spell of an
