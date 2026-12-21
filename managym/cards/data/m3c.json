@@ -300,6 +300,10 @@
                 {"effect": "CreateTokenCopy", "of": "Target", "tapped_and_attacking": true},
                 {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 2},
                 {
+                  "effect": "If",
+                  "condition": {"if": "Compare", "left": {"value": "Objects", "of": "CreatedThisWay"}, "op": "Ge", "right": 1},
+                  "then": [
+                {
                   "effect": "CreateDelayedTrigger",
                   "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
                   "frequency": "Once",
@@ -316,6 +320,8 @@
                       },
                       "if_declined": [{"effect": "Sacrifice", "what": "Remembered"}]
                     }
+                  ]
+                }
                   ]
                 }
               ]

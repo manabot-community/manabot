@@ -4579,6 +4579,21 @@ fn chatterfang_sacrifices_other_squirrels_for_plus_x_minus_x() {
     assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
 }
 
+/// CR 107.1c: announcing X = 0 sacrifices nothing and gives +0/-0.
+#[test]
+fn chatterfang_sacrificing_zero_squirrels_is_plus_zero_minus_zero() {
+    use crate::support::play::{activate, choose_mode, settle};
+    let mut s = five_color_setup(&[CHATTERFANG]);
+    let fang = s.force_permanent_on_battlefield(0, CHATTERFANG);
+    s.set_player_mana_pool(0, "B");
+    activate(&mut s, fang, 0);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(fang)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, CHATTERFANG).len(), 1);
+    assert_eq!(s.game().characteristics(fang).pt(), (3, 3));
+}
+
 /// Chatterfang's Squirrels are plain 1/1s: they have none of the abilities the other tokens
 /// were created with, and the replacement applies to Treasure tokens as well.
 #[test]

@@ -6504,6 +6504,7 @@ impl Game {
             }
             (
                 ProposedEvent::CreateTokens {
+                    definition,
                     count: created,
                     added,
                     ..
@@ -6512,21 +6513,30 @@ impl Game {
                     token,
                     count,
                     per_token,
-                    ..
+                    predicate,
                 },
             ) => {
                 let amount = if *per_token {
-                    let total = created.saturating_add(
-                        added
-                            .as_deref()
-                            .into_iter()
-                            .flatten()
-                            .fold(0i32, |sum, (_, n)| sum.saturating_add(*n)),
-                    );
+                    let asker = Asker::Source(candidate.identity.source);
+                    let matching = |source: &TokenSource| {
+                        self.with_predicate_source(asker, predicate, |p| {
+                            source.matches(predicate, p)
+                        })
+                    };
+                    let primary = if matching(definition) { *created } else { 0 };
+                    let total = added
+                        .as_deref()
+                        .into_iter()
+                        .flatten()
+                        .filter(|(source, _)| matching(source))
+                        .fold(primary, |sum, (_, n)| sum.saturating_add(*n));
                     total.saturating_mul(*count)
                 } else {
                     *count
                 };
+                if amount <= 0 {
+                    return;
+                }
                 added.get_or_insert_with(Default::default).push((
                     TokenSource::Registered {
                         key: token.clone(),

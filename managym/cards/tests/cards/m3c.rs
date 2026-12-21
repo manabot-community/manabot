@@ -547,6 +547,45 @@ fn satya_keeps_the_copy_only_when_its_mana_value_in_energy_is_paid() {
     }
 }
 
+/// CR 118.5: copying a mana-value-0 creature leaves a zero-energy payment, still an
+/// optional choice: paying nothing keeps the token, declining sacrifices it.
+#[test]
+fn satya_zero_mana_value_copy_pays_nothing_or_is_sacrificed() {
+    for (pay, kept) in [(true, true), (false, false)] {
+        let (mut s, _) = satya_attacks("Dryad Arbor", 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Dryad Arbor").len(), 2);
+        s.advance_to_active_step(0, StepKind::End);
+        s.pass_priority();
+        s.pass_priority();
+        let labels = crate::support::inspect::offer_labels(&s);
+        s.step_action(if pay { 0 } else { labels.len() - 1 });
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Dryad Arbor").len(),
+            if kept { 2 } else { 1 },
+            "pay={pay} labels={labels:?}"
+        );
+        assert_eq!(energy_of(&s, 0), 2, "no energy spent on a 0-value copy");
+    }
+}
+
+/// With no target, no token exists and no end-step trigger is created.
+#[test]
+fn satya_without_a_target_creates_no_end_step_trigger() {
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&[SATYA]);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, satya);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
+}
+
 /// "Up to one" target: with none, Satya still gives {E}{E}.
 #[test]
 fn satya_without_a_target_still_gets_energy() {

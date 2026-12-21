@@ -1051,7 +1051,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Regenerate,
         ShieldDestruction,
         DestroyInstead { whose, predicate: Box::new(creature()), another: true, remove: CounterKind::PlusOnePlusOne },
-        AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1, per_token: false },
+        AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1, per_token: true },
         ReplaceTokenCreation {
             predicate: creature(),
             with: TokenReplacement::Token("token.spirit".into()),

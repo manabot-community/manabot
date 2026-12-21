@@ -2791,7 +2791,11 @@ impl ActivatedAbilityDefinition {
         let mut announced = self.clone();
         if x <= 0 {
             announced.costs.retain(|cost| match cost {
-                PaymentCost::TapX(_) | PaymentCost::RemoveCountersX { .. } => false,
+                PaymentCost::TapX(_)
+                | PaymentCost::RemoveCountersX { .. }
+                | PaymentCost::SacrificeX(_)
+                | PaymentCost::SacrificeManaValueX(_)
+                | PaymentCost::ExileFromGraveyardX { .. } => false,
                 PaymentCost::LifeValue(value) => **value != EffectValue::X,
                 _ => true,
             });

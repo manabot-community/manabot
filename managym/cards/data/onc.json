@@ -78,7 +78,7 @@
     ],
     "activated_abilities": [
       {
-        "costs": [{"cost": "TapX", "predicate": {"subtype": "Rebel"}}],
+        "costs": [{"Tap": [{"predicate": {"subtype": "Rebel"}}, "Printed"]}],
         "zone": "Graveyard",
         "mana_cost": "{2}{W}{R}",
         "effects": [{"effect": "Move", "what": "This", "to": "Battlefield", "tapped": true}]
