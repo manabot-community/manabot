@@ -49,6 +49,22 @@ mod jet_collector {
         assert_eq!(mox_jets(&s), 1, "four cards in graveyard conjures Mox Jet");
     }
 
+    /// A conjured Mox Jet is public: the opponent knows it sits in the hand.
+    #[test]
+    fn the_conjured_card_stays_in_the_known_hand() {
+        let mut s = five_color_setup(&["Jet Collector", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Jet Collector");
+        fill_graveyard(&mut s, 4);
+        to_second_main(&mut s);
+        assert_eq!(mox_jets(&s), 1);
+        let known: u32 = s.game().state.players[0]
+            .known_hand
+            .values()
+            .map(|&count| count as u32)
+            .sum();
+        assert_eq!(known, 1, "{:?}", s.game().state.players[0].known_hand);
+    }
+
     #[test]
     fn it_triggers_only_once_for_the_incarnation() {
         let mut s = five_color_setup(&["Jet Collector", "Forest"]);
