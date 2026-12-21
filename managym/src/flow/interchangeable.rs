@@ -1243,11 +1243,11 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::CountersPut { permanent, .. }
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
-            | GameEvent::CreatureEnlisted {
-                attacker: permanent,
-                ..
-            }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
+            GameEvent::CreatureEnlisted { attacker, enlisted } => {
+                self.mark_permanent(*attacker);
+                self.mark_permanent(*enlisted);
+            }
             GameEvent::PermanentTargeted {
                 permanent,
                 by,

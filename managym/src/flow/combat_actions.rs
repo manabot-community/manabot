@@ -714,7 +714,15 @@ impl Game {
         let pump = Effect::until_end_of_turn(
             ObjectSelector::This,
             Modification::ModifyPt {
-                power: ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
+                // CR 107.1b: a negative power adds 0.
+                power: crate::state::ability::EffectValue::Arithmetic {
+                    op: crate::state::ability::ArithmeticOp::Max,
+                    left: Box::new(crate::state::ability::EffectValue::Fixed(0)),
+                    right: Box::new(
+                        ObjectSelector::Triggering
+                            .property(ObjectProperty::Power, Aggregate::Sum),
+                    ),
+                },
                 toughness: crate::state::ability::EffectValue::Fixed(0),
             },
         );

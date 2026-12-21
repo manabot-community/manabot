@@ -645,9 +645,12 @@
           "condition": {
             "when": "EntersTheBattlefield",
             "subject": {
-              "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"toughness_greater_than_power": true, "card_type": "Creature"}
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"toughness_greater_than_power": true, "card_type": "Creature"},
+                  "another": true
+                }
               }
             }
           },

@@ -616,7 +616,7 @@ impl Game {
                     .state
                     .combat
                     .as_ref()
-                    .is_some_and(|combat| combat.attack_tax_charged) =>
+                    .is_some_and(|combat| combat.attack_tax_charged || !combat.enlist_asked.is_empty()) =>
             {
                 DecisionOutcome::DeclareAttackers {
                     attackers: position.declared_attackers(),

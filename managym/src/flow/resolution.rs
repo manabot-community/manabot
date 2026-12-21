@@ -1305,15 +1305,20 @@ impl Game {
         }
         // Capture classifies each move by deck membership.
         self.state.extend_deck(player, &created);
+        let mut placed = Vec::with_capacity(created.len());
         for card in created {
             let object = self.state.object_of(card);
             let definition = self.state.cards[card].definition;
+            placed.push(object);
             self.state.place_object(object, player, zone);
             self.capture_object_move(object, None, Some(zone), player);
             self.emit(GameEvent::CardRevealed {
                 owner: player,
                 definition,
             });
+        }
+        if zone == ZoneType::Hand {
+            self.remember_hand_minima(player, &placed);
         }
     }
 
