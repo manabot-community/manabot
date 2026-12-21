@@ -683,7 +683,9 @@ fn satya_with_chatterfang_sacrifices_the_added_squirrel_with_the_copy() {
     s.step_action(labels.len() - 1);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-    assert!(s.battlefield_permanents_named(0, "Squirrel Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Squirrel Token")
+        .is_empty());
 }
 
 /// If the copy has left the battlefield before the end step, nothing is paid and nothing

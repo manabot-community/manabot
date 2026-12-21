@@ -50,7 +50,11 @@ fn basim_ibn_ishaq_draws_once_per_turn_and_grows_on_combat_damage() {
     let hand = s.zone_size(0, ZoneType::Hand);
     cast(&mut s, "Karn, Scion of Urza");
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "second historic cast: no draw");
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "second historic cast: no draw"
+    );
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, basim);
     s.advance_to_step(StepKind::CombatDamage);

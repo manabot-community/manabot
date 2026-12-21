@@ -1818,7 +1818,11 @@ fn lazav_wearer_of_faces_copies_only_a_creature_card_it_exiled() {
     assert!(!labels.is_empty(), "May offer after the Clue is sacrificed");
     s.step_action(0);
     resolve_everything(&mut s);
-    assert_eq!(s.game().characteristics(lazav).pt(), (2, 2), "Gray Ogre copy");
+    assert_eq!(
+        s.game().characteristics(lazav).pt(),
+        (2, 2),
+        "Gray Ogre copy"
+    );
 }
 
 /// Lazav's "you may" copy can be declined; it stays a 1/4.
