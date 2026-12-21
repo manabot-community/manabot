@@ -755,3 +755,96 @@ fn a_blinked_jeweled_amulet_forgets_its_noted_type() {
     assert_eq!(permanent(&s, returned).noted_mana_types.names().count(), 0);
     assert_eq!(counters_of(&s, returned, CounterKind::Charge), 0);
 }
+
+/// CR 106.1a, Forge #9167: with a mixed `{W}`+`{C}` pool under automatic
+/// payment the seat still picks which spent type is noted, and `{C}` is a
+/// type (CR 106.1b).
+#[test]
+fn jeweled_amulet_offers_each_type_of_a_mixed_pool_under_automatic_payment() {
+    for (spent, label) in [("{W}", "white"), ("{C}", "colorless")] {
+        let mut s = five_color_setup(&["Jeweled Amulet"]);
+        let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "WC");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, amulet, 0);
+        spend_named(&mut s, |l| l.starts_with(&format!("Spend {spent}")));
+        settle(&mut s);
+        assert_eq!(
+            permanent(&s, amulet)
+                .noted_mana_types
+                .names()
+                .collect::<Vec<_>>(),
+            [label]
+        );
+    }
+}
+
+/// CR 106.1a: with an empty pool an untapped multi-color source pays under
+/// automatic payment and exactly one type is noted. Automatic payment picks
+/// the color without a `ManaChoice` offer (open: Forge #9167 wants the seat's
+/// choice here; see the plan's deferred findings).
+#[test]
+fn jeweled_amulet_notes_the_type_an_automatic_source_made() {
+    use crate::support::game::five_color_unfunded_setup;
+    let mut s = five_color_unfunded_setup(&["Jeweled Amulet", "Birds of Paradise"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    let birds = s.force_permanent_on_battlefield(0, "Birds of Paradise");
+    crate::support::game::clear_summoning_sickness(&mut s, birds);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, amulet, 0);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 1);
+}
+
+/// CR 607.2a: the note is written when the first ability resolves, not while
+/// it is on the stack.
+#[test]
+fn jeweled_amulet_notes_nothing_until_its_ability_resolves() {
+    let mut s = five_color_setup(&["Jeweled Amulet"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, amulet, 0);
+    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 0);
+    assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0);
+    settle(&mut s);
+    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 1);
+}
+
+/// The noted type survives a cold snapshot restore through replay JSON and an
+/// in-memory fork (replay and fork identity).
+#[test]
+fn jeweled_amulet_keeps_its_noted_type_across_cold_restore_and_fork() {
+    let mut s = five_color_setup(&["Jeweled Amulet"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, amulet, 0);
+    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    settle(&mut s);
+    let snapshot = s.snapshot();
+    let live = snapshot.restore(Default::default()).unwrap();
+    let mut restored = snapshot.restore(Default::default()).unwrap();
+    assert_eq!(
+        live.state_digest().unwrap(),
+        restored.state_digest().unwrap()
+    );
+    let fork = restored.fork().unwrap();
+    assert_eq!(fork.state_digest().unwrap(), live.state_digest().unwrap());
+    s.restore(&snapshot);
+    assert_eq!(
+        permanent(&s, amulet)
+            .noted_mana_types
+            .names()
+            .collect::<Vec<_>>(),
+        ["blue"]
+    );
+}
