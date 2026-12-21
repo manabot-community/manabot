@@ -1241,6 +1241,8 @@ a strict JSON serialization of `managym-state`'s types:
   the engine.
 - **Strict validation and canonical formatting.** Unknown fields, duplicate
   keys, invalid mana strings, mismatched `<set>.` key prefixes, invalid CDAs,
+  runtime-only AST variants (such as `Effect::EnterRoom`,
+  `Effect::ChooseRingBearer`, and `Modification::SetLoyalty`),
   and manually duplicated Ward/Vanishing/Fading triggers fail `cargo check -p managym-cards`
   with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
@@ -1278,6 +1280,11 @@ a strict JSON serialization of `managym-state`'s types:
     (omitted in canonical JSON, as on The Astonishing Ant-Man) or
     `from: {"Players": "You"}` (as on Chthonian Nightmare) with an explicit
     `CounterKind`; other `from` selectors are rejected by `--test catalog`.
+  - Every `Condition::AdditionalCostPaid(kind)` and
+    `EffectValue::TimesAdditionalCostPaid(kind)` on a card face requires a
+    matching `AdditionalCost` on that face (or generated token/trigger), and
+    `AdditionalCostPaid` rejects `Offspring` and `Gift` while those kinds keep
+    their `0.4.x` `OffspringPaid` / `GiftPromised` spellings.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -1726,7 +1733,12 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     creature type per CR 205.3m. An empty selection gives `0`.
     Single-object reads (`"This"`, `{"select": "Target", ...}`, `"Triggering"`,
     `"Attached"`, `{"Paid": ...}`) use the same `EffectValue::Property` path
-    with the default `Sum` aggregate.
+    with the default `Sum` aggregate. Linked-exile reads use `"of": "ExiledWithSource"`
+    in both layer evaluation and resolution (returning `0` when no linked
+    source or exiled cards exist): for example,
+    [Keen-Eyed Curator](../managym/cards/data/blb.json) checks four or more
+    distinct card types among its exiled cards with
+    `{"value": "Property", "of": "ExiledWithSource", "property": "CardTypes", "aggregate": "Distinct"}`.
     Exact source, target, triggering object and payment properties can read
     last known information after departure.
   - **Player and event reads.** `{"value": "Player", "who": ..., "quantity": ...}`
@@ -1953,9 +1965,13 @@ information without a cost) fails even `{0}` (CR 202.1b). Omit the field
 to leave the printed cost unconstrained.
 
 `CardPredicate.designation` matches a permanent's `Designation` (such as
-`"ring_bearer"` or `"suspected"`), reading live designations on the battlefield
-and retained `PermanentLki.designations` after departure. Off-battlefield cards
-without a permanent appearance never match.
+`"ring_bearer"`, `"suspected"`, or `"solved"`), reading live designations on
+the battlefield and retained `PermanentLki.designations` after departure.
+Off-battlefield cards without a permanent appearance never match. Checking the
+source's own designation uses `Condition::SourceMatches` (for example,
+[Case of the Gateway Express](../managym/cards/data/mkm.json) guards its
+end-step solve trigger with `{"Not": {"if": "SourceMatches", "designation": "solved"}}`
+and its solved bonus with `{"if": "SourceMatches", "designation": "solved"}`).
 
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
@@ -2339,6 +2355,7 @@ card or gained the life. The ability still belongs to its source controller.
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
 | `Compare` over `EffectValue::AttackedThisTurn` | Use `{"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 1}` for unrestricted Raid (“you attacked this turn”). Add predicate fields such as `"subtype": "Spacecraft"` to the value to filter attackers. |
 | `Compare` over `EffectValue::X` (cast / ETB `intervening_if`) | Available in `intervening_if` on `YouCastThis` and `EntersTheBattlefield { subject: This }` triggers (`ValueNeeds::ANNOUNCED_X`), reading the spell's announced X when the trigger fires and again from the trigger's recorded X at resolution (CR 107.3m, 603.4). Static abilities and `While { holds }` conditions still reject `EffectValue::X`. |
+| `SourceMatches(predicate)` | The ability's source matches `predicate` using its live battlefield characteristics and designations (or last known information after departure). For example, a solved Case checks `{"if": "SourceMatches", "designation": "solved"}`. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
@@ -3078,7 +3095,7 @@ the player affected by the damage-doubling or skip record.
 | --- | --- | --- |
 | Attack-specific-defender requirement (CR 508.1d) | — | `{"AttackRequirement": {"Player": <selector>}}` (`Modification::AttackRequirement`; [Attack requirements](#attack-requirements)) |
 | Permanent or source restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ..., "any_zone": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
-| Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`, self-only) or `{"static": "ScopedBlockRestriction", "scope": ..., "restriction": ...}` (`StaticAbility::ScopedBlockRestriction`) | `Modification::BlockRestriction(restriction)` |
+| Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (self-only, `scope: This`) or `{"BlockRestriction": {"scope": ..., "restriction": ...}}` (scoped) via `StaticAbility::BlockRestriction(StaticBlockRestriction)` | `Modification::BlockRestriction(restriction)` |
 | Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
 | Replacement or prevention | Damage, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
 | Player rule | `{"static": "PlayerHas", "who": ..., "modification": ..., "condition": ...}` (omit `"who"` for `"You"`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
@@ -3474,7 +3491,7 @@ creature, so removing the Ring-bearer's own abilities in Layer 6 keeps both the
 
 | Temptations | Emblem ability | Authoring shape on `emblem.the_ring` |
 | --- | --- | --- |
-| 1+ | Your Ring-bearer is legendary and can't be blocked by creatures with greater power. | Always active: Layer 4 `StaticAbility::Continuous` (`Modification::Legendary`) and `StaticAbility::ScopedBlockRestriction` (`CantBeBlockedBy` with `PowerGreaterThanSource`) scoped to your `"ring_bearer"` permanent. |
+| 1+ | Your Ring-bearer is legendary and can't be blocked by creatures with greater power. | Always active: Layer 4 `StaticAbility::Continuous` (`Modification::Legendary`) and `StaticAbility::BlockRestriction` (`StaticBlockRestriction` with `CantBeBlockedBy` / `PowerGreaterThanSource`) scoped to your `"ring_bearer"` permanent. |
 | 2+ | Whenever your Ring-bearer attacks, draw a card, then discard a card. | `TriggerCondition::Attacks` gated by `While` comparing `PlayerQuantity::RingTemptations >= 2`; draw runs before the discard choice. |
 | 3+ | Whenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat. | `TriggerCondition::BecomesBlocked` (`by: Creature`) gated by `RingTemptations >= 3`; creates one delayed end-of-combat trigger per blocking creature remembering that exact `ObjectId`, sacrificing via `who: EachPlayer, what: Remembered` so whichever player controls the blocker at end of combat sacrifices it. |
 | 4+ | Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life. | `TriggerCondition::DealsCombatDamage` (`to: AnyPlayer`) gated by `RingTemptations >= 4`; resolves after combat damage is dealt. |
@@ -3875,12 +3892,20 @@ still legal even though one would cover the generic cost.
   each independent of X (CR 702.33c, 702.56a, 702.157a).
   `AnyNumber(PaymentCost)` supports one `ExileFromHand` cost per face.
   It can reduce the spell price through a `StaticAbility::CostModification`
-  on the spell reading `EffectValue::TimesAdditionalCostPaid`. Its count is
+  on the spell reading `{"TimesAdditionalCostPaid": "AnyNumber"}`
+  (`EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber)`). Its count is
   announced after splice, with singleton counts folded directly. Card JSON
   `Condition::Kicked` and wire `kicked` fields group Kicker, Multikicker,
   Entwine, Optional, Bargain and Gift together; Offspring, Squad, Buyback, and AnyNumber never mark
-  the spell kicked. Offspring and Squad use `Condition::OffspringPaid`,
-  `Condition::SquadPaid`, and `EffectValue::TimesSquadPaid`. Paying Entwine
+  the spell kicked. `Condition::AdditionalCostPaid(AdditionalCostKind)` and
+  `EffectValue::TimesAdditionalCostPaid(AdditionalCostKind)` query any printed
+  additional cost through `AnnouncedCosts::paid_count(kind)`: Bargain checks
+  `{"AdditionalCostPaid": "Bargain"}` (for example,
+  [Archon's Glory](../managym/cards/data/woe.json) grants flying and lifelink
+  only when bargained), and Squad checks `{"AdditionalCostPaid": "Squad"}` and
+  `{"TimesAdditionalCostPaid": "Squad"}`. Offspring and Gift keep their
+  `0.4.x` `Condition::OffspringPaid` and `Condition::GiftPromised` spellings
+  (evaluated through the same `paid_count` counter). Paying Entwine
   selects every mode in printed order (CR 702.42a). Separate printed kicker
   costs can each be paid once (CR 702.33a, 702.33b), and Multikicker may be
   paid any number of times (CR 702.33c). `EffectValue::TimesKicked` counts
@@ -4036,9 +4061,22 @@ A single legal count is automatic. Replicate keeps its `AnnounceX` prompt.
   `TimesKicked`. Its mana value stays zero and it taps for `{C}{C}`.
 - [Securitron Squadron](../managym/cards/data/pip.json) uses
   `{"Squad": {"Mana": "{3}"}}` (CR 702.157a). Paying twice costs `{7}{W}`
-  including the spell. Its enters trigger checks `SquadPaid` and uses
-  `TimesSquadPaid` for the `CreateTokenCopy` count. Both tokens enter together.
-  All three Squadrons trigger for each token, giving each three +1/+1 counters.
+  including the spell. Its enters trigger checks `{"AdditionalCostPaid": "Squad"}`
+  and uses `{"TimesAdditionalCostPaid": "Squad"}` for the `CreateTokenCopy`
+  count:
+
+  ```json
+  {
+    "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+    "intervening_if": {"AdditionalCostPaid": "Squad"},
+    "program": [
+      {"effect": "CreateTokenCopy", "count": {"TimesAdditionalCostPaid": "Squad"}, "of": "This"}
+    ]
+  }
+  ```
+
+  Both tokens enter together, and all three Squadrons trigger for each token,
+  giving each three +1/+1 counters.
 
 `AnnouncedCosts::printed_payments` includes each payment even on a free cast.
 Apply increases and reductions once to the total (CR 118.9d, 601.2f).
@@ -4165,8 +4203,9 @@ and `{0}` with three or more.
   zones (CR 113.6f); in an activated ability's `cost_modifications` list,
   `"This"` modifies that ability itself. Use `EffectValue` for per-permanent
   counts (`Objects`), source power (`Property`), or announced `AnyNumber`
-  additional-cost counts (`TimesAdditionalCostPaid`, read from the cast's
-  `AnnouncedCosts` during pricing and resolution). `CostSubject::Spells`
+  additional-cost counts (`{"TimesAdditionalCostPaid": "AnyNumber"}`,
+  `EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber)`, read
+  from the cast's `AnnouncedCosts` during pricing and resolution). `CostSubject::Spells`
   (`{"subject": "Spells", "predicate": ..., "origin": ...}`) and
   `CostSubject::Activated` (`{"subject": "Activated", "source": ...}`, or
   `"ability": "Equip"` for equip abilities) function on the battlefield. `"who"`
@@ -4748,10 +4787,10 @@ badge. In both policy layouts, the effect node links to the creature via
 ### Blocking restrictions
 
 Unconditional blocking rules use `Restriction`, while predicate-filtered
-attacker–blocker rules share `BlockRestriction` across self-only static
-abilities (`StaticAbility::BlockRestriction`), scoped static abilities
-(`StaticAbility::ScopedBlockRestriction`), and duration-limited continuous
-effects (`Modification::BlockRestriction`, CR 509.1b).
+attacker–blocker rules share `BlockRestriction` across static abilities
+(`StaticAbility::BlockRestriction(StaticBlockRestriction)`, self-only or
+scoped) and duration-limited continuous effects
+(`Modification::BlockRestriction`, CR 509.1b).
 
 ```jsonc
 // Falkenrath Forebear: "This creature can't block."
@@ -4778,15 +4817,16 @@ effects (`Modification::BlockRestriction`, CR 509.1b).
 
 // The Ring emblem (tier 1): "Your Ring-bearer can't be blocked by creatures with greater power."
 {
-  "static": "ScopedBlockRestriction",
-  "scope": {
-    "Matching": {
-      "whose": {"controlled_by": "You"},
-      "predicate": {"designation": "ring_bearer"}
+  "BlockRestriction": {
+    "scope": {
+      "Matching": {
+        "whose": {"controlled_by": "You"},
+        "predicate": {"designation": "ring_bearer"}
+      }
+    },
+    "restriction": {
+      "CantBeBlockedBy": {"source_relation": "PowerGreaterThanSource"}
     }
-  },
-  "restriction": {
-    "CantBeBlockedBy": {"source_relation": "PowerGreaterThanSource"}
   }
 }
 
@@ -4814,7 +4854,7 @@ block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
 reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
 Wanderlight Spirit remains an eligible blocker, omits the unconditional
 `CantBlock` chip, and is rejected only against nonflying attackers. The Ring
-emblem's `ScopedBlockRestriction` applies from the command zone to your
+emblem's scoped `BlockRestriction` applies from the command zone to your
 Ring-bearer (evaluating `PowerGreaterThanSource` against the Ring-bearer's live
 layered power rather than the emblem's), so losing abilities on the creature in
 Layer 6 leaves the restriction in force. Speed, Young Avenger's restriction is
@@ -4834,11 +4874,11 @@ alone sit out, or at least two creatures block.
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
 | Can't block alone | `{"static": "Restriction", "scope": ..., "kind": "CantBlockAlone"}` or `"modification": {"Restriction": "CantBlockAlone"}` | Stays in `eligible_blockers`. Reports `PermanentRestriction::CantBlockAlone` (`source: None` for an own static or continuous effect, source name for external statics). Academy shows `Can't block alone`. |
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and the graph expose the printed definition and the active effect record. |
-| Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (self), `{"static": "ScopedBlockRestriction", "scope": ..., "restriction": ...}` (external/emblem), or `Effect::ApplyContinuous` `"modification"`, each with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator with the affected combatant as holder (so `PowerGreaterThanSource` reads that combatant's live layered power); leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
+| Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (self), `{"BlockRestriction": {"scope": ..., "restriction": ...}}` (external/emblem), or `Effect::ApplyContinuous` `"modification"`, each with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator with the affected combatant as holder (so `PowerGreaterThanSource` reads that combatant's live layered power); leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects an empty `CardPredicate` in both
 `BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy` across
-`StaticAbility::BlockRestriction`, `StaticAbility::ScopedBlockRestriction`, and
+`StaticAbility::BlockRestriction` (both self-only and scoped) and
 `Modification::BlockRestriction`.
 Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
 applies regardless of the other creature.
@@ -5972,7 +6012,7 @@ their `announced_costs`, both seats see nonzero announced counts in
 `StackObjectData.additional_cost_count` (omitted when zero, leaving single
 Kicker, Offspring, Replicate, and ordinary stack objects unchanged), text
 observations, Academy stack rows, and sparse policy facts (`TimesKicked` when
-`> 1`, `TimesSquadPaid` when `> 0`). For [Compleated](#compleated) spells, both seats
+`> 1`, `TimesAdditionalCostPaid(Squad)` when `> 0`). For [Compleated](#compleated) spells, both seats
 see nonzero `phyrexian_paid_with_life` counts in policy facts, text observations
 and Academy. Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
