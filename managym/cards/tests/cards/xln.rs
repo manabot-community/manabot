@@ -1284,4 +1284,31 @@ mod rampaging_ferocidon {
         s.assert_life(1, 17);
         s.assert_life(0, 19);
     }
+
+    /// Ruling 2017-09-29: setting life higher than the current total is a life gain, so it does nothing.
+    #[test]
+    fn setting_life_higher_does_not_change_it() {
+        use crate::support::play::{cast, spend_colorless};
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Providence"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        s.game_mut().scenario_set_life(PlayerId(0), 4);
+        cast(&mut s, "Providence");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 4);
+    }
+
+    /// Ruling 2017-09-29: a creature entering simultaneously with Ferocidon still triggers it.
+    #[test]
+    fn a_creature_entering_with_it_triggers_it() {
+        let mut s = five_color_setup(&["Genesis Wave", "Rampaging Ferocidon", "Gray Ogre"]);
+        crate::support::cards::resolve_genesis_wave_into(
+            &mut s,
+            &["Rampaging Ferocidon", "Gray Ogre"],
+            4,
+        );
+        settle(&mut s);
+        s.assert_life(0, 19);
+    }
 }

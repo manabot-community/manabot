@@ -1527,6 +1527,24 @@ mod renegade_rallier {
         assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
     }
 
+    /// Revolt is checked when Rallier enters: a permanent leaving afterwards
+    /// returns nothing.
+    #[test]
+    fn a_departure_after_entry_returns_nothing() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Llanowar Elves",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enter_and_settle(&mut s, "Renegade Rallier");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+    }
+
     /// A land card has mana value 0, each colored symbol counts, and {X} is 0
     /// in the graveyard; a three-mana card is still out of range.
     #[test]

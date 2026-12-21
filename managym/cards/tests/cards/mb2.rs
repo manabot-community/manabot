@@ -74,6 +74,32 @@ mod oracle_of_the_alpha {
         pass_until(&mut s, ActionSpaceKind::Scry);
     }
 
+    /// Ruling 2024-11-08: a conjured card needs no copy in the deck. The opponent's
+    /// hypothesis admits the conjured cards on top of the starting deck, and a
+    /// deck without them is rejected.
+    #[test]
+    fn hypotheses_admit_conjured_cards_beyond_the_starting_deck() {
+        use managym::state::{deck::Deck, game_object::PlayerId};
+        let mut s = five_color_setup(&["Oracle of the Alpha"]);
+        enter_oracle(&mut s);
+        let known = s.game().known_decklist(PlayerId(1)).unwrap();
+        for name in POWER_NINE {
+            assert_eq!(known.known_main.get(name), Some(&1), "{name}");
+        }
+        let mut main: std::collections::BTreeMap<String, usize> =
+            ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                .map(|basic| (basic.to_string(), 16))
+                .into();
+        main.insert("Oracle of the Alpha".into(), 4);
+        let without = Deck::new(main.clone(), Default::default());
+        assert!(s.game().hypothesize_decklist(&known, &without, 3).is_err());
+        for name in POWER_NINE {
+            *main.entry(name.to_string()).or_default() += 1;
+        }
+        let with = Deck::new(main, Default::default());
+        s.game().hypothesize_decklist(&known, &with, 3).unwrap();
+    }
+
     /// Each entry conjures another set, so duplicates beyond four copies exist.
     #[test]
     fn entering_again_conjures_another_set() {
