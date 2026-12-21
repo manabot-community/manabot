@@ -2674,6 +2674,14 @@ impl Game {
                     Some(GraveyardExileNeed::Count { .. })
                 )) {
             self.discard_candidates(player, Some(object))
+                .filter(|card| {
+                    extra.iter().all(|part| match part {
+                        CostComponent::DiscardMatching(predicate) => {
+                            self.object_matches_predicate(*card, predicate, Asker::Source(object))
+                        }
+                        _ => true,
+                    })
+                })
                 .filter(|card| self.joins_graveyard_unreplaced(player, *card, ZoneType::Hand))
                 .take(discards)
                 .count()

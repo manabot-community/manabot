@@ -3161,10 +3161,24 @@ impl Game {
             .chain(payment.receipt.reserved_hand_exiles())
             .collect();
         match &payment.operation {
-            Operation::Spell { object, .. } => self
-                .discard_candidates(player, Some(*object))
-                .filter(|object| !chosen.contains(object))
-                .collect(),
+            Operation::Spell { object, .. } => {
+                let filter = match payment.owed.first() {
+                    Some(CostComponent::DiscardMatching(predicate)) => Some(predicate.as_ref()),
+                    _ => None,
+                };
+                self.discard_candidates(player, Some(*object))
+                    .filter(|candidate| !chosen.contains(candidate))
+                    .filter(|candidate| {
+                        filter.is_none_or(|predicate| {
+                            self.object_matches_predicate(
+                                *candidate,
+                                predicate,
+                                Asker::Source(*object),
+                            )
+                        })
+                    })
+                    .collect()
+            }
             Operation::Activation {
                 source, ability, ..
             } => {

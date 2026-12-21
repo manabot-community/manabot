@@ -818,3 +818,49 @@ mod nomads_en_kor {
         assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
     }
 }
+
+/// Dream Halls (CR 118.9): without mana a spell is cast by discarding another
+/// card that shares a color with it; other colors and colorless cards don't
+/// qualify, and a lone card can't pay for itself.
+#[test]
+fn dream_halls_discards_a_card_sharing_a_color_with_the_spell() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{find_owned_card, has_action},
+        play::{choose, target_opponent},
+    };
+    use managym::agent::action::Action;
+    let casts = |object| move |action: &Action| matches!(action, Action::CastSpell { object: c, .. } if *c == object);
+    let mut s = five_color_unfunded_setup(&[
+        "Dream Halls",
+        "Lightning Bolt",
+        "Shock",
+        "Giant Growth",
+        "Sol Ring",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    for card in ["Lightning Bolt", "Giant Growth", "Sol Ring"] {
+        s.force_card_in_hand(0, card);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let bolt = find_owned_card(&s, 0, "Lightning Bolt");
+    let growth = find_owned_card(&s, 0, "Giant Growth");
+    let ring = find_owned_card(&s, 0, "Sol Ring");
+    // Bolt (red) shares no color with Giant Growth or Sol Ring; colorless Sol
+    // Ring has no color to share.
+    assert!(!has_action(&s, casts(bolt)));
+    assert!(!has_action(&s, casts(growth)));
+    assert!(!has_action(&s, casts(ring)));
+
+    s.force_card_in_hand(0, "Shock");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let axe = find_owned_card(&s, 0, "Shock");
+    assert!(has_action(&s, casts(bolt)));
+    assert!(!has_action(&s, casts(growth)));
+    choose(&mut s, casts(bolt));
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, axe), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, growth), Some(ZoneType::Hand));
+    s.assert_life(1, 17);
+}

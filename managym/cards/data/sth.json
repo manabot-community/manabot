@@ -24,6 +24,22 @@
     "text_box": "Whenever an opponent plays a land, you may put a land card from your hand onto the battlefield."
   },
   {
+    "key": "sth.dream_halls",
+    "scryfall_id": "ff4a22d9-007b-4eb7-af9e-b5c2cae36238",
+    "name": "Dream Halls",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "SpellsHaveAlternative",
+        "who": "AnyPlayer",
+        "predicate": {},
+        "cost": {"Pay": {"cost": {"cost": "DiscardMatching", "source_relation": "SharesColorWithSource"}}}
+      }
+    ],
+    "text_box": "Rather than pay the mana cost for a spell, its controller may discard a card that shares a color with that spell."
+  },
+  {
     "key": "sth.fling",
     "scryfall_id": "6b144452-2e91-4e46-abe9-ed76b39f8314",
     "name": "Fling",

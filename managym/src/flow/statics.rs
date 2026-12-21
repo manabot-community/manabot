@@ -2104,6 +2104,7 @@ impl Game {
                 controller: None,
                 object: None,
                 mana_spent: None,
+                colors: face.color_bits() | self.global_added_colors(),
             });
         }
         let object = asker.object()?;
@@ -2161,6 +2162,16 @@ impl Game {
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
             object: Some(object),
+            colors: if predicate.source_relation
+                == Some(crate::state::predicate::SourceRelation::SharesColorWithSource)
+            {
+                match view {
+                    Some(view) => crate::state::mana::Color::bits(&view.colors),
+                    None => self.state[object].color_bits() | self.global_added_colors(),
+                }
+            } else {
+                0
+            },
             mana_spent: (predicate.source_relation
                 == Some(crate::state::predicate::SourceRelation::ManaValueAtMostManaSpentToCast))
             .then(|| match asker {

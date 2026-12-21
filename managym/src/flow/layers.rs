@@ -938,7 +938,7 @@ impl ReadSet {
                 SUBTYPES
             }
             Some(SourceRelation::ChosenCardType) => CARD_TYPES,
-            Some(SourceRelation::ChosenColor) => COLORS,
+            Some(SourceRelation::ChosenColor | SourceRelation::SharesColorWithSource) => COLORS,
             Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
             // Mana value is not a layered field; `reads_mana_value` covers it.
             Some(
@@ -4393,6 +4393,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 controller: Some(self.controller(id)),
                 object: source.map(|source| source.object),
                 mana_spent: None,
+                colors: crate::state::mana::Color::bits(&self.view(id).colors),
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
