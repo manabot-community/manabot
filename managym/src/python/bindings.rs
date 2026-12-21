@@ -2226,6 +2226,22 @@ impl PyPermanent {
     }
 
     #[getter]
+    fn noted_mana_types(&self) -> Vec<String> {
+        self.data
+            .noted_mana_types
+            .names()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[setter]
+    fn set_noted_mana_types(&mut self, value: Vec<String>) -> PyResult<()> {
+        self.data.noted_mana_types =
+            crate::state::mana::ManaTypeSet::from_names(&value).map_err(PyValueError::new_err)?;
+        Ok(())
+    }
+
+    #[getter]
     fn class_level(&self) -> u8 {
         self.data.class_level
     }

@@ -1170,3 +1170,54 @@ fn corpse_dance_cast_during_end_step_loses_haste_before_next_exile() {
     s.advance_to_active_step(0, StepKind::Main);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
 }
+
+/// Altar of Dementia mills the sacrificed creature's power in cards.
+#[test]
+fn altar_of_dementia_mills_the_sacrificed_creatures_power() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library, zone_of},
+        play::{activate, select_card, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Altar of Dementia", "Hill Giant"]);
+    let altar = s.force_permanent_on_battlefield(0, "Altar of Dementia");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let before = library(&s, 1).len();
+    activate(&mut s, altar, 0);
+    target_opponent(&mut s);
+    select_card(&mut s, giant_card);
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), before - 3, "Hill Giant has power 3");
+}
+
+/// Altar of Dementia mills the sacrificed creature's last known power,
+/// counters included, and a library shorter than that is simply emptied.
+#[test]
+fn altar_of_dementia_uses_last_known_power_and_a_short_library_survives() {
+    use crate::support::{
+        game::{five_color_setup, set_counters, shorten_library},
+        inspect::{card_of, library},
+        play::{activate, select_card, settle, target_opponent},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Altar of Dementia", "Hill Giant"]);
+    let altar = s.force_permanent_on_battlefield(0, "Altar of Dementia");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    shorten_library(&mut s, 1, 4);
+    let giant_card = card_of(&s, giant);
+    activate(&mut s, altar, 0);
+    target_opponent(&mut s);
+    select_card(&mut s, giant_card);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 1).len(),
+        0,
+        "power 5 empties a four-card library"
+    );
+    assert!(
+        !s.game().is_game_over(),
+        "no draw from an empty library yet"
+    );
+}

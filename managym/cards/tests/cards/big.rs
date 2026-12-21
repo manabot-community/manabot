@@ -969,3 +969,111 @@ mod oltec_matterweaver {
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     }
 }
+
+/// Ancient Cornucopia gains 1 life per color of a cast colored spell, at most
+/// once per turn: declining leaves the trigger available, accepting spends it.
+#[test]
+fn ancient_cornucopia_gains_life_once_each_turn_when_accepted() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, target_opponent},
+    };
+
+    let mut s = five_color_setup(&["Ancient Cornucopia", "Lightning Bolt", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Ancient Cornucopia");
+    for (accept, expected) in [(false, 20), (true, 21), (true, 21)] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        for _ in 0..40 {
+            let space = s.action_space();
+            if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            if space.kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+                crate::support::play::pay_or_decline(&mut s, accept);
+            } else {
+                s.pass_priority();
+            }
+        }
+        s.assert_life(0, expected);
+    }
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    cast_card(&mut s, ring);
+    crate::support::play::settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+/// Ancient Cornucopia counts a spell's colors (not symbols), resolves before
+/// the spell, and still gains life when the spell is countered (CR 603.4,
+/// last known information).
+#[test]
+fn ancient_cornucopia_counts_colors_and_gains_even_if_the_spell_is_countered() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Ancient Cornucopia",
+        "Terminate",
+        "Gray Ogre",
+        "Counterspell",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ancient Cornucopia");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let helix = force_new_card_in_hand(&mut s, 0, "Terminate");
+    cast_card(&mut s, helix);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    let helix = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(helix)));
+    pay_rest(&mut s);
+    for _ in 0..40 {
+        if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty() {
+            break;
+        }
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+            crate::support::play::pay_or_decline(&mut s, true);
+        } else {
+            s.pass_priority();
+        }
+    }
+    s.assert_life(0, 22);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Ancient Cornucopia counts colors, not colored mana symbols: a {U}{U}
+/// spell is one color and gains 1 life.
+#[test]
+fn ancient_cornucopia_gains_one_life_for_a_monocolor_multi_pip_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Ancient Cornucopia", "Lord of Atlantis"]);
+    s.force_permanent_on_battlefield(0, "Ancient Cornucopia");
+    s.set_player_mana_pool(0, "UU");
+    let lord = force_new_card_in_hand(&mut s, 0, "Lord of Atlantis");
+    cast_card(&mut s, lord);
+    pay_rest(&mut s);
+    for _ in 0..40 {
+        if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty() {
+            break;
+        }
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+            crate::support::play::pay_or_decline(&mut s, true);
+        } else {
+            s.pass_priority();
+        }
+    }
+    s.assert_life(0, 21);
+}

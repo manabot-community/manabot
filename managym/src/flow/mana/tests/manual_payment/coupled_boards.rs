@@ -4482,6 +4482,64 @@ fn coupled_filter_bounds_activation_x_like_exhaustive_search() {
 }
 
 #[test]
+fn jeweled_amulet_reserves_charges_and_couples_with_counter_rules() {
+    use crate::flow::mana::SourceReservation;
+    use crate::state::mana::ManaTypeSet;
+
+    let mut game = payment_game(
+        369,
+        [
+            ("Forest", 37),
+            ("Jeweled Amulet", 1),
+            ("Lotus Petal", 1),
+            ("Doubling Season", 1),
+        ],
+    );
+    game.keep_opening_hands();
+    let amulet = put(&mut game, "Jeweled Amulet");
+    game.state.permanents[amulet]
+        .as_mut()
+        .unwrap()
+        .noted_mana_types = ManaTypeSet::of(Color::Blue);
+    game.state.change_counters(amulet, CounterKind::Charge, 1);
+    let mut replacements = game.clone();
+    put(&mut replacements, "Doubling Season");
+    assert!(replacements.payment_model(PAYER, None).coupled.is_some());
+
+    let mut reader = game.clone();
+    let forest = put(&mut reader, "Forest");
+    let object = reader.permanent_object(forest).unwrap();
+    reader.state[object].statics.push(
+        CostModification::reduce_with_floor(
+            CostSubject::activated(CardPredicate {
+                with_counter: Some(CounterKind::Charge),
+                ..Default::default()
+            }),
+            1,
+            1,
+        )
+        .into(),
+    );
+    assert!(reader.payment_model(PAYER, None).coupled.is_some());
+
+    put(&mut game, "Lotus Petal");
+    assert!(game.payment_model(PAYER, None).coupled.is_none());
+    game.state.change_counters(amulet, CounterKind::Charge, 1);
+    let mut model = game.payment_model(PAYER, None);
+    assert!(model.coupled.is_none());
+    model.reserve(SourceReservation::owed(amulet, false, true));
+    model.reserve(SourceReservation::Counters {
+        permanent: amulet,
+        kind: CounterKind::Charge,
+        amount: 1,
+    });
+    assert!(model
+        .sources
+        .iter()
+        .any(|s| s.permanent == amulet && !s.abilities.is_empty()));
+}
+
+#[test]
 fn coupled_filter_reserves_the_mine_only_on_its_last_counter() {
     let mut game = payment_game(
         369,

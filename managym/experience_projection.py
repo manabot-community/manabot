@@ -245,7 +245,7 @@ def _serialize_permanent(
         },
         **{
             field: list(getattr(permanent, field))
-            for field in ("designations", "chosen_modes")
+            for field in ("designations", "noted_mana_types", "chosen_modes")
             if getattr(permanent, field)
         },
         **({"phased_out": True} if permanent.phased_out else {}),

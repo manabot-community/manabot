@@ -1498,6 +1498,11 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
                 reads.zone(ZoneType::Exile);
             }
             Effect::AddManaOfType {
+                of: ManaTypeSource::LastNoted,
+            } => {
+                // The source's own noted types ride its characteristics revision.
+            }
+            Effect::AddManaOfType {
                 of: ManaTypeSource::CouldProduce(predicate),
             } => {
                 // The other permanents' own mana abilities report the state
