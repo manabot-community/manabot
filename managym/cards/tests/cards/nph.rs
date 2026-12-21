@@ -957,6 +957,18 @@ fn birthing_pod_reads_token_x_and_copy_mana_values() {
 
     let mut s = five_color_setup(&cards);
     s.force_permanent_on_battlefield(0, "Birthing Pod");
+    s.game_mut()
+        .create_token("token.construct_1_1_c", managym::state::game_object::PlayerId(0))
+        .unwrap();
+    let offered = pod_offers(&mut s, "token");
+    assert!(
+        offered.iter().any(|n| n == "Elvish Mystic")
+            && offered.iter().all(|n| n == "Elvish Mystic" || n == "Clone"),
+        "a token has mana value 0, so it fetches mana value 1: {offered:?}"
+    );
+
+    let mut s = five_color_setup(&cards);
+    s.force_permanent_on_battlefield(0, "Birthing Pod");
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     cast_clone_as(&mut s, ogre);
     let offered = pod_offers(&mut s, "Clone");
