@@ -309,3 +309,12 @@ Boards from this cohort that can grow copies, triggers, or legal-choice branchin
 ## Handoff check log
 
 _(Populated by `card-implement` and updated by `compress` with tested commit SHA and exact command results.)_
+
+## Pass log
+
+- Pass 1 (no commit): read-only recon for `slice-1-hand-mana`; nothing built. Findings for next pass:
+  - `plc.simian_spirit_guide` is not yet in `managym/cards/data/plc.json`.
+  - `Game::activate_card_ability_action` (`managym/src/flow/play.rs:5547`) always goes through `announce(Announcement::Ability, ..)` onto the stack. Hand mana abilities need a branch before that: when `ability.is_mana_ability()`, check lock (`activation_locked` allows Nonmana locks), pay the exile source cost, add mana with origin, no stack, keep priority. Model it on `activate_mana_ability` (`play.rs` ~5103, battlefield path).
+  - Priority enumeration is `action.rs` ~2190 (`ActivateCardAbility`, gated by `activation_payable`/`activation_targets_available`); a mana ability must be offered there without the stack announce check.
+  - `PaymentStep` (`flow/mana.rs:1233`) has only permanent-based variants (`Fixed`, `Activate`). Add a card variant mapping to `Action::ActivateCardAbility` for payment windows; keep `automatic = false`. `PaymentQuery::payable`/affordability must count hand sources except the spell being cast.
+  - Smallest first cut: priority-time activation (scenario 1) + payment-window offer, then affordability (scenarios 2-3), then locks/privacy.
