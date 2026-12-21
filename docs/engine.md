@@ -4067,11 +4067,13 @@ A single legal count is automatic. Replicate keeps its `AnnounceX` prompt.
 
   ```json
   {
-    "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-    "intervening_if": {"AdditionalCostPaid": "Squad"},
-    "program": [
-      {"effect": "CreateTokenCopy", "count": {"TimesAdditionalCostPaid": "Squad"}, "of": "This"}
-    ]
+    "Triggered": {
+      "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+      "intervening_if": {"AdditionalCostPaid": "Squad"},
+      "program": [
+        {"effect": "CreateTokenCopy", "count": {"TimesAdditionalCostPaid": "Squad"}, "of": "This"}
+      ]
+    }
   }
   ```
 
