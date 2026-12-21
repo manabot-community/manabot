@@ -301,27 +301,36 @@
                 {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 2},
                 {
                   "effect": "If",
-                  "condition": {"if": "Compare", "left": {"value": "Objects", "of": "CreatedThisWay"}, "op": "Ge", "right": 1},
+                  "condition": {
+                    "if": "Compare",
+                    "left": {"value": "Objects", "of": "CreatedThisWay"},
+                    "op": "Ge",
+                    "right": 1
+                  },
                   "then": [
-                {
-                  "effect": "CreateDelayedTrigger",
-                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
-                  "frequency": "Once",
-                  "expiry": "Never",
-                  "remember": "CreatedThisWay",
-                  "program": [
                     {
-                      "effect": "OptionalPayment",
-                      "cost": {
-                        "cost": "RemoveCountersValue",
-                        "from": {"Players": "You"},
-                        "kind": "energy",
-                        "count": {"value": "Property", "of": "Remembered", "property": "ManaValue"}
-                      },
-                      "if_declined": [{"effect": "Sacrifice", "what": "Remembered"}]
+                      "effect": "CreateDelayedTrigger",
+                      "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                      "frequency": "Once",
+                      "expiry": "Never",
+                      "remember": "CreatedThisWay",
+                      "program": [
+                        {
+                          "effect": "OptionalPayment",
+                          "cost": {
+                            "cost": "RemoveCountersValue",
+                            "from": {"Players": "You"},
+                            "kind": "energy",
+                            "count": {
+                              "value": "Property",
+                              "of": "Remembered",
+                              "property": "ManaValue"
+                            }
+                          },
+                          "if_declined": [{"effect": "Sacrifice", "what": "Remembered"}]
+                        }
+                      ]
                     }
-                  ]
-                }
                   ]
                 }
               ]
