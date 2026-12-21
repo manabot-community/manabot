@@ -5671,13 +5671,6 @@ impl DerivedStatus<'_> {
         }
     }
 
-    fn enchanted(&self) -> bool {
-        match self {
-            Self::Live { game, id, .. } => game.permanent_enchanted(*id),
-            Self::Entering { .. } | Self::Departed { .. } => false,
-        }
-    }
-
     fn equipped(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_equipped(*id),
