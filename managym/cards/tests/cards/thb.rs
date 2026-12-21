@@ -1609,3 +1609,174 @@ fn woe_strider_escapes_with_counters_only_when_escaped_and_cannot_sacrifice_itse
     assert!(s.battlefield_permanents_named(0, "Goat Token").is_empty());
     assert_eq!(s.battlefield_permanents_named(0, "Woe Strider").len(), 1);
 }
+
+mod heliod_sun_crowned {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, tapped},
+        play::{cast, settle},
+    };
+    use managym::state::{card::CardType, game_object::PermanentId};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    const HELIOD: &str = "Heliod, Sun-Crowned";
+
+    fn is_creature(s: &crate::support::game::Scenario, id: PermanentId) -> bool {
+        s.game().characteristics(id).is_creature()
+    }
+
+    /// CR 700.5: devotion to white counts every {W} among mana costs of
+    /// permanents you control, Heliod's own included; the creature type is
+    /// removed below five and restored at five (CR 613.1d).
+    #[test]
+    fn is_a_creature_only_at_five_devotion_to_white() {
+        let mut s = five_color_setup(&[HELIOD, "Serra Angel", "Gray Ogre"]);
+        let god = s.force_permanent_on_battlefield(0, HELIOD);
+        assert!(!is_creature(&s, god));
+        let chars = s.game().characteristics(god);
+        assert!(chars.types.types.contains(&CardType::Enchantment));
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        // Heliod {W} + Serra Angel {W}{W} = 3.
+        assert!(!is_creature(&s, god));
+        // A non-white permanent adds nothing.
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(!is_creature(&s, god));
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        // 1 + 2 + 2 = 5.
+        assert!(is_creature(&s, god));
+        assert_eq!(s.game().characteristics(god).pt(), (5, 5));
+    }
+
+    /// Devotion counts only permanents you control: an opponent's white
+    /// permanents do not turn Heliod into a creature.
+    #[test]
+    fn opponent_permanents_do_not_count_toward_devotion() {
+        let mut s = five_color_setup(&[HELIOD, "Serra Angel"]);
+        let god = s.force_permanent_on_battlefield(0, HELIOD);
+        s.force_permanent_on_battlefield(1, "Serra Angel");
+        s.force_permanent_on_battlefield(1, "Serra Angel");
+        s.force_permanent_on_battlefield(1, "Serra Angel");
+        assert!(!is_creature(&s, god));
+    }
+
+    /// Gaining life puts a +1/+1 counter on a creature or enchantment you
+    /// control; as a noncreature Heliod is itself a legal enchantment target.
+    #[test]
+    fn life_gain_puts_a_counter_on_an_enchantment() {
+        let mut s = five_color_setup(&[HELIOD, "Gray Ogre", "Swords to Plowshares"]);
+        let god = s.force_permanent_on_battlefield(0, HELIOD);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert_eq!(s.life(0), 20);
+        cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        // Swords exiles the Ogre, then its controller gains 2 life.
+        let _ = s.choose_target(Target::Permanent(god));
+        settle(&mut s);
+        assert_eq!(s.life(0), 22);
+        assert_eq!(counters(&s, god), 1);
+        assert!(!tapped(&s, god));
+        let _ = CounterKind::PlusOnePlusOne;
+    }
+}
+
+mod klothys_god_of_destiny {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{choose_mode, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    use managym::state::{card::CardType, game_object::PermanentId, game_object::Target};
+
+    const KLOTHYS: &str = "Klothys, God of Destiny";
+
+    fn is_creature(s: &crate::support::game::Scenario, id: PermanentId) -> bool {
+        s.game().characteristics(id).is_creature()
+    }
+
+    /// Advance to the controller's next first main phase, stopping with the
+    /// beginning-of-main trigger pending or on the stack.
+    fn reach_klothys_trigger(s: &mut crate::support::game::Scenario) {
+        s.advance_until(
+            |s| {
+                s.game().state.turn.turn_number > 1
+                    && s.active_player() == 0
+                    && s.current_step() == StepKind::Main
+                    && (s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+                        || !s.game().state.stack_objects.is_empty())
+            },
+            "klothys trigger".to_string(),
+        );
+    }
+
+    /// CR 700.5: Klothys is a creature only with seven devotion to red and
+    /// green combined ({1}{R}{G} contributes 2).
+    #[test]
+    fn is_a_creature_only_at_seven_devotion_to_red_and_green() {
+        let mut s = five_color_setup(&[
+            KLOTHYS,
+            "Redcap Gutter-Dweller",
+            "Strongbox Raider",
+            "Gray Ogre",
+        ]);
+        let god = s.force_permanent_on_battlefield(0, KLOTHYS);
+        assert!(!is_creature(&s, god));
+        assert!(s
+            .game()
+            .characteristics(god)
+            .types
+            .types
+            .contains(&CardType::Enchantment));
+        s.force_permanent_on_battlefield(0, "Redcap Gutter-Dweller");
+        s.force_permanent_on_battlefield(0, "Strongbox Raider");
+        // 2 + 2 + 2 = 6: one pip short.
+        assert!(!is_creature(&s, god));
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        // {2}{R} adds one: 7.
+        assert!(is_creature(&s, god));
+        assert_eq!(s.game().characteristics(god).pt(), (4, 5));
+    }
+
+    /// A nonland card exiled this way drains: you gain 2 and each opponent
+    /// takes 2.
+    #[test]
+    fn exiling_a_nonland_card_gains_two_and_deals_two() {
+        let mut s = five_color_setup(&[KLOTHYS, "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, KLOTHYS);
+        let dead = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        reach_klothys_trigger(&mut s);
+        let _ = s.choose_target(Target::GraveyardCard(dead));
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, dead),
+            Some(ZoneType::Exile)
+        );
+        assert_eq!(s.life(0), 22);
+        assert_eq!(s.life(1), 18);
+    }
+
+    /// A land card exiled this way adds {R} or {G} instead of draining.
+    #[test]
+    fn exiling_a_land_card_adds_red_or_green() {
+        for mode in 0..2 {
+            let mut s = five_color_setup(&[KLOTHYS, "Forest"]);
+            s.force_permanent_on_battlefield(0, KLOTHYS);
+            let land = plant_in_graveyard(&mut s, 1, "Forest");
+            reach_klothys_trigger(&mut s);
+            s.set_player_mana_pool(0, "");
+            let _ = s.choose_target(Target::GraveyardCard(land));
+            crate::support::play::resolve_top(&mut s);
+            choose_mode(&mut s, mode);
+            settle(&mut s);
+            assert_eq!(
+                crate::support::inspect::zone_of(&s, land),
+                Some(ZoneType::Exile)
+            );
+            assert_eq!(s.life(0), 20);
+            assert_eq!(s.life(1), 20);
+            assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+        }
+    }
+}

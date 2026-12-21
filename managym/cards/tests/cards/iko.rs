@@ -2737,3 +2737,74 @@ mod yorion_sky_nomad {
         assert_ne!(returned, ogre, "a new object");
     }
 }
+
+mod shark_typhoon {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{keywords, zone_of},
+        play::{cast, choose, choose_mode, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    const TYPHOON: &str = "Shark Typhoon";
+
+    fn sharks(s: &crate::support::game::Scenario) -> Vec<managym::state::game_object::PermanentId> {
+        s.battlefield_permanents_named(0, "Shark Token")
+    }
+
+    /// Casting a noncreature spell creates a Shark whose size is that
+    /// spell's mana value, read from the spell as cast (CR 202.3).
+    #[test]
+    fn noncreature_spell_makes_a_shark_of_its_mana_value() {
+        for (spell, mv) in [("Lightning Bolt", 1), ("Divination", 3)] {
+            let mut s = five_color_setup(&[TYPHOON, spell, "Gray Ogre"]);
+            s.force_permanent_on_battlefield(0, TYPHOON);
+            let id = cast(&mut s, spell);
+            let _ = s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
+            let _ = id;
+            settle(&mut s);
+            let made = sharks(&s);
+            assert_eq!(made.len(), 1, "{spell}");
+            assert_eq!(s.game().characteristics(made[0]).pt(), (mv, mv), "{spell}");
+            assert!(keywords(&s, made[0]).has(managym::state::card::Keyword::Flying));
+        }
+    }
+
+    /// A creature spell does not trigger Shark Typhoon.
+    #[test]
+    fn creature_spell_makes_no_shark() {
+        let mut s = five_color_setup(&[TYPHOON, "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, TYPHOON);
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert!(sharks(&s).is_empty());
+    }
+
+    /// Cycling announces X before payment; the cycling trigger makes an X/X
+    /// Shark (a 0/0 dies at X=0) and the cycling draw still happens.
+    #[test]
+    fn cycling_x_makes_an_x_by_x_shark() {
+        for x in [0usize, 2] {
+            let mut s = five_color_unfunded_setup(&[TYPHOON, "Forest"]);
+            let card = force_new_card_in_hand(&mut s, 0, TYPHOON);
+            s.set_player_mana_pool(0, "5U");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+            );
+            choose_mode(&mut s, x);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            let made = sharks(&s);
+            if x == 0 {
+                assert!(made.is_empty(), "0/0 Shark dies to state-based actions");
+            } else {
+                assert_eq!(made.len(), 1);
+                assert_eq!(s.game().characteristics(made[0]).pt(), (x as i32, x as i32));
+            }
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "the cycled card draws");
+        }
+    }
+}

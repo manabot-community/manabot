@@ -1747,3 +1747,66 @@ fn a_cloaked_creature_turns_face_up_for_its_mana_cost_even_without_abilities() {
         assert_eq!(permanent(&s, coat).attached_object(), Some(object));
     }
 }
+
+mod insidious_roots {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{counters, permanent_of},
+        play::{activate, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    const ROOTS: &str = "Insidious Roots";
+
+    fn plants(s: &crate::support::game::Scenario) -> Vec<managym::state::game_object::PermanentId> {
+        s.battlefield_permanents_named(0, "Plant Token")
+    }
+
+    /// One or more creature cards leaving your graveyard create one Plant
+    /// and put a +1/+1 counter on each Plant you control, once per batch.
+    #[test]
+    fn creature_cards_leaving_the_graveyard_grow_the_plants() {
+        let mut s = five_color_setup(&[ROOTS, "Gray Ogre", "Craw Wurm", "Zombify", "Zombify"]);
+        s.force_permanent_on_battlefield(0, ROOTS);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let _ = ogre;
+        crate::support::play::cast(&mut s, "Zombify");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        assert_eq!(plants(&s).len(), 1);
+        assert_eq!(counters(&s, plants(&s)[0]), 1);
+        // A second departure makes a second Plant; both get a counter.
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        crate::support::play::cast(&mut s, "Zombify");
+        assert!(s.choose_target(Target::GraveyardCard(wurm)));
+        settle(&mut s);
+        let now = plants(&s);
+        assert_eq!(now.len(), 2);
+        let mut c: Vec<_> = now.iter().map(|&p| counters(&s, p)).collect();
+        c.sort();
+        assert_eq!(c, vec![1, 2]);
+        let _ = (choose_mode, activate, permanent_of, ZoneType::Hand);
+    }
+
+    /// Creature tokens you control (the Plant included) tap for one mana of
+    /// any color; here the Plant alone pays for a {1} spell.
+    #[test]
+    fn creature_tokens_tap_for_any_color() {
+        let mut s = five_color_unfunded_setup(&[ROOTS, "Gray Ogre", "Zombify", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, ROOTS);
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.set_player_mana_pool(0, "3B");
+        crate::support::play::cast(&mut s, "Zombify");
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        let plant = plants(&s)[0];
+        crate::support::game::ready(&mut s, "Plant Token");
+        assert!(!crate::support::inspect::tapped(&s, plant));
+        let ring = crate::support::game::force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        crate::support::play::cast_card(&mut s, ring);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, plant));
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+        let _ = (choose_mode, activate, permanent_of, ZoneType::Hand);
+    }
+}

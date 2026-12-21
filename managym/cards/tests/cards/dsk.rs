@@ -4163,3 +4163,78 @@ fn silent_hallcreeper_copy_mode_becomes_the_chosen_creature() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
 }
+
+mod enduring_tenacity {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{bolt, cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    const TENACITY: &str = "Enduring Tenacity";
+
+    /// Whenever you gain life, target opponent loses that much life: the
+    /// amount is the life actually gained, not a fixed number.
+    #[test]
+    fn life_gain_makes_the_opponent_lose_that_much() {
+        for (victim, gained) in [("Gray Ogre", 2), ("Craw Wurm", 6)] {
+            let mut s = five_color_setup(&[TENACITY, victim, "Swords to Plowshares"]);
+            s.force_permanent_on_battlefield(0, TENACITY);
+            let creature = s.force_permanent_on_battlefield(0, victim);
+            cast(&mut s, "Swords to Plowshares");
+            assert!(s.choose_target(Target::Permanent(creature)));
+            s.pass_priority();
+            s.pass_priority();
+            // Tenacity's only legal player target is the opponent.
+            let _ = s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
+            settle(&mut s);
+            assert_eq!(s.life(0), 20 + gained, "{victim}");
+            assert_eq!(s.life(1), 20 - gained, "{victim}");
+        }
+    }
+
+    /// CR 614.1c / 700.4: dying as a creature returns it to the battlefield
+    /// as an Enchantment that is not a creature, and the returned permanent
+    /// still has its life-gain trigger.
+    #[test]
+    fn returns_as_an_enchantment_and_keeps_its_trigger() {
+        let mut s = five_color_setup(&[
+            TENACITY,
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Swords to Plowshares",
+        ]);
+        let id = s.force_permanent_on_battlefield(0, TENACITY);
+        assert!(s.game().characteristics(id).is_creature());
+        bolt(&mut s, id);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, TENACITY);
+        assert_eq!(back.len(), 1);
+        let chars = s.game().characteristics(back[0]);
+        assert!(chars.types.is_enchantment() && !chars.types.is_creature());
+        assert_eq!(s.life(0), 20);
+
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        let _ = s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
+        settle(&mut s);
+        assert_eq!(s.life(1), 18);
+    }
+
+    /// Exiled instead of dying: no return, since the trigger is a dies trigger.
+    #[test]
+    fn exile_does_not_return_it() {
+        let mut s = five_color_setup(&[TENACITY, "Swords to Plowshares"]);
+        let id = s.force_permanent_on_battlefield(0, TENACITY);
+        cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(id)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, TENACITY).is_empty());
+        let _ = zone_of;
+        let _ = ZoneType::Exile;
+    }
+}

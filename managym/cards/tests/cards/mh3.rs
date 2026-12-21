@@ -6529,3 +6529,78 @@ fn reckless_pyrosurfer_battle_cry_and_boost_end_with_the_turn() {
     assert_eq!(s.game().characteristics(ogre).power, 2);
     assert_eq!(s.game().characteristics(surfer).power, 2);
 }
+
+mod ripples_of_undeath {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{hand, zone_of},
+        play::{pay_or_decline, pay_rest, select_card, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+
+    const RIPPLES: &str = "Ripples of Undeath";
+
+    /// The next turn's draw takes the first pinned card, so the trigger then
+    /// mills the next three. Stop with the trigger pending.
+    fn reach_ripples_trigger(s: &mut crate::support::game::Scenario) {
+        s.advance_until(
+            |s| {
+                s.game().state.turn.turn_number > 1
+                    && s.active_player() == 0
+                    && s.current_step() == StepKind::Main
+                    && (s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority
+                        || !s.game().state.stack_objects.is_empty())
+            },
+            "ripples trigger".to_string(),
+        );
+    }
+
+    /// Mill three; paying {1} and 3 life puts one of those cards in hand.
+    #[test]
+    fn pays_one_and_three_life_to_take_a_milled_card() {
+        let mut s = five_color_setup(&[RIPPLES, "Gray Ogre", "Craw Wurm", "Llanowar Elves"]);
+        s.force_permanent_on_battlefield(0, RIPPLES);
+        let all = pin_top(
+            &mut s,
+            &["Island", "Gray Ogre", "Craw Wurm", "Llanowar Elves"],
+        );
+        let top = all[1..].to_vec();
+        reach_ripples_trigger(&mut s);
+        let hand_before = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "1");
+        s.pass_priority();
+        s.pass_priority();
+        pay_or_decline(&mut s, true);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(0), 17);
+        assert_eq!(hand(&s, 0).len(), hand_before + 1);
+        let in_gy = top
+            .iter()
+            .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Graveyard))
+            .count();
+        assert_eq!(in_gy, 2);
+    }
+
+    /// Declining the payment keeps the three cards milled and life intact.
+    #[test]
+    fn declining_keeps_the_milled_cards_in_the_graveyard() {
+        let mut s = five_color_setup(&[RIPPLES, "Gray Ogre", "Craw Wurm", "Llanowar Elves"]);
+        s.force_permanent_on_battlefield(0, RIPPLES);
+        let all = pin_top(
+            &mut s,
+            &["Island", "Gray Ogre", "Craw Wurm", "Llanowar Elves"],
+        );
+        let top = all[1..].to_vec();
+        reach_ripples_trigger(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        pay_or_decline(&mut s, false);
+        settle(&mut s);
+        assert_eq!(s.life(0), 20);
+        for c in top {
+            assert_eq!(zone_of(&s, c), Some(ZoneType::Graveyard));
+        }
+    }
+}
