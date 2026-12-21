@@ -428,6 +428,10 @@ impl ExecutionNote for CastChoices {
                 "paying extra for flash",
             ),
             (announced_costs.was_buyback_paid(), "buyback paid"),
+            (
+                announced_costs.was_evidence_collected(),
+                "evidence collected",
+            ),
             (kicks == 1, "kicked"),
             (announced_costs.was_bargained(), "bargained"),
             (announced_costs.was_offspring_paid(), "offspring paid"),

@@ -950,6 +950,9 @@ pub struct StackEntryView {
     pub from_prepared: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub buyback: bool,
+    /// Evidence was collected as an additional cost (CR 701.59a).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub evidence_collected: bool,
     /// The spell used its own flash permission with a cleanup sacrifice.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,

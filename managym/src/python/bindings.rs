@@ -2964,6 +2964,11 @@ impl PyStackObject {
         self.data.buyback
     }
 
+    #[getter]
+    fn evidence_collected(&self) -> bool {
+        self.data.evidence_collected
+    }
+
     #[getter(from_prepared)]
     fn prepared_origin(&self) -> bool {
         self.data.from_prepared

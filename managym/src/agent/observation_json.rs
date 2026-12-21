@@ -473,6 +473,9 @@ impl Serialize for StackObjectJson<'_> {
         if value.buyback {
             map.serialize_entry("buyback", &true)?;
         }
+        if value.evidence_collected {
+            map.serialize_entry("evidence_collected", &true)?;
+        }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
         }
@@ -1335,6 +1338,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub buyback: bool,
     #[serde(default)]
+    pub evidence_collected: bool,
+    #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
     #[serde(default)]
     pub flashback: bool,
@@ -1634,6 +1639,7 @@ impl From<WireStackObjectData> for StackObjectData {
             gift_recipient: w.gift_recipient,
             from_prepared: w.from_prepared,
             buyback: w.buyback,
+            evidence_collected: w.evidence_collected,
             flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,

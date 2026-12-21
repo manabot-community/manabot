@@ -513,6 +513,7 @@ export interface StackEntryView {
   sneak_defender?: SubjectRef;
   gift_recipient?: SubjectRef;
   buyback?: boolean;
+  evidence_collected?: boolean;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   flash_cleanup_sacrifice?: boolean;

@@ -873,6 +873,7 @@ class StackEntryView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     buyback: bool = Field(default=False, exclude_if=lambda value: not value)
+    evidence_collected: bool = Field(default=False, exclude_if=lambda value: not value)
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     flash_cleanup_sacrifice: bool = Field(

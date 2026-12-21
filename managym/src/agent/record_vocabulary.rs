@@ -1119,6 +1119,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Squad,
                     AnyNumber,
                     Casualty,
+                    CollectEvidence,
                 ]
                 .into_iter()
                 .enumerate()

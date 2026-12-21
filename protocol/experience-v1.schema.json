@@ -4045,6 +4045,9 @@
         "buyback": {
           "type": "boolean"
         },
+        "evidence_collected": {
+          "type": "boolean"
+        },
         "cast_with": {
           "description": "The cast keyword or `AlternativeCost` for a marked printed alternative.",
           "type": [

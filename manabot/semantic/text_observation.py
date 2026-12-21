@@ -2015,6 +2015,8 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.buyback:
                 details.append("buyback paid")
+            if item.evidence_collected:
+                details.append("evidence collected")
             if count := item.additional_cost_count:
                 label = "kicked" if item.kicked else "squad"
                 details.append(f"{label} {count}")

@@ -470,6 +470,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     sneak_defender => Edge(EdgeKind::Attacks),
     gift_recipient => Edge(EdgeKind::Affects),
     buyback => Term(TextTerm::CastWith),
+    evidence_collected => Term(TextTerm::CastWith),
     from_prepared => Column("from_prepared"),
     flash_cleanup_sacrifice => Term(TextTerm::CastWith),
     flashback => Program,
