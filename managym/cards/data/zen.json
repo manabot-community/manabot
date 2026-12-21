@@ -432,14 +432,22 @@
                 "max": 1
               },
               "effects": [
-                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
               ]
             }
           ]
         }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Move", "what": "ExiledWithSource", "to": "Battlefield", "under": "Owner"}
+          ]
+        }
       }
     ],
-    "text_box": "When this enchantment enters, exile target creature. When this enchantment leaves the battlefield, return the exiled card to the battlefield under its owner's control."
+    "text_box": "When this enchantment enters, exile target creature.\nWhen this enchantment leaves the battlefield, return the exiled card to the battlefield under its owner's control."
   },
   {
     "key": "zen.lorthos_the_tidemaker",
