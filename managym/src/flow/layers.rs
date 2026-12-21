@@ -3602,10 +3602,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         layers
     }
 
-    /// Select a pending effect under CR 613.8: dependencies first, then
-    /// characteristic-defining status and timestamps. Independent instructions
-    /// can all apply in one pass; dependent sets return one pending index so
-    /// discovery, applicability and dependency ordering are reevaluated.
     fn next_effects(&self, nodes: &[EvalNode], layer: Layer, scratch: &mut PassScratch) {
         let PassScratch {
             pending,
@@ -3693,10 +3689,28 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let independent = !grants_static
             && (batch_reads & batch_writes == 0
                 || !(0..n).any(|a| (0..n).any(|b| plausible(a, b))));
-        if independent && !cfg!(debug_assertions) {
-            selected.extend(0..n);
+        // CR 205.3d, 613.8a: if the only writers add Creature, the first
+        // animation on each target enables all its dormant creature grants.
+        // Further animations are idempotent. Grants on different targets
+        // commute, so rebuild their instructions once after all animations.
+        let animations = !independent
+            && layer == Layer::Type
+            && pending.iter().enumerate().all(|(slot, &index)| {
+                match nodes[index].resolved_modification() {
+                    Some(Modification::AddTypes(types)) => types.as_slice() == [CardType::Creature],
+                    Some(Modification::AddSubtypes(types)) => {
+                        ranges[slot].is_empty() && types.iter().all(|s| is_creature_type(s))
+                    }
+                    _ => false,
+                }
+            });
+        if independent || animations {
+            selected.extend((0..n).filter(|&slot| independent || !ranges[slot].is_empty()));
             selected.sort_by_key(timestamp_order);
-            return;
+            // In debug, check the whole batch against the pairwise oracle below.
+            if !cfg!(debug_assertions) {
+                return;
+            }
         }
         dependencies.clear();
         dependencies.resize(n * n, false);
@@ -3759,12 +3773,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             *probe_objects = after.objects;
             *probe_views = after.owned_views;
         }
-        if independent {
-            // Keep the complete pairwise oracle in debug, once per independent
-            // batch rather than cloning the same board for every suffix.
-            debug_assert!(dependencies.iter().all(|&edge| !edge));
-            selected.extend(0..n);
-            selected.sort_by_key(timestamp_order);
+        if independent || animations {
+            debug_assert!(!selected.is_empty());
+            debug_assert!(selected
+                .iter()
+                .all(|&a| !dependencies[a * n..(a + 1) * n].contains(&true)));
             return;
         }
         // Transitive reachability identifies only edges within dependency
