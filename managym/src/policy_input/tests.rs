@@ -6164,6 +6164,60 @@ fn buyback_is_public_in_both_layouts_only_when_paid() {
 }
 
 #[test]
+fn collected_evidence_is_public_in_both_layouts_only_when_paid() {
+    use crate::state::stack_object::AnnouncedPrintedCost;
+    let player = PlayerId(0);
+    let evidence = fact(
+        TextTerm::CastWith,
+        program(&AnnouncedPrintedCost::CollectEvidence).unwrap(),
+    );
+    for paid in [false, true] {
+        let mut game = priority_fixture(&["Analyze the Pollen", "Serra Angel", "Gray Ogre"]);
+        for name in ["Serra Angel", "Gray Ogre"] {
+            let card = hand_card(&mut game, player, name);
+            game.move_object(card, ZoneType::Graveyard);
+        }
+        let spell = hand_card(&mut game, player, "Analyze the Pollen");
+        *game.state.mana_pool_mut(player) = Mana::parse("G").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+        );
+        step_offer(&mut game, |a| {
+            matches!(
+                (paid, a),
+                (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+            )
+        });
+        while paid && game.state.stack_objects.is_empty() {
+            let slot = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. }))
+                .expect("evidence selection");
+            game.step(slot).unwrap();
+        }
+        check_views(&game, |input| {
+            let json = Observation::for_player(&game, input.viewer).to_json();
+            assert_eq!(json.contains("\"evidence_collected\""), paid);
+            let view: Observation = serde_json::from_str(&json).unwrap();
+            assert_eq!(view.stack_objects[0].evidence_collected, paid);
+            assert!(!view.stack_objects[0].kicked);
+            assert_eq!(
+                input
+                    .nodes
+                    .iter()
+                    .any(|node| node.programs.contains(&evidence)),
+                paid
+            );
+        });
+    }
+}
+
+#[test]
 fn compleated_stack_payment_is_public_in_both_layouts() {
     use crate::flow::decision::Decision;
     const NISSA: &str = "Nissa, Ascended Animist";
