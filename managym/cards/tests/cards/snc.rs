@@ -1134,6 +1134,32 @@ mod unlicensed_hearse {
     }
 }
 
+mod raffines_informant {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, pin_top},
+        inspect::counters_of,
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    fn connives_over(drawn: &str) -> i32 {
+        let mut s = five_color_setup(&["Raffine's Informant", drawn]);
+        clear_hand(&mut s, 0);
+        pin_top(&mut s, &[drawn]);
+        enter_and_settle(&mut s, "Raffine's Informant");
+        settle(&mut s);
+        let informant = s.battlefield_permanents_named(0, "Raffine's Informant")[0];
+        counters_of(&s, informant, CounterKind::PlusOnePlusOne)
+    }
+
+    /// Discarding a nonland card earns the counter; a land does not.
+    #[test]
+    fn counter_only_for_a_nonland_discard() {
+        assert_eq!(connives_over("Gray Ogre"), 1);
+        assert_eq!(connives_over("Forest"), 0);
+    }
+}
+
 const OB_NIXILIS: &str = "Ob Nixilis, the Adversary";
 
 /// Cast Ob Nixilis with 1BR, declining casualty or paying it by sacrificing

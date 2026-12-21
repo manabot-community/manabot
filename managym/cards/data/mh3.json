@@ -1836,6 +1836,65 @@
     "text_box": "Whenever this creature deals combat damage to a player or planeswalker, draw a card.\nDiscard a card: Put a +1/+1 counter on this creature.\nExile three cards from your graveyard: This creature gains flying until end of turn."
   },
   {
+    "key": "mh3.reckless_pyrosurfer",
+    "scryfall_id": "2d1bb8ac-7125-4537-b2da-e23a8c28df79",
+    "name": "Reckless Pyrosurfer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "GrantTriggered": {
+                  "Triggered": {
+                    "condition": {
+                      "when": "Attacks",
+                      "subject": "This",
+                      "per": "Object",
+                      "attackers": "Any"
+                    },
+                    "program": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "attacking": true,
+                            "card_type": "Creature"
+                          },
+                          "except": "This"
+                        },
+                        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nLandfall — Whenever a land you control enters, this creature gains battle cry until end of turn. (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn. Each instance of battle cry triggers separately.)"
+  },
+  {
     "key": "mh3.sheltering_landscape",
     "scryfall_id": "0fe070f4-8877-4280-b8fd-869f3ac34ab6",
     "name": "Sheltering Landscape",

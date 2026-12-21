@@ -962,3 +962,31 @@ fn reckless_rage_needs_both_targets_and_resolves_for_the_legal_one() {
         "the legal target still takes 4"
     );
 }
+
+mod ravenous_chupacabra {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, offered_targets, zone_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Only creatures an opponent controls are offered; the pick is destroyed.
+    #[test]
+    fn destroys_only_an_opponents_creature() {
+        let mut s = five_color_setup(&["Ravenous Chupacabra", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let theirs_card = card_of(&s, theirs);
+        enter_until_target(&mut s, "Ravenous Chupacabra");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(theirs)));
+        assert!(!offered.contains(&Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, theirs_card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+}

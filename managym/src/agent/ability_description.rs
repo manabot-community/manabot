@@ -539,6 +539,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             format!("{when} {} is turned face up", subject_description(subject, attached))
         }
         TriggerCondition::UnlocksDoor { .. } => "When you unlock this door".to_string(),
+        TriggerCondition::FullyUnlocksRoom { who } => {
+            format!("Whenever {} a Room", actor_does(*who, "fully unlock", "fully unlocks"))
+        }
         TriggerCondition::Transforms { subject, into, or_enters } => {
             let who = subject_description(subject, attached);
             let enters = if *or_enters { "enters or " } else { "" };
@@ -5108,6 +5111,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Surveil { count } => format!("Surveil {}", value_description(triggering.targeting_only(), count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
+        Conjure { cards } => format!("Conjure {} into your library", cards.join(", ")),
         OpenSealedPack => "Open a sealed booster pack, reveal the cards, and put one of them into your hand".into(),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
         CounterUnlessPays { what, cost, x, exile_if, if_paid } => format!("Counter {} unless its controller pays {}{}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_deref()), if if_paid.is_empty() { String::new() } else { format!(". If they do, {}", effects_description(if_paid)) }),
@@ -6187,6 +6191,20 @@ fn continuous_replacement_description(
             "Put that many {} counters on the recipient instead of dealing damage{until}",
             counter_description(*kind)
         ),
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::RedirectNext { amount, .. }, recipient, .. } => {
+            let victim = if matches!(recipient, DamageRecipient::This) {
+                if subject.eq_ignore_ascii_case("this") {
+                    "this permanent".to_string()
+                } else {
+                    subject.to_lowercase()
+                }
+            } else {
+                player.to_string()
+            };
+            format!(
+                "The next {amount} damage that would be dealt to {victim}{until} is dealt to the chosen permanent instead"
+            )
+        }
         ReplacementEffect::ModifyDamage { transform: DamageTransform::Double, .. } => format!(
             "Damage that would be dealt to {player} or a permanent {control} would be doubled{until}"
         ),

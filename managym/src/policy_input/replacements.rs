@@ -15,8 +15,8 @@ use crate::{
     flow::{
         decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
         proposed_event::{
-            DiscardCause, EventBatch, EventBinding, MemberQuestion, ProposedDamageTarget,
-            ProposedEvent, ReplacementCandidate, TokenSource, ZoneEntry,
+            CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
+            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, TokenSource, ZoneEntry,
         },
     },
     state::{
@@ -723,7 +723,12 @@ impl Projection<'_> {
                 _ => return Err(unsupported(action)),
             };
             let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;
-            let mut text = program(&candidate.effect)?;
+            let mut text = match &candidate.effect {
+                CandidateEffect::Declared(effect) => {
+                    program(crate::cards::tokens::public_replacement(effect).as_ref())?
+                }
+                other => program(other)?,
+            };
             // A resolved shield is on its recipient. Its creator may have left.
             if let Some(definition) = candidate.source_definition.and_then(|d| d.catalog_id()) {
                 super::append_term(
@@ -734,7 +739,7 @@ impl Projection<'_> {
                     ),
                 );
             }
-            let focus = view.replacement_object(candidate.source());
+            let focus = view.replacement_object(candidate.focus());
             Ok((text, focus))
         })
     }

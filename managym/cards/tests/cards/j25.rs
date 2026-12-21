@@ -364,6 +364,28 @@ mod ivora_insatiable_heir {
     }
 }
 
+mod phantasmal_shieldback {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, hand, now, zone_of},
+        play::{bolt, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Targeting it sacrifices it first; the Bolt fizzles and it draws a card.
+    #[test]
+    fn sacrifices_when_targeted_and_draws() {
+        let mut s = five_color_setup(&["Phantasmal Shieldback", "Lightning Bolt"]);
+        let shieldback = s.force_permanent_on_battlefield(0, "Phantasmal Shieldback");
+        let card = card_of(&s, shieldback);
+        let before = hand(&s, 0).len();
+        bolt(&mut s, shieldback);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+        assert_eq!(hand(&s, 0).len(), before + 1);
+    }
+}
+
 mod anep {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},

@@ -531,7 +531,9 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. } => EventKinds::of(EventKind::CardMoved),
         TriggerCondition::TurnedFaceUp { .. } => EventKinds::of(EventKind::PermanentTurnedFaceUp),
-        TriggerCondition::UnlocksDoor { .. } => EventKinds::of(EventKind::DoorUnlocked),
+        TriggerCondition::UnlocksDoor { .. } | TriggerCondition::FullyUnlocksRoom { .. } => {
+            EventKinds::of(EventKind::DoorUnlocked)
+        }
         TriggerCondition::BecomesAttached { .. } => EventKinds::of(EventKind::PermanentAttached),
         TriggerCondition::Transforms { or_enters, .. } => {
             let transforms = EventKinds::of(EventKind::PermanentTransformed);
@@ -4964,6 +4966,7 @@ impl Game {
                 GameEvent::DoorUnlocked {
                     permanent,
                     door: unlocked,
+                    ..
                 },
             ) => {
                 door == unlocked
@@ -4971,6 +4974,16 @@ impl Game {
                         .as_ref()
                         .is_some_and(|p| p.object == source_object)
             }
+            (
+                TriggerCondition::FullyUnlocksRoom { who },
+                GameEvent::DoorUnlocked {
+                    permanent,
+                    fully_unlocked: true,
+                    ..
+                },
+            ) => self.state.permanents[*permanent]
+                .as_ref()
+                .is_some_and(|p| who.includes(source_controller, p.controller)),
             (
                 TriggerCondition::BecomesAttached { subject },
                 GameEvent::PermanentAttached { attachment, .. },

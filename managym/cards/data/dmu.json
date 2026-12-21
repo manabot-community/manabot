@@ -754,6 +754,58 @@
     "text_box": "Flash\nWhen this enchantment enters, exile up to one target nonland permanent an opponent controls until this enchantment leaves the battlefield. You gain 2 life."
   },
   {
+    "key": "dmu.quirion_beastcaller",
+    "scryfall_id": "2a501319-59a7-45d4-a6ca-666276095f87",
+    "name": "Quirion Beastcaller",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dryad", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 2147483647,
+                "division": {
+                  "value": "Property",
+                  "of": "This",
+                  "property": {"Counters": "plus_one_plus_one"}
+                }
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": "TargetDivision"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell, put a +1/+1 counter on this creature.\nWhen this creature dies, distribute X +1/+1 counters among any number of target creatures you control, where X is the number of +1/+1 counters on this creature."
+  },
+  {
     "key": "dmu.resolute_reinforcements",
     "scryfall_id": "3e11ad33-b9d7-43ef-840a-61955683b599",
     "name": "Resolute Reinforcements",

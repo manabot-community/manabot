@@ -385,8 +385,7 @@ impl Game {
     ) -> Result<(), AgentError> {
         if self
             .state
-            .sealed_packs
-            .as_deref()
+            .sealed_packs()
             .is_some_and(|packs| packs.has_unopened_literal_packs())
         {
             return Err(AgentError(

@@ -1221,6 +1221,34 @@ pub enum DamageTransform {
     /// Put that many counters on the recipient instead of dealing damage
     /// (CR 614.6). This applies even when damage can't be prevented.
     ReplaceWithCounters(CounterKind),
+    /// "The next `amount` damage that would be dealt to [recipient] this turn
+    /// is dealt to `to` instead" (CR 614.9): a redirection effect that
+    /// survives "damage can't be prevented" (CR 615.12), spends only the
+    /// damage it moves, and fails closed while `to` isn't a damageable
+    /// permanent (CR 120.1a, 400.7).
+    RedirectNext {
+        amount: u32,
+        to: RedirectTarget,
+    },
+}
+
+/// Where a depleting redirection sends damage (CR 614.9).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum RedirectTarget {
+    /// The resolving effect's target, pinned to `Exact` as the effect is created.
+    Selected,
+    #[author(runtime)]
+    Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
 }
 
 impl DamageTransform {
@@ -1244,6 +1272,7 @@ impl DamageTransform {
             | Self::RedirectToSource
             | Self::RedirectToAttached
             | Self::ReplaceWithCounters(_)
+            | Self::RedirectNext { .. }
             | Self::HealPriorDamage => false,
         }
     }
@@ -1268,6 +1297,20 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
+    pub fn redirection(&self) -> Option<(ObjectId, u32)> {
+        match self {
+            Self::ModifyDamage {
+                transform:
+                    DamageTransform::RedirectNext {
+                        amount,
+                        to: RedirectTarget::Exact(dest),
+                    },
+                ..
+            } => Some((*dest, *amount)),
+            _ => None,
+        }
+    }
+
     /// Whether this is a skip that makes `player` pass over `what`, with `who`
     /// read against `you`.
     pub fn skips(&self, you: PlayerId, player: PlayerId, what: Skipped) -> bool {

@@ -3256,6 +3256,69 @@ fn granted_convoke_hybrid_pips_mix_with_mana() {
     }
 }
 
+mod plague_engineer {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, choose_entry_value, pay_rest, resolve_top, select_card},
+    };
+    use managym::state::permanent::ValueChoice;
+
+    fn pt(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> (i32, i32) {
+        s.game().characteristics(id).pt()
+    }
+
+    /// The type is chosen as it enters, and only the opponents' creatures of
+    /// that type shrink.
+    #[test]
+    fn shrinks_only_opposing_creatures_of_the_chosen_type() {
+        let mut s = five_color_setup(&["Plague Engineer", "Hill Giant", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Plague Engineer");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Giant");
+        assert_eq!(pt(&s, mine), (3, 3));
+        assert_eq!(pt(&s, theirs), (2, 2));
+        assert_eq!(pt(&s, ogre), (2, 2));
+    }
+
+    fn monks_after_two_spells(chosen: &str) -> usize {
+        use crate::support::play::settle;
+        let mut s = five_color_setup(&["Plague Engineer", "Cori-Steel Cutter", "Raging Goblin"]);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        let engineer = s.force_permanent_on_battlefield(1, "Plague Engineer");
+        s.game_mut().state.permanents[engineer]
+            .as_mut()
+            .unwrap()
+            .chosen = Some(ValueChoice::CreatureType(chosen.into()).into());
+        s.force_permanent_on_battlefield(0, "Cori-Steel Cutter");
+        cast(&mut s, "Raging Goblin");
+        settle(&mut s);
+        cast(&mut s, "Raging Goblin");
+        resolve_top(&mut s);
+        let monk = s.battlefield_permanents_named(0, "Monk Token")[0];
+        let monk_card = card_of(&s, monk);
+        select_card(&mut s, monk_card);
+        settle(&mut s);
+        s.battlefield_permanents_named(0, "Monk Token").len()
+    }
+
+    /// Cranial Insertion #4389 q16: with Monk chosen, Cori-Steel Cutter's Monk
+    /// enters as 0/0 but nobody checks state-based actions before the trigger
+    /// attaches the Equipment (CR 704.3), so +1/+1 keeps it alive.
+    #[test]
+    fn cori_steel_cutters_monk_survives_under_the_engineer() {
+        assert_eq!(monks_after_two_spells("Elf"), 1);
+        assert_eq!(monks_after_two_spells("Monk"), 1);
+    }
+}
+
 #[test]
 fn white_black_and_black_green_talismans_ping_only_for_colored_mana() {
     use crate::support::cards::talisman_pings_only_for_colored_mana;

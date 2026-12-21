@@ -6489,3 +6489,43 @@ fn cranial_ram_germ_counts_artifacts_and_attaches_once() {
     };
     assert_eq!(observed(&s2, germ).toughness, 1);
 }
+
+fn pyrosurfer_attack(lands: usize) -> (Scenario, PermanentId, PermanentId) {
+    let mut s = crate::support::game::combat_priority_setup(&[
+        "Reckless Pyrosurfer",
+        "Gray Ogre",
+        "Forest",
+        "Forest",
+    ]);
+    let surfer = s.force_permanent_on_battlefield(0, "Reckless Pyrosurfer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    for _ in 0..lands {
+        enter_and_settle(&mut s, "Forest");
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[surfer, ogre]);
+    settle(&mut s);
+    (s, surfer, ogre)
+}
+
+/// CR 702.91a-b: each landfall grants one battle cry, and each instance
+/// triggers separately; the source is not "other".
+#[test]
+fn reckless_pyrosurfer_stacks_one_battle_cry_per_landfall() {
+    for lands in 0..=2 {
+        let (s, surfer, ogre) = pyrosurfer_attack(lands);
+        assert_eq!(s.game().characteristics(ogre).power, 2 + lands as i32);
+        assert_eq!(s.game().characteristics(surfer).power, 2);
+    }
+}
+
+/// XMage BattleCryTest: the boost and the granted ability end with the turn.
+#[test]
+fn reckless_pyrosurfer_battle_cry_and_boost_end_with_the_turn() {
+    let (mut s, surfer, ogre) = pyrosurfer_attack(1);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    assert_eq!(s.game().characteristics(surfer).power, 2);
+}

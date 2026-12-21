@@ -360,7 +360,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryCopyScope, EntryScope, EntryUnless, GraveyardMover, Keywords,
-                LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient,
+                LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient, RedirectTarget,
                 ReplacementEffect, ReplacementZone, Restriction, SacrificeCost, SpellProfile,
                 StateBasedAction, StaticAbility, StaticScope, TapCost, TransformAction,
                 ValueChoiceKind,
@@ -724,7 +724,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventNext { then: vec![] },
         PreventAndRetaliate,
         ReplaceWithCounters(counter),
+        RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
+    witnesses!(out, RedirectTarget; Selected, ; omit Exact);
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
         WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions, WhileInExileAfterThisTurn,
@@ -1269,6 +1271,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             door: crate::state::permanent::RoomDoor::Left,
         },
     );
+    register_rules(out, &TriggerCondition::FullyUnlocksRoom { who: Actor::You });
     register_rules(
         out,
         &TriggerCondition::TappedForMana {

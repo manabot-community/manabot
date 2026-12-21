@@ -1189,6 +1189,9 @@ pub enum TriggerCondition {
     TurnedFaceUp { subject: TriggerSubject },
     /// CR 709.5, 116.2k: "When you unlock this door" — the source's own door.
     UnlocksDoor { door: crate::permanent::RoomDoor },
+    /// CR 709.5e: "Whenever you fully unlock a Room" — a door unlock that
+    /// leaves both doors of a Room `who` controls unlocked.
+    FullyUnlocksRoom { who: Actor },
     /// CR 701.3a, 603.2: the subject Aura, Equipment or Fortification became
     /// attached to a permanent; `Triggering` is the host it attached to.
     BecomesAttached { subject: TriggerSubject },
@@ -6358,6 +6361,11 @@ pub enum Effect {
     },
     /// Open and reveal a sealed booster, then choose one card for hand.
     OpenSealedPack,
+    /// Wizards MB2 rulings: create each named card (CR 108.2) as a real card
+    /// owned by the resolving player and put it into their library.
+    Conjure {
+        cards: Vec<String>,
+    },
     /// CR 701.54. Advance the emblem, then choose a bearer if possible.
     RingTemptsYou,
     ChooseRingBearer {
@@ -8017,6 +8025,7 @@ impl Effect {
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::Earthbend { .. }
             | Self::AddMana { .. }
@@ -8207,6 +8216,7 @@ impl Effect {
             | Self::CopyTriggeringObject
             | Self::ChangeTarget { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::Fight { .. }
             | Self::ShuffleLibrary
@@ -8406,6 +8416,7 @@ impl Effect {
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::CounterUnlessPays { .. }
             | Self::Earthbend { .. }
@@ -8600,6 +8611,7 @@ impl Effect {
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::May { .. }
             | Self::ChooseOne { .. }
@@ -8777,6 +8789,7 @@ impl Effect {
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::May { .. }
             | Self::ChooseOne { .. }
@@ -9018,6 +9031,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
@@ -10513,6 +10527,7 @@ impl TriggerCondition {
             | Self::Transforms { .. }
             | Self::TurnedFaceUp { .. }
             | Self::UnlocksDoor { .. }
+            | Self::FullyUnlocksRoom { .. }
             | Self::BecomesAttached { .. }
             | Self::ControlChanged { .. }
             | Self::Dies { .. }

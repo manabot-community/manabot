@@ -3864,6 +3864,214 @@ fn dissection_tools_sacrificing_the_equipped_creature_or_the_target() {
     assert_eq!(permanent(&s, tools).attached_object(), Some(ogre_object));
 }
 
+mod omnivorous_flytrap {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::counters_of,
+        play::{attack_with, enter_and_settle, enter_until_target, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, permanent::CounterKind},
+    };
+
+    const FOUR_TYPES: [&str; 4] = ["Gray Ogre", "Sol Ring", "Forest", "Giant Growth"];
+    const SIX_TYPES: [&str; 6] = [
+        "Gray Ogre",
+        "Sol Ring",
+        "Forest",
+        "Giant Growth",
+        "Divination",
+        "Pacifism",
+    ];
+    const DECK: [&str; 9] = [
+        "Omnivorous Flytrap",
+        "Hill Giant",
+        "Gray Ogre",
+        "Sol Ring",
+        "Forest",
+        "Giant Growth",
+        "Divination",
+        "Pacifism",
+        "Rancor",
+    ];
+
+    fn plus(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> i32 {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    }
+
+    /// Delirium 4: two targets split the two counters one apiece.
+    #[test]
+    fn four_types_split_two_counters_between_two_targets() {
+        let mut s = five_color_setup(&DECK);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let enemy = s.force_permanent_on_battlefield(1, "Hill Giant");
+        for name in FOUR_TYPES {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        enter_until_target(&mut s, "Omnivorous Flytrap");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(enemy)));
+        settle(&mut s);
+        assert_eq!((plus(&s, giant), plus(&s, enemy)), (1, 1));
+    }
+
+    /// Delirium 6 doubles whatever the targets now hold, counting counters
+    /// already there.
+    #[test]
+    fn six_types_double_the_counters_on_the_targets() {
+        let mut s = five_color_setup(&DECK);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        crate::support::game::set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 1);
+        for name in SIX_TYPES {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        enter_until_target(&mut s, "Omnivorous Flytrap");
+        let flytrap_targets = crate::support::inspect::offered_targets(&s);
+        assert!(flytrap_targets.contains(&Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(plus(&s, giant), 6, "(1 + 2) doubled");
+    }
+
+    /// Below four card types the trigger is never put on the stack.
+    #[test]
+    fn three_types_do_nothing() {
+        let mut s = five_color_setup(&DECK);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        for name in &FOUR_TYPES[..3] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        enter_and_settle(&mut s, "Omnivorous Flytrap");
+        assert_eq!(plus(&s, giant), 0);
+    }
+
+    /// The same intervening-if guards the attack trigger.
+    #[test]
+    fn attacking_with_delirium_adds_counters() {
+        let mut s = five_color_setup(&DECK);
+        let flytrap = s.force_permanent_on_battlefield(0, "Omnivorous Flytrap");
+        clear_summoning_sickness(&mut s, flytrap);
+        for name in FOUR_TYPES {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, flytrap);
+        assert!(s.choose_target(Target::Permanent(flytrap)));
+        settle(&mut s);
+        assert_eq!(plus(&s, flytrap), 2);
+    }
+}
+
+/// Optimistic Scavenger — Eerie: an enchantment you control entering, or you
+/// fully unlocking a Room (CR 709.5e), puts a +1/+1 counter on target creature.
+mod optimistic_scavenger {
+    use super::*;
+    use crate::support::{
+        cards::resolve_genesis_wave_into,
+        inspect::{library_card, now},
+        play::{cast_profile, enter_and_settle, move_and_settle},
+    };
+    use managym::state::{card::SpellProfile, permanent::RoomDoor};
+
+    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+    const DECK: [&str; 5] = [
+        "Optimistic Scavenger",
+        ANNEX,
+        "Phyrexian Arena",
+        "Hill Giant",
+        "Genesis Wave",
+    ];
+
+    fn scavenger(s: &mut Scenario) -> PermanentId {
+        s.force_permanent_on_battlefield(0, "Optimistic Scavenger")
+    }
+
+    fn plus(s: &Scenario, id: PermanentId) -> i32 {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    }
+
+    fn unlock(s: &mut Scenario) {
+        choose(s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(s);
+        settle(s);
+    }
+
+    /// An enchantment entering under your control triggers; a creature does not.
+    #[test]
+    fn an_enchantment_entering_counts_and_a_creature_does_not() {
+        let mut s = five_color_setup(&DECK);
+        let id = scavenger(&mut s);
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(plus(&s, id), 0);
+        enter_and_settle(&mut s, "Phyrexian Arena");
+        assert_eq!(plus(&s, id), 1);
+    }
+
+    /// Ruling 2024-09-20: casting one half triggers once on entering, not
+    /// again for the door it enters with; unlocking the other door fully
+    /// unlocks the Room and triggers again.
+    #[test]
+    fn casting_one_half_then_unlocking_the_other_triggers_twice() {
+        let mut s = five_color_setup(&DECK);
+        let id = scavenger(&mut s);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(plus(&s, id), 1);
+        unlock(&mut s);
+        assert_eq!(plus(&s, id), 2);
+    }
+
+    /// A Room entering with both doors locked triggers on entering only;
+    /// the first unlock is not a full unlock, the second is.
+    #[test]
+    fn only_the_second_door_of_an_uncast_room_fully_unlocks_it() {
+        let mut s = five_color_setup(&DECK);
+        let id = scavenger(&mut s);
+        enter_and_settle(&mut s, ANNEX);
+        assert_eq!(plus(&s, id), 1);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::UnlockDoor {
+                    door: RoomDoor::Left,
+                    ..
+                }
+            )
+        });
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(plus(&s, id), 1, "one door is not fully unlocked");
+        unlock(&mut s);
+        assert_eq!(plus(&s, id), 2);
+    }
+
+    /// Ruling 2024-09-20: enchantments entering together trigger it for each.
+    #[test]
+    fn simultaneous_enchantments_trigger_for_each() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        s.set_player_mana_pool(0, "8GGG");
+        let top = resolve_genesis_wave_into(&mut s, &["Optimistic Scavenger", ANNEX, ANNEX], 8);
+        let id = s.game().state.permanent_of(now(&s, top[0])).unwrap();
+        assert_eq!(plus(&s, id), 2);
+    }
+
+    /// "Under your control": an enchantment entering under the opponent's
+    /// control does not trigger it.
+    #[test]
+    fn an_opponents_enchantment_entering_does_not_count() {
+        let mut s = five_color_setup(&DECK);
+        let id = scavenger(&mut s);
+        let arena = library_card(&s, 1, "Phyrexian Arena");
+        move_and_settle(&mut s, arena, ZoneType::Battlefield);
+        assert_eq!(plus(&s, id), 0);
+    }
+}
+
 /// Unidentified Hovership's third ability exiles nothing and manifests no
 /// dread when no card was exiled with it.
 #[test]

@@ -242,7 +242,7 @@ fn audit_proposal(
     // Inspect the real replacement loop, including singleton effects that
     // never produce a decision. Do not commit these exploratory proposals.
     loop {
-        let question = game.member_question(
+        let question = game.member_question::<true>(
             0,
             &mut batch.events[0],
             &batch.binding,

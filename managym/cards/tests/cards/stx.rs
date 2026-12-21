@@ -2557,6 +2557,114 @@ mod sedgemoor_witch {
     }
 }
 
+mod leonin_lightscribe {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{cast, pay_rest, resolve_top, settle},
+    };
+    use managym::state::game_object::PermanentId;
+
+    fn pt(s: &crate::support::game::Scenario, id: PermanentId) -> (i32, i32) {
+        s.game().characteristics(id).pt()
+    }
+
+    /// Casting a sorcery pumps every creature the controller has, and only
+    /// until end of turn; the opponent's creatures are untouched.
+    #[test]
+    fn instant_or_sorcery_pumps_only_my_creatures() {
+        let mut s = five_color_setup(&["Leonin Lightscribe", "Hill Giant", "Divination"]);
+        let lightscribe = s.force_permanent_on_battlefield(0, "Leonin Lightscribe");
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Divination");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, lightscribe), (3, 3));
+        assert_eq!(pt(&s, mine), (4, 4));
+        assert_eq!(pt(&s, theirs), (3, 3));
+    }
+
+    /// A creature spell is neither an instant nor a sorcery.
+    #[test]
+    fn creature_spells_do_not_trigger_magecraft() {
+        let mut s = five_color_setup(&["Leonin Lightscribe", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Leonin Lightscribe");
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, permanent_named(&s, "Leonin Lightscribe")), (2, 2));
+    }
+}
+
+mod quandrix_apprentice {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{hand, zone_of},
+        play::{cast, pay_rest, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Take the land from among the top three; the rest go to the bottom.
+    #[test]
+    fn takes_the_land_and_bottoms_the_rest() {
+        let mut s = five_color_setup(&[
+            "Quandrix Apprentice",
+            "Divination",
+            "Gray Ogre",
+            "Forest",
+            "Sol Ring",
+        ]);
+        s.force_permanent_on_battlefield(0, "Quandrix Apprentice");
+        let top = pin_top(&mut s, &["Gray Ogre", "Forest", "Sol Ring"]);
+        cast(&mut s, "Divination");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert!(hand(&s, 0).contains(&crate::support::inspect::now(&s, top[1])));
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[0])),
+            Some(ZoneType::Library)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[2])),
+            Some(ZoneType::Library)
+        );
+    }
+}
+
+mod quandrix_cultivator {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{library_card, offered_cards, permanent_of, tapped},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    /// The search offers basic Forests and Islands only, and the land enters untapped.
+    #[test]
+    fn fetches_a_basic_forest_or_island_untapped() {
+        let mut s = five_color_setup(&["Quandrix Cultivator", "Forest", "Island", "Plains"]);
+        enter_battlefield(&mut s, "Quandrix Cultivator");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        let (forest, island, plains) = (
+            library_card(&s, 0, "Forest"),
+            library_card(&s, 0, "Island"),
+            library_card(&s, 0, "Plains"),
+        );
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&forest) && offered.contains(&island));
+        assert!(!offered.contains(&plains));
+        select_card(&mut s, island);
+        settle(&mut s);
+        let land = permanent_of(&s, crate::support::inspect::now(&s, island)).expect("fetched");
+        assert!(!tapped(&s, land));
+    }
+}
+
 mod killian_ink_duelist {
     use crate::support::{
         game::{five_color_setup, move_to_hand},

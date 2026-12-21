@@ -1362,6 +1362,43 @@ fn shelldock_isle_hideaway_with_a_library_under_four_cards() {
     }
 }
 
+mod pestermite {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PermanentId, Target},
+    };
+
+    /// Enters Pestermite aimed at a Forest and answers its modal with `mode`.
+    fn pestermite_at(s: &mut crate::support::game::Scenario, forest: PermanentId, mode: usize) {
+        crate::support::game::enter_battlefield(s, "Pestermite");
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        pass_until(s, ActionSpaceKind::Modal);
+        choose_mode(s, mode);
+        settle(s);
+    }
+
+    /// The enter trigger may tap, untap, or do nothing to the target permanent.
+    #[test]
+    fn taps_untaps_or_declines() {
+        let mut s = five_color_setup(&["Pestermite", "Pestermite", "Pestermite", "Forest"]);
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        pestermite_at(&mut s, forest, 2);
+        assert!(!tapped(&s, forest), "decline leaves it untapped");
+        pestermite_at(&mut s, forest, 0);
+        assert!(tapped(&s, forest), "tap");
+        pestermite_at(&mut s, forest, 2);
+        assert!(tapped(&s, forest), "decline leaves it tapped");
+        pestermite_at(&mut s, forest, 1);
+        assert!(!tapped(&s, forest), "untap");
+    }
+}
+
 #[test]
 fn garruk_wildspeaker_loyalty_abilities() {
     use crate::support::{

@@ -2845,7 +2845,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             for (index, candidate) in candidates.iter().enumerate() {
                 out.field(field::REPLACEMENT_OPTION, &index);
                 out.object(field::REPLACEMENT_SOURCE, candidate.source());
-                out.field_tokens(field::REPLACEMENT, &candidate.effect);
+                if let Some(effect) = candidate.effect.declared() {
+                    let public = crate::cards::tokens::public_replacement(effect);
+                    out.field_tokens(field::REPLACEMENT, public.as_ref());
+                } else {
+                    out.field_tokens(field::REPLACEMENT, &candidate.effect);
+                }
                 out.note(|| candidate.description());
             }
         }

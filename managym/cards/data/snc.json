@@ -375,6 +375,25 @@
     "text_box": "Flying, ward {1}\nWhenever you attack, target attacking creature connives X, where X is the number of attacking creatures. (Draw X cards, then discard X cards. Put a +1/+1 counter on that creature for each nonland card discarded this way.)"
   },
   {
+    "key": "snc.raffines_informant",
+    "scryfall_id": "4e64ff87-2099-4360-94f6-164277b7b514",
+    "name": "Raffine's Informant",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Connive", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+  },
+  {
     "key": "snc.raffines_tower",
     "scryfall_id": "a2c56479-4bee-4edb-80d7-4af010b7c793",
     "name": "Raffine's Tower",

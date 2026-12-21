@@ -1284,3 +1284,60 @@ fn maul_of_the_skyclaves_attaches_on_entry() {
     assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
     let _ = enter_and_settle;
 }
+
+/// Scourge of the Skyclaves' power and toughness are 20 minus the highest
+/// life total among players, so it dies on entering when anyone has 21+.
+#[test]
+fn scourge_of_the_skyclaves_tracks_the_highest_life_total() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::{observed, permanent_of};
+    use crate::support::play::{cast_card, choose, settle, spend_colorless};
+    use managym::agent::action::Action;
+
+    for (mine, theirs, expected) in [(14, 8, Some(6)), (8, 14, Some(6)), (21, 5, None)] {
+        let mut s = five_color_setup(&["Scourge of the Skyclaves"]);
+        s.game_mut().scenario_set_life(PlayerId(0), mine);
+        s.game_mut().scenario_set_life(PlayerId(1), theirs);
+        let card = move_to_hand(&mut s, "Scourge of the Skyclaves");
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        match expected {
+            Some(size) => {
+                let scourge = permanent_of(&s, card).expect("Scourge entered");
+                let row = observed(&s, scourge);
+                assert_eq!((row.power, row.toughness), (size, size));
+            }
+            None => assert!(permanent_of(&s, card).is_none(), "negative toughness dies"),
+        }
+    }
+}
+
+/// The kicked cast trigger resolves before the spell, halving every life
+/// total (rounded up) so Scourge enters as a live 10/10 instead of dying at
+/// 20 life.
+#[test]
+fn scourge_of_the_skyclaves_kicked_trigger_resolves_before_the_spell() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::{observed, permanent_of};
+    use crate::support::play::{cast_card, choose, settle, spend_colorless};
+    use managym::agent::action::Action;
+
+    for (mine, theirs, left_mine, left_theirs, size) in [(20, 20, 10, 10, 10), (19, 20, 9, 10, 10)]
+    {
+        let mut s = five_color_setup(&["Scourge of the Skyclaves"]);
+        s.game_mut().scenario_set_life(PlayerId(0), mine);
+        s.game_mut().scenario_set_life(PlayerId(1), theirs);
+        let card = move_to_hand(&mut s, "Scourge of the Skyclaves");
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, left_mine);
+        s.assert_life(1, left_theirs);
+        let scourge = permanent_of(&s, card).expect("Scourge survived entering");
+        let row = observed(&s, scourge);
+        assert_eq!((row.power, row.toughness), (size, size));
+    }
+}

@@ -45,8 +45,9 @@ use crate::{
         },
         binding::ZoneSelection,
         card::{
-            CardDefId, CardType, CardTypes, DamageSource, Keyword, PrintedCharacteristics,
-            ReplacementEffect, SourceQuality, StaticAbility,
+            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, Keyword,
+            PrintedCharacteristics, RedirectTarget, ReplacementEffect, SourceQuality,
+            StaticAbility,
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
@@ -1287,17 +1288,46 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
+    fn conjure_into_library(&mut self, player: PlayerId, names: &[String]) {
+        use crate::state::game_object::Card;
+        self.remember_decklist(player, &[]);
+        let mut created = smallvec::SmallVec::<[_; 9]>::new();
+        for name in names {
+            let id = self.state.id_gen_mut().next_id();
+            let Some(object) = default_content_pack().instantiate(name, player, id) else {
+                continue;
+            };
+            let card = Card::of(&object);
+            let definition = card.definition;
+            let object = self.add_object(object);
+            created.push(self.state.register_conjured_card(object, card));
+            self.remember_conjured_card(player, definition);
+        }
+        // Capture classifies each move by deck membership.
+        self.state.extend_deck(player, &created);
+        for card in created {
+            let object = self.state.object_of(card);
+            let definition = self.state.cards[card].definition;
+            self.state.place_object(object, player, ZoneType::Library);
+            self.capture_object_move(object, None, Some(ZoneType::Library), player);
+            self.emit(GameEvent::CardRevealed {
+                owner: player,
+                definition,
+            });
+        }
+    }
+
     fn open_sealed_pack(&mut self, player: PlayerId) -> Option<Decision> {
         use super::decision::LibraryLook;
         use crate::state::{game_object::Card, player::SealedPacks};
         const CUBE_BOOSTER_PACK_SIZE: usize = 15;
 
-        let packs = self.state.sealed_packs.as_ref()?;
+        let packs = self.state.sealed_packs()?;
         let source = packs.source.clone();
         let names: Vec<_> = match source.as_ref() {
             SealedPacks::Packs { seats } => {
                 let pack = seats[player.0].get(packs.opened[player.0])?;
-                self.state.sealed_packs.as_mut()?.opened[player.0] += 1;
+                self.state.sealed_packs_mut()?.opened[player.0] += 1;
                 pack.iter().collect()
             }
             SealedPacks::Cube { pool } => rand::seq::index::sample(
@@ -3622,26 +3652,6 @@ impl Game {
                         };
                         Modification::AttackRequirement(Box::new(RequiredDefender::Exact(target)))
                     }
-                    (Modification::Replacement(effect), _)
-                        if matches!(
-                            **effect,
-                            ReplacementEffect::ModifyDamage {
-                                source: DamageSource::Selected,
-                                ..
-                            }
-                        ) =>
-                    {
-                        let chosen = *frame.selected.first()?;
-                        let (_, pinned) = self
-                            .damage_source_choices()
-                            .into_iter()
-                            .find(|(offered, _)| *offered == chosen)?;
-                        let mut effect = effect.clone();
-                        if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
-                            *source = DamageSource::Exact(pinned);
-                        }
-                        Modification::Replacement(effect)
-                    }
                     (
                         Modification::SetChosenColor,
                         Some(crate::state::permanent::ValueChoice::Color(color)),
@@ -3712,6 +3722,30 @@ impl Game {
                         modification.resolve(|value| self.effect_value(value, frame))
                     }
                 };
+                if let Modification::Replacement(effect) = &mut modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        source, transform, ..
+                    } = effect.as_mut()
+                    {
+                        if matches!(source, DamageSource::Selected) {
+                            let chosen = *frame.selected.first()?;
+                            let (_, pinned) = self
+                                .damage_source_choices()
+                                .into_iter()
+                                .find(|(offered, _)| *offered == chosen)?;
+                            *source = DamageSource::Exact(pinned);
+                        } else if let DamageTransform::RedirectNext {
+                            to: to @ RedirectTarget::Selected,
+                            ..
+                        } = transform
+                        {
+                            let Target::Permanent(id) = frame.primary_target()? else {
+                                return None;
+                            };
+                            *to = RedirectTarget::Exact(self.permanent_object(id)?);
+                        }
+                    }
+                }
                 if let Modification::GrantStatic(ability) = &mut modification {
                     match ability.as_mut() {
                         StaticAbility::Protection(quality @ SourceQuality::ChosenColor) => {
@@ -7438,6 +7472,10 @@ impl Game {
                 None
             }
             Effect::OpenSealedPack => self.open_sealed_pack(frame.controller),
+            Effect::Conjure { cards } => {
+                self.conjure_into_library(frame.controller, cards);
+                None
+            }
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),

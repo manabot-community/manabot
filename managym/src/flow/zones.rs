@@ -1203,9 +1203,13 @@ impl Game {
             return false;
         };
         self.show_room_doors(id);
+        let permanent = self.live_permanent(id);
+        let fully_unlocked = permanent.has_designation(Designation::LeftDoorUnlocked)
+            && permanent.has_designation(Designation::RightDoorUnlocked);
         self.emit_trigger_event(GameEvent::DoorUnlocked {
             permanent: id,
             door,
+            fully_unlocked,
         });
         true
     }

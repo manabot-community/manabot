@@ -23,8 +23,8 @@ use super::{
     ability::{Ability, DamageKind, EffectValue},
     card::{
         AbilityRating, ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType,
-        DamageSource, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
-        StaticAbility,
+        DamageSource, DamageTransform, Keywords, PrintedCharacteristics, ReplacementEffect,
+        Restriction, StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, Timestamp},
@@ -1595,6 +1595,14 @@ impl EffectRecords {
             .is_some_and(|inner| inner.has_additional_trigger)
     }
 
+    #[inline]
+    pub fn on_count(&self, object: ObjectId) -> usize {
+        self.inner
+            .as_ref()
+            .and_then(|inner| inner.by_object.get(&object))
+            .map_or(0, Vec::len)
+    }
+
     /// Records affecting `object`, in timestamp order.
     #[inline]
     pub fn on(&self, object: ObjectId) -> impl DoubleEndedIterator<Item = &ContinuousEffect> {
@@ -1777,6 +1785,53 @@ impl EffectRecords {
         }
     }
 
+    /// Spend `moved` of the redirection `timestamp` names (CR 615.7), dropping
+    /// the record once nothing is left.
+    pub fn deplete_redirection(
+        &mut self,
+        timestamp: Timestamp,
+        moved: u32,
+        mut removed: impl FnMut(&Modification),
+    ) {
+        // Filter before taking a writable fork. Exhausted shields never need
+        // a private copy, and several records can share one timestamp.
+        let mut partial = false;
+        self.retain(|record| {
+            if record.timestamp == timestamp {
+                if let Modification::Replacement(effect) = &record.modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } = &**effect
+                    {
+                        if *amount <= moved {
+                            removed(&record.modification);
+                            return false;
+                        }
+                        partial = true;
+                    }
+                }
+            }
+            true
+        });
+        if partial {
+            for record in &mut self.write().records {
+                if record.timestamp != timestamp {
+                    continue;
+                }
+                if let Modification::Replacement(effect) = &mut record.modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } = &mut **effect
+                    {
+                        *amount -= moved;
+                    }
+                }
+            }
+        }
+    }
+
     /// Keep the records `keep` accepts, in order. Edits a uniquely owned table
     /// in place, rebuilds a shared one, and leaves it untouched when every
     /// record is kept.
@@ -1788,7 +1843,7 @@ impl EffectRecords {
             return;
         };
         if let Some(inner) = self.inner.as_mut().and_then(Arc::get_mut) {
-            let mut remap = Vec::with_capacity(inner.records.len());
+            let mut remap = smallvec::SmallVec::<[usize; 16]>::with_capacity(inner.records.len());
             remap.extend(0..first_drop);
             remap.push(DROPPED);
             let mut next = first_drop;

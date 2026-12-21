@@ -1311,7 +1311,13 @@ impl Game {
                         },
                         |definition| definition.name.clone(),
                     );
-                Some(format!("{name}: {}", candidate.description()))
+                Some(match candidate.redirect_destination() {
+                    Some((dest, amount)) => format!(
+                        "{name}: Redirect the next {amount} damage to {}",
+                        self.observed_object_name(dest)
+                    ),
+                    None => format!("{name}: {}", candidate.description()),
+                })
             }
             Some(Decision::OrderEntryChoices { questions, .. }) => {
                 let card = self.state.entry_object(questions.get(mode)?.entrant());

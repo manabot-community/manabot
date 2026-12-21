@@ -2,3 +2,4 @@ stx.burrog_befuddler
 stx.campus_guide
 stx.fracture
 stx.galazeth_prismari
+stx.quandrix_cultivator

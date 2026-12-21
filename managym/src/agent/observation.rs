@@ -1175,6 +1175,10 @@ impl ContinuousEffectData {
                         transform: DamageTransform::Prevent(n),
                         ..
                     } => i32::try_from(*n).ok(),
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } => i32::try_from(*amount).ok(),
                     _ => None,
                 };
                 let affected = if matches!(
@@ -1250,6 +1254,13 @@ impl ContinuousEffectData {
         let Modification::Replacement(replacement) = &effect.modification else {
             return;
         };
+        if let Some((dest, _)) = replacement.redirection() {
+            let name = game.observed_object_name(dest);
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen permanent", &name));
+        }
         if let ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(source),
             ..
@@ -1263,7 +1274,7 @@ impl ContinuousEffectData {
         }
     }
 
-    fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
+    pub(crate) fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
         let mut data = Self::new(effect);
         data.name_public_choice(game, effect);
         data
@@ -3680,7 +3691,7 @@ impl Observation {
                     ) => {
                         return candidates
                             .get(*mode)
-                            .and_then(|candidate| visible.reference(candidate.source()).object)
+                            .and_then(|candidate| visible.reference(candidate.focus()).object)
                             .map(|id| PublicId(id as u32))
                             .into_iter()
                             .collect();

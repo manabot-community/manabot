@@ -57,6 +57,22 @@ enum Entry {
 const ENTRIES: [Entry; 3] = [Entry::Spell, Entry::Activated, Entry::Triggered];
 
 #[test]
+fn conjured_cards_have_deck_origin_on_their_first_move() {
+    let configs: Vec<_> = ["a", "b"]
+        .into_iter()
+        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 20)])))
+        .collect();
+    let mut game = Game::new_capturing(configs, 17, true);
+    game.conjure_into_library(PlayerId(0), &["Black Lotus".into(), "Time Walk".into()]);
+    let moves = &game.card_capture.as_ref().unwrap().moves;
+    assert_eq!(moves.len(), 2);
+    for (movement, name) in moves.iter().zip(["Black Lotus", "Time Walk"]) {
+        assert_eq!(movement.object.name, name);
+        assert_eq!(movement.object.origin, "deck");
+    }
+}
+
+#[test]
 fn this_selects_only_a_live_unphased_source_for_an_activation() {
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
