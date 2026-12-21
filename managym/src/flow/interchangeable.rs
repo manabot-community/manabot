@@ -402,6 +402,7 @@ impl<'a> ReferenceCensus<'a> {
                     attached_to,
                     ability_history,
                     loyalty_activated_this_turn: _,
+                    noted_mana_types: _,
                     further_loyalty_activations_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
@@ -2483,6 +2484,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attached_to,
         ability_history,
         loyalty_activated_this_turn,
+        noted_mana_types,
         further_loyalty_activations_this_turn,
     } = left;
     let Permanent {
@@ -2510,6 +2512,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attached_to: r_attached_to,
         ability_history: r_ability_history,
         loyalty_activated_this_turn: r_loyalty_activated,
+        noted_mana_types: r_noted,
         further_loyalty_activations_this_turn: r_further_loyalty,
     } = right;
 
@@ -2536,6 +2539,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && attached_to == r_attached_to
         && ability_history == r_ability_history
         && loyalty_activated_this_turn == r_loyalty_activated
+        && noted_mana_types == r_noted
         && further_loyalty_activations_this_turn == r_further_loyalty
 }
 
@@ -3671,6 +3675,7 @@ impl Game {
             attached_to,
             ability_history,
             loyalty_activated_this_turn,
+            noted_mana_types,
             further_loyalty_activations_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
@@ -3687,7 +3692,11 @@ impl Game {
             | u64::from(has_settled_entry) << 8
             | u64::from(*phased_out) << 9;
         hasher.word(flags);
-        hasher.word(u64::from(designations.bits()) << 24 | u64::from(*class_level) << 16);
+        hasher.word(
+            u64::from(designations.bits()) << 24
+                | u64::from(*class_level) << 16
+                | u64::from(noted_mana_types.bits()),
+        );
         hasher.word(u64::from(obj.definition_id.0));
         hasher.word((obj.owner.0 as u64) << 32 | controller.0 as u64);
         std::hash::Hash::hash(&obj.kind(), &mut hasher);

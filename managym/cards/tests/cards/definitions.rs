@@ -1412,6 +1412,7 @@ impl TargetAudit {
                 | Effect::AddManaCombination { .. }
                 | Effect::Fight { .. }
                 | Effect::ShuffleLibrary
+                | Effect::NoteManaTypeSpent
                 | Effect::ShuffleAndPlace { .. }
                 | Effect::ShuffleIntoLibrary { .. }
                 | Effect::RemoveCounters { .. }
@@ -3196,6 +3197,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Meek Attack",
             "Memory Jar",
             "Mimic Vat",
+            "Mishra's Research Desk",
             "Morningtide's Light",
             "Mystifying Maze",
             "Nightblade Brigade",

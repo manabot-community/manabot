@@ -2946,6 +2946,9 @@
           "name": {
             "kind": "attribute"
           },
+          "noted_mana_types": {
+            "kind": "attribute"
+          },
           "object_id": {
             "kind": "attribute"
           },

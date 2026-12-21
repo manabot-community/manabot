@@ -1295,3 +1295,91 @@ fn teferi_hero_of_dominaria_emblem_exiles_an_opponents_permanent_on_each_draw() 
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Mox Amber adds one mana of a color among legendary creatures its controller
+/// controls, and nothing when the only legend is colorless.
+#[test]
+fn mox_amber_adds_one_mana_of_a_legendary_creatures_color() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::mana::Mana;
+
+    for (legend, expected) in [
+        ("Karn, Legacy Reforged", ""),
+        ("Danitha Capashen, Paragon", "W"),
+    ] {
+        let mut s = five_color_setup(&["Mox Amber", legend]);
+        s.set_player_mana_pool(0, "");
+        let mox = s.force_permanent_on_battlefield(0, "Mox Amber");
+        s.force_permanent_on_battlefield(0, legend);
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // CR 106.5: with only a colorless legend the ability is still
+        // activatable and adds nothing.
+        assert!(offers_ability(&mut s, mox, 0), "{legend}");
+        activate(&mut s, mox, 0);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse(expected),
+            "{legend}"
+        );
+    }
+}
+
+/// Mox Amber ruling 2018-04-27: it adds one mana of one chosen color among
+/// its controller's legendary creatures, never one of each.
+#[test]
+fn mox_amber_adds_a_single_mana_of_one_of_several_legendary_colors() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+
+    let mut s = five_color_setup(&["Mox Amber", "Jhoira, Weatherlight Captain"]);
+    s.set_player_mana_pool(0, "");
+    let mox = s.force_permanent_on_battlefield(0, "Mox Amber");
+    s.force_permanent_on_battlefield(0, "Jhoira, Weatherlight Captain");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, mox, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+/// Mox Amber reads legendary planeswalkers as well as creatures, and with no
+/// legend at all it has no color to add.
+#[test]
+fn mox_amber_reads_legendary_planeswalkers_and_needs_a_legend() {
+    use crate::support::{
+        game::{five_color_setup, planeswalker_with_loyalty},
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_setup(&["Mox Amber", "Jace, Telepath Unbound", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "");
+    let mox = s.force_permanent_on_battlefield(0, "Mox Amber");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, mox, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "no legendary permanent, no color (CR 106.5)"
+    );
+    s.game_mut().state.permanents[mox].as_mut().unwrap().tapped = false;
+    planeswalker_with_loyalty(&mut s, "Jace, Telepath Unbound", 5);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, mox, 0), "a legendary planeswalker");
+    activate(&mut s, mox, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("U")
+    );
+}

@@ -1464,6 +1464,13 @@
         "name": {
           "$ref": "#/$defs/RequiredNullable3"
         },
+        "noted_mana_types": {
+          "description": "Types of mana last noted by this permanent's linked ability (CR 607.2).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "once_each_turn_used": {
           "description": "\"Once each turn\" abilities this object has used this turn.",
           "type": "integer",

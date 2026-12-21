@@ -355,6 +355,7 @@ coverage!(PERMANENT, PermanentData {
     power_up_activations => Term(TextTerm::PowerUpActivations),
     phased_out => Term(TextTerm::PhasedOut),
     designations => Derived("one flag word per Designation"),
+    noted_mana_types => Term(TextTerm::NotedManaType),
     class_level => Term(TextTerm::ClassLevel),
     chosen_modes => Term(TextTerm::ChosenMode),
     once_each_turn_used => Derived("UsedAbility and AbilityTriggered programs"),
