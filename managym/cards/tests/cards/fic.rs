@@ -169,7 +169,7 @@ mod scholar_of_new_horizons {
         crate::support::game::set_counters(&mut s, scholar, CounterKind::PlusOnePlusOne, 1);
         clear_summoning_sickness(&mut s, scholar);
         s.game_mut().scenario_refresh_priority().unwrap();
-        let plains = activate_and_search(&mut s, scholar);
+        activate_and_search(&mut s, scholar);
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
         assert!(s.battlefield_permanents_named(0, "Plains").is_empty());
