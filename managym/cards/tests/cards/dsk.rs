@@ -4241,19 +4241,43 @@ mod ghostly_dancers {
     }
 
     #[test]
-    fn two_locked_doors_of_an_uncast_room_unlock_one_at_a_time() {
-        let mut s = five_color_setup(&DECK);
-        let card = move_to_hand(&mut s, ANNEX);
-        s.game_mut().move_object(card, ZoneType::Battlefield);
-        s.game_mut().scenario_refresh_priority().unwrap();
-        let room = permanent_of(&s, card).unwrap();
-        enter_and_settle(&mut s, "Ghostly Dancers");
-        let permanent = s.game().state.permanents[room].as_ref().unwrap();
-        let (left, right) = (
-            permanent.has_designation(RoomDoor::Left.designation()),
-            permanent.has_designation(RoomDoor::Right.designation()),
-        );
-        assert!(left ^ right, "one door unlocked, not both");
+    fn two_locked_doors_of_an_uncast_room_offer_the_controller_either() {
+        for (mode, expect_right) in [(0, false), (1, true)] {
+            let mut s = five_color_setup(&DECK);
+            let card = move_to_hand(&mut s, ANNEX);
+            s.game_mut().move_object(card, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let room = permanent_of(&s, card).unwrap();
+            let dancers = library_card(&s, 0, "Ghostly Dancers");
+            s.game_mut().move_object(dancers, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.pass_priority();
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            // The branch, the Room, then the door within it.
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            let offered = s
+                .action_space()
+                .actions
+                .iter()
+                .filter(|a| matches!(a, Action::ChooseMode { .. }))
+                .count();
+            assert_eq!(offered, 2, "both locked doors are offered");
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+            );
+            settle(&mut s);
+            let permanent = s.game().state.permanents[room].as_ref().unwrap();
+            assert_eq!(
+                permanent.has_designation(RoomDoor::Right.designation()),
+                expect_right
+            );
+            assert_eq!(
+                permanent.has_designation(RoomDoor::Left.designation()),
+                !expect_right
+            );
+        }
     }
 
     #[test]

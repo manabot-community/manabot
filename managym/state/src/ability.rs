@@ -5231,9 +5231,13 @@ pub enum Effect {
     /// Unlock a locked door of each Room `what` names (CR 709.5e), firing its
     /// unlock triggers. A Room reaches the battlefield with a door unlocked
     /// (CR 709.5a), so a locked Room has one locked door; one with neither
-    /// unlocked loses its left door first. A fully unlocked Room stays so.
+    /// unlocked offers its controller the door to unlock. A fully unlocked Room
+    /// stays so. `door` is the one chosen while resolving; `None` is the
+    /// instruction as printed.
     UnlockDoor {
         what: ObjectSelector,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        door: Option<crate::permanent::RoomDoor>,
     },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
@@ -8525,7 +8529,7 @@ impl Effect {
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Solve { what: selector }
-            | Effect::UnlockDoor { what: selector }
+            | Effect::UnlockDoor { what: selector, .. }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }

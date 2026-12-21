@@ -4518,7 +4518,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ChooseRingBearer { what } => format!("Choose {} as your Ring-bearer", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         Solve { what } => format!("Solve {}", selector_description(triggering, what)),
-        UnlockDoor { what } => format!("Unlock a locked door of {}", selector_description(triggering, what)),
+        UnlockDoor { what, .. } => format!("Unlock a locked door of {}", selector_description(triggering, what)),
         PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),

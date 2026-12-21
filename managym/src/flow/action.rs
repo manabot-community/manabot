@@ -1451,6 +1451,12 @@ impl Game {
             Some(Decision::ChooseOption { options, .. }) => match options.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
                 [Effect::AddMana { mana, .. }] => mana_label(mana),
+                [Effect::UnlockDoor {
+                    door: Some(door), ..
+                }] => Some(match door {
+                    RoomDoor::Left => "Unlock the left door".into(),
+                    RoomDoor::Right => "Unlock the right door".into(),
+                }),
                 // "Put N +1/+1 counters on [it]" names the exact object (endure).
                 [Effect::PutCounters {
                     on: crate::state::ability::ObjectSelector::Remembered,
