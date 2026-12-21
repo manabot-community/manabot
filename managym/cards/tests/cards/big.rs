@@ -842,6 +842,120 @@ mod oltec_matterweaver {
         assert_eq!(counters_of(&s, gnome, CounterKind::PlusOnePlusOne), 2);
     }
 
+    /// Make a Nexus of Becoming token copy of `name` for player 0, then move to
+    /// the second main phase with Oltec Matterweaver ready to copy it.
+    fn nexus_token(
+        names: &[&str],
+        name: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        use crate::support::play::{resolve_everything, resolve_top};
+        use crate::support::{game::force_new_card_in_hand, play::select_card};
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+        let mut s = five_color_setup(names);
+        s.force_permanent_on_battlefield(0, "Nexus of Becoming");
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty()
+                {
+                    break;
+                }
+                resolve_top(&mut s);
+            } else {
+                select_card(&mut s, card);
+            }
+        }
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        let token = s.battlefield_permanents_named(0, name)[0];
+        (s, token)
+    }
+
+    fn copy_with_ogre(
+        s: &mut crate::support::game::Scenario,
+        token: managym::state::game_object::PermanentId,
+    ) {
+        s.force_card_in_hand(0, "Gray Ogre");
+        cast(s, "Gray Ogre");
+        pay_rest(s);
+        choose_mode(s, 1);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(token)));
+        settle(s);
+    }
+
+    /// Ruling: the copied token's enters-the-battlefield abilities trigger for
+    /// the new token (Vaultborn Tyrant gains 3 life when the copy enters).
+    #[test]
+    fn copy_of_token_triggers_its_enters_abilities() {
+        let (mut s, token) = nexus_token(
+            &[
+                "Nexus of Becoming",
+                "Oltec Matterweaver",
+                "Vaultborn Tyrant",
+                "Gray Ogre",
+            ],
+            "Vaultborn Tyrant",
+        );
+        let life = s.game().state.players[0].life;
+        copy_with_ogre(&mut s, token);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Vaultborn Tyrant").len(),
+            2
+        );
+        s.assert_life(0, life + 3);
+    }
+
+    /// Ruling: copying a token that is itself a copy yields whatever that
+    /// token copied, so a copy of the Nexus Tyrant token is a Tyrant again.
+    #[test]
+    fn copy_of_a_copy_token_is_what_it_copied() {
+        let (mut s, token) = nexus_token(
+            &[
+                "Nexus of Becoming",
+                "Oltec Matterweaver",
+                "Vaultborn Tyrant",
+                "Gray Ogre",
+            ],
+            "Vaultborn Tyrant",
+        );
+        copy_with_ogre(&mut s, token);
+        let tokens = s.battlefield_permanents_named(0, "Vaultborn Tyrant");
+        assert_eq!(tokens.len(), 2);
+        for id in tokens {
+            assert_eq!(s.game().characteristics(id).pt(), (3, 3));
+        }
+    }
+
+    /// Ruling: a copied token with {X} in its cost has X = 0, so the Walking
+    /// Ballista copy enters with no counters.
+    #[test]
+    fn copy_of_x_cost_token_has_x_zero() {
+        use crate::support::inspect::counters;
+        let (mut s, token) = nexus_token(
+            &[
+                "Nexus of Becoming",
+                "Oltec Matterweaver",
+                "Walking Ballista",
+                "Gray Ogre",
+            ],
+            "Walking Ballista",
+        );
+        copy_with_ogre(&mut s, token);
+        let tokens = s.battlefield_permanents_named(0, "Walking Ballista");
+        assert_eq!(tokens.len(), 2);
+        for id in tokens {
+            assert_eq!(counters(&s, id), 0);
+        }
+    }
+
     /// The trigger resolves before the cast creature spell does.
     #[test]
     fn trigger_resolves_before_the_spell() {
