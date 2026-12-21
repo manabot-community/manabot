@@ -126,12 +126,18 @@ impl SealedPackState {
     }
 }
 
+/// Cards added to a match outside the submitted starting decks: sealed booster
+/// packs (`OpenSealedPack`) and conjured cards (`Effect::Conjure`, CR 108.2).
+/// Cold-boxed together so games with neither pay one `Option<Box<_>>` pointer.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CreatedCards {
+    pub sealed_packs: Option<SealedPackState>,
+    pub conjured: Option<[Vec<CardDefId>; 2]>,
+}
+
 #[derive(Debug)]
 pub struct GameState {
-    pub(crate) sealed_packs: Option<Box<SealedPackState>>,
-    /// CR 108.2: cards an effect conjured into the game, per owner. Cold-boxed;
-    /// `None` until the first conjure so unaffected games hash and size as before.
-    pub(crate) conjured_cards: Option<Box<[Vec<CardDefId>; 2]>>,
+    pub(crate) created_cards: Option<Box<CreatedCards>>,
     pub format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
@@ -212,8 +218,7 @@ impl GameState {
     pub(crate) fn clone_with_events(&self, keep_observation_events: bool) -> Self {
         let Self {
             procedure,
-            sealed_packs,
-            conjured_cards,
+            created_cards,
             format,
             disclosure,
             minimum_deck_size,
@@ -253,8 +258,7 @@ impl GameState {
         } = self;
         Self {
             procedure: procedure.clone(),
-            sealed_packs: sealed_packs.clone(),
-            conjured_cards: conjured_cards.clone(),
+            created_cards: created_cards.clone(),
             format: format.clone(),
             disclosure: disclosure.clone(),
             minimum_deck_size: *minimum_deck_size,
@@ -300,6 +304,24 @@ impl GameState {
 }
 
 impl GameState {
+    pub(crate) fn sealed_packs(&self) -> Option<&SealedPackState> {
+        self.created_cards
+            .as_deref()
+            .and_then(|created| created.sealed_packs.as_ref())
+    }
+
+    pub(crate) fn sealed_packs_mut(&mut self) -> Option<&mut SealedPackState> {
+        self.created_cards
+            .as_deref_mut()
+            .and_then(|created| created.sealed_packs.as_mut())
+    }
+
+    pub(crate) fn conjured_cards(&self) -> Option<&[Vec<CardDefId>; 2]> {
+        self.created_cards
+            .as_deref()
+            .and_then(|created| created.conjured.as_ref())
+    }
+
     pub fn opening(&self) -> Option<&crate::flow::opening::OpeningHands> {
         match &self.procedure {
             GameProcedure::OpeningHands(opening) => Some(opening),
@@ -476,8 +498,7 @@ impl GameState {
                         .sideboard
                         .contains(&card)
                         || self
-                            .sealed_packs
-                            .as_ref()
+                            .sealed_packs()
                             .is_some_and(|packs| packs.open.contains(&card)))
             })
         {
@@ -1612,10 +1633,11 @@ impl TrackedState {
         object: ObjectId,
         card: crate::state::game_object::Card,
     ) {
-        if let Some(packs) = self.state.sealed_packs.as_mut() {
-            packs
-                .open
-                .push(self.state.cards.insert_created(object, card));
+        if self.state.sealed_packs().is_some() {
+            let id = self.state.cards.insert_created(object, card);
+            if let Some(packs) = self.state.sealed_packs_mut() {
+                packs.open.push(id);
+            }
             self.note_write();
         }
     }
@@ -1631,7 +1653,9 @@ impl TrackedState {
         let definition = card.definition;
         let id = self.state.cards.insert_created(object, card);
         self.state
-            .conjured_cards
+            .created_cards
+            .get_or_insert_with(Default::default)
+            .conjured
             .get_or_insert_with(Default::default)[owner.0]
             .push(definition);
         self.note_write();
@@ -1647,23 +1671,27 @@ impl TrackedState {
     }
 
     fn record_pack_pick(&mut self, object: ObjectId) {
-        let Some(packs) = self.state.sealed_packs.as_mut() else {
-            return;
-        };
         let card = self.state.objects.card_id(object);
-        let Some(card) = card.filter(|id| packs.open.contains(id)) else {
+        let Some(card) = card.filter(|id| {
+            self.state
+                .sealed_packs()
+                .is_some_and(|packs| packs.open.contains(id))
+        }) else {
             return;
         };
         let pick = &self.state.cards[card];
-        packs.picks[pick.owner.0].push(pick.definition);
-        self.extend_deck(pick.owner, &[card]);
+        let owner = pick.owner;
+        let definition = pick.definition;
+        if let Some(packs) = self.state.sealed_packs_mut() {
+            packs.picks[owner.0].push(definition);
+        }
+        self.extend_deck(owner, &[card]);
     }
 
     pub(super) fn finish_pack(&mut self) {
         if let Some(packs) = self
             .state
-            .sealed_packs
-            .as_mut()
+            .sealed_packs_mut()
             .filter(|packs| !packs.open.is_empty())
         {
             packs.open.clear();

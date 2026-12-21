@@ -407,8 +407,8 @@ impl KnownDecklist {
         let mut starting = std::borrow::Cow::Borrowed(deck);
         let state = &source.state;
         let seat = self.opponent.0;
-        let picks = state.sealed_packs.as_ref().map(|packs| &packs.picks[seat]);
-        let conjured = state.conjured_cards.as_ref().map(|cards| &cards[seat]);
+        let picks = state.sealed_packs().map(|packs| &packs.picks[seat]);
+        let conjured = state.conjured_cards().map(|cards| &cards[seat]);
         for (kind, additions) in [("booster pick", picks), ("conjured card", conjured)] {
             for &id in additions.into_iter().flatten() {
                 let name = &content

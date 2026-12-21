@@ -6193,7 +6193,11 @@ fn continuous_replacement_description(
         ),
         ReplacementEffect::ModifyDamage { transform: DamageTransform::RedirectNext { amount, .. }, recipient, .. } => {
             let victim = if matches!(recipient, DamageRecipient::This) {
-                subject.to_lowercase()
+                if subject.eq_ignore_ascii_case("this") {
+                    "this permanent".to_string()
+                } else {
+                    subject.to_lowercase()
+                }
             } else {
                 player.to_string()
             };

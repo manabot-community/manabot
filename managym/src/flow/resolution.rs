@@ -1322,12 +1322,12 @@ impl Game {
         use crate::state::{game_object::Card, player::SealedPacks};
         const CUBE_BOOSTER_PACK_SIZE: usize = 15;
 
-        let packs = self.state.sealed_packs.as_ref()?;
+        let packs = self.state.sealed_packs()?;
         let source = packs.source.clone();
         let names: Vec<_> = match source.as_ref() {
             SealedPacks::Packs { seats } => {
                 let pack = seats[player.0].get(packs.opened[player.0])?;
-                self.state.sealed_packs.as_mut()?.opened[player.0] += 1;
+                self.state.sealed_packs_mut()?.opened[player.0] += 1;
                 pack.iter().collect()
             }
             SealedPacks::Cube { pool } => rand::seq::index::sample(

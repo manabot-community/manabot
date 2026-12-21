@@ -353,12 +353,18 @@ impl Game {
                 players,
                 disclosure,
                 minimum_deck_size: player_configs.minimum_deck_size,
-                sealed_packs: player_configs
+                created_cards: player_configs
                     .sealed_packs
                     .as_ref()
-                    .map(|source| super::game::SealedPackState::new(source.clone()).map(Box::new))
+                    .map(|source| {
+                        super::game::SealedPackState::new(source.clone()).map(|packs| {
+                            Box::new(super::game::CreatedCards {
+                                sealed_packs: Some(packs),
+                                conjured: None,
+                            })
+                        })
+                    })
                     .transpose()?,
-                conjured_cards: None,
                 format: player_configs.format.clone(),
                 zones,
                 library_order_pins: Default::default(),

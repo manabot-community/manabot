@@ -398,8 +398,7 @@ impl<'a> CanonicalMatchState<'a> {
         // build until its canonical representation is deliberately chosen.
         let GameState {
             procedure,
-            sealed_packs,
-            conjured_cards,
+            created_cards,
             format,
             disclosure,
             minimum_deck_size,
@@ -490,8 +489,12 @@ impl<'a> CanonicalMatchState<'a> {
 
         Self {
             procedure,
-            sealed_packs: sealed_packs.as_deref(),
-            conjured_cards: conjured_cards.as_deref(),
+            sealed_packs: created_cards
+                .as_deref()
+                .and_then(|created| created.sealed_packs.as_ref()),
+            conjured_cards: created_cards
+                .as_deref()
+                .and_then(|created| created.conjured.as_ref()),
             format: format.as_deref(),
             disclosure: *disclosure,
             minimum_deck_size: *minimum_deck_size,

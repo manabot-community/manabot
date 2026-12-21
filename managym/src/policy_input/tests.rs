@@ -12488,6 +12488,15 @@ fn nomads_shields_name_their_destinations_in_replacement_order() {
         .filter(|data| data.amount == Some(1))
         .collect();
     assert_eq!(shields.len(), 2, "{shields:?}");
+    for (shield, destination) in shields.iter().zip(["Llanowar Elves", "Wall of Tears"]) {
+        let description = shield.description.as_deref().unwrap();
+        assert!(description.contains("this permanent"), "{description}");
+        assert!(description.contains(destination), "{description}");
+        assert!(
+            !description.contains("the chosen permanent"),
+            "{description}"
+        );
+    }
 }
 
 /// CR 614.9: a Nomads en-Kor shield aimed at one of two identical creatures
