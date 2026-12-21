@@ -2347,10 +2347,19 @@ impl Game {
         }
         let source = payment.entry.or_else(|| resolving.source_ref());
         // CR 118.3: the front discard draws on the same hand as the tail's.
-        let mut discards = 0;
+        let hand: Vec<ObjectId> = self.discard_candidates(payment.player, None).collect();
+        let mut discard_slots: Vec<Vec<ObjectId>> = Vec::new();
         for (index, component) in payment.owed.iter().enumerate() {
             match component {
-                CostComponent::Discard | CostComponent::DiscardMatching(_) => discards += 1,
+                CostComponent::Discard => discard_slots.push(hand.clone()),
+                CostComponent::DiscardMatching(predicate) => discard_slots.push(
+                    hand.iter()
+                        .copied()
+                        .filter(|card| {
+                            self.object_matches_predicate(*card, predicate, Asker::if_present(source))
+                        })
+                        .collect(),
+                ),
                 _ if index == 0 => continue,
                 CostComponent::Mana { cost, .. } => {
                     if !self.can_pay_mana_cost(payment.player, cost) {
@@ -2374,7 +2383,7 @@ impl Game {
         }
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
-            && (discards == 0 || self.state.zones.size(ZoneType::Hand, payment.player) >= discards)
+            && every_slot_fills(&discard_slots)
     }
 
     /// The untapped permanent a resolving "tap this" payment taps. It is not
