@@ -335,7 +335,7 @@
             {
               "effect": "TargetClause",
               "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 2, "max": 2},
-              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
             }
           ]
         }

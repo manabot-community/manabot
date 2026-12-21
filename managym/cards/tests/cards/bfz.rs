@@ -965,3 +965,34 @@ fn ulamog_the_ceaseless_hunger_attack_exiles_two_of_three_permanents() {
         .count();
     assert_eq!(exiled, 2);
 }
+
+/// When you cast Ulamog, exile two target permanents (CR 603.2); the trigger resolves even
+/// though the spell is still on the stack.
+#[test]
+fn ulamog_the_ceaseless_hunger_cast_trigger_exiles_two_targets() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+    const ULAMOG: &str = "Ulamog, the Ceaseless Hunger";
+    let mut s = five_color_setup(&[ULAMOG]);
+    let victims: Vec<_> = ["Plains", "Island"]
+        .into_iter()
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(1, name);
+            (id, card_of(&s, id))
+        })
+        .collect();
+    let ulamog = force_new_card_in_hand(&mut s, 0, ULAMOG);
+    s.set_player_mana_pool(0, "CCCCCCCCCC");
+    cast_card(&mut s, ulamog);
+    for (id, _) in &victims {
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(*id)));
+    }
+    resolve_everything(&mut s);
+    for (_, card) in &victims {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+}

@@ -1747,3 +1747,25 @@ fn a_cloaked_creature_turns_face_up_for_its_mana_cost_even_without_abilities() {
         assert_eq!(permanent(&s, coat).attached_object(), Some(object));
     }
 }
+
+/// Whenever Lazav attacks, it exiles a card from a graveyard and investigates.
+#[test]
+fn lazav_wearer_of_faces_attack_exiles_a_graveyard_card_and_investigates() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{attack_with, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target, state::zone::ZoneType};
+    const LAZAV: &str = "Lazav, Wearer of Faces";
+    let mut s = five_color_setup(&[LAZAV, "Gray Ogre"]);
+    let lazav = s.force_permanent_on_battlefield(0, LAZAV);
+    clear_summoning_sickness(&mut s, lazav);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, lazav);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+}

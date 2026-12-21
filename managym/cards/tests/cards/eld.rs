@@ -4306,3 +4306,23 @@ fn emry_lurker_of_the_loch_mills_four_on_entering() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 4);
 }
+
+/// Emry's tap ability lets its controller cast an artifact card from their graveyard this turn.
+#[test]
+fn emry_lurker_of_the_loch_taps_to_allow_casting_an_artifact_from_the_graveyard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        play::{activate, castable, resolve_everything},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Emry, Lurker of the Loch", "Sol Ring"]);
+    let emry = s.force_permanent_on_battlefield(0, "Emry, Lurker of the Loch");
+    clear_summoning_sickness(&mut s, emry);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    assert!(!castable(&mut s, ring), "no permission before Emry taps");
+    activate(&mut s, emry, 0);
+    let target = Target::GraveyardCard(ring);
+    assert!(s.choose_target(target));
+    resolve_everything(&mut s);
+    assert!(castable(&mut s, ring));
+}
