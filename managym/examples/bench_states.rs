@@ -4028,6 +4028,13 @@ mod tests {
     }
 
     #[test]
+    fn cube_staple_choices() {
+        for state in cube::STATES {
+            assert_choices_at_every_size(state.name);
+        }
+    }
+
+    #[test]
     fn msh_boards_reach_each_mechanic_at_size() {
         for state in msh::STATES.iter().chain(msh_connive::STATES) {
             let name = state.name;
