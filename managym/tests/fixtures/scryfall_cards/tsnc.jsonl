@@ -1,3 +1,2 @@
 {"id":"3f03e9fe-cb71-498e-bf16-5af6af37a192","set":"tsnc","layout":"token","name":"Citizen","type_line":"Token Creature — Citizen","mana_cost":"","colors":["G","W"],"power":"1","toughness":"1","oracle_text":"","keywords":[]}
-{"id":"ec75fdab-818c-4f3a-94c1-fd3f577a87f5","set":"tsnc","layout":"token","name":"Devil","type_line":"Token Creature — Devil","mana_cost":"","colors":["R"],"power":"1","toughness":"1","oracle_text":"When this creature dies, it deals 1 damage to any target.","keywords":[]}
 {"id":"230419f9-a9f7-441d-bad7-0ed867326aa1","set":"tsnc","layout":"token","name":"Rhino Warrior","type_line":"Token Creature — Rhino Warrior","mana_cost":"","colors":["G"],"power":"4","toughness":"4","oracle_text":"","keywords":[]}
