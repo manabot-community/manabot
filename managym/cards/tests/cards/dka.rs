@@ -771,7 +771,9 @@ mod falkenrath_aristocrat {
         let me = crate::support::inspect::card_of(&s, a);
         select_card(&mut s, me);
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Falkenrath Aristocrat").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Falkenrath Aristocrat")
+            .is_empty());
     }
 
     #[test]

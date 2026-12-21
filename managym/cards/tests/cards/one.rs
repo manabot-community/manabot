@@ -2112,11 +2112,16 @@ mod evolved_spinoderm {
         let d = s.battlefield_permanents_named(0, "Evolved Spinoderm")[0];
         set_counters(&mut s, d, CounterKind::Oil, 0);
         resolve_everything(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Evolved Spinoderm").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Evolved Spinoderm").len(),
+            1
+        );
         s.advance_to_active_step(1, StepKind::Upkeep);
         s.advance_to_active_step(0, StepKind::Upkeep);
         resolve_everything(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Evolved Spinoderm").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Evolved Spinoderm")
+            .is_empty());
     }
 
     #[test]

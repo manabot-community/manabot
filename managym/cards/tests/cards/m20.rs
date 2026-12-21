@@ -2341,7 +2341,8 @@ fn knight_of_the_ebon_legion_sums_life_lost_across_the_turn() {
     use managym::{flow::turn::StepKind, state::game_object::PlayerId};
     // (bolts at the opponent, pay life with Griselbrand, counter expected)
     for (bolts, pays_life, counter) in [(1, false, 0), (2, false, 1), (0, true, 1)] {
-        let mut s = five_color_setup(&["Knight of the Ebon Legion", "Lightning Bolt", "Griselbrand"]);
+        let mut s =
+            five_color_setup(&["Knight of the Ebon Legion", "Lightning Bolt", "Griselbrand"]);
         let knight = s.force_permanent_on_battlefield(0, "Knight of the Ebon Legion");
         for _ in 0..bolts {
             s.set_player_mana_pool(0, "R");
@@ -2358,6 +2359,10 @@ fn knight_of_the_ebon_legion_sums_life_lost_across_the_turn() {
         }
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
-        assert_eq!(counters(&s, knight), counter, "{bolts} bolts, pay {pays_life}");
+        assert_eq!(
+            counters(&s, knight),
+            counter,
+            "{bolts} bolts, pay {pays_life}"
+        );
     }
 }
