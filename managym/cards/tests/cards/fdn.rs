@@ -6500,6 +6500,52 @@ fn sphinx_flashbacked_approach_gains_life_and_is_exiled_without_winning() {
     assert_eq!(zone_of(&s, approach), Some(ZoneType::Exile));
 }
 
+/// The first Approach may have been cast from anywhere (ruling 2017-04-18):
+/// a flashbacked first cast still lets a second one cast from hand win.
+#[test]
+fn a_hand_cast_wins_after_a_flashbacked_first_cast() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_from_library},
+        play::{choose, pass_until, resolve_top},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::game_object::Target,
+    };
+    let mut s = five_color_setup(&[
+        "Sphinx of Forgotten Lore",
+        "Approach of the Second Sun",
+        "Approach of the Second Sun",
+    ]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let sphinx = s.force_permanent_on_battlefield(0, "Sphinx of Forgotten Lore");
+    clear_summoning_sickness(&mut s, sphinx);
+    let first = move_from_library(&mut s, 0, "Approach of the Second Sun", ZoneType::Graveyard);
+    let second = move_from_library(&mut s, 0, "Approach of the Second Sun", ZoneType::Hand);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, sphinx);
+    assert!(s.choose_target(Target::GraveyardCard(first)));
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == first),
+    );
+    resolve_top(&mut s);
+    assert!(s.game().winner_index().is_none());
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == second),
+    );
+    resolve_top(&mut s);
+    assert_eq!(s.game().winner_index(), Some(0));
+}
+
 /// Tinybones exiles each card an opponent discards with a stash counter.
 /// On its controller's turn they may play those cards they don't own: a
 /// foreign land enters under their control, either printed spell of an
