@@ -142,5 +142,57 @@
       }
     ],
     "text_box": "{T}: Add two mana in any combination of {U}, {B}, and/or {R}.\n{3}, {T}: Draw two cards, then discard a card."
+  },
+  {
+    "key": "ltc.aragorn_king_of_gondor",
+    "scryfall_id": "1c7ac04c-8510-468b-aa6f-f249bde9ff87",
+    "name": "Aragorn, King of Gondor",
+    "mana_cost": "{1}{W}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["vigilance", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "BecomeMonarch"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "min": 0, "max": 1},
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"Restriction": "CantBlock"},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "If",
+                  "condition": {"if": "Monarch", "who": "You"},
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": {"Players": "EachPlayer"},
+                      "modification": {"Restriction": "CantBlock"},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance, lifelink\nWhen Aragorn enters, you become the monarch.\nWhenever Aragorn attacks, up to one target creature can't block this turn. If you're the monarch, creatures can't block this turn."
   }
 ]

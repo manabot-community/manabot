@@ -3,7 +3,7 @@ use crate::support::{
         clear_summoning_sickness, enters_battlefield_with_triggers, five_color_setup,
         five_color_unfunded_setup, move_card, set_counters, Scenario,
     },
-    inspect::{counters, keywords, permanent, permanent_named, permanent_of},
+    inspect::{counters, counters_of, keywords, permanent, permanent_named, permanent_of},
     play::{
         attack_with, attack_with_group, cast, choose, choose_mode, flicker_permanent, pass_until,
         settle, spend_colorless, stack_departures,
@@ -650,4 +650,45 @@ fn doctor_doom_unrivaled_draws_and_loses_life_when_tapped() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     assert_eq!(s.game().state.players[0].life, life - 1);
+}
+
+mod sauron {
+    use super::*;
+    use managym::flow::turn::StepKind;
+    use managym::state::permanent::CounterKind;
+
+    fn attack_with_sauron(s: &mut Scenario, mode: usize) {
+        let sauron = s.force_permanent_on_battlefield(0, "Sauron, Dino Devotee");
+        clear_summoning_sickness(s, sauron);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(s, sauron);
+        choose_mode(s, mode);
+    }
+
+    /// Cure Cancer: gain 3 life.
+    #[test]
+    fn the_first_mode_gains_three_life() {
+        let mut s = five_color_setup(&["Sauron, Dino Devotee"]);
+        let before = s.game().state.players[0].life;
+        attack_with_sauron(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].life, before + 3);
+    }
+
+    /// The saurian counter makes another creature a green Dinosaur 5/5 for as
+    /// long as it has the counter (CR 611.2b), and removing it ends the effect.
+    #[test]
+    fn the_second_mode_turns_another_creature_into_a_dinosaur_until_the_counter_leaves() {
+        let mut s = five_color_setup(&["Sauron, Dino Devotee", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        attack_with_sauron(&mut s, 1);
+        s.choose_target_named("Gray Ogre");
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::Saurian), 1);
+        let view = s.game().characteristics(ogre);
+        assert_eq!(view.pt(), (5, 5));
+        assert!(view.subtypes.iter().any(|t| t.to_string() == "Dinosaur"));
+        set_counters(&mut s, ogre, CounterKind::Saurian, 0);
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
 }
