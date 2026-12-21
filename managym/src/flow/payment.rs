@@ -5503,3 +5503,19 @@ fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>]) -> bool {
     }
     assigned.iter().all(Option::is_some)
 }
+
+#[cfg(test)]
+mod label_tests {
+    use super::CostComponent;
+    use crate::state::predicate::{CardPredicate, SourceRelation};
+
+    /// CR 118.9: a Dream Halls discard reads differently from a plain discard.
+    #[test]
+    fn a_matching_discard_names_its_predicate() {
+        let matching = CostComponent::DiscardMatching(Box::new(
+            CardPredicate::default().with_source(SourceRelation::SharesColorWithSource),
+        ));
+        assert_ne!(matching.label(), CostComponent::Discard.label());
+        assert!(matching.label().contains("shares a color"), "{}", matching.label());
+    }
+}
