@@ -12,6 +12,27 @@
     "text_box": "Target player mills three cards.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
   },
   {
+    "key": "scg.carrion_feeder",
+    "scryfall_id": "88042031-64af-4f84-85d5-95992b43aa6c",
+    "name": "Carrion Feeder",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "This creature can't block.\nSacrifice a creature: Put a +1/+1 counter on this creature."
+  },
+  {
     "key": "scg.decree_of_pain",
     "scryfall_id": "e1958a07-fc75-41cd-ac45-d92d49587754",
     "name": "Decree of Pain",

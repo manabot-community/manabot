@@ -1349,6 +1349,211 @@
     "text_box": "This land enters tapped.\n{T}: Add {R} or {W}.\n{1}{R}{W}: This land becomes a 2/2 red and white Ox creature until end of turn. It's still a land.\nWhenever this land attacks, put a +1/+1 counter on target creature you control."
   },
   {
+    "key": "woe.restless_cottage",
+    "scryfall_id": "787eadf3-5005-4ae5-820f-4012a4d4e1a5",
+    "name": "Restless Cottage",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [
+                {"effect": "CreateToken", "token": "token.food", "count": 1},
+                {"effect": "Move", "what": "Target", "to": "Exile"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{B}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Horror"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Black", "Green"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B} or {G}.\n{2}{B}{G}: This land becomes a 4/4 black and green Horror creature until end of turn. It's still a land.\nWhenever this land attacks, create a Food token and exile up to one target card from a graveyard."
+  },
+  {
+    "key": "woe.restless_fortress",
+    "scryfall_id": "675213bb-28d7-460c-a4f3-950f5b9090af",
+    "name": "Restless Fortress",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 2},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{W}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Nightmare"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["White", "Black"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 1, "toughness": 4}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W} or {B}.\n{2}{W}{B}: This land becomes a 1/4 white and black Nightmare creature until end of turn. It's still a land.\nWhenever this land attacks, defending player loses 2 life and you gain 2 life."
+  },
+  {
+    "key": "woe.restless_spire",
+    "scryfall_id": "66386fe8-9d3c-47f7-9cd3-4cd30051535f",
+    "name": "Restless Spire",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{U}{R}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Blue", "Red"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 1}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "GrantStatic": {
+                "static": "Continuous",
+                "scope": "This",
+                "condition": "YourTurn",
+                "modifications": [{"AddKeywords": ["first_strike"]}]
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {U} or {R}.\n{U}{R}: Until end of turn, this land becomes a 2/1 blue and red Elemental creature with \"During your turn, this creature has first strike.\" It's still a land.\nWhenever this land attacks, scry 1."
+  },
+  {
     "key": "woe.restless_vinestalk",
     "scryfall_id": "e5f3161d-3f69-4b06-ab73-c31fc0c1520c",
     "name": "Restless Vinestalk",
@@ -1792,6 +1997,101 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
     ],
     "text_box": "Flying\nThe Goose Mother enters with X +1/+1 counters on it.\nWhen The Goose Mother enters, create half X Food tokens, rounded up.\nWhenever The Goose Mother attacks, you may sacrifice a Food. If you do, draw a card."
+  },
+  {
+    "key": "woe.the_huntsmans_redemption",
+    "scryfall_id": "27003577-e276-4ad5-b3e9-8523b166ad49",
+    "name": "The Huntsman's Redemption",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "CreateToken", "token": "token.beast_3_3_g", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Sacrifice", "what": "Selected"},
+                    {
+                      "effect": "If",
+                      "condition": "Moved",
+                      "then": [
+                        {
+                          "effect": "SelectCards",
+                          "from": {"Zone": "Library"},
+                          "predicate": {
+                            "any_of": [
+                              {"card_type": "Creature"},
+                              {"supertype": "basic", "card_type": "Land"}
+                            ]
+                          },
+                          "max": 1,
+                          "effects": [
+                            {"effect": "Move", "what": "Selected", "to": "Hand"},
+                            "ShuffleLibrary"
+                          ],
+                          "if_declined": ["ShuffleLibrary"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 2
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"AddKeywords": ["trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 3/3 green Beast creature token.\nII — You may sacrifice a creature. If you do, search your library for a creature or basic land card, reveal it, put it into your hand, then shuffle.\nIII — Up to two target creatures each get +2/+2 and gain trample until end of turn."
   },
   {
     "key": "woe.torch_the_tower",

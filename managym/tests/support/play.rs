@@ -38,7 +38,8 @@ use crate::{
     },
     inspect::{
         can_cast, card_of, find_object_action_index, find_owned_card, has_action, library,
-        library_card, now, offered_cards, permanent_named, tapped, top_spell, zone_of,
+        library_card, now, offered_cards, permanent_named, permanent_of, tapped, top_spell,
+        zone_of,
     },
 };
 
@@ -336,6 +337,14 @@ pub fn attack_with(s: &mut Scenario, attacker: PermanentId) {
     attack_with_group(s, &[attacker]);
 }
 
+pub fn hand_gain_after_attack(s: &mut Scenario, attackers: &[PermanentId]) -> usize {
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(s, attackers);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.zone_size(0, ZoneType::Hand) - before
+}
+
 /// Declare every requested attacker and decline the others.
 pub fn attack_with_group(s: &mut Scenario, attackers: &[PermanentId]) {
     let mut declared = 0;
@@ -382,6 +391,24 @@ pub fn choose_mode(s: &mut Scenario, wanted: usize) {
         .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted))
         .unwrap();
     s.step_action(index);
+}
+
+/// Drive the stack to rest, answering each "you may" (Modal) offer with `accept`.
+pub fn settle_answering_may(s: &mut Scenario, accept: bool) {
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                return
+            }
+            ActionSpaceKind::Modal => choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("stack did not settle");
 }
 
 /// Use fixed sources for an already committed manual resolution payment.
@@ -1507,6 +1534,12 @@ pub fn next_precombat_main_of(s: &mut Scenario, player: usize) {
 
 /// CR 614.1c counts only lands already under this player's control.
 pub fn check_fastland(name: &str, colors: &str) {
+    check_fastland_up_to(name, 2);
+    check_dual_mana(name, colors, 0);
+}
+
+/// A land that enters tapped when you control more than `max_untapped` other lands.
+pub fn check_fastland_up_to(name: &str, max_untapped: usize) {
     for (mine, theirs) in [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (0, 3)] {
         let mut s = five_color_setup(&[name]);
         force_lands(&mut s, 0, "Forest", mine);
@@ -1514,20 +1547,23 @@ pub fn check_fastland(name: &str, colors: &str) {
         let land = play_land(&mut s, name);
         assert_eq!(
             tapped(&s, land),
-            mine > 2,
+            mine > max_untapped,
             "{name}: {mine} mine, {theirs} theirs"
         );
     }
-    check_dual_mana(name, colors, 0);
 }
 
 /// CR 614.12 counts the battlefield before Genesis Wave puts the lands in together.
 pub fn check_simultaneous_fastlands(names: &[&str]) {
+    check_simultaneous_fastlands_up_to(names, 2);
+}
+
+pub fn check_simultaneous_fastlands_up_to(names: &[&str], max_untapped: usize) {
     use crate::game::pin_top;
 
     let mut deck = names.to_vec();
     deck.push("Genesis Wave");
-    for existing in [0, 2, 3] {
+    for existing in [0, max_untapped, max_untapped + 1] {
         let mut s = five_color_setup(&deck);
         force_lands(&mut s, 0, "Forest", existing);
         s.set_player_mana_pool(0, &format!("{}GGG", names.len()));
@@ -1545,7 +1581,11 @@ pub fn check_simultaneous_fastlands(names: &[&str]) {
             let entered = s.battlefield_permanents_named(0, name);
             assert_eq!(entered.len(), names.iter().filter(|&&n| n == name).count());
             for land in entered {
-                assert_eq!(tapped(&s, land), existing > 2, "{name} with {existing}");
+                assert_eq!(
+                    tapped(&s, land),
+                    existing > max_untapped,
+                    "{name} with {existing}"
+                );
             }
         }
     }
@@ -1695,4 +1735,61 @@ pub fn search_select(s: &mut Scenario, pick: impl Fn(&str) -> bool) -> Vec<Strin
     }
     settle(s);
     names
+}
+
+/// Give `saga` the lore counter that makes `chapter` trigger, resolving the
+/// instant that adds it and leaving the chapter ability on the stack.
+pub fn reach_chapter(s: &mut Scenario, saga: PermanentId, chapter: i32) {
+    use managym::state::{ability::TargetRequirement, predicate::CardPredicate};
+    set_counters(s, saga, CounterKind::Lore, chapter - 1);
+    let instant = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    s.game_mut().state[instant].spell_effects = vec![
+        Effect::declare_target(TargetRequirement::one(TargetSpec::permanent(
+            CardPredicate::default(),
+        ))),
+        Effect::put_counters(ObjectSelector::Target(None), CounterKind::Lore, 1),
+    ]
+    .into();
+    if s.action_space().player != Some(PlayerId(0)) {
+        s.pass_priority();
+    }
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, instant);
+    assert!(s.choose_target(Target::Permanent(saga)));
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+/// Tap `permanent` outside any cost.
+pub fn tap(s: &mut Scenario, permanent: PermanentId) {
+    s.game_mut().state.permanents[permanent]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+}
+
+/// The attacks offered to the creature now asked to declare, `None` being the
+/// decline.
+pub fn attack_offers(s: &Scenario) -> Vec<Option<managym::flow::combat::AttackTarget>> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::DeclareAttacker { attack, .. } => Some(*attack),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Cast an Aura from player 0's library onto `target`, funded by `mana`, and
+/// settle its resolution (and any entry trigger with a single legal target).
+/// Returns its permanent.
+pub fn enchant_with(s: &mut Scenario, name: &str, mana: &str, target: PermanentId) -> PermanentId {
+    s.set_player_mana_pool(0, mana);
+    let aura = cast(s, name);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(s);
+    permanent_of(s, aura).expect("aura entered")
 }

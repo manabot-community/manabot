@@ -578,6 +578,12 @@ impl Game {
                 if let Some(space) = self.ask_next_may_not_untap(active) {
                     return Some(space);
                 }
+                // CR 502.3, 101.2 — A limit on untapping (Winter Orb) is read
+                // from the board before anything untaps; the player picks
+                // which permanents untap, the rest stay tapped this step.
+                if let Some(space) = self.ask_untap_limit(active) {
+                    return Some(space);
+                }
                 self.untap_all_permanents(active);
                 self.end_controllers_next_untap_step(active);
                 self.untap_during_other_untap_steps(active);

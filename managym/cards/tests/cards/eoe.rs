@@ -2949,6 +2949,7 @@ fn composition_honor_illegal_target_stops_draw() {
             multiplier: 0,
             additional: 0,
             who: managym::state::ability::Actor::AnyPlayer,
+            players: false,
         }];
     settle(&mut prevented);
     assert_eq!(hand(&prevented, 0).len(), 1);

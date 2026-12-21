@@ -1,0 +1,46 @@
+[
+  {
+    "key": "hoc.bard_heir_of_girion",
+    "scryfall_id": "a5bf2146-0843-4e1b-ad07-29e3dc0e842f",
+    "name": "Bard, Heir of Girion",
+    "mana_cost": "{2}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Archer"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Reach, vigilance\nOther creatures you control get +1/+1.\nWhenever you attack, draw a card."
+  }
+]

@@ -342,6 +342,9 @@ impl StateReads {
 struct NodeSource {
     object: ObjectId,
     permanent: Option<PermanentId>,
+    /// The zone a non-battlefield source's ability functions in; its holder
+    /// is the source's controller (CR 108.4, 113.6m).
+    zone: ZoneType,
 }
 
 impl NodeSource {
@@ -355,14 +358,21 @@ impl NodeSource {
         Self {
             object,
             permanent: Some(id),
+            zone: ZoneType::Battlefield,
         }
     }
 
     #[inline]
     fn command(object: ObjectId) -> Self {
+        Self::in_zone(object, ZoneType::Command)
+    }
+
+    #[inline]
+    fn in_zone(object: ObjectId, zone: ZoneType) -> Self {
         Self {
             object,
             permanent: None,
+            zone,
         }
     }
 }
@@ -732,6 +742,7 @@ struct LayerPredicate<'a> {
     reads_abilities: bool,
     reads_modified: bool,
     reads_equipped: bool,
+    reads_enchanted: bool,
 }
 
 /// Definition-derived static node owned inline by a [`SourceSeed`].
@@ -939,9 +950,11 @@ impl ReadSet {
             )
             | None => 0,
             // Candidate power is read below; the source's is not layered here.
-            Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource) => {
-                POWER
-            }
+            Some(
+                SourceRelation::PowerGreaterThanSource
+                | SourceRelation::PowerLessThanSource
+                | SourceRelation::PowerAtMostSource,
+            ) => POWER,
             Some(SourceRelation::NamesakeOfLegendaryYouControl) => NAME | SUPERTYPES,
             Some(SourceRelation::Other | SourceRelation::This) => 0,
         };
@@ -958,7 +971,7 @@ impl ReadSet {
             fields |= SUPERTYPES;
         }
         // "Equipped" reads the Equipment subtype of each attachment.
-        if p.equipped || p.modified {
+        if p.equipped || p.enchanted || p.modified {
             fields |= SUBTYPES;
         }
         // "Modified" counts only Auras its controller controls (CR 700.9).
@@ -979,6 +992,7 @@ impl ReadSet {
             || p.min_toughness.is_some()
             || p.max_toughness.is_some()
             || p.toughness_greater_than_power
+            || p.power_greater_than_base_power
             || p.max_power_plus_toughness.is_some()
         {
             fields |= POWER;
@@ -1292,7 +1306,7 @@ impl ReadSet {
                 self.state.combat = true;
                 self.predicate(predicate);
             }
-            Condition::AttackedThisCombat(predicate) => {
+            Condition::AttackedThisCombat { predicate, .. } => {
                 self.state.combat = true;
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
@@ -1368,6 +1382,7 @@ impl ReadSet {
             | Condition::SourceSuspended
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
+            | Condition::SourceSolved
             | Condition::SourceSaddled { .. }
             | Condition::SourceClassLevel { .. }
             | Condition::SourceClassLevelAtLeast { .. }
@@ -1416,6 +1431,8 @@ impl ReadSet {
                 self.value(power);
                 self.value(toughness);
             }
+            // CR 613.8a: whether the subtypes apply depends on the card types.
+            Modification::AddSubtypes(_) => self.fields |= CARD_TYPES,
             Modification::GrantActivated(ability) => self
                 .state
                 .merge(mana_ability_reads(ability).unwrap_or_default()),
@@ -1498,9 +1515,7 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             _ => {}
         }
     }
-    if !ability.pays_inline() {
-        return None;
-    }
+    let (output, suffix) = ability.mana_parts()?;
     let mut reads = ReadSet::default();
     if let Some(condition) = &ability.restrictions.condition {
         reads.condition(condition);
@@ -1514,8 +1529,13 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
     for modifier in &ability.cost_modifications {
         reads.cost_modification(modifier);
     }
-    for effect in ability.effects.all_effects() {
-        effect_reads(&mut reads, effect);
+    // The source scan accounts for its own last-counter departure.
+    // Only independent reads should couple different counter taps.
+    effect_reads(&mut reads, output);
+    if super::mana::last_counter_sacrifice(suffix).is_none() {
+        for effect in suffix {
+            effect_reads(&mut reads, effect);
+        }
     }
     Some(reads)
 }
@@ -1655,6 +1675,13 @@ impl DynamicNode {
     fn reads(&self) -> ReadSet {
         match &self.kind {
             DynamicNodeKind::Granted { plan, .. } => plan.reads,
+            DynamicNodeKind::Resolved {
+                operation: Operation::Modify(Modification::AddSubtypes(_)),
+                ..
+            } => ReadSet {
+                fields: CARD_TYPES,
+                ..ReadSet::default()
+            },
             DynamicNodeKind::Resolved { .. } => ReadSet::default(),
         }
     }
@@ -1669,6 +1696,20 @@ impl DynamicNode {
 }
 
 impl EvalNode {
+    fn resolved_modification(&self) -> Option<&Modification<i32>> {
+        match self {
+            Self::Dynamic(DynamicNode {
+                kind:
+                    DynamicNodeKind::Resolved {
+                        operation: Operation::Modify(m),
+                        ..
+                    },
+                ..
+            }) => Some(m),
+            _ => None,
+        }
+    }
+
     #[inline]
     fn plan<'a>(&'a self, seeds: &'a [Option<Arc<SourceSeed>>]) -> Option<&'a SourcePlan> {
         match self {
@@ -1727,8 +1768,12 @@ impl EvalNode {
 
     #[inline]
     fn reads(&self, seeds: &[Option<Arc<SourceSeed>>]) -> ReadSet {
-        self.plan(seeds)
-            .map_or_else(ReadSet::default, |plan| plan.reads)
+        match self {
+            Self::Dynamic(d) => d.reads(),
+            Self::Seed {
+                slot, node_index, ..
+            } => seed_node(seeds, *slot, *node_index).plan.reads,
+        }
     }
 
     #[inline]
@@ -1821,6 +1866,12 @@ impl EvalNode {
         }
         (writes, grants_static)
     }
+}
+
+/// CR 205.3d: a subtype of a known category is gained only with a card type
+/// on that list; subtypes outside the table are unconstrained.
+fn subtype_fits_types(subtype: &str, types: &crate::state::card::CardTypeSet) -> bool {
+    subtype_category(subtype).is_none() || types.iter().any(|t| subtype_corresponds_to(subtype, *t))
 }
 
 fn is_land_type(subtype: &str) -> bool {
@@ -2350,36 +2401,53 @@ pub(super) fn evaluate_board<T>(
             }
         }
     }
+    let mut add_static = |source: NodeSource, stamp: Timestamp, index, ability: &StaticAbility| {
+        let object = source.object;
+        let entry = StaticEntry {
+            origin: AbilityOrigin::Object(object),
+            key: NodeKey::from_3(usize::MAX, index, object.slot()),
+            ability: ability.clone(),
+        };
+        if source.zone == ZoneType::Graveyard {
+            reads.graveyard.any = true;
+        }
+        if let Some(node) = build_dynamic_node(
+            source,
+            &game.state[object],
+            None,
+            &entry,
+            EffectTimestamp::new(stamp, stamp),
+        ) {
+            reads.merge(node.reads().state);
+            active_layers |= node.layers();
+            nodes.push(EvalNode::Dynamic(node));
+        }
+    };
     if game.state.zones.size(ZoneType::Command, PlayerId(0)) > 0
         || game.state.zones.size(ZoneType::Command, PlayerId(1)) > 0
     {
         for (seat, source) in game.functioning_command_objects(None) {
             let mut has_static = false;
-            let emblem_id = game.state[source].id;
+            let stamp = Timestamp::entered_at(game.state[source].id);
             for (index, ability) in game.functioning_object_statics_indexed(source) {
                 has_static = true;
-                let entry = StaticEntry {
-                    origin: AbilityOrigin::Object(source),
-                    key: NodeKey::from_3(usize::MAX, index, source.slot()),
-                    ability: ability.clone(),
-                };
-                if let Some(node) = build_dynamic_node(
-                    NodeSource::command(source),
-                    &game.state[source],
-                    None,
-                    &entry,
-                    EffectTimestamp::new(
-                        Timestamp::entered_at(emblem_id),
-                        Timestamp::entered_at(emblem_id),
-                    ),
-                ) {
-                    reads.merge(node.reads().state);
-                    active_layers |= node.layers();
-                    nodes.push(EvalNode::Dynamic(node));
-                }
+                add_static(NodeSource::command(source), stamp, index, ability);
             }
             if has_static {
                 command_static_sources[seat.0].push(source);
+            }
+        }
+    }
+    // CR 613.7d: use the timestamp of this graveyard appearance.
+    if let Some(entries) = game.state.graveyard_static_entries.as_deref() {
+        for (&source, &stamp) in entries {
+            for (index, ability) in game.graveyard_continuous_statics(source) {
+                add_static(
+                    NodeSource::in_zone(source, ZoneType::Graveyard),
+                    stamp,
+                    index,
+                    ability,
+                );
             }
         }
     }
@@ -2690,6 +2758,10 @@ fn build_seed(
         .iter()
         .enumerate()
         .filter_map(|(i, ability)| {
+            // CR 113.6m: an ability that works only in another zone is idle here.
+            if matches!(ability, StaticAbility::Continuous(c) if c.in_zone.is_some()) {
+                return None;
+            }
             Some(StaticEntry {
                 origin: AbilityOrigin::Own,
                 key: NodeKey::from_2(id.0, i),
@@ -2703,6 +2775,7 @@ fn build_seed(
         types: source.types,
         keywords: source.keywords,
         power: source.power.unwrap_or(0),
+        base_power: source.power.unwrap_or(0),
         toughness: source.toughness.unwrap_or(0),
         details: Arc::new(CharacteristicDetails {
             name: source.name.clone(),
@@ -2732,6 +2805,25 @@ fn build_seed(
         permanent.chosen.as_deref(),
     );
     let mut view = view.into_owned();
+    // CR 702.174b, 707.10: a permanent spell's gift is a printed trigger that
+    // fires only if this permanent was cast with it promised; a stack copy
+    // keeps the original's recipient.
+    if let Some(gift) = source.gift().filter(|_| source.types.is_permanent()) {
+        let player = match permanent
+            .spell_entry
+            .as_deref()
+            .and_then(|s| s.gift_recipient)
+        {
+            Some(recipient) if recipient == controller => PlayerSelector::You,
+            _ => PlayerSelector::EachOpponent,
+        };
+        view.details_mut()
+            .triggered_abilities
+            .push(EffectiveTrigger::printed(
+                source.abilities.len(),
+                Ability::gift_enters(gift, player),
+            ));
+    }
     if !view.triggered_abilities.is_empty() || !view.activated_abilities.is_empty() {
         // The catalog can rule out source-history readers on a shared face.
         // Copies with exceptions and edited faces have their own programs.
@@ -3570,9 +3662,33 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             {
                 return false;
             }
-            a != b
-                && node.cda(seeds) == nodes[pending[b]].cda(seeds)
-                && read_fields(node) & writes[b] != 0
+            let writer = &nodes[pending[b]];
+            if a == b || read_fields(node) & writes[b] == 0 || node.cda(seeds) != writer.cda(seeds)
+            {
+                return false;
+            }
+            // A resolved subtype grant reads only its bound permanent's types,
+            // even when it has no instruction yet (CR 205.3d).
+            if let Some(Modification::AddSubtypes(types)) = node.resolved_modification() {
+                if !instructions[ranges[b].clone()]
+                    .iter()
+                    .any(|i| Some(i.target) == node.source_permanent())
+                {
+                    return false;
+                }
+                // For a single subtype, a live instruction proves it fits.
+                // Adding types cannot undo that. Mixed grants may fit only in part.
+                if types.len() == 1
+                    && !ranges[a].is_empty()
+                    && matches!(
+                        writer.resolved_modification(),
+                        Some(Modification::AddTypes(_) | Modification::BecomeCreature)
+                    )
+                {
+                    return false;
+                }
+            }
+            true
         };
         let independent = !grants_static
             && (batch_reads & batch_writes == 0
@@ -3710,7 +3826,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         None => {
                             debug_assert_eq!(
                                 self.input.game().state.zones.zone_of(d.source.object),
-                                Some(ZoneType::Command)
+                                Some(d.source.zone)
                             );
                             true
                         }
@@ -3746,6 +3862,18 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     operation,
                 } => {
                     if *part_layer == layer {
+                        // CR 613.8a: a subtype grant has no instruction
+                        // until a Layer 4 effect gives a matching type.
+                        if let Operation::Modify(Modification::AddSubtypes(types)) = operation {
+                            let target = d
+                                .source
+                                .permanent
+                                .expect("resolved layer node has permanent");
+                            let have = &self.view(target).types.types;
+                            if !types.iter().any(|s| subtype_fits_types(s, have)) {
+                                return start..out.len();
+                            }
+                        }
                         let value = match operation {
                             Operation::Control(player) => ResolvedValue::Control(*player),
                             Operation::Modify(Modification::SetBasePt { power, toughness }) => {
@@ -3791,6 +3919,27 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 PlanLayerParts::from_plan(plan, layer, &env)
             });
             for &(part, value) in parts.as_slice() {
+                // CR 613.8a: a subtype grant has no instruction until the
+                // target has, or this plan earlier gives it, a matching type.
+                if let Operation::Modify(Modification::AddSubtypes(types)) = &plan.parts[part].1 {
+                    let mut have = self.view(id).types.types;
+                    for (granted_layer, op) in &plan.parts[..part] {
+                        if *granted_layer == layer {
+                            match op {
+                                Operation::Modify(Modification::AddTypes(added)) => {
+                                    have.extend(added.iter().copied());
+                                }
+                                Operation::Modify(Modification::BecomeCreature) => {
+                                    have.insert(CardType::Creature);
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    if !types.iter().any(|s| subtype_fits_types(s, &have)) {
+                        continue;
+                    }
+                }
                 let value = value.unwrap_or_else(|| {
                     let env = LayerValueEnv {
                         eval: self,
@@ -3968,8 +4117,8 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .game()
                     .state
                     .zones
-                    .holder_in(source.object, ZoneType::Command)
-                    .expect("live command-zone source")
+                    .holder_in(source.object, source.zone)
+                    .expect("live off-battlefield source")
             },
             |id| self.controller(id),
         )
@@ -3987,11 +4136,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         };
         // A characteristic-defining ability is its own source in every zone
         // (CR 604.3), though off the battlefield it has no permanent.
-        let source = NodeSource {
-            object,
-            permanent: None,
-        };
-        let read = |value| self.layer_value(value, card.owner, Some(source), Some(object));
+        let source = self
+            .input
+            .game()
+            .state
+            .zones
+            .zone_of(object)
+            .map(|zone| NodeSource::in_zone(object, zone));
+        let read = |value| self.layer_value(value, card.owner, source, Some(object));
         (
             power.map_or(printed.0, read),
             toughness.map_or(printed.1, read),
@@ -4053,6 +4205,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::SourceUnprepared => return !entry.prepared,
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);
+                }
+                Condition::SourceSolved => {
+                    return self.input.game().is_solved(source.object);
                 }
                 Condition::CastFrom { zone, owner } => {
                     return spell
@@ -4172,13 +4327,18 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .into_iter()
                     .any(|seat| self.input.zone_size(ZoneType::Graveyard, seat) >= *count)
             }
-            Condition::AttackedThisCombat(predicate) => {
+            Condition::AttackedThisCombat { count, predicate } => {
                 let game = self.input.game();
                 game.state.turn.active_player == self.controller_of(source)
                     && game.state.combat.as_ref().is_some_and(|combat| {
-                        combat.attacked.iter().any(|&object| {
-                            self.matches_history_object(object, predicate, Some(source))
-                        })
+                        combat
+                            .attacked
+                            .iter()
+                            .filter(|&&object| {
+                                self.matches_history_object(object, predicate, Some(source))
+                            })
+                            .count()
+                            >= *count
                     })
             }
             Condition::AttackingYou(predicate) => {
@@ -4270,6 +4430,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             reads_abilities: predicate.reads_abilities(),
             reads_modified: predicate.reads_modified(),
             reads_equipped: predicate.reads_equipped(),
+            reads_enchanted: predicate.reads_enchanted(),
         }
     }
 
@@ -4308,6 +4469,15 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                                 .subtypes
                                 .iter()
                                 .any(|s| s == "Equipment")
+                        }),
+                );
+            }
+            if query.reads_enchanted {
+                let game = self.input.game();
+                view.enchanted = Some(
+                    self.has_attachments
+                        && game.attachments(id).any(|attachment| {
+                            self.view(attachment).subtypes.iter().any(|s| s == "Aura")
                         }),
                 );
             }
@@ -4627,10 +4797,14 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Modification::SetCreatureTypes(types) => {
                     let view = self.view_mut(id);
                     view.creature_types_set = true;
+                    // CR 205.3d: a noncreature keeps no creature subtypes.
+                    let creature = view.types.has_creature_subtypes();
                     let details = view.details_mut();
                     details.creature_types = CreatureTypes::default();
                     details.subtypes.retain(|s| !is_creature_type(s));
-                    details.subtypes.extend(types.iter().cloned());
+                    if creature {
+                        details.subtypes.extend(types.iter().cloned());
+                    }
                     details.added_subtypes.retain(|s| !is_creature_type(s));
                     self.object_mut(id).dirty |= DIRTY_TYPES;
                 }
@@ -4644,21 +4818,25 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 }
                 Modification::AddSubtypes(types) => {
                     let view = self.view(id);
+                    // CR 205.3d: only subtypes of a type the object has.
+                    let have = view.types.types;
+                    let applicable = types.iter().filter(|s| subtype_fits_types(s, &have));
                     let gained = if view.is_land() {
                         intrinsic_mana_ability(|name| {
-                            types.iter().any(|subtype| subtype == name)
+                            applicable.clone().any(|subtype| subtype == name)
                                 && !view.subtypes.iter().any(|subtype| subtype == name)
                         })
                         .map(|ability| acquire(EffectiveActivation::printed(0, ability)))
                     } else {
                         None
                     };
-                    let any_new = types.iter().any(|subtype| !view.subtypes.contains(subtype));
+                    let any_new = applicable.clone()
+                        .any(|subtype| !view.subtypes.contains(subtype));
                     if gained.is_some() || any_new {
                         let details = self.view_mut(id).details_mut();
                         let gained_mana_ability = gained.is_some();
                         details.activated_abilities.extend(gained);
-                        for subtype in types {
+                        for subtype in applicable {
                             if !details.subtypes.contains(subtype) {
                                 details.subtypes.push(subtype.clone());
                                 details.added_subtypes.push(subtype.clone());
@@ -4918,6 +5096,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     if new_power != view.power || new_toughness != view.toughness {
                         let view = self.view_mut(id);
                         view.power = new_power;
+                        view.base_power = new_power;
                         view.toughness = new_toughness;
                     }
                 }
@@ -5054,6 +5233,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Morph(_)
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
+        | StaticAbility::Toxic(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
@@ -5071,6 +5251,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::UntapLimit { .. }
         | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
@@ -5370,8 +5551,10 @@ fn permanent_predicate_view<'a>(
         keywords: view.keywords,
         statics_present: None,
         equipped: None,
+        enchanted: None,
         modified: None,
         power: view.power,
+        base_power: view.base_power,
         toughness: view.toughness,
         is_legendary: view.is_legendary,
         token: object.kind() == ObjectKind::Token,
@@ -5398,9 +5581,13 @@ struct CharacteristicView<'a> {
     statics_present: Option<bool>,
     /// At intermediate layers, attachments' subtypes live beside the view.
     equipped: Option<bool>,
+    /// At intermediate layers, attachments' subtypes live beside the view.
+    enchanted: Option<bool>,
     /// At intermediate layers, counters and attachments live beside the view.
     modified: Option<bool>,
     power: i32,
+    /// Power after layers 7a and 7b (CR 208.4).
+    base_power: i32,
     toughness: i32,
     is_legendary: bool,
     token: bool,
@@ -5488,6 +5675,13 @@ impl DerivedStatus<'_> {
         match self {
             Self::Live { game, id, .. } => game.permanent_equipped(*id),
             // No departed reader needs attachments; LKI omits them.
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
+    fn enchanted(&self) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.permanent_enchanted(*id),
             Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }
@@ -5596,8 +5790,10 @@ pub(super) fn matches_departure(
         keywords: lki.keywords,
         statics_present: None,
         equipped: None,
+        enchanted: None,
         modified: None,
         power: lki.power,
+        base_power: lki.power,
         toughness: lki.toughness,
         is_legendary: facts.is_legendary,
         token: facts.token,
@@ -5641,6 +5837,8 @@ impl CharacteristicView<'_> {
                 && (!p.blocking || self.derived.blocking())
                 && (!p.blocked || self.derived.blocked())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
+                && (!p.enchanted || self.enchanted.unwrap_or_else(|| self.derived.enchanted()))
+                && (!p.power_greater_than_base_power || self.power > self.base_power)
                 && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))
                 && p.with_counter
                     .is_none_or(|kind| self.counters.get(kind) > 0)

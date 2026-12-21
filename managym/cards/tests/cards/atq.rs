@@ -5,9 +5,13 @@ use crate::support::{
     inspect::{card_of, top_activation, zone_of},
     play::{activate, settle},
 };
-use managym::state::{
-    payment::{How, Toward},
-    zone::ZoneType,
+use managym::{
+    agent::observation::Observation,
+    state::{
+        game_object::PlayerId,
+        payment::{How, Toward},
+        zone::ZoneType,
+    },
 };
 
 /// Feldon's Cane is exiled, not sacrificed, as its ability is activated: the
@@ -375,4 +379,162 @@ fn candelabra_of_tawnos_with_x_zero_has_no_targets_and_untaps_nothing() {
     settle(&mut s);
     assert!(tapped(&s, candelabra));
     assert!(tapped(&s, land));
+}
+
+fn transmute(
+    found: &str,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::library_card,
+        play::{cast_card, pass_until, pay_rest, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Transmute Artifact", "Candelabra of Tawnos", found]);
+    let sacrificed = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let sacrificed = card_of(&s, sacrificed);
+    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    select_card(&mut s, sacrificed);
+    let artifact = library_card(&s, 0, found);
+    select_card(&mut s, artifact);
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
+    (s, artifact)
+}
+
+/// An artifact of equal or lesser mana value enters with no payment prompt.
+#[test]
+fn transmute_artifact_puts_an_artifact_of_equal_value_onto_the_battlefield() {
+    let (mut s, found) = transmute("The Rack");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Battlefield));
+}
+
+/// While Transmute Artifact waits on the optional payment of the difference,
+/// the opponent's observation does not expose the found artifact in the owner's
+/// library (CR 401.5), and the owner's observation round-trips through JSON.
+#[test]
+fn transmute_artifact_suspended_on_the_payment_hides_the_found_artifact() {
+    let (s, artifact) = transmute("Ravenous Amulet");
+    assert!(s.game().state.suspended_decision.is_some());
+    let id = s.game().state[artifact].id.0 as i32;
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent.opponent_cards.iter().all(|card| card.id != id));
+    assert!(opponent.agent_cards.iter().all(|card| card.id != id));
+    let owner = Observation::for_player(s.game(), PlayerId(0));
+    let restored: Observation = serde_json::from_str(&owner.to_json()).unwrap();
+    assert_eq!(restored.to_json(), owner.to_json());
+}
+
+/// A greater artifact enters if its owner pays the difference (the sacrificed
+/// artifact's last-known mana value, 1), else it goes to the graveyard.
+#[test]
+fn transmute_artifact_pays_the_difference_or_sends_the_artifact_to_the_graveyard() {
+    use crate::support::play::{pay_or_decline, pay_rest};
+    let (s, found) = transmute("Ravenous Amulet");
+    for (pay, destination) in [(true, ZoneType::Battlefield), (false, ZoneType::Graveyard)] {
+        let mut branch = s.clone();
+        pay_or_decline(&mut branch, pay);
+        pay_rest(&mut branch);
+        settle(&mut branch);
+        assert_eq!(zone_of(&branch, found), Some(destination));
+    }
+}
+
+/// With no artifact to sacrifice, "if you do" fails: nothing is searched for
+/// (Forge `Transmute Artifact` script, CR 608.2c) and no selection is offered.
+#[test]
+fn transmute_artifact_without_an_artifact_to_sacrifice_does_nothing() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::library_card,
+        play::{cast_card, pass_until, pay_rest, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Transmute Artifact", "The Rack"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
+    let rack = library_card(&s, 0, "The Rack");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rack), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+/// Failing to find an artifact still completes the spell after the sacrifice.
+#[test]
+fn transmute_artifact_with_no_artifact_in_the_library_still_sacrifices() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pass_until, pay_rest, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Transmute Artifact", "Candelabra of Tawnos"]);
+    let sacrificed = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let sacrificed = card_of(&s, sacrificed);
+    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    resolve_top(&mut s);
+    select_card(&mut s, sacrificed);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, sacrificed), Some(ZoneType::Graveyard));
+}
+
+/// The sacrifice is an effect of the resolving spell, only one artifact is
+/// sacrificed, and the artifact put onto the battlefield is not cast.
+#[test]
+fn transmute_artifact_sacrifice_is_an_effect_of_one_artifact_and_nothing_is_cast() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::library_card,
+        play::{cast_card, pass_until, pay_rest, resolve_top, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::event::GameEvent};
+
+    let mut s = five_color_setup(&["Transmute Artifact", "Candelabra of Tawnos", "The Rack"]);
+    let first = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let second = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let (first, second) = (card_of(&s, first), card_of(&s, second));
+    let spell = force_new_card_in_hand(&mut s, 0, "Transmute Artifact");
+    cast_card(&mut s, spell);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    assert_eq!(
+        zone_of(&s, first),
+        Some(ZoneType::Battlefield),
+        "not a cost"
+    );
+    assert_eq!(
+        zone_of(&s, second),
+        Some(ZoneType::Battlefield),
+        "not a cost"
+    );
+    resolve_top(&mut s);
+    select_card(&mut s, first);
+    let found = library_card(&s, 0, "The Rack");
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, first), Some(ZoneType::Graveyard));
+    assert_eq!(
+        zone_of(&s, second),
+        Some(ZoneType::Battlefield),
+        "only one sacrificed"
+    );
+    assert_eq!(zone_of(&s, found), Some(ZoneType::Battlefield));
+    let casts = s
+        .drain_events()
+        .into_iter()
+        .filter(|e| matches!(e, GameEvent::SpellCast { .. }))
+        .count();
+    assert_eq!(casts, 1, "only Transmute Artifact itself was cast");
 }

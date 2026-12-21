@@ -71,6 +71,89 @@
     "text_box": "As an additional cost to cast this spell, you may collect evidence 8. (Exile cards with total mana value 8 or greater from your graveyard.)\nSearch your library for a basic land card. If evidence was collected, instead search your library for a creature or land card. Reveal that card, put it into your hand, then shuffle."
   },
   {
+    "key": "mkm.axebane_ferox",
+    "scryfall_id": "3ddd5e33-5a58-4321-8742-236d6cc6f4f4",
+    "name": "Axebane Ferox",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["haste", "deathtouch"],
+    "statics": [{"Ward": {"CollectEvidence": 4}}],
+    "text_box": "Deathtouch, haste\nWard—Collect evidence 4. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player exiles cards with total mana value 4 or greater from their graveyard.)"
+  },
+  {
+    "key": "mkm.case_of_the_gateway_express",
+    "scryfall_id": "0862bf07-8a76-4e80-bba2-20d22f8eee30",
+    "notes": [
+      "CR 720.3b: solved is a designation of the permanent, not a copiable value; it ends when the Case leaves the battlefield."
+    ],
+    "name": "Case of the Gateway Express",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": 1,
+                  "what": {"ClauseTarget": 0},
+                  "by": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": "SourceSolved"},
+              {"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 3}
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "condition": "SourceSolved",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "When this Case enters, choose target creature you don't control. Each creature you control deals 1 damage to that creature.\nTo solve — Three or more creatures attacked this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Creatures you control get +1/+0."
+  },
+  {
     "key": "mkm.commercial_district",
     "scryfall_id": "bf220c06-3cce-4bdd-aa58-83940c223e9c",
     "name": "Commercial District",
@@ -101,6 +184,34 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "({T}: Add {R} or {G}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
+  },
+  {
+    "key": "mkm.cryptic_coat",
+    "scryfall_id": "c3faa376-7391-4084-8b57-15d71ab07cbd",
+    "name": "Cryptic Coat",
+    "mana_cost": "{2}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": ["Cloak", {"effect": "Attach", "attachment": "This", "what": "Moved"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {"mana_cost": "{1}{U}", "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]}
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      },
+      {"static": "Restriction", "scope": "Attached", "kind": "CantBeBlocked"}
+    ],
+    "text_box": "When this Equipment enters, cloak the top card of your library, then attach this Equipment to it. (To cloak a card, put it onto the battlefield face down as a 2/2 creature with ward {2}. Turn it face up any time for its mana cost if it's a creature card.)\nEquipped creature gets +1/+0 and can't be blocked.\n{1}{U}: Return this Equipment to its owner's hand."
   },
   {
     "key": "mkm.deduce",

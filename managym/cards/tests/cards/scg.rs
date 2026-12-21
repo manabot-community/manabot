@@ -399,3 +399,56 @@ fn tendrils_of_agony_drains_two_and_storm_copies_drain_again() {
     assert_eq!(s.life(1), 16);
     assert_eq!(s.life(0), 24);
 }
+
+mod carrion_feeder {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, counters_of, permanent_of, zone_of},
+        play::{activate, attack_with, select_card, select_cost_cards, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    /// Sacrificing another creature puts a +1/+1 counter on the Feeder.
+    #[test]
+    fn sacrificing_another_creature_grows_it() {
+        let mut s = five_color_setup(&["Carrion Feeder", "Hill Giant"]);
+        let feeder = s.force_permanent_on_battlefield(0, "Carrion Feeder");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        activate(&mut s, feeder, 0);
+        select_card(&mut s, giant_card);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, feeder, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(s.game().characteristics(feeder).pt(), (2, 2));
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+    }
+
+    /// Sacrificing itself pays the cost; no counter is placed (it is gone).
+    #[test]
+    fn sacrificing_itself_places_no_counter() {
+        let mut s = five_color_setup(&["Carrion Feeder"]);
+        let feeder = s.force_permanent_on_battlefield(0, "Carrion Feeder");
+        let feeder_card = card_of(&s, feeder);
+        activate(&mut s, feeder, 0);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, feeder_card), Some(ZoneType::Graveyard));
+        assert!(permanent_of(&s, feeder_card).is_none());
+    }
+
+    /// CR 509.1a: it can't block, so an attacker passes it unblocked.
+    #[test]
+    fn it_cannot_block() {
+        let mut s = five_color_setup(&["Carrion Feeder", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        clear_summoning_sickness(&mut s, giant);
+        s.force_permanent_on_battlefield(1, "Carrion Feeder");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(s.life(1), 17);
+    }
+}

@@ -1296,3 +1296,137 @@ mod rain_of_filth {
         assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("B"));
     }
 }
+
+/// CR 605.3a: Serra's Sanctum adds {W} for each enchantment its controller
+/// controls (opponents' enchantments do not count).
+#[test]
+fn serras_sanctum_counts_only_your_enchantments() {
+    let mut s = five_color_setup(&["Serra's Sanctum", "Exploration"]);
+    let sanctum = s.force_permanent_on_battlefield(0, "Serra's Sanctum");
+    assert_eq!(tapped_for(&mut s, sanctum), Mana::default(), "none");
+
+    let mut s = five_color_setup(&["Serra's Sanctum", "Exploration"]);
+    let sanctum = s.force_permanent_on_battlefield(0, "Serra's Sanctum");
+    s.force_permanent_on_battlefield(0, "Exploration");
+    s.force_permanent_on_battlefield(1, "Exploration");
+    assert_eq!(tapped_for(&mut s, sanctum), Mana::parse("W"));
+}
+
+/// Gamble searches for any card, then discards at random from the whole hand
+/// (which can be the card just found), and shuffles afterwards.
+#[test]
+fn gamble_tutors_then_discards_at_random_from_the_whole_hand() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::hand,
+        play::{cast, resolve_top, search_select, settle},
+    };
+    use managym::state::zone::ZoneType::Graveyard;
+
+    let mut s = five_color_setup(&["Gamble", "Gray Ogre", "Hill Giant"]);
+    cast(&mut s, "Gamble");
+    resolve_top(&mut s);
+    search_select(&mut s, |name| name == "Gray Ogre");
+    settle(&mut s);
+    assert!(
+        hand(&s, 0).is_empty(),
+        "the tutored card was the only one to discard"
+    );
+    assert_eq!(s.zone_size(0, Graveyard), 2, "Gamble and the discard");
+
+    let mut s = five_color_setup(&["Gamble", "Gray Ogre", "Hill Giant"]);
+    force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    cast(&mut s, "Gamble");
+    resolve_top(&mut s);
+    pass_until_search(&mut s);
+    let mut fork = s.clone();
+    for game in [&mut s, &mut fork] {
+        search_select(game, |name| name == "Gray Ogre");
+        settle(game);
+        assert_eq!(hand(game, 0).len(), 1);
+        assert_eq!(game.zone_size(0, Graveyard), 2);
+    }
+    let kept =
+        |game: &crate::support::game::Scenario| game.game().state[hand(game, 0)[0]].name.clone();
+    assert_eq!(kept(&s), kept(&fork), "a fork discards the same card");
+}
+
+/// CR 701.19b: the search is mandatory while the library holds a card, an
+/// empty library finds and discards nothing, and the opponent never learns the
+/// found card.
+#[test]
+fn gamble_search_is_mandatory_and_private_and_an_empty_library_finds_nothing() {
+    use crate::support::{
+        game::move_card,
+        inspect::{hand, library},
+        play::{cast, resolve_top, search_select, settle},
+    };
+    use managym::{
+        agent::{action::Action, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType::Graveyard},
+    };
+
+    let mut s = five_color_setup(&["Gamble", "Gray Ogre"]);
+    cast(&mut s, "Gamble");
+    resolve_top(&mut s);
+    pass_until_search(&mut s);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. })),
+        "a nonempty library cannot decline to search"
+    );
+    search_select(&mut s, |name| name == "Gray Ogre");
+    settle(&mut s);
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    assert!(theirs.opponent.known_library.is_empty());
+
+    let mut s = five_color_setup(&["Gamble"]);
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Gamble");
+    for card in library(&s, 0) {
+        move_card(&mut s, card, Graveyard);
+    }
+    let graveyard = s.zone_size(0, Graveyard);
+    crate::support::play::cast_card(&mut s, spell);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(hand(&s, 0).is_empty());
+    assert_eq!(
+        s.zone_size(0, Graveyard),
+        graveyard + 1,
+        "only Gamble moved"
+    );
+}
+
+fn pass_until_search(s: &mut crate::support::game::Scenario) {
+    crate::support::play::pass_until(s, managym::agent::action::ActionSpaceKind::LookAndSelect);
+}
+
+/// Voltaic Key untaps any artifact, itself included; its cost is separate.
+#[test]
+fn voltaic_key_untaps_any_artifact_including_itself() {
+    use crate::support::inspect::tapped;
+    use crate::support::play::{activate, settle, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Voltaic Key", "Sol Ring", "Gray Ogre"]);
+    let key = s.force_permanent_on_battlefield(0, "Voltaic Key");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+    activate(&mut s, key, 0);
+    assert!(s.choose_target(Target::Permanent(key)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(
+        !tapped(&s, key),
+        "it untapped itself, tapped as a cost first"
+    );
+
+    activate(&mut s, key, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, key), "the tap cost stays paid");
+    assert!(!tapped(&s, ring));
+}

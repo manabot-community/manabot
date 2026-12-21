@@ -92,32 +92,62 @@ impl Projection<'_> {
                 self.nodes[node].programs.push(program(&counter)?);
             }
         }
-        for link in &game.state.exile_links {
-            if game.state.zones.zone_of(link.exiled_object) != Some(ZoneType::Exile) {
-                continue;
+        if !game.state.exile_links.is_empty() {
+            let emblems: Vec<(ObjectId, ObjectId)> = (0..2)
+                .flat_map(|seat| {
+                    game.state
+                        .zones
+                        .zone_objects(ZoneType::Command, PlayerId(seat))
+                        .iter()
+                })
+                .filter_map(|&emblem| match game.state[emblem].chosen_value() {
+                    Some(crate::state::permanent::ValueChoice::Objects(named)) => {
+                        Some(named.iter().map(move |&n| (emblem, n)))
+                    }
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            for link in &game.state.exile_links {
+                if game.state.zones.zone_of(link.exiled_object) != Some(ZoneType::Exile) {
+                    continue;
+                }
+                let holder = match link.returns {
+                    ExileReturn::UntilOpponentBecomesMonarch { holder, .. } => {
+                        let Some(&node) = self.cards.get(&link.exiled_object) else {
+                            continue;
+                        };
+                        self.nodes[node]
+                            .programs
+                            .push(program(&LinkedExile::UntilOpponentBecomesMonarch)?);
+                        self.targets[&Target::Player(holder)]
+                    }
+                    ExileReturn::Never | ExileReturn::UntilSourceLeaves { .. } => {
+                        // CR 114.4: an emblem naming the source reads what it
+                        // exiled, even after the source has left.
+                        for &(emblem, named) in &emblems {
+                            if named == link.source {
+                                if let Some(&node) = self.cards.get(&emblem) {
+                                    self.object_edge(
+                                        node,
+                                        link.exiled_object,
+                                        answer(AnswerLabel::ExiledObject),
+                                    );
+                                }
+                            }
+                        }
+                        let Some(&node) = self.cards.get(&link.source) else {
+                            continue;
+                        };
+                        node
+                    }
+                };
+                self.object_edge(
+                    holder,
+                    link.exiled_object,
+                    answer(AnswerLabel::ExiledObject),
+                );
             }
-            let holder = match link.returns {
-                ExileReturn::UntilOpponentBecomesMonarch { holder, .. } => {
-                    let Some(&node) = self.cards.get(&link.exiled_object) else {
-                        continue;
-                    };
-                    self.nodes[node]
-                        .programs
-                        .push(program(&LinkedExile::UntilOpponentBecomesMonarch)?);
-                    self.targets[&Target::Player(holder)]
-                }
-                ExileReturn::Never | ExileReturn::UntilSourceLeaves { .. } => {
-                    let Some(&node) = self.cards.get(&link.source) else {
-                        continue;
-                    };
-                    node
-                }
-            };
-            self.object_edge(
-                holder,
-                link.exiled_object,
-                answer(AnswerLabel::ExiledObject),
-            );
         }
         for (node, object, source) in preparations {
             self.nodes[node]

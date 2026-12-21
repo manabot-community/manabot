@@ -243,14 +243,46 @@ impl Game {
         player: PlayerId,
     ) -> impl Iterator<Item = AttackTarget> + '_ {
         let opponent = self.next_player(player);
-        std::iter::once(AttackTarget::Player(opponent)).chain(
-            self.layer_views(self.iter_battlefield_permanents(opponent))
-                .filter_map(|(id, view)| {
-                    view.types.is_planeswalker().then(|| {
-                        AttackTarget::Permanent(self.permanent_object(id).expect("battlefield"))
-                    })
-                }),
-        )
+        let board = self.layer_board();
+        let battles = board
+            .has_battles
+            .then(|| self.iter_battlefield_permanents(player));
+        let targets = self
+            .iter_battlefield_permanents(opponent)
+            .chain(battles.into_iter().flatten());
+        std::iter::once(AttackTarget::Player(opponent)).chain(targets.filter_map(move |id| {
+            let types = &board.view(id).types;
+            let permanent = self.live_permanent(id);
+            let attackable = if types.is_battle() {
+                permanent.controller == player
+            } else {
+                types.is_planeswalker() && permanent.controller == opponent
+            };
+            attackable.then_some(AttackTarget::Permanent(permanent.object))
+        }))
+    }
+
+    /// The player protecting this battle (CR 310.8). Gaining control of a
+    /// battle you protect makes you its controller and protector at once, so
+    /// the state-based action picks a new one (CR 704.5w); a two-seat game
+    /// leaves only the controller's opponent.
+    pub(crate) fn protector(&self, id: PermanentId) -> Option<PlayerId> {
+        let permanent = self.state.permanents.get(id.0)?.as_ref()?;
+        self.characteristics(id)
+            .types
+            .is_battle()
+            .then(|| self.next_player(permanent.controller))
+    }
+
+    /// The defending player of a permanent being attacked (CR 506.3d): a
+    /// planeswalker's controller, a battle's protector.
+    fn permanent_defending_player(&self, id: PermanentId) -> Option<PlayerId> {
+        self.protector(id).or_else(|| {
+            self.characteristics(id)
+                .types
+                .is_planeswalker()
+                .then(|| self.state.permanents[id].as_ref().unwrap().controller)
+        })
     }
 
     pub(crate) fn declaration_targets(
@@ -363,18 +395,35 @@ impl Game {
                 .any(|target| self.attack_permitted(attacker, target))
     }
 
+    /// Whether a permanent's static or a player effect may tax attacks.
+    fn may_have_attack_tax(&self) -> bool {
+        self.may_have_board_feature(BoardFeature::AttackTax) || self.state.effects.has_attack_tax()
+    }
+
     /// The mana that must be paid for one creature to attack `target`: the
-    /// sum of the attack taxes the defending player's permanents impose
-    /// (CR 508.1d), `None` when attacking it is free. Planeswalkers and
-    /// battles are never taxed by "can't attack you" (CR 506.2).
+    /// sum of the attack taxes the defending player's permanents and player
+    /// effects impose (CR 508.1d), `None` when attacking it is free.
+    /// Planeswalkers and battles are never taxed by "can't attack you"
+    /// (CR 506.2).
     pub(crate) fn attack_tax(&self, target: AttackTarget) -> Option<ManaCost> {
         let AttackTarget::Player(defender) = target else {
             return None;
         };
-        if !self.may_have_board_feature(BoardFeature::AttackTax) {
+        if !self.may_have_attack_tax() {
             return None;
         }
         let mut total: Option<ManaCost> = None;
+        if self.state.effects.has_attack_tax() {
+            for effect in self.player_effects(defender) {
+                if let crate::state::effect::Modification::AttackTax(cost) = &effect.modification {
+                    total = Some(
+                        total
+                            .as_ref()
+                            .map_or_else(|| cost.clone(), |t| t.plus(cost)),
+                    );
+                }
+            }
+        }
         let _ = self.try_for_each_functioning_static(Some(defender), |source, ability| {
             if let StaticAbility::AttackTax { cost, condition } = ability {
                 if condition.as_ref().is_none_or(|condition| {
@@ -403,7 +452,7 @@ impl Game {
     /// attacked for free.
     fn untaxed_attack_exists(&self) -> bool {
         let active = self.active_player();
-        !self.may_have_board_feature(BoardFeature::AttackTax)
+        !self.may_have_attack_tax()
             || self
                 .declaration_targets(active)
                 .any(|target| self.attack_tax(target).is_none())
@@ -414,7 +463,7 @@ impl Game {
     pub(crate) fn declared_attack_tax(&self) -> Option<ManaCost> {
         let combat = self.state.combat.as_ref()?;
         let declared = &combat.attack_targets[combat.already_attacking..];
-        if declared.is_empty() || !self.may_have_board_feature(BoardFeature::AttackTax) {
+        if declared.is_empty() || !self.may_have_attack_tax() {
             return None;
         }
         declared
@@ -448,7 +497,7 @@ impl Game {
         if !self.attack_permitted(attacker, target) {
             return false;
         }
-        if !self.may_have_board_feature(BoardFeature::AttackTax) {
+        if !self.may_have_attack_tax() {
             return true;
         }
         let owed = match (self.declared_attack_tax(), self.attack_tax(target)) {
@@ -487,9 +536,7 @@ impl Game {
         let Some(combat) = &self.state.combat else {
             return false;
         };
-        if combat.attackers_to_declare.is_empty()
-            || !self.may_have_board_feature(BoardFeature::AttackTax)
-        {
+        if combat.attackers_to_declare.is_empty() || !self.may_have_attack_tax() {
             return false;
         }
         let declared = &combat.attack_targets[combat.already_attacking..];
@@ -750,9 +797,10 @@ impl Game {
         }
         match defender {
             AttackTarget::Player(player) => Some(player),
-            AttackTarget::Permanent(object) if self.is_valid_permanent_defender(object) => {
-                self.source_controller(object)
-            }
+            AttackTarget::Permanent(object) if self.is_valid_permanent_defender(object) => self
+                .state
+                .permanent_of(object)
+                .and_then(|id| self.permanent_defending_player(id)),
             AttackTarget::Permanent(_) => None,
         }
     }
@@ -940,9 +988,7 @@ impl Game {
     fn is_valid_permanent_defender(&self, object: crate::state::game_object::ObjectId) -> bool {
         self.state.permanent_of(object).is_some_and(|id| {
             self.still_in_combat(id)
-                && self.characteristics(id).types.is_planeswalker()
-                && self.state.permanents[id].as_ref().unwrap().controller
-                    == self.non_active_player()
+                && self.permanent_defending_player(id) == Some(self.non_active_player())
         })
     }
 
@@ -1153,7 +1199,9 @@ impl Game {
         let view = self.characteristics(permanent_id);
         let defender_applies = view.keywords.has(Keyword::Defender)
             && !self.attacks_despite_defender(permanent_id, &view, permanent.controller);
+        // CR 310.10: a battle that is also a creature can't attack.
         view.is_creature()
+            && !view.types.is_battle()
             && self.permanent_can_tap(permanent_id)
             && !defender_applies
             && !self.has_restriction(permanent_id, Restriction::CantAttackOrBlock)
@@ -1189,6 +1237,8 @@ impl Game {
         let view = board.view(id);
         !permanent.tapped
             && view.is_creature()
+            // CR 310.10: a battle that is also a creature can't block.
+            && !view.types.is_battle()
             && !self.has_restriction_on(board, id, Restriction::CantAttackOrBlock)
             && !self.has_restriction_on(board, id, Restriction::CantBlock)
             // CR 702.147a.

@@ -468,7 +468,11 @@ impl ExecutionNote for CastChoices {
         for (count, name) in [
             (usize::from(*x), "X ="),
             (usize::from(announced_costs.replicate_count()), "replicated"),
-            (announced_costs.casualty_grants().count(), "casualty"),
+            (
+                announced_costs.casualty_grants().count()
+                    + announced_costs.paid_printed_casualty().count(),
+                "casualty",
+            ),
             (announced_costs.conspire_grants().count(), "conspired"),
         ] {
             if count > 0 {
@@ -817,7 +821,6 @@ impl ExecutionNote for EventBinding {
             }
             EventBinding::ThisWay => "the objects affected this way".into(),
             EventBinding::Surveil => "surveil".into(),
-            EventBinding::Manifested { .. } => "the manifested permanent".into(),
             EventBinding::Countered { .. } => "the spells countered".into(),
             EventBinding::Destroyed => "the permanents destroyed".into(),
             EventBinding::OwnSacrifices => "your sacrifices".into(),
@@ -933,6 +936,7 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
         is_legendary,
         token,
         // Their own notes.
+        toxic: _,
         attacking: _,
         in_combat: _,
         tapped: _,

@@ -1,5 +1,41 @@
 [
   {
+    "key": "mh3.accursed_marauder",
+    "scryfall_id": "5da14d86-0780-4821-a799-96f64b377df4",
+    "name": "Accursed Marauder",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"token": true}],
+                  "card_type": "Creature"
+                }
+              },
+              "own": true,
+              "chooser": "EachPlayer",
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, each player sacrifices a nontoken creature of their choice."
+  },
+  {
     "key": "mh3.ajani_nacatl_pariah",
     "scryfall_id": "0d16e8e0-31b2-4389-afd6-783c501f6fa0",
     "name": "Ajani, Nacatl Pariah",
@@ -254,6 +290,97 @@
     "text_box": "This land enters tapped unless you control a Mountain.\n{T}: Add {R}.\n{R}, {T}, Exert this land: Add {R}{R}. If any of that mana is spent on a creature spell, it gains haste until end of turn. (An exerted permanent won't untap during your next untap step.)"
   },
   {
+    "key": "mh3.birthing_ritual",
+    "scryfall_id": "4820d223-4ea1-4850-931c-3d2ab5eb003b",
+    "name": "Birthing Ritual",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "LookAt", "what": {"LibraryTop": 7}},
+            {"effect": "Remember", "what": {"LibraryTop": 7}},
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {
+                  "effect": "SelectCards",
+                  "from": "Remembered",
+                  "predicate": {"card_type": "Creature"},
+                  "max_mana_value": {
+                    "value": "Arithmetic",
+                    "op": "Add",
+                    "left": {"value": "Property", "of": "Moved", "property": "ManaValue"},
+                    "right": 1
+                  },
+                  "max": 1,
+                  "may": true,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ]
+                }
+              ],
+              "otherwise": [
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Remembered",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your end step, if you control a creature, look at the top seven cards of your library. Then you may sacrifice a creature. If you do, you may put a creature card with mana value X or less from among those cards onto the battlefield, where X is 1 plus the sacrificed creature's mana value. Put the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "mh3.bountiful_landscape",
     "scryfall_id": "b277752b-430a-4f09-8a98-b72f813dd52e",
     "name": "Bountiful Landscape",
@@ -314,6 +441,68 @@
       }
     ],
     "text_box": "Draw four cards, then put two cards from your hand on top of your library in any order."
+  },
+  {
+    "key": "mh3.bridgeworks_battle",
+    "scryfall_id": "ebef3db0-2b58-4581-a79c-fbca9a059e63",
+    "name": "Bridgeworks Battle",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Remember", "what": "Target"}
+        ]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Remembered"},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "Fight", "first": "Remembered", "second": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature you control gets +2/+2 until end of turn. It fights up to one target creature you don't control. (Each deals damage equal to its power to the other.)",
+    "modal_back": true,
+    "back_face": {
+      "name": "Tanglespan Bridgeworks",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{G}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {G}."
+    }
   },
   {
     "key": "mh3.chthonian_nightmare",
@@ -440,6 +629,69 @@
       }
     ],
     "text_box": "Emerge from artifact {5}{B}{B} (You may cast this spell by sacrificing an artifact and paying the emerge cost reduced by that artifact's mana value.)\nWhen this creature enters, target opponent exiles the top card of their library, a card at random from their graveyard, and a card at random from their hand. You may cast a spell from among cards exiled this way without paying its mana cost."
+  },
+  {
+    "key": "mh3.cranial_ram",
+    "scryfall_id": "62993aa2-4804-43cc-910a-c51e794f8508",
+    "name": "Cranial Ram",
+    "mana_cost": "{B}{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.phyrexian_germ_0_0_b", "count": 1},
+            {"effect": "Attach", "attachment": "This", "what": "CreatedThisWay"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              },
+              "toughness": 1
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Living weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.)\nEquipped creature gets +X/+1, where X is the number of artifacts you control.\nEquip {2}"
   },
   {
     "key": "mh3.deceptive_landscape",
@@ -576,6 +828,68 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": {"CardName": {}}}],
     "text_box": "Flash\nAs this artifact enters, choose a card name.\nSpells with the chosen name cost {3} more to cast.\nActivated abilities of sources with the chosen name can't be activated unless they're mana abilities."
+  },
+  {
+    "key": "mh3.eladamri_korvecdal",
+    "scryfall_id": "dfdabdda-bd46-4ea2-8b37-5d7f6cec6aff",
+    "name": "Eladamri, Korvecdal",
+    "mana_cost": "{1}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Tap": [{"predicate": {"card_type": "Creature"}, "count": 2}, "Printed"]}
+        ],
+        "mana_cost": "{G}",
+        "restrictions": {"own_turn_only": true},
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {
+                      "effect": "If",
+                      "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Creature"]},
+                      "then": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                    }
+                  ]
+                }
+              ],
+              [
+                "RevealLibraryTop",
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch", "card_types_any": ["Creature"]},
+                  "then": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Battlefield"}]
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Creature"}}
+      }
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may cast creature spells from the top of your library.\n{G}, {T}, Tap two untapped creatures you control: Reveal a card from your hand or the top card of your library. If you reveal a creature card this way, put it onto the battlefield. Activate only during your turn."
   },
   {
     "key": "mh3.emperor_of_bones",
@@ -1522,6 +1836,65 @@
     "text_box": "Whenever this creature deals combat damage to a player or planeswalker, draw a card.\nDiscard a card: Put a +1/+1 counter on this creature.\nExile three cards from your graveyard: This creature gains flying until end of turn."
   },
   {
+    "key": "mh3.reckless_pyrosurfer",
+    "scryfall_id": "2d1bb8ac-7125-4537-b2da-e23a8c28df79",
+    "name": "Reckless Pyrosurfer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "GrantTriggered": {
+                  "Triggered": {
+                    "condition": {
+                      "when": "Attacks",
+                      "subject": "This",
+                      "per": "Object",
+                      "attackers": "Any"
+                    },
+                    "program": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "attacking": true,
+                            "card_type": "Creature"
+                          },
+                          "except": "This"
+                        },
+                        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nLandfall — Whenever a land you control enters, this creature gains battle cry until end of turn. (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn. Each instance of battle cry triggers separately.)"
+  },
+  {
     "key": "mh3.sheltering_landscape",
     "scryfall_id": "0fe070f4-8877-4280-b8fd-869f3ac34ab6",
     "name": "Sheltering Landscape",
@@ -2041,6 +2414,63 @@
       }
     },
     "text_box": "Bestow {1}{G} (If you cast this card for its bestow cost, it's an Aura spell with enchant creature. It becomes a creature again if it's not attached to a creature.)\nEnchanted creature gets +1/+1.\nLandfall — Whenever a land you control enters, you may pay {1}{G} if this permanent is attached to a creature you control. If you do, create a token that's a copy of that creature. If you didn't create a token this way, create a 1/1 green Insect creature token."
+  },
+  {
+    "key": "mh3.spymasters_vault",
+    "scryfall_id": "3d5fbb30-abfc-4e79-8ce5-bbb04a241c9f",
+    "name": "Spymaster's Vault",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "Connive",
+                "what": "Target",
+                "count": {"value": "TurnHistory", "who": "EachPlayer", "count": "CreaturesDied"}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "replacement_effects": [
+      {
+        "EntersTappedUnless": {
+          "Condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Swamp"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "text_box": "This land enters tapped unless you control a Swamp.\n{T}: Add {B}.\n{B}, {T}: Target creature you control connives X, where X is the number of creatures that died this turn. (Draw X cards, then discard X cards. Put a +1/+1 counter on that creature for each nonland card discarded this way.)"
   },
   {
     "key": "mh3.tamiyo_inquisitive_student",

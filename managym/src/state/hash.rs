@@ -85,6 +85,10 @@ struct CanonicalCard<'a> {
     /// A token with identical faces can still transform (CR 707.8a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     copy_overrides_faces: bool,
+    /// A cloaked card (CR 701.58a) shows ward {2} that a manifested card
+    /// (CR 701.40a) over the same backing printing does not. Omitted otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    cloaked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     masked_copy_definition_id: Option<CardDefId>,
     /// A transformed object's front face (CR 712.6d). Omitted on its front.
@@ -320,6 +324,8 @@ struct CanonicalMatchState<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sealed_packs: Option<&'a crate::flow::game::SealedPackState>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    conjured_cards: Option<&'a [Vec<crate::state::card::CardDefId>; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<&'a crate::state::player::FormatRules>,
     procedure: &'a crate::flow::game::GameProcedure,
     #[serde(skip_serializing_if = "crate::state::player::DecklistDisclosure::is_open")]
@@ -365,6 +371,11 @@ struct CanonicalMatchState<'a> {
     exile_links: &'a [crate::flow::trigger::ExileLink],
     #[serde(skip_serializing_if = "Option::is_none")]
     madness_fallbacks: &'a Option<Box<BTreeSet<ObjectId>>>,
+    #[serde(
+        serialize_with = "crate::state::game_object::exact",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    graveyard_static_entries: Vec<(ObjectId, &'a crate::state::game_object::Timestamp)>,
     /// Omitted when empty, keeping hashes of states without them unchanged.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -387,7 +398,7 @@ impl<'a> CanonicalMatchState<'a> {
         // build until its canonical representation is deliberately chosen.
         let GameState {
             procedure,
-            sealed_packs,
+            created_cards,
             format,
             disclosure,
             minimum_deck_size,
@@ -417,6 +428,7 @@ impl<'a> CanonicalMatchState<'a> {
             delayed_triggers,
             exile_links,
             madness_fallbacks,
+            graveyard_static_entries,
             object_counters,
             effects,
             cast_permissions,
@@ -445,6 +457,7 @@ impl<'a> CanonicalMatchState<'a> {
                 definition_id: object.definition_id,
                 backing_definition_id: object.backing().map(|(id, _)| *id),
                 copy_overrides_faces: object.copy_overrides_faces(),
+                cloaked: object.is_cloaked(),
                 masked_copy_definition_id: object.masked_copy().map(|(id, _)| id),
                 back_definition_id: if object.is_card() {
                     None
@@ -476,7 +489,12 @@ impl<'a> CanonicalMatchState<'a> {
 
         Self {
             procedure,
-            sealed_packs: sealed_packs.as_deref(),
+            sealed_packs: created_cards
+                .as_deref()
+                .and_then(|created| created.sealed_packs.as_ref()),
+            conjured_cards: created_cards
+                .as_deref()
+                .and_then(|created| created.conjured.as_ref()),
             format: format.as_deref(),
             disclosure: *disclosure,
             minimum_deck_size: *minimum_deck_size,
@@ -507,6 +525,11 @@ impl<'a> CanonicalMatchState<'a> {
             delayed_triggers,
             exile_links,
             madness_fallbacks,
+            graveyard_static_entries: graveyard_static_entries
+                .iter()
+                .flat_map(|entries| entries.iter())
+                .map(|(&id, stamp)| (id, stamp))
+                .collect(),
             object_counters: object_counters
                 .iter()
                 .map(|(&id, counters)| (id, counters))

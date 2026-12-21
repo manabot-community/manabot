@@ -1561,3 +1561,351 @@ fn the_mightstone_and_weakstone_mana_can_pay_an_activated_ability() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_activate(&s, clamp));
 }
+
+/// Steel Seraph's combat trigger lets its controller choose which of flying,
+/// vigilance, or lifelink the target gains; the prototype is a 3/3 flier.
+#[test]
+fn steel_seraph_prototype_grants_chosen_keyword_at_combat() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::keywords,
+        play::{cast_profiles, choose_mode, command, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, SpellProfile},
+            game_object::Target,
+            player::ManaPayment,
+        },
+    };
+
+    let mut s = five_color_setup(&["Steel Seraph"]);
+    let card = move_to_hand(&mut s, "Steel Seraph");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    assert_eq!(
+        cast_profiles(&mut s, card),
+        [SpellProfile::Front, SpellProfile::Prototype]
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let (_, _) = command(&mut s, |action| {
+        matches!(
+            action,
+            managym::agent::action::Action::CastSpell { object, profile, .. }
+                if *object == card && *profile == SpellProfile::Prototype
+        )
+    });
+    settle(&mut s);
+    let seraph = s.battlefield_permanents_named(0, "Steel Seraph")[0];
+    assert_eq!(s.game().characteristics(seraph).pt(), (3, 3));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(seraph)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert!(keywords(&s, seraph).has(Keyword::Lifelink));
+    assert!(!keywords(&s, seraph).has(Keyword::Vigilance));
+}
+
+/// Phyrexian Dragon Engine: its trigger fires only when it enters from its
+/// controller's graveyard, so unearth lets it empty the hand for three cards
+/// while entering from the hand does nothing.
+#[test]
+fn phyrexian_dragon_engine_draws_three_only_when_entering_from_your_graveyard() {
+    use crate::support::{
+        game::{move_to_hand, put_onto_battlefield},
+        inspect::hand,
+        play::{choose_mode, settle},
+    };
+
+    let mut s = five_color_setup(&["Phyrexian Dragon Engine", "Hill Giant"]);
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    put_onto_battlefield(&mut s, 0, "Phyrexian Dragon Engine");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0), vec![giant]);
+
+    let mut s = five_color_setup(&["Phyrexian Dragon Engine", "Hill Giant"]);
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    let engine = plant_in_graveyard(&mut s, 0, "Phyrexian Dragon Engine");
+    s.set_player_mana_pool(0, "3RR");
+    activate_card(&mut s, engine, 0);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let perm = permanent_named(&s, "Phyrexian Dragon Engine");
+    assert!(s
+        .game()
+        .characteristics(perm)
+        .keywords
+        .has(Keyword::DoubleStrike));
+    assert_eq!(hand(&s, 0).len(), 3);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
+
+mod miserys_shadow {
+    //! Opposing creatures that would die are exiled instead and never die, so
+    //! Blood Artist does not see them; your own creatures die normally.
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{bolt, settle_targeting_opponent},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn exiles_opposing_creatures_and_hides_their_deaths() {
+        let mut s = five_color_setup(&[
+            "Misery's Shadow",
+            "Blood Artist",
+            "Savannah Lions",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Misery's Shadow");
+        s.force_permanent_on_battlefield(0, "Blood Artist");
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let card = card_of(&s, lions);
+        bolt(&mut s, lions);
+        settle_targeting_opponent(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn leaves_its_controllers_creatures_dying_normally() {
+        let mut s = five_color_setup(&["Misery's Shadow", "Savannah Lions", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Misery's Shadow");
+        let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let card = card_of(&s, lions);
+        bolt(&mut s, lions);
+        crate::support::play::settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    #[test]
+    fn pumps_for_one_mana_repeatedly() {
+        let mut s = five_color_setup(&["Misery's Shadow"]);
+        let shadow = s.force_permanent_on_battlefield(0, "Misery's Shadow");
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..2 {
+            s.set_player_mana_pool(0, "1");
+            crate::support::play::activate(&mut s, shadow, 0);
+            crate::support::play::resolve_top(&mut s);
+        }
+        assert_eq!(s.game().characteristics(shadow).pt(), (4, 4));
+    }
+}
+
+mod gixs_command_tests {
+    use super::*;
+    use crate::support::{
+        inspect::{hand, now, zone_of},
+        play::{choose_mode, resolve_top, settle},
+    };
+
+    fn cast_modes(s: &mut Scenario, modes: [usize; 2]) {
+        cast(s, "Gix's Command");
+        for mode in modes {
+            choose_mode(s, mode);
+        }
+        spend_colorless(s);
+        resolve_top(s);
+    }
+
+    /// Modes resolve in printed order: pumping a 2/2 before "destroy power 2
+    /// or less" saves it, and the opposing 2/2 dies.
+    #[test]
+    fn counters_then_destroy_saves_the_pumped_creature() {
+        let mut s = five_color_setup(&["Gix's Command", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_modes(&mut s, [0, 1]);
+        let object = s.game().state.permanents[mine].as_ref().unwrap().object;
+        select_card(&mut s, object);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s.game().state.permanents[mine].is_some());
+        assert!(s.game().state.permanents[foe].is_none());
+    }
+
+    /// Destroy first, then return up to two creature cards from the graveyard,
+    /// including the ones just destroyed.
+    #[test]
+    fn destroyed_creatures_can_be_returned_by_a_later_mode() {
+        let mut s = five_color_setup(&["Gix's Command", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let object = s.game().state.permanents[mine].as_ref().unwrap().object;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_modes(&mut s, [1, 2]);
+        let object = now(&s, object);
+        select_card(&mut s, object);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Hand));
+        assert!(hand(&s, 0).contains(&now(&s, object)));
+    }
+
+    /// Each opponent sacrifices their greatest-power creature.
+    #[test]
+    fn opponent_sacrifices_the_greatest_power_creature() {
+        let mut s = five_color_setup(&["Gix's Command", "Gray Ogre", "Hill Giant"]);
+        let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_modes(&mut s, [2, 3]);
+        settle(&mut s);
+        assert!(s.game().state.permanents[small].is_some());
+        assert!(s.game().state.permanents[big].is_none());
+    }
+
+    /// CR 701.21a + ruling: with tied greatest power the opponent chooses
+    /// which of the tied creatures to sacrifice; the smaller one is never
+    /// offered.
+    #[test]
+    fn tied_greatest_power_lets_the_opponent_choose_and_excludes_smaller() {
+        let mut s =
+            five_color_setup(&["Gix's Command", "Gray Ogre", "Hill Giant", "Llanowar Elves"]);
+        let a = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let b = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let small = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_modes(&mut s, [2, 3]);
+        let space = s.action_space();
+        assert_eq!(
+            space.player,
+            Some(PlayerId(1)),
+            "the opponent makes the choice"
+        );
+        let offered = crate::support::inspect::offered_cards_with_aliases(&s);
+        assert_eq!(offered.len(), 2, "only the tied creatures are offered");
+        let picked = offered[1];
+        select_card(&mut s, picked);
+        settle(&mut s);
+        let alive = [a, b]
+            .iter()
+            .filter(|p| s.game().state.permanents[**p].is_some())
+            .count();
+        assert_eq!(alive, 1);
+        assert!(s.game().state.permanents[small].is_some());
+    }
+}
+
+#[test]
+fn razorlash_transmogrant_returns_from_the_graveyard_with_a_counter() {
+    use crate::support::inspect::counters_of;
+    use crate::support::play::settle;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Razorlash Transmogrant"]);
+    let card = plant_in_graveyard(&mut s, 0, "Razorlash Transmogrant");
+    s.set_player_mana_pool(0, "4BB");
+    activate_card(&mut s, card, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let body = permanent_named(&s, "Razorlash Transmogrant");
+    assert_eq!(counters_of(&s, body, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().characteristics(body).power, 4);
+}
+
+#[test]
+fn simian_simulacrum_puts_two_counters_on_a_creature_you_control_when_it_enters() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Simian Simulacrum", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3");
+    cast(&mut s, "Simian Simulacrum");
+    spend_colorless(&mut s);
+    settle_targeting(&mut s, Target::Permanent(ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn razorlash_transmogrant_cant_block() {
+    let mut s = five_color_setup(&["Razorlash Transmogrant"]);
+    let body = s.force_permanent_on_battlefield(0, "Razorlash Transmogrant");
+    assert_eq!(
+        crate::support::cards::cant_block_sources(&s, body),
+        [None],
+        "its own static restriction, from no other source"
+    );
+}
+
+/// Its graveyard ability costs {4} less while an opponent controls four or
+/// more nonbasic lands, so {B}{B} pays for it; three nonbasic lands leave
+/// the full {4}{B}{B}.
+#[test]
+fn razorlash_transmogrant_costs_four_less_against_four_nonbasic_lands() {
+    use crate::support::inspect::counters_of;
+    use crate::support::play::settle;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Razorlash Transmogrant", "Stomping Ground"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(1, "Stomping Ground");
+    }
+    let card = plant_in_graveyard(&mut s, 0, "Razorlash Transmogrant");
+    s.set_player_mana_pool(0, "BB");
+    activate_card(&mut s, card, 0);
+    settle(&mut s);
+    let body = permanent_named(&s, "Razorlash Transmogrant");
+    assert_eq!(counters_of(&s, body, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn razorlash_transmogrant_is_not_activatable_below_four_nonbasic_lands() {
+    use crate::support::inspect::has_action;
+    use managym::agent::action::Action;
+    for (nonbasic, basic) in [(3, 0), (0, 4)] {
+        let mut s = five_color_setup(&["Razorlash Transmogrant", "Stomping Ground", "Mountain"]);
+        for _ in 0..nonbasic {
+            s.force_permanent_on_battlefield(1, "Stomping Ground");
+        }
+        for _ in 0..basic {
+            s.force_permanent_on_battlefield(1, "Mountain");
+        }
+        plant_in_graveyard(&mut s, 0, "Razorlash Transmogrant");
+        s.set_player_mana_pool(0, "BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !has_action(&s, |a| matches!(a, Action::ActivateCardAbility { .. })),
+            "{nonbasic} nonbasic, {basic} basic"
+        );
+    }
+}
+
+#[test]
+fn unearthed_simian_simulacrum_is_exiled_instead_of_dying() {
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&["Simian Simulacrum", "Lightning Bolt"]);
+    let object = plant_in_graveyard(&mut s, 0, "Simian Simulacrum");
+    s.set_player_mana_pool(0, "2GG");
+    activate_card(&mut s, object, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let body = permanent_named(&s, "Simian Simulacrum");
+    assert!(s.game().characteristics(body).keywords.has(Keyword::Haste));
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    settle_targeting(&mut s, Target::Permanent(body));
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}
+
+#[test]
+fn unearthed_simian_simulacrum_is_exiled_at_the_next_end_step() {
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&["Simian Simulacrum"]);
+    let object = plant_in_graveyard(&mut s, 0, "Simian Simulacrum");
+    s.set_player_mana_pool(0, "2GG");
+    activate_card(&mut s, object, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}

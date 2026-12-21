@@ -325,3 +325,37 @@ fn palace_jailer_waits_for_a_new_monarch_in_either_trigger_order() {
     }
     assert_ne!(first_exiles[0], first_exiles[1]);
 }
+
+mod recruiter_of_the_guard {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{library_card, offered_cards},
+        play::{choose_mode, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::PlayerId};
+
+    /// The search offers toughness 2 or less. A `*` toughness applies in the
+    /// library (ruling 2024-06-07): Scourge of the Skyclaves is 20 minus the
+    /// highest life total, so it is eligible at 20 and ineligible at 15.
+    #[test]
+    fn reads_toughness_of_cards_in_the_library() {
+        for (life, scourge_eligible) in [(20, true), (30, true), (15, false)] {
+            let mut s = five_color_setup(&[
+                "Recruiter of the Guard",
+                "Scourge of the Skyclaves",
+                "Gray Ogre",
+                "Hill Giant",
+            ]);
+            s.game_mut().scenario_set_life(PlayerId(0), life);
+            s.game_mut().scenario_set_life(PlayerId(1), life);
+            enter_battlefield(&mut s, "Recruiter of the Guard");
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, 0);
+            let offered = offered_cards(&s);
+            let scourge = library_card(&s, 0, "Scourge of the Skyclaves");
+            assert_eq!(offered.contains(&scourge), scourge_eligible, "life {life}");
+            assert!(offered.contains(&library_card(&s, 0, "Gray Ogre")));
+            assert!(!offered.contains(&library_card(&s, 0, "Hill Giant")));
+        }
+    }
+}

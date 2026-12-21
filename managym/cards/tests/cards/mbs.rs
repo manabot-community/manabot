@@ -847,3 +847,59 @@ mod go_for_the_throat {
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
     }
 }
+
+/// Sword of Feast and Famine ruling: mana floating around the combat damage
+/// trigger is lost when the step ends, even though the trigger untaps lands.
+#[test]
+fn sword_of_feast_and_famine_mana_added_during_the_trigger_empties_after_combat_damage() {
+    use crate::support::{
+        game::{clear_hand, clear_summoning_sickness},
+        play::{attack_with, settle},
+    };
+    let mut s = five_color_setup(&["Sword of Feast and Famine", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Feast and Famine");
+    s.set_player_mana_pool(0, "2");
+    crate::support::play::activate(&mut s, sword, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    clear_hand(&mut s, 1);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.set_player_mana_pool(0, "R");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::EndOfCombat);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// Sword of Feast and Famine: on connecting, the opponent discards and you
+/// untap all lands (even with an empty opposing hand).
+#[test]
+fn sword_of_feast_and_famine_discards_and_untaps_lands() {
+    use crate::support::{
+        game::{clear_hand, clear_summoning_sickness},
+        play::{activate, attack_with, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Sword of Feast and Famine", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Feast and Famine");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let lands = s.battlefield_permanents_named(0, "Forest");
+    for &l in &lands {
+        s.game_mut().state.permanents[l].as_mut().unwrap().tapped = true;
+    }
+    clear_hand(&mut s, 1);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    assert!(lands
+        .iter()
+        .all(|&l| !crate::support::inspect::tapped(&s, l)));
+}

@@ -87,6 +87,33 @@
     "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target."
   },
   {
+    "key": "sth.hermit_druid",
+    "scryfall_id": "3efc0622-ac2c-4722-ba05-961cc98c5940",
+    "name": "Hermit Druid",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "RevealUntil",
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{G}, {T}: Reveal cards from the top of your library until you reveal a basic land card. Put that card into your hand and all other cards revealed this way into your graveyard."
+  },
+  {
     "key": "sth.horn_of_greed",
     "scryfall_id": "950660f9-b185-4979-a08b-cce4ec6ce07d",
     "name": "Horn of Greed",
@@ -214,6 +241,51 @@
       }
     ],
     "text_box": "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard."
+  },
+  {
+    "key": "sth.nomads_en_kor",
+    "scryfall_id": "b3a03c68-0ebe-488a-8e6c-7cbf7a448416",
+    "name": "Nomads en-Kor",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Nomad", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "Replacement": {
+                    "replace": "ModifyDamage",
+                    "source": {"Matching": {}},
+                    "recipient": "This",
+                    "transform": {"RedirectNext": {"amount": 1, "to": "Selected"}}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{0}: The next 1 damage that would be dealt to this creature this turn is dealt to target creature you control instead."
   },
   {
     "key": "sth.shock",

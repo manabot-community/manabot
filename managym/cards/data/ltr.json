@@ -1,5 +1,75 @@
 [
   {
+    "key": "ltr.anduril_flame_of_the_west",
+    "scryfall_id": "7e7b9eea-a224-4db1-a089-cb385f7af20c",
+    "name": "Andúril, Flame of the West",
+    "mana_cost": "{3}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "Attached",
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {"if": "TriggeringMatches", "supertype": "legendary"},
+              "then": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.flying_spirit",
+                  "count": 2,
+                  "tapped_and_attacking": true
+                }
+              ],
+              "otherwise": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.flying_spirit",
+                  "count": 2,
+                  "tapped": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 3, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +3/+1.\nWhenever equipped creature attacks, create two tapped 1/1 white Spirit creature tokens with flying. If that creature is legendary, instead create two of those tokens that are tapped and attacking.\nEquip {2}"
+  },
+  {
     "key": "ltr.arwen_mortal_queen",
     "scryfall_id": "547f92d4-cd1d-4ca7-a6e2-6473b4d3c832",
     "name": "Arwen, Mortal Queen",

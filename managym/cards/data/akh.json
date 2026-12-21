@@ -55,6 +55,60 @@
     "text_box": "Indestructible\n{T}: Add {C}.\n{5}, {T}: Add five mana in any combination of colors."
   },
   {
+    "key": "akh.commit_memory",
+    "scryfall_id": "06c9e2e8-2b4c-4087-9141-6aa25a506626",
+    "name": "Commit // Memory",
+    "types": ["Instant", "Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Commit",
+          "mana_cost": "{3}{U}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "Move",
+              "library_end": {"FromTop": 2},
+              "what": {
+                "select": "Target",
+                "any_clause_of": [
+                  {"zones": ["Stack"]},
+                  {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+                ]
+              },
+              "to": "Library"
+            }
+          ],
+          "text_box": "Put target spell or nonland permanent into its owner's library second from the top."
+        },
+        "right": {
+          "name": "Memory",
+          "mana_cost": "{4}{U}{U}",
+          "types": ["Sorcery"],
+          "keywords": ["aftermath"],
+          "spell_effects": [
+            {
+              "effect": "ShuffleIntoLibrary",
+              "player": "EachPlayer",
+              "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+            },
+            {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
+          ],
+          "statics": [
+            {
+              "static": "PlayPermission",
+              "from": {"ThisCard": "Graveyard"},
+              "who": "You",
+              "keyword": "Aftermath",
+              "terms": {"predicate": {"keyword": "aftermath"}, "leave_stack": "Exile"}
+            }
+          ],
+          "text_box": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nEach player shuffles their hand and graveyard into their library, then draws seven cards."
+        }
+      }
+    }
+  },
+  {
     "key": "akh.dispossess",
     "scryfall_id": "4eb88be3-f790-45d7-a6d1-c78f6ba00208",
     "name": "Dispossess",

@@ -1185,6 +1185,8 @@ fn observed_predicate_atoms(
         counter_put_by_you_this_turn,
         crewed_source_this_turn,
         equipped,
+        enchanted,
+        power_greater_than_base_power,
         modified,
         card_type: _,
         card_types_any: _,
@@ -1196,6 +1198,8 @@ fn observed_predicate_atoms(
     } = rule;
     // Whether an Equipment is attached needs the other permanents' rows.
     let unknown = *equipped
+        || *enchanted
+        || *power_greater_than_base_power
         || *modified
         || max_power_plus_toughness.is_some()
         || *attacking_alone

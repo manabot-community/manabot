@@ -137,6 +137,7 @@ execution_fields! {
     CHOSEN_REVEALED_CARDS, "chosen revealed cards", 1_080_414_221;
     REVEALED_CHOICES_REMAINING, "revealed choices remaining", 1_426_029_656;
     CARD_TYPE_TO_CHOOSE, "card type to choose", 793_427_075;
+    SUBTYPE_TO_CHOOSE, "subtype to choose", 1_445_107_762;
     CHOSEN_SO_FAR, "chosen so far", 1_868_745_638;
     CHOSEN_BY_EARLIER_PLAYERS, "chosen by earlier players", 1_399_316_420;
     VOTER, "voter", 2_090_189_070;
@@ -308,6 +309,7 @@ execution_fields! {
     PAID_BY, "paid by", 672_119_637;
     PAID_SOURCE, "paid source", 1_904_956_607;
     TURN_FACE_UP, "turn face up", 57_314_913;
+    UNLOCK_DOOR, "unlock door", 1_809_432_700;
     TAKE_COMPANION, "take companion", 2_125_495_068;
     PAID_SPELL, "paid spell", 1_038_706_772;
     PAY_CASTING_COSTS, "pay casting costs", 436_156_142;
@@ -848,6 +850,9 @@ impl<'a> Projection<'a> {
         match completion {
             FrameCompletion::Priority => {}
             FrameCompletion::TurnFaceUp(object) => self.object_id(field::TURN_FACE_UP, *object),
+            FrameCompletion::UnlockDoor { object, .. } => {
+                self.object_id(field::UNLOCK_DOOR, *object)
+            }
             FrameCompletion::TakeCompanion(card) => self.object_id(
                 field::TAKE_COMPANION,
                 self.visible.game.state.object_of(*card),
@@ -873,6 +878,7 @@ impl<'a> Projection<'a> {
                 self.objects(field::STILL_TO_CONNIVE, remaining);
             }
             FrameCompletion::Frame(_)
+            | FrameCompletion::Manifested(_)
             | FrameCompletion::Selection(_)
             | FrameCompletion::Pass(_)
             | FrameCompletion::ResolutionPayment(_) => {
@@ -1440,7 +1446,10 @@ impl<'a> Projection<'a> {
         match entry.face {
             EntryFace::Transformed => self.field(field::ENTERS_TRANSFORMED, &true),
             EntryFace::ModalBack => self.field(field::ENTERS_BACK_FACE_UP, &true),
-            EntryFace::Front | EntryFace::FaceDown | EntryFace::Melded { .. } => {}
+            EntryFace::Front
+            | EntryFace::FaceDown
+            | EntryFace::Cloaked
+            | EntryFace::Melded { .. } => {}
         }
         if let Some(attachment) = entry.attached_to {
             self.attachment(field::ENTERS_ATTACHED_TO, attachment);
@@ -2712,6 +2721,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                 if let Some(card_type) = walk.card_type {
                     out.field(field::CARD_TYPE_TO_CHOOSE, &card_type);
                     out.objects(field::CHOSEN_SO_FAR, &walk.chosen);
+                } else if let Some(subtype) = &walk.subtype {
+                    out.field(field::SUBTYPE_TO_CHOOSE, &subtype.as_str());
+                    out.objects(field::CHOSEN_SO_FAR, &walk.chosen);
                 } else {
                     out.objects(field::CHOSEN_BY_EARLIER_PLAYERS, &walk.chosen);
                 }
@@ -2833,7 +2845,12 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             for (index, candidate) in candidates.iter().enumerate() {
                 out.field(field::REPLACEMENT_OPTION, &index);
                 out.object(field::REPLACEMENT_SOURCE, candidate.source());
-                out.field_tokens(field::REPLACEMENT, &candidate.effect);
+                if let Some(effect) = candidate.effect.declared() {
+                    let public = crate::cards::tokens::public_replacement(effect);
+                    out.field_tokens(field::REPLACEMENT, public.as_ref());
+                } else {
+                    out.field_tokens(field::REPLACEMENT, &candidate.effect);
+                }
                 out.note(|| candidate.description());
             }
         }

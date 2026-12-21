@@ -2,8 +2,8 @@
 
 use crate::support::{
     game::five_color_setup,
-    inspect::{card_of, tapped, zone_of},
-    play::{cast, enter_and_settle, select_card, settle, spend_colorless},
+    inspect::{card_of, permanent, permanent_named, tapped, zone_of},
+    play::{activate, cast, enter_and_settle, select_card, settle, spend_colorless},
 };
 use managym::{
     flow::turn::StepKind,
@@ -541,4 +541,326 @@ fn bandage_expires_at_end_of_turn() {
     settle(&mut s);
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!s.game().state.effects.has_replacement());
+}
+
+/// Hermit Druid reveals to the first *basic* land: a nonbasic land with
+/// basic land types is milled with the rest, and with no basic in the
+/// library the whole library is revealed and milled.
+#[test]
+fn hermit_druid_reveals_to_the_first_basic_land() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, pin_top},
+        inspect::{hand, library, now, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::zone::ZoneType::{Exile, Graveyard, Hand, Library};
+
+    let mut s = five_color_setup(&["Hermit Druid", "Steam Vents", "Gray Ogre"]);
+    let druid = s.force_permanent_on_battlefield(0, "Hermit Druid");
+    clear_summoning_sickness(&mut s, druid);
+    let cards = pin_top(&mut s, &["Gray Ogre", "Steam Vents", "Island", "Gray Ogre"]);
+    let mut empty = s.clone();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, druid, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let zones: Vec<_> = cards.iter().map(|c| zone_of(&s, now(&s, *c))).collect();
+    assert_eq!(
+        zones,
+        [Some(Graveyard), Some(Graveyard), Some(Hand), Some(Library)]
+    );
+
+    for land in ["Plains", "Island", "Swamp", "Mountain", "Forest"] {
+        let named: Vec<_> = library(&empty, 0)
+            .into_iter()
+            .filter(|c| empty.game().state[*c].name == land)
+            .collect();
+        for card in named {
+            move_card(&mut empty, card, Exile);
+        }
+    }
+    empty.game_mut().scenario_refresh_priority().unwrap();
+    let before = empty.zone_size(0, Library);
+    let graveyard = empty.zone_size(0, Graveyard);
+    activate(&mut empty, druid, 0);
+    resolve_top(&mut empty);
+    settle(&mut empty);
+    assert_eq!(empty.zone_size(0, Library), 0);
+    assert_eq!(empty.zone_size(0, Graveyard), graveyard + before);
+    assert!(hand(&empty, 0).is_empty());
+}
+
+mod nomads_en_kor {
+    use super::*;
+    use crate::support::game::Scenario;
+    use crate::support::play::{choose, pass_until};
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::PermanentId;
+
+    fn nomads_and_wall(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+        let mut cards = vec!["Nomads en-Kor", "Wall of Tears"];
+        cards.extend_from_slice(extra);
+        let mut s = five_color_setup(&cards);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let wall = permanent_named(&s, "Wall of Tears");
+        (s, nomads, wall)
+    }
+
+    fn redirect(s: &mut Scenario, nomads: PermanentId, to: PermanentId) {
+        activate(s, nomads, 0);
+        assert!(s.choose_target(Target::Permanent(to)));
+        settle(s);
+    }
+
+    /// Nomads en-Kor and Wall of Tears (0/4) in play; the shield is armed
+    /// at `to` and Shock then hits Nomads.
+    fn shocked(
+        arm: impl Fn(PermanentId, PermanentId) -> Vec<PermanentId>,
+    ) -> (Scenario, PermanentId, PermanentId) {
+        let (mut s, nomads, wall) = nomads_and_wall(&["Shock", "Shock"]);
+        for to in arm(nomads, wall) {
+            redirect(&mut s, nomads, to);
+        }
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        (s, nomads, wall)
+    }
+
+    #[test]
+    fn redirects_one_damage_and_keeps_the_rest() {
+        let (s, _, wall) = shocked(|_, wall| vec![wall]);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
+    #[test]
+    fn two_shields_redirect_both_points() {
+        let (s, _, wall) = shocked(|_, wall| vec![wall, wall]);
+        assert_eq!(permanent(&s, wall).damage, 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 1);
+    }
+
+    /// 2004-10-04 ruling: redirecting to itself consumes the shield without looping.
+    #[test]
+    fn redirecting_to_itself_does_not_loop() {
+        let (s, ..) = shocked(|nomads, _| vec![nomads]);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
+    /// CR 120.1a, 614.9: a destination that stopped being a creature,
+    /// planeswalker or battle is not damageable; the damage stays on Nomads.
+    #[test]
+    fn a_destination_that_is_no_longer_a_creature_receives_nothing() {
+        let (mut s, nomads, wall) = nomads_and_wall(&["Imprisoned in the Moon", "Shock"]);
+        redirect(&mut s, nomads, wall);
+        cast(&mut s, "Imprisoned in the Moon");
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent(&s, wall).damage, 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
+    /// Combat damage dealt to the shielded creature is redirected too: one
+    /// point of the blocker's 3 lands on the Wall, the rest kills Nomads.
+    #[test]
+    fn redirects_combat_damage_from_a_blocker() {
+        let (mut s, nomads, wall) = nomads_and_wall(&["Hill Giant"]);
+        crate::support::game::clear_summoning_sickness(&mut s, nomads);
+        redirect(&mut s, nomads, wall);
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, nomads);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
+    /// 2004-10-04 ruling: more damage may be redirected to a creature than
+    /// its toughness; both shields land on the 1/1 and it dies, Nomads lives.
+    #[test]
+    fn redirects_more_damage_than_the_destinations_toughness() {
+        let mut s = five_color_setup(&["Nomads en-Kor", "Llanowar Elves", "Shock", "Shock"]);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Llanowar Elves");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let elves = permanent_named(&s, "Llanowar Elves");
+        for _ in 0..2 {
+            activate(&mut s, nomads, 0);
+            assert!(s.choose_target(Target::Permanent(elves)));
+            settle(&mut s);
+        }
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 0);
+    }
+
+    /// 2004-10-04 ruling: the shield does not stop trample damage from being
+    /// assigned to the defending player. Nomads (1/1) blocks a 4/4 trampler,
+    /// the lethal 1 is fully redirected to the Wall, and 3 still tramples over.
+    #[test]
+    fn does_not_stop_trample_damage_to_the_defending_player() {
+        let (mut s, nomads, wall) = nomads_and_wall(&["Ulvenwald Oddity"]);
+        s.force_permanent_on_battlefield(1, "Ulvenwald Oddity");
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            choose(&mut s, |a| {
+                matches!(
+                    a,
+                    Action::DeclareAttacker {
+                        attack: Some(_),
+                        ..
+                    }
+                )
+            });
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            let blocks = s.action_space().actions.iter().any(|a| {
+                matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == nomads)
+            });
+            choose(&mut s, |a| match a {
+                Action::DeclareBlocker {
+                    blocker, attacker, ..
+                } => attacker.is_some() == (blocks && *blocker == nomads),
+                _ => false,
+            });
+        }
+        if s.action_space().player == Some(PlayerId(1)) {
+            s.step_action(0);
+        }
+        redirect(&mut s, nomads, wall);
+        s.advance_to_active_step(1, StepKind::EndOfCombat);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 1);
+        assert_eq!(s.life(0), 17);
+    }
+
+    /// 2013-07-01 ruling: redirected combat damage is still combat damage.
+    /// Umezawa's Jitte on the blocker triggers only if the 1 damage that
+    /// lands on the Wall is combat damage dealt by the equipped creature.
+    #[test]
+    fn redirected_combat_damage_is_still_combat_damage() {
+        use managym::state::game_object::AttachmentTarget;
+        use managym::state::permanent::CounterKind;
+        let (mut s, nomads, wall) = nomads_and_wall(&["Llanowar Elves", "Umezawa's Jitte"]);
+        crate::support::game::clear_summoning_sickness(&mut s, nomads);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let jitte = s.force_permanent_on_battlefield(1, "Umezawa's Jitte");
+        let donor = card_of(&s, elves);
+        s.game_mut().state.permanents[jitte]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+        redirect(&mut s, nomads, wall);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, nomads);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 1);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, jitte, CounterKind::Charge),
+            2
+        );
+    }
+
+    /// CR 614.5/616.1: Gratuitous Violence doubles the blocker's 3 combat
+    /// damage and the shield moves 1. Doubler first: 5 stays + 1 moved (the
+    /// doubler is not applied again to the moved portion). Shield first: the
+    /// doubler applies to both portions, 4 + 2.
+    #[test]
+    fn a_damage_doubler_applies_once_to_each_portion_in_either_order() {
+        use crate::support::play::fork_stepping;
+        let (mut s, nomads, wall) = nomads_and_wall(&["Hill Giant", "Gratuitous Violence"]);
+        crate::support::game::clear_summoning_sickness(&mut s, nomads);
+        redirect(&mut s, nomads, wall);
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Gratuitous Violence");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, nomads);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        while !matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(managym::flow::decision::Decision::OrderReplacement { .. })
+        ) {
+            s.advance_default_action();
+        }
+        let mut walls = Vec::new();
+        for pick in 0..2 {
+            let mut branch = fork_stepping(&s, pick);
+            branch.advance_to_step(StepKind::EndOfCombat);
+            walls.push(permanent(&branch, wall).damage);
+        }
+        walls.sort();
+        assert_eq!(walls, [1, 2]);
+    }
+
+    /// CR 615.12: redirection is not prevention, so Stomp's "damage can't be
+    /// prevented" does not stop the shield: 1 of 2 lands on the Wall.
+    #[test]
+    fn redirects_damage_that_cant_be_prevented() {
+        use crate::support::game::move_to_hand;
+        use crate::support::play::{cast_profile, pay_rest};
+        use managym::state::card::SpellProfile;
+        let (mut s, nomads, wall) = nomads_and_wall(&["Bonecrusher Giant"]);
+        redirect(&mut s, nomads, wall);
+        let stomp = move_to_hand(&mut s, "Bonecrusher Giant");
+        cast_profile(&mut s, stomp, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent(&s, wall).damage, 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
+    /// CR 614.9: a destination that left the battlefield fails closed and
+    /// the shield stays unspent.
+    #[test]
+    fn departed_destination_leaves_the_damage_on_the_source() {
+        let (mut s, nomads, wall) = nomads_and_wall(&["Shock"]);
+        redirect(&mut s, nomads, wall);
+        let wall = permanent(&s, wall).object;
+        crate::support::game::move_card(&mut s, wall, ZoneType::Graveyard);
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
 }

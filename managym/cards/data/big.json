@@ -269,6 +269,42 @@
     "text_box": "Menace\nWhen this creature enters, other creatures get -2/-2 until end of turn.\n{1}{B}, Discard this card: Target creature gets -2/-2 until end of turn."
   },
   {
+    "key": "big.hostile_investigator",
+    "scryfall_id": "158c000e-7960-4518-b034-a529622b7bf1",
+    "name": "Hostile Investigator",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Ogre", "Rogue", "Detective"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "ForPlayer", "player": "Target", "effects": [{"effect": "Discard"}]}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "Discards", "per": "Batch", "card": {"Matching": {}}}
+          },
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, target opponent discards a card.\nWhenever one or more players discard one or more cards, investigate. This ability triggers only once each turn. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
+  },
+  {
     "key": "big.legion_extruder",
     "scryfall_id": "5a077de0-1893-40d0-a499-ee2e6e2258f1",
     "name": "Legion Extruder",
@@ -340,6 +376,47 @@
       }
     ],
     "text_box": "At the beginning of combat on your turn, draw a card. Then you may exile an artifact or creature card from your hand. If you do, create a token that's a copy of the exiled card, except it's a 3/3 Golem artifact creature in addition to its other types."
+  },
+  {
+    "key": "big.oltec_matterweaver",
+    "scryfall_id": "1617d39d-4989-4ac4-8cd0-ac1b4e7312df",
+    "name": "Oltec Matterweaver",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "CreateToken", "token": "token.gnome_1_1_c_artifact", "count": 1}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "token": true,
+                        "card_type": "Artifact"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell, choose one —\n• Create a 1/1 colorless Gnome artifact creature token.\n• Create a token that's a copy of target artifact token you control."
   },
   {
     "key": "big.sandstorm_salvager",

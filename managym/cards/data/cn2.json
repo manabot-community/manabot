@@ -74,6 +74,43 @@
     "text_box": "When this creature enters, you become the monarch.\nWhen this creature enters, exile target creature an opponent controls until an opponent becomes the monarch."
   },
   {
+    "key": "cn2.recruiter_of_the_guard",
+    "scryfall_id": "bb9ad57f-cca2-4717-a951-cbe3c7782efe",
+    "name": "Recruiter of the Guard",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"max_toughness": 2, "card_type": "Creature"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a creature card with toughness 2 or less, reveal it, put it into your hand, then shuffle."
+  },
+  {
     "key": "cn2.subterranean_tremors",
     "scryfall_id": "1b9510b8-6601-4116-8713-ff7649c000eb",
     "name": "Subterranean Tremors",

@@ -398,6 +398,7 @@ fn felidar_retreat_grants_vigilance_without_counters_but_not_to_a_late_creature(
             multiplier: 0,
             additional: 0,
             who: managym::state::ability::Actor::AnyPlayer,
+            players: false,
         });
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let land = library_card(&s, 0, "Plains");
@@ -1230,4 +1231,113 @@ fn archon_of_emeria_taps_a_conditional_land_even_when_its_condition_is_met() {
     s.force_permanent_on_battlefield(1, "Smuggler's Copter");
     let land = play_land_as(&mut s, 1, "Country Roads");
     assert!(tapped(&s, land));
+}
+
+/// CR 712.12: Brightclimb Pathway offers both land faces from hand; the back
+/// enters as Grimclimb Pathway and taps for {B}.
+#[test]
+fn brightclimb_pathway_offers_both_faces_and_the_back_taps_for_black() {
+    use crate::support::{game::move_to_hand, inspect::permanent_of, play::choose};
+    use managym::agent::action::Action;
+    use managym::state::card::SpellProfile;
+
+    for (profile, name) in [
+        (SpellProfile::Front, "Brightclimb Pathway"),
+        (SpellProfile::BackFace, "Grimclimb Pathway"),
+    ] {
+        let mut s = five_color_setup(&["Brightclimb Pathway"]);
+        let card = move_to_hand(&mut s, "Brightclimb Pathway");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let faces: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::PlayLand {
+                    object, profile, ..
+                } if *object == card => Some(*profile),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(faces, vec![SpellProfile::Front, SpellProfile::BackFace]);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: p, .. } if *object == card && *p == profile),
+        );
+        let land = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(land).name, name);
+    }
+}
+
+/// Maul of the Skyclaves: attaches itself on entry for free; +2/+2 flying and
+/// first strike.
+#[test]
+fn maul_of_the_skyclaves_attaches_on_entry() {
+    use crate::support::{inspect::keywords, play::enter_and_settle};
+    let mut s = five_color_setup(&["Maul of the Skyclaves", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::enter_until_target(&mut s, "Maul of the Skyclaves");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    let _ = enter_and_settle;
+}
+
+/// Scourge of the Skyclaves' power and toughness are 20 minus the highest
+/// life total among players, so it dies on entering when anyone has 21+.
+#[test]
+fn scourge_of_the_skyclaves_tracks_the_highest_life_total() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::{observed, permanent_of};
+    use crate::support::play::{cast_card, choose, settle, spend_colorless};
+    use managym::agent::action::Action;
+
+    for (mine, theirs, expected) in [(14, 8, Some(6)), (8, 14, Some(6)), (21, 5, None)] {
+        let mut s = five_color_setup(&["Scourge of the Skyclaves"]);
+        s.game_mut().scenario_set_life(PlayerId(0), mine);
+        s.game_mut().scenario_set_life(PlayerId(1), theirs);
+        let card = move_to_hand(&mut s, "Scourge of the Skyclaves");
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        match expected {
+            Some(size) => {
+                let scourge = permanent_of(&s, card).expect("Scourge entered");
+                let row = observed(&s, scourge);
+                assert_eq!((row.power, row.toughness), (size, size));
+            }
+            None => assert!(permanent_of(&s, card).is_none(), "negative toughness dies"),
+        }
+    }
+}
+
+/// The kicked cast trigger resolves before the spell, halving every life
+/// total (rounded up) so Scourge enters as a live 10/10 instead of dying at
+/// 20 life.
+#[test]
+fn scourge_of_the_skyclaves_kicked_trigger_resolves_before_the_spell() {
+    use crate::support::game::{five_color_setup, move_to_hand};
+    use crate::support::inspect::{observed, permanent_of};
+    use crate::support::play::{cast_card, choose, settle, spend_colorless};
+    use managym::agent::action::Action;
+
+    for (mine, theirs, left_mine, left_theirs, size) in [(20, 20, 10, 10, 10), (19, 20, 9, 10, 10)]
+    {
+        let mut s = five_color_setup(&["Scourge of the Skyclaves"]);
+        s.game_mut().scenario_set_life(PlayerId(0), mine);
+        s.game_mut().scenario_set_life(PlayerId(1), theirs);
+        let card = move_to_hand(&mut s, "Scourge of the Skyclaves");
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, left_mine);
+        s.assert_life(1, left_theirs);
+        let scourge = permanent_of(&s, card).expect("Scourge survived entering");
+        let row = observed(&s, scourge);
+        assert_eq!((row.power, row.toughness), (size, size));
+    }
 }

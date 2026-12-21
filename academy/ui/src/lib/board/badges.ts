@@ -29,6 +29,7 @@ const restrictions: Record<Exclude<PermanentRestriction, 'min_blockers'>, string
   must_attack: 'Must attack',
   cant_attack_alone: "Can't attack alone",
   cant_block_alone: "Can't block alone",
+  cant_turn_face_up: "Can't turn face up",
   cant_attack: "Can't attack",
   cant_become_untapped: "Can't become untapped",
   cant_have_counters_put_on_it: "Can't have counters put on it",
@@ -54,6 +55,7 @@ const recordStatuses: Record<string, string> = {
   CantHaveCountersPutOnIt: restrictions.cant_have_counters_put_on_it,
   CantBeSacrificed: restrictions.cant_be_sacrificed,
   CantBeBeamedUp: restrictions.cant_be_beamed_up,
+  CantTurnFaceUp: restrictions.cant_turn_face_up,
   Saddled: 'Saddled',
   Harnessed: 'Harnessed',
   Suspected: 'Suspected',
@@ -109,10 +111,11 @@ function abilitiesOf(p: PermanentState, face: CardFace | null): Badge[] {
     return { label, kind: 'ability', granted, printed: !granted,
       source: granted ? source ?? fromRecord(effect_timestamp) : undefined };
   }
-  const triggers = p.keyword_abilities ?? (p.granted_firebending
+  const triggers = [...(p.keyword_abilities ?? (p.granted_firebending
     ? [{ label: `Firebending ${p.granted_firebending}`, granted: true,
       effect_timestamp: effects.find(e => e.modification === 'Firebending' && e.amount === p.granted_firebending)?.timestamp }]
-    : []);
+    : []))];
+  if (p.toxic && !triggers.some(t => t.label.startsWith('Toxic'))) triggers.push({ label: `Toxic ${p.toxic}`, granted: false });
   // Prowess instances stack. Combine only instances with the same provenance.
   const prowess = new Map<string | undefined, { badge: Badge; count: number }>();
   for (const trigger of [...triggers, ...(p.remaining_activated_abilities ?? [])]) {
@@ -255,6 +258,7 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     p.attacked_this_turn && 'attacked this turn',
     p.kicked && 'kicked',
     p.loyalty_activated_this_turn && 'loyalty ability activated this turn',
+    p.further_loyalty_activations_this_turn ? `${p.further_loyalty_activations_this_turn} further loyalty ${p.further_loyalty_activations_this_turn === 1 ? 'ability' : 'abilities'} activated this turn` : null,
     p.is_token && 'token',
     ...(p.combat_damage_to_players ?? []).map(seat => `dealt combat damage to seat ${seat} this turn`),
   ];

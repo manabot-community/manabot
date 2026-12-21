@@ -301,6 +301,32 @@
     "text_box": "{T}: Add {G} for each creature you control."
   },
   {
+    "key": "usg.gamble",
+    "scryfall_id": "0ee0f160-7339-4d98-8a8c-f08889ee52f5",
+    "name": "Gamble",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"}]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "min": 1,
+        "max": 1,
+        "random": true,
+        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+      },
+      "ShuffleLibrary"
+    ],
+    "text_box": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle."
+  },
+  {
     "key": "usg.phyrexian_tower",
     "scryfall_id": "4f915cf0-6273-4896-bf24-fb0ec17b6096",
     "name": "Phyrexian Tower",
@@ -347,6 +373,37 @@
       }
     ],
     "text_box": "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\""
+  },
+  {
+    "key": "usg.serras_sanctum",
+    "scryfall_id": "f7a18130-dbaa-4657-a885-3a96a985935a",
+    "name": "Serra's Sanctum",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{W}",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Enchantment"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {W} for each enchantment you control."
   },
   {
     "key": "usg.show_and_tell",
@@ -471,6 +528,26 @@
       }
     ],
     "text_box": "{T}: Add {U} for each artifact you control."
+  },
+  {
+    "key": "usg.voltaic_key",
+    "scryfall_id": "1aa4baf7-4693-4c55-af04-2fa5d901d701",
+    "name": "Voltaic Key",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Untap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Untap target artifact."
   },
   {
     "key": "usg.yawgmoths_will",

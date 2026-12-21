@@ -72,6 +72,70 @@
     "text_box": "This spell costs {1} less to cast for each counter among players and permanents.\nTrample\nThis creature enters tapped."
   },
   {
+    "key": "pip.pre_war_formalwear",
+    "scryfall_id": "19018f23-b63b-45af-8419-8959f41472d4",
+    "name": "Pre-War Formalwear",
+    "mana_cost": "{2}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature",
+                  "max_mana_value": 3
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Battlefield"},
+                {"effect": "Attach", "attachment": "This", "what": "Moved"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["vigilance"]}
+        ]
+      }
+    ],
+    "text_box": "When this Equipment enters, return target creature card with mana value 3 or less from your graveyard to the battlefield and attach this Equipment to it.\nEquipped creature gets +2/+2 and has vigilance.\nEquip {3}"
+  },
+  {
     "key": "pip.securitron_squadron",
     "scryfall_id": "b689a206-aec3-4a31-95cf-3d4b840db04c",
     "name": "Securitron Squadron",
@@ -108,5 +172,69 @@
       }
     ],
     "text_box": "Squad {3} (As an additional cost to cast this spell, you may pay {3} any number of times. When this creature enters, create that many tokens that are copies of it.)\nVigilance\nWhenever a creature token you control enters, put a +1/+1 counter on it."
+  },
+  {
+    "key": "pip.synth_eradicator",
+    "scryfall_id": "084d641b-7740-471f-bf93-671858ea720f",
+    "name": "Synth Eradicator",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Synth", "Soldier"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": {"Players": "You"},
+                    "kind": "energy",
+                    "amount": 2
+                  }
+                ],
+                [
+                  {
+                    "effect": "GrantPlay",
+                    "what": "Moved",
+                    "until": "ThisTurn",
+                    "terms": {"play_lands": true}
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "RemoveCounters", "from": {"Players": "You"}, "kind": "energy", "count": 3}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 3,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\nWhenever this creature attacks, exile the top card of your library. You may get {E}{E} (two energy counters). If you don't, you may play that card this turn.\n{T}, Pay {E}{E}{E}: This creature deals 3 damage to any target."
   }
 ]

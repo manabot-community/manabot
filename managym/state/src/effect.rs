@@ -23,12 +23,12 @@ use super::{
     ability::{Ability, DamageKind, EffectValue},
     card::{
         AbilityRating, ActivatedAbilityDefinition, ActivationZone, CardDefId, CardType,
-        DamageSource, Keywords, PrintedCharacteristics, ReplacementEffect, Restriction,
-        StaticAbility,
+        DamageSource, DamageTransform, Keywords, PrintedCharacteristics, ReplacementEffect,
+        Restriction, StaticAbility,
     },
     cost_modification::{CostChange, ManaAmount},
     game_object::{CopiableValues, ObjectId, PlayerId, Timestamp},
-    mana::{Color, Colors},
+    mana::{Color, Colors, ManaCost},
 };
 
 /// How a continuous effect changes a player's maximum hand size (CR 402.2).
@@ -79,6 +79,9 @@ pub enum EnchantCreature {
 )]
 pub enum RequiredDefender {
     Player(crate::ability::PlayerSelector),
+    /// "attacks [that planeswalker or battle] if able" (CR 508.1d): the
+    /// object the selector picks as the effect resolves.
+    Object(crate::ability::ObjectSelector),
     #[author(runtime)]
     Exact(crate::game_object::AttackTarget),
 }
@@ -192,6 +195,10 @@ pub enum Modification<N = i32> {
         power: Option<N>,
         toughness: Option<N>,
     },
+    /// "Except its starting loyalty is N" (CR 306.5b, 707.9b): the copiable
+    /// loyalty a copy exception sets. Only `CopyException::SetLoyalty`
+    /// projects as this; no layer applies it to a permanent.
+    SetLoyalty(N),
     /// Layer 7c: gets +power/+toughness.
     ModifyPt {
         power: N,
@@ -233,6 +240,16 @@ pub enum Modification<N = i32> {
     /// other than the effect's controller if able. Applied to both players, it
     /// binds creatures that enter later; it does not goad.
     EachCreatureAttacksAndAvoidsController,
+    /// Rules effect on a player's creatures (CR 508.1d, 611.2c): each
+    /// creature the affected player controls attacks each combat if able. It
+    /// binds creatures that enter later and, unlike a requirement, never
+    /// obliges paying an attack cost.
+    CreaturesAttackEachCombat,
+    /// Rules effect on the affected player (CR 508.1d, 508.1h, 611.2c):
+    /// creatures can't attack that player unless their controller pays this
+    /// cost for each of them. Never taxes attacks on their planeswalkers or
+    /// battles (CR 506.2).
+    AttackTax(ManaCost),
     /// One more land play for the affected player (CR 305.2).
     AdditionalLandPlay,
     /// CR 606.3 timing permission on the affected player.
@@ -322,6 +339,12 @@ pub enum Modification<N = i32> {
     /// The affected player may activate each power-up ability of their
     /// permanents one more time (CR 702.193). Each source stacks.
     ExtraPowerUpActivation,
+    /// The affected planeswalker's controller may activate its loyalty
+    /// abilities this many more times this turn (CR 606.3).
+    ExtraLoyaltyActivations(u8),
+    /// During their turn, the affected player may activate each boast ability
+    /// one more time (CR 702.142a). Sources do not stack.
+    ExtraBoastActivation,
     /// The affected player sees their opponents' hands (CR 402.3).
     SeesOpponentsHands,
     /// The source's controller makes the choices for the affected player
@@ -370,7 +393,7 @@ impl<N> Modification<N> {
         };
         match defender.as_ref() {
             RequiredDefender::Exact(target) => Some(*target),
-            RequiredDefender::Player(_) => None,
+            RequiredDefender::Player(_) | RequiredDefender::Object(_) => None,
         }
     }
 
@@ -417,6 +440,7 @@ impl<N> Modification<N> {
             | Self::LoseAllAbilities
             | Self::LoseNonManaAbilities
             | Self::SetBasePt { .. }
+            | Self::SetLoyalty(_)
             | Self::ModifyPt { .. }
             | Self::Restriction(_)
             | Self::Replacement(_)
@@ -429,6 +453,8 @@ impl<N> Modification<N> {
             | Self::NothingCanBeCountered
             | Self::AttackRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
+            | Self::CreaturesAttackEachCombat
+            | Self::AttackTax(_)
             | Self::AdditionalLandPlay
             | Self::UnlimitedLandPlays
             | Self::LoyaltyAtInstantSpeed(_)
@@ -458,6 +484,8 @@ impl<N> Modification<N> {
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
+            | Self::ExtraLoyaltyActivations(_)
+            | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
@@ -491,6 +519,7 @@ impl<N> Modification<N> {
                 [power, toughness].into_iter().flatten().find_map(f)
             }
             Self::ModifyPt { power, toughness } => f(power).or_else(|| f(toughness)),
+            Self::SetLoyalty(loyalty) => f(loyalty),
             Self::Copy(_)
             | Self::StateBasedActionDoesntApply(_)
             | Self::SetName(_)
@@ -528,6 +557,8 @@ impl<N> Modification<N> {
             | Self::NothingCanBeCountered
             | Self::AttackRequirement(_)
             | Self::EachCreatureAttacksAndAvoidsController
+            | Self::CreaturesAttackEachCombat
+            | Self::AttackTax(_)
             | Self::AdditionalLandPlay
             | Self::UnlimitedLandPlays
             | Self::LoyaltyAtInstantSpeed(_)
@@ -560,6 +591,8 @@ impl<N> Modification<N> {
             | Self::FirstCoinFlipWins
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
+            | Self::ExtraLoyaltyActivations(_)
+            | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
@@ -664,6 +697,7 @@ impl<N> Modification<N> {
                 power: amount(power),
                 toughness: amount(toughness),
             },
+            Self::SetLoyalty(loyalty) => Modification::SetLoyalty(amount(loyalty)),
             Self::Restriction(kind) => Modification::Restriction(*kind),
             Self::Replacement(effect) => Modification::Replacement(effect.clone()),
             Self::Saddled => Modification::Saddled,
@@ -684,6 +718,8 @@ impl<N> Modification<N> {
             Self::EachCreatureAttacksAndAvoidsController => {
                 Modification::EachCreatureAttacksAndAvoidsController
             }
+            Self::CreaturesAttackEachCombat => Modification::CreaturesAttackEachCombat,
+            Self::AttackTax(cost) => Modification::AttackTax(cost.clone()),
             Self::NextCreatureCastFlash => Modification::NextCreatureCastFlash,
             Self::NextSpellFree(p) => Modification::NextSpellFree(p.clone()),
             Self::NextSpellHasStorm(p) => Modification::NextSpellHasStorm(p.clone()),
@@ -716,6 +752,8 @@ impl<N> Modification<N> {
             Self::FirstCoinFlipWins => Modification::FirstCoinFlipWins,
             Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
             Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
+            Self::ExtraLoyaltyActivations(n) => Modification::ExtraLoyaltyActivations(*n),
+            Self::ExtraBoastActivation => Modification::ExtraBoastActivation,
             Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
             Self::ControlledWhileSearchingLibrary => Modification::ControlledWhileSearchingLibrary,
             Self::SearchedCardsExiled => Modification::SearchedCardsExiled,
@@ -776,15 +814,19 @@ pub enum CopyException<N = i32> {
         power: Option<N>,
         toughness: Option<N>,
     },
+    /// "Except its starting loyalty is N" (CR 306.5b, 707.9b): part of the
+    /// copiable values, so a copy of the copy keeps it.
+    SetLoyalty(N),
 }
 
 impl<N> CopyException<N> {
     /// The first `Some` among this exception's amounts, in field order.
-    pub fn find_amount<'a, T>(&'a self, f: impl FnMut(&'a N) -> Option<T>) -> Option<T> {
+    pub fn find_amount<'a, T>(&'a self, mut f: impl FnMut(&'a N) -> Option<T>) -> Option<T> {
         match self {
             Self::SetBasePt { power, toughness } => {
                 [power, toughness].into_iter().flatten().find_map(f)
             }
+            Self::SetLoyalty(loyalty) => f(loyalty),
             Self::AddSubtypes(_)
             | Self::SetCreatureTypes(_)
             | Self::AddTypes(_)
@@ -812,6 +854,7 @@ impl<N> CopyException<N> {
                 power: power.as_ref().map(&mut amount),
                 toughness: toughness.as_ref().map(amount),
             },
+            Self::SetLoyalty(loyalty) => CopyException::SetLoyalty(amount(loyalty)),
             Self::AddSubtypes(types) => CopyException::AddSubtypes(types.clone()),
             Self::SetCreatureTypes(types) => CopyException::SetCreatureTypes(types.clone()),
             Self::AddTypes(types) => CopyException::AddTypes(types.clone()),
@@ -863,6 +906,7 @@ impl<N: Clone> CopyException<N> {
             Self::SetName(name) => Modification::SetName(name.clone()),
             Self::Legendary => Modification::Legendary,
             Self::AddKeywords(keywords) => Modification::AddKeywords(*keywords),
+            Self::SetLoyalty(loyalty) => Modification::SetLoyalty(loyalty.clone()),
         }
     }
 }
@@ -1004,6 +1048,7 @@ impl CopyException {
                 definition.power = power.or(definition.power);
                 definition.toughness = toughness.or(definition.toughness);
             }
+            Self::SetLoyalty(loyalty) => definition.loyalty = Some(*loyalty),
         }
     }
 }
@@ -1072,6 +1117,7 @@ mod tests {
                                 | "CreatureRule"
                                 | "BlockRestriction"
                                 | "TriggersAdditionalTime"
+                                | "AttackTax"
                         )
                     {
                         continue;
@@ -1202,6 +1248,10 @@ pub enum EffectDuration {
     /// after the untap step of the affected permanent's controller at that
     /// time, whether or not it would have untapped.
     ControllersNextUntapStep,
+    /// "During its controller's next turn" (CR 611.2a): waits until a turn
+    /// of the affected permanent's controller at that time begins, then
+    /// lasts through that turn (as `EndOfTurn`). Until then it binds nothing.
+    ControllersNextTurn,
     /// "Won't untap during your next untap step" (exert, CR 701.43a): binds
     /// only on the record controller's untap step and ends after it, whoever
     /// controls the affected permanent by then.
@@ -1237,15 +1287,16 @@ impl EffectDuration {
             Self::WhileYouControlSource
             | Self::WhileSourceOnBattlefield
             | Self::WhileSourceTapped
+            | Self::WhileAttached
             | Self::UntilSourceCastFromExile => read == super::ability::ContextRead::SourceObject,
             Self::WhileYouControlAffected
-            | Self::WhileAttached
             | Self::EndOfTurn
             | Self::EndOfCombat
             | Self::Indefinite
             | Self::UntilYourNextTurn
             | Self::UntilEndOfYourNextTurn
             | Self::ControllersNextUntapStep
+            | Self::ControllersNextTurn
             | Self::YourNextUntapStep
             | Self::WhileAffectedHasCounter(_) => false,
         }
@@ -1365,6 +1416,7 @@ struct EffectRecordsInner {
     has_additional_trigger: bool,
     has_copy: bool,
     has_attack_requirement: bool,
+    has_attack_tax: bool,
     has_card_ability: bool,
     has_replacement: bool,
     /// A prevention shield watches one exact damage source (CR 615.12).
@@ -1404,7 +1456,10 @@ impl EffectRecordsInner {
         }
         match record.modification {
             Modification::TriggersAdditionalTime => self.has_additional_trigger = true,
-            Modification::AttackRequirement(_) => self.has_attack_requirement = true,
+            Modification::AttackRequirement(_) | Modification::CreaturesAttackEachCombat => {
+                self.has_attack_requirement = true
+            }
+            Modification::AttackTax(_) => self.has_attack_tax = true,
             Modification::Copy(_) => self.has_copy = true,
             Modification::GrantActivated(ref ability)
                 if ability.zone != ActivationZone::Battlefield =>
@@ -1459,6 +1514,7 @@ impl EffectRecordsInner {
         self.has_additional_trigger = false;
         self.has_copy = false;
         self.has_attack_requirement = false;
+        self.has_attack_tax = false;
         self.has_card_ability = false;
         self.has_replacement = false;
         self.has_exact_damage_source = false;
@@ -1571,6 +1627,14 @@ impl EffectRecords {
             .is_some_and(|inner| inner.has_additional_trigger)
     }
 
+    #[inline]
+    pub fn on_count(&self, object: ObjectId) -> usize {
+        self.inner
+            .as_ref()
+            .and_then(|inner| inner.by_object.get(&object))
+            .map_or(0, Vec::len)
+    }
+
     /// Records affecting `object`, in timestamp order.
     #[inline]
     pub fn on(&self, object: ObjectId) -> impl DoubleEndedIterator<Item = &ContinuousEffect> {
@@ -1599,6 +1663,13 @@ impl EffectRecords {
         self.inner
             .as_deref()
             .is_some_and(|inner| inner.has_card_ability)
+    }
+
+    #[inline]
+    pub fn has_attack_tax(&self) -> bool {
+        self.inner
+            .as_deref()
+            .is_some_and(|inner| inner.has_attack_tax)
     }
 
     #[inline]
@@ -1658,6 +1729,18 @@ impl EffectRecords {
         for effect in &mut self.write().records {
             if effect.duration == EffectDuration::UntilEndOfYourNextTurn
                 && effect.controller == player
+            {
+                effect.duration = EffectDuration::EndOfTurn;
+            }
+        }
+    }
+
+    /// A turn begins for the controller of each `due` object: their
+    /// "during its controller's next turn" records now last through it.
+    pub fn begin_controllers_next_turn(&mut self, due: &[ObjectId]) {
+        for effect in &mut self.write().records {
+            if effect.duration == EffectDuration::ControllersNextTurn
+                && matches!(effect.affected, Affected::Object(object) if due.contains(&object))
             {
                 effect.duration = EffectDuration::EndOfTurn;
             }
@@ -1734,6 +1817,53 @@ impl EffectRecords {
         }
     }
 
+    /// Spend `moved` of the redirection `timestamp` names (CR 615.7), dropping
+    /// the record once nothing is left.
+    pub fn deplete_redirection(
+        &mut self,
+        timestamp: Timestamp,
+        moved: u32,
+        mut removed: impl FnMut(&Modification),
+    ) {
+        // Filter before taking a writable fork. Exhausted shields never need
+        // a private copy, and several records can share one timestamp.
+        let mut partial = false;
+        self.retain(|record| {
+            if record.timestamp == timestamp {
+                if let Modification::Replacement(effect) = &record.modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } = &**effect
+                    {
+                        if *amount <= moved {
+                            removed(&record.modification);
+                            return false;
+                        }
+                        partial = true;
+                    }
+                }
+            }
+            true
+        });
+        if partial {
+            for record in &mut self.write().records {
+                if record.timestamp != timestamp {
+                    continue;
+                }
+                if let Modification::Replacement(effect) = &mut record.modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } = &mut **effect
+                    {
+                        *amount -= moved;
+                    }
+                }
+            }
+        }
+    }
+
     /// Keep the records `keep` accepts, in order. Edits a uniquely owned table
     /// in place, rebuilds a shared one, and leaves it untouched when every
     /// record is kept.
@@ -1745,7 +1875,7 @@ impl EffectRecords {
             return;
         };
         if let Some(inner) = self.inner.as_mut().and_then(Arc::get_mut) {
-            let mut remap = Vec::with_capacity(inner.records.len());
+            let mut remap = smallvec::SmallVec::<[usize; 16]>::with_capacity(inner.records.len());
             remap.extend(0..first_drop);
             remap.push(DROPPED);
             let mut next = first_drop;

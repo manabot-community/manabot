@@ -865,6 +865,7 @@ impl<'game> Projection<'game> {
             | CostComponent::BeholdChosenType { .. }
             | CostComponent::Exile { .. }
             | CostComponent::ExileFromGraveyard { .. }
+            | CostComponent::CollectEvidence { .. }
             | CostComponent::RemoveCounters { .. }
             | CostComponent::Behold { .. }
             | CostComponent::Blight(_)
@@ -1712,6 +1713,9 @@ impl<'game> Projection<'game> {
                     if let Some(card_type) = walk.as_ref().and_then(|walk| walk.card_type) {
                         self.ask_text.extend(program(&card_type)?);
                     }
+                    if let Some(subtype) = walk.as_ref().and_then(|walk| walk.subtype.as_ref()) {
+                        self.ask_text.extend(program(subtype)?);
+                    }
                     for (index, from) in zones.iter().enumerate() {
                         if zones[..index].iter().any(|s| s.owner == from.owner) {
                             continue;
@@ -2358,10 +2362,8 @@ impl<'game> Projection<'game> {
                     CastCostPrompt::Alternative(_, cost) => program(&[cost])?,
                     CastCostPrompt::Additional(_, _, cost) => program(&[cost])?,
                     CastCostPrompt::Casualty(_, instance) => {
-                        if !instance.printed {
-                            let card = self.card(instance.grant.source)?;
-                            self.context.push((answer(AnswerLabel::From), card));
-                        }
+                        let card = self.card(instance.grant.source)?;
+                        self.context.push((answer(AnswerLabel::From), card));
                         program(&[crate::state::ability::PaymentCost::Sacrifice(
                             instance.cost(),
                         )])?
@@ -2823,6 +2825,17 @@ impl<'game> Projection<'game> {
                             Some(view.card(*object)?),
                         ))
                     }
+                    Action::UnlockDoor { object, door, .. } => {
+                        let cost = game
+                            .locked_door_cost(*object, *door)
+                            .ok_or_else(|| unsupported(a))?;
+                        let mut program = vec![super::designation_term(door.designation()).word()];
+                        program.extend(pips(cost)?);
+                        Ok((
+                            literal(Some(TextTerm::UnlockDoor.word()), program),
+                            Some(view.card(*object)?),
+                        ))
+                    }
                     Action::Plot { player, object } => {
                         let cost = game.plot_cost(*player, *object).ok_or_else(|| unsupported(a))?;
                         Ok((literal(Some(TextTerm::Plot.word()), pips(&cost)?), Some(view.card(*object)?)))
@@ -2912,8 +2925,11 @@ impl<'game> Projection<'game> {
                             if price.warped {
                                 terms.extend(program(&PlayKeyword::Warp)?);
                             }
-                            if let Some(keyword @ (PlayKeyword::Escape | PlayKeyword::Harmonize)) =
-                                price.keyword
+                            if let Some(
+                                keyword @ (PlayKeyword::Escape
+                                | PlayKeyword::Harmonize
+                                | PlayKeyword::Blitz),
+                            ) = price.keyword
                             {
                                 terms.extend(program(&keyword)?);
                             } else if price.leave_stack == LeaveStack::Exile {

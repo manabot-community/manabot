@@ -1560,3 +1560,204 @@ fn oswald_fiddlebender_can_fail_to_find() {
     assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
     assert!(s.battlefield_permanents_named(0, "Dolmen Gate").is_empty());
 }
+
+/// Cave of the Frost Dragon, Den of the Bugbear and Hall of Storm Giants enter
+/// untapped with at most one other land and tapped with two or more; lands
+/// entering together do not count one another (CR 614.12).
+#[test]
+fn afr_manlands_enter_tapped_with_two_or_more_other_lands() {
+    use crate::support::play::{check_fastland_up_to, check_simultaneous_fastlands_up_to};
+    for name in [
+        "Cave of the Frost Dragon",
+        "Den of the Bugbear",
+        "Hall of Storm Giants",
+    ] {
+        check_fastland_up_to(name, 1);
+        check_simultaneous_fastlands_up_to(&[name, name], 1);
+    }
+}
+
+#[test]
+fn afr_manlands_animate_into_their_creature_forms_until_end_of_turn() {
+    use crate::support::play::animate_land;
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            mana::Color::{Blue, Red, White},
+        },
+    };
+    for (name, mana, pt, subtype, color, keyword) in [
+        (
+            "Cave of the Frost Dragon",
+            "4W",
+            (3, 4),
+            "Dragon",
+            White,
+            Some(Keyword::Flying),
+        ),
+        ("Den of the Bugbear", "3R", (3, 2), "Goblin", Red, None),
+        ("Hall of Storm Giants", "5U", (7, 7), "Giant", Blue, None),
+    ] {
+        let mut s = five_color_setup(&[name]);
+        let land = s.force_permanent_on_battlefield(0, name);
+        animate_land(&mut s, land, 0, mana);
+        let view = s.game().characteristics(land);
+        assert!(view.is_land() && view.is_creature(), "{name}");
+        assert_eq!(view.pt(), pt, "{name}");
+        assert!(view.has_subtype(subtype), "{name}");
+        assert_eq!(view.colors, [color].into_iter().collect(), "{name}");
+        if let Some(keyword) = keyword {
+            assert!(view.keywords.has(keyword), "{name}");
+        }
+        drop(view);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!s.game().characteristics(land).is_creature(), "{name}");
+    }
+}
+
+/// CR 302.6 (rulings 2021-07-23): animated on the turn it entered, none can
+/// tap for mana or attack.
+#[test]
+fn afr_manlands_animated_the_turn_they_enter_have_summoning_sickness() {
+    use crate::support::play::manland_summoning_sickness;
+    manland_summoning_sickness("Cave of the Frost Dragon", 0, "4W");
+    manland_summoning_sickness("Den of the Bugbear", 0, "3R");
+    manland_summoning_sickness("Hall of Storm Giants", 0, "5U");
+}
+
+/// Den of the Bugbear: each activation grants another attack trigger, so two
+/// activations make two tapped-and-attacking Goblin tokens (ruling 2021-07-23).
+#[test]
+fn den_of_the_bugbear_grants_one_goblin_trigger_per_activation() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+    for activations in [1, 2] {
+        let mut s = five_color_setup(&["Den of the Bugbear"]);
+        let land = s.force_permanent_on_battlefield(0, "Den of the Bugbear");
+        clear_summoning_sickness(&mut s, land);
+        for _ in 0..activations {
+            animate_land(&mut s, land, 0, "3R");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, land);
+        settle(&mut s);
+        let goblins = s.battlefield_permanents_named(0, "Goblin Token");
+        assert_eq!(goblins.len(), activations);
+        for goblin in goblins {
+            assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+        }
+    }
+}
+
+/// CR 702.21a (ruling 2021-07-23): ward triggers only when the permanent
+/// becomes the target of a spell or ability, so ward granted in response to an
+/// opponent's targeting spell does not trigger for it.
+#[test]
+fn hall_of_storm_giants_ward_granted_in_response_does_not_trigger() {
+    use crate::support::game::{clear_hand, force_lands};
+    use crate::support::play::{activate, cast_only, settle};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Hall of Storm Giants", "Beast Within"]);
+    let hall = s.force_permanent_on_battlefield(0, "Hall of Storm Giants");
+    force_lands(&mut s, 1, "Forest", 3);
+    clear_hand(&mut s, 1);
+    s.force_card_in_hand(1, "Beast Within");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.allow_priority_floats();
+    cast_only(&mut s);
+    s.choose_target_named("Hall of Storm Giants");
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.set_player_mana_pool(0, "5U");
+    activate(&mut s, hall, 0);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1, "only Beast Within");
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s
+        .battlefield_permanents_named(0, "Hall of Storm Giants")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+}
+
+/// Hall of Storm Giants: each activation grants one more ward {3}
+/// (ruling 2021-07-23); before animating it has none.
+#[test]
+fn hall_of_storm_giants_gains_one_ward_per_activation() {
+    use crate::support::play::animate_land;
+    use managym::state::card::StaticAbility;
+    let mut s = five_color_setup(&["Hall of Storm Giants"]);
+    let land = s.force_permanent_on_battlefield(0, "Hall of Storm Giants");
+    let wards = |s: &Scenario| {
+        s.game()
+            .characteristics(land)
+            .static_abilities
+            .iter()
+            .filter(|ability| matches!(ability, StaticAbility::Ward(_)))
+            .count()
+    };
+    assert_eq!(wards(&s), 0);
+    animate_land(&mut s, land, 0, "5U");
+    assert_eq!(wards(&s), 1);
+    animate_land(&mut s, land, 0, "5U");
+    assert_eq!(wards(&s), 2);
+}
+
+/// Ruling 2021-07-23: animated twice, Hall of Storm Giants has two instances
+/// of ward {3}, each triggering separately, so a targeting spell must pay {3}
+/// twice (CR 702.21a/b) or be countered.
+#[test]
+fn hall_of_storm_giants_animated_twice_triggers_ward_twice() {
+    use crate::support::{
+        game::{clear_hand, force_lands},
+        play::{animate_land, cast_only, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    for (pool, destroyed) in [("6", true), ("3", false)] {
+        let mut s = five_color_setup(&["Hall of Storm Giants", "Beast Within"]);
+        let hall = s.force_permanent_on_battlefield(0, "Hall of Storm Giants");
+        force_lands(&mut s, 1, "Forest", 3);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Beast Within");
+        s.advance_to_active_step(0, StepKind::Main);
+        animate_land(&mut s, hall, 0, "5U");
+        animate_land(&mut s, hall, 0, "5U");
+        s.allow_priority_floats();
+        s.pass_priority();
+        cast_only(&mut s);
+        s.choose_target_named("Hall of Storm Giants");
+        s.set_player_mana_pool(1, pool);
+        let (mut ordered, mut prompts) = (false, 0);
+        for _ in 0..16 {
+            match s.action_space().kind {
+                ActionSpaceKind::OrderTriggers => {
+                    ordered = true;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::PayOrNot if ordered => {
+                    prompts += 1;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::PayOrNot => s.step_action(0),
+                ActionSpaceKind::Priority if !s.game().state.stack_objects.is_empty() => {
+                    s.pass_priority()
+                }
+                _ => break,
+            }
+        }
+        assert!(ordered, "two ward triggers wait to be ordered");
+        settle(&mut s);
+        assert_eq!(prompts, 2, "one prompt per ward trigger, pool {pool}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Hall of Storm Giants")
+                .is_empty(),
+            destroyed,
+            "pool {pool}"
+        );
+    }
+}

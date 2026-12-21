@@ -71,6 +71,7 @@ RESOLVING_STAGES = frozenset(
         "as_enters_exile",
         "as_enters_sacrifice",
         "as_enters_counter",
+        "untap_limit",
         "entry_choice",
         "order_entry_choices",
         "order_replacement",
