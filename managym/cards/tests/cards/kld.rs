@@ -2579,3 +2579,30 @@ mod gonti_lord_of_luxury {
         assert!(castable(&mut s, card));
     }
 }
+
+/// Aetherflux Reservoir gains life equal to the spells its controller has
+/// cast this turn, counting the one just cast, and pays 50 life for 50 damage.
+#[test]
+fn aetherflux_reservoir_gains_life_per_spell_cast_this_turn() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate, cast_card, target_opponent},
+    };
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt"]);
+    let reservoir = s.force_permanent_on_battlefield(0, "Aetherflux Reservoir");
+    s.set_player_mana_pool(0, "RR");
+    for expected in [21, 23] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(0, expected);
+    }
+    s.game_mut().state.players[0].life = 50;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, reservoir, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 0);
+    assert!(s.game().is_game_over(), "paying 50 life at 50 life loses");
+}

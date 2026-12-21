@@ -142,3 +142,15 @@ fn cosmic_rebirth_declined_small_card_goes_to_hand() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
     s.assert_life(0, 23);
 }
+
+/// Karn's power and toughness equal the greatest mana value among artifacts
+/// its controller controls, itself included.
+#[test]
+fn karn_legacy_reforged_is_as_big_as_the_greatest_artifact() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Karn, Legacy Reforged", "Ichor Wellspring"]);
+    let karn = s.force_permanent_on_battlefield(0, "Karn, Legacy Reforged");
+    s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    let c = s.game().characteristics(karn);
+    assert_eq!((c.power, c.toughness), (5, 5));
+}

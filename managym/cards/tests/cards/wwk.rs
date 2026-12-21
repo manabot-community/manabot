@@ -1420,3 +1420,21 @@ mod arbor_elf {
         assert!(!tapped(&s, pool));
     }
 }
+
+/// Lodestone Golem taxes nonartifact spells for both players and leaves
+/// artifact spells alone (it is a static cost increase, CR 601.2f).
+#[test]
+fn lodestone_golem_taxes_nonartifact_spells_of_both_players() {
+    for golem_controller in [0, 1] {
+        let mut s = five_color_setup(&["Lodestone Golem", "Lightning Bolt", "Ichor Wellspring"]);
+        s.force_permanent_on_battlefield(golem_controller, "Lodestone Golem");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        let artifact = force_new_card_in_hand(&mut s, 0, "Ichor Wellspring");
+        s.set_player_mana_pool(0, "R");
+        assert!(!castable(&mut s, bolt), "{{R}} plus the Golem's {{1}}");
+        s.set_player_mana_pool(0, "1R");
+        assert!(castable(&mut s, bolt));
+        s.set_player_mana_pool(0, "2");
+        assert!(castable(&mut s, artifact), "artifact spells are untaxed");
+    }
+}

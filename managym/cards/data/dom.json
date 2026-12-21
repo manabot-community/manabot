@@ -690,5 +690,6 @@
     "subtypes": ["Frog", "Spirit"],
     "power": 9,
     "toughness": 3
-  }
+  },
+  {"key": "dom.mox_amber", "scryfall_id": "66024e69-ad60-4c9a-a0ca-da138d33ad80", "name": "Mox Amber", "mana_cost": "{0}", "supertypes": ["Legendary"], "types": ["Artifact"], "activated_abilities": [{"costs": [{"cost": "Object", "what": "This", "how": "Tapped"}], "mana_cost": "{0}", "effects": [{"effect": "AddManaOfType", "of": {"ColorsAmong": {"supertype": "legendary", "any_of": [{"card_type": "Creature"}, {"card_type": "Planeswalker"}]}}}]}], "text_box": "{T}: Add one mana of any color among legendary creatures and planeswalkers you control."}
 ]

@@ -817,5 +817,6 @@
     ],
     "statics": [{"static": "Landwalk", "card_type": "Land", "subtype": "Island"}],
     "text_box": "Islandwalk (This creature can't be blocked as long as defending player controls an Island.)\nWhenever Thada Adel deals combat damage to a player, search that player's library for an artifact card and exile it. Then that player shuffles. Until end of turn, you may play that card."
-  }
+  },
+  {"key": "wwk.lodestone_golem", "scryfall_id": "9bb0ee6a-852a-4f1e-8f03-40b6d505bc82", "name": "Lodestone Golem", "mana_cost": "{4}", "types": ["Artifact", "Creature"], "subtypes": ["Golem"], "power": 5, "toughness": 3, "statics": [{"static": "CostModification", "subject": {"subject": "Spells", "predicate": {"none_of": [{"card_type": "Artifact"}]}, "origin": "Any"}, "who": "AnyPlayer", "change": {"Increase": {"Mana": "{1}"}}}], "text_box": "Nonartifact spells cost {1} more to cast."}
 ]

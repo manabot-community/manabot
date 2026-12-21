@@ -333,5 +333,6 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target nonbasic land."
-  }
+  },
+  {"key": "tmp.altar_of_dementia", "scryfall_id": "4f2da99f-3c53-4980-97d6-2158c765aac0", "name": "Altar of Dementia", "mana_cost": "{2}", "types": ["Artifact"], "activated_abilities": [{"costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}], "mana_cost": "{0}", "effects": [{"effect": "TargetClause", "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}, "effects": [{"effect": "MillCards", "player": {"Target": {"players": "AnyPlayer"}}, "count": {"value": "Property", "of": {"Paid": "Sacrificed"}, "property": "Power"}}]}]}], "text_box": "Sacrifice a creature: Target player mills cards equal to the sacrificed creature's power."}
 ]

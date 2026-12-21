@@ -1089,5 +1089,6 @@
       }
     ],
     "text_box": "Draw a card if an opponent has cast a blue or black spell this turn. Spells you control can't be countered this turn. You and permanents you control gain hexproof from blue and from black until end of turn. (You and they can't be the targets of blue or black spells or abilities your opponents control.)"
-  }
+  },
+  {"key": "m20.mystic_forge", "scryfall_id": "924a24e7-91b8-4ceb-a136-7a765d98c994", "name": "Mystic Forge", "mana_cost": "{4}", "types": ["Artifact"], "statics": ["LookAtLibraryTop", {"static": "PlayPermission", "from": {"scope": "LibraryTop", "owner": "You"}, "who": "You", "terms": {"predicate": {"any_of": [{"card_type": "Artifact"}, {"none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}]}]}}}], "activated_abilities": [{"costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}], "mana_cost": "{0}", "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"}]}], "text_box": "You may look at the top card of your library any time.\nYou may cast artifact spells and colorless spells from the top of your library.\n{T}, Pay 1 life: Exile the top card of your library."}
 ]

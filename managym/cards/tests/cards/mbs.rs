@@ -875,3 +875,15 @@ fn sword_of_feast_and_famine_discards_and_untaps_lands() {
         .iter()
         .all(|&l| !crate::support::inspect::tapped(&s, l)));
 }
+
+/// Ichor Wellspring draws when it enters and when it is put into a graveyard.
+#[test]
+fn ichor_wellspring_draws_on_entering() {
+    use crate::support::{inspect::hand, play::spend_colorless};
+    let mut s = five_color_setup(&["Ichor Wellspring"]);
+    cast(&mut s, "Ichor Wellspring");
+    spend_colorless(&mut s);
+    let before = hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}

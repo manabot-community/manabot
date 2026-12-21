@@ -1171,5 +1171,6 @@
       }
     ],
     "text_box": "As long as this creature has three or more counters on it, it has flying and vigilance.\nTap three untapped artifacts and/or creatures you control: Put a +1/+1 counter on this creature. Scry 1. Activate only as a sorcery."
-  }
+  },
+  {"key": "lci.dusk_rose_reliquary", "scryfall_id": "a5f231ef-4167-4b0a-b54c-a098b2eb2f6f", "name": "Dusk Rose Reliquary", "mana_cost": "{W}", "types": ["Artifact"], "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Artifact", "Creature"]}}}], "statics": [{"Ward": {"Mana": "{2}"}}], "abilities": [{"Triggered": {"condition": {"when": "EntersTheBattlefield", "subject": "This"}, "program": [{"effect": "TargetClause", "requirement": {"spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}, "card_types_any": ["Artifact", "Creature"]}, "min": 1, "max": 1}, "effects": [{"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}]}]}}], "text_box": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nWard {2}\nWhen this artifact enters, exile target artifact or creature an opponent controls until this artifact leaves the battlefield."}
 ]
