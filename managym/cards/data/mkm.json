@@ -141,7 +141,7 @@
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
           "intervening_if": {
             "AllOf": [
-              {"Not": "SourceSolved"},
+              {"Not": {"if": "SourceMatches", "designation": "solved"}},
               {"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 3}
             ]
           },
@@ -155,7 +155,7 @@
         "scope": {
           "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
         },
-        "condition": "SourceSolved",
+        "condition": {"if": "SourceMatches", "designation": "solved"},
         "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
       }
     ],

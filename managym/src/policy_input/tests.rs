@@ -2,6 +2,7 @@
 use super::*;
 use crate::cards::content_pack::accesses_outside_game;
 use crate::state::card::TextSwap;
+use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     agent::{action::Action, observation::Observation},
     cards::{
@@ -5109,7 +5110,13 @@ fn bargain_does_not_promise_a_gift() {
         let Some(StackObject::Spell(spell)) = branch.state.stack_objects.last() else {
             panic!("expected Dark Ritual on stack")
         };
-        assert_eq!(spell.announced_costs.was_bargained(), bargain);
+        assert_eq!(
+            spell
+                .announced_costs
+                .paid_count(AdditionalCostKind::Bargain)
+                > 0,
+            bargain
+        );
         assert_eq!(
             spell.announced_costs.gift_promised(),
             gift.then_some(GiftKind::Treasure)
@@ -12175,7 +12182,11 @@ fn additional_count_squad_is_public_on_spell_and_trigger() {
     step_offer(&mut game, |a| {
         matches!(a, Action::ChooseMode { mode: 2, .. })
     });
-    let paid = program(&(crate::state::ability::EffectValue::TimesSquadPaid, 2u8)).unwrap();
+    let paid = program(&(
+        crate::state::ability::EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad),
+        2u8,
+    ))
+    .unwrap();
     for trigger in [false, true] {
         if trigger {
             for _ in 0..2 {

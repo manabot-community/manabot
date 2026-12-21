@@ -198,6 +198,7 @@ pub enum Modification<N = i32> {
     /// "Except its starting loyalty is N" (CR 306.5b, 707.9b): the copiable
     /// loyalty a copy exception sets. Only `CopyException::SetLoyalty`
     /// projects as this; no layer applies it to a permanent.
+    #[author(runtime)]
     SetLoyalty(N),
     /// Layer 7c: gets +power/+toughness.
     ModifyPt {

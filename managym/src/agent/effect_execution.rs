@@ -10,6 +10,7 @@
 //! the policy or text view.
 
 use crate::state::permission::PlayCost;
+use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use serde::Serialize;
 
@@ -2337,7 +2338,9 @@ impl Game {
         let (_, _, count) = costs.printed().find(|(index, _, _)| *index == slot)?;
         let value = match cost {
             AdditionalCost::Multikicker(_) => EffectValue::TimesKicked,
-            AdditionalCost::Squad(_) => EffectValue::TimesSquadPaid,
+            AdditionalCost::Squad(_) => {
+                EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad)
+            }
             _ => return None,
         };
         Some((value, count))

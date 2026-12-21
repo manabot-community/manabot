@@ -241,3 +241,60 @@ fn variable_kicker_minimum_requires_an_x_cost_without_replicate() {
     spell.printed.additional_costs.clear();
     assert!(spell.validate().unwrap_err().contains("x_min"));
 }
+
+#[test]
+fn block_restriction_preserves_bare_self_wire_and_walk() {
+    use crate::walk::{Visitor, Walk};
+    #[derive(Default)]
+    struct Events(Vec<(&'static str, &'static str)>);
+    impl Visitor for Events {
+        fn field(&mut self, owner: &'static str, field: &'static str, _: &dyn std::any::Any) {
+            self.0.push((owner, field));
+        }
+        fn variant(&mut self, ty: &'static str, variant: &'static str) {
+            self.0.push((ty, variant));
+        }
+    }
+    let bare = r#"{"BlockRestriction": {"CantBlock": {"card_type": "Creature"}}}"#;
+    let scoped = r#"{"BlockRestriction": {"scope": "Attached", "restriction": {"CantBlock": {"card_type": "Creature"}}}}"#;
+    for text in [bare, scoped] {
+        let ability: StaticAbility = read(text);
+        assert_eq!(ability.to_json().to_string(), text);
+        assert_eq!(binary(&ability), ability);
+        let StaticAbility::BlockRestriction(rule) = &ability else {
+            panic!()
+        };
+        let mut actual = Events::default();
+        rule.walk(&mut actual);
+        if text == bare {
+            assert!(rule.scope.is_this());
+            assert_eq!(
+                serde_json::to_vec(rule).unwrap(),
+                serde_json::to_vec(&rule.restriction).unwrap()
+            );
+            let mut expected = Events::default();
+            rule.restriction.walk(&mut expected);
+            assert_eq!(actual.0, expected.0);
+        } else {
+            assert_eq!(
+                serde_json::to_value(rule).unwrap(),
+                serde_json::json!({"scope": "Attached", "restriction": rule.restriction})
+            );
+            assert!(actual.0.contains(&("StaticScope", "Attached")));
+        }
+    }
+}
+
+#[test]
+fn runtime_choices_and_copy_projections_cannot_be_authored() {
+    for text in [
+        r#"{"effect":"EnterRoom","dungeon":"LostMineOfPhandelver","room":0}"#,
+        r#"{"effect":"ChooseRingBearer","what":"This"}"#,
+    ] {
+        assert!(rejects::<Effect>(text).contains("unknown or misshapen Effect variant"));
+    }
+    assert!(
+        rejects::<crate::effect::Modification>(r#"{"SetLoyalty":3}"#)
+            .contains("unknown or misshapen Modification variant")
+    );
+}

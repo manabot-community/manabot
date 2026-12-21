@@ -4215,8 +4215,8 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "StaticScope::is_this")]
         scope: StaticScope,
     },
-    /// A blocking restriction on this creature (CR 509.1b).
-    BlockRestriction(BlockRestriction),
+    /// A blocking restriction on the creatures in scope (CR 509.1b).
+    BlockRestriction(StaticBlockRestriction),
     /// An increase, reduction or alternative applied during announcement.
     CostModification(Arc<CostModification>),
     /// "This spell can't be countered" (CR 101.2): an effect that would
@@ -4401,11 +4401,6 @@ pub enum StaticAbility {
     /// "You can't spend mana to cast this spell" (CR 101.2, 601.2h): only
     /// convoke, delve and other non-mana payments may pay its cost.
     CantSpendManaToCast,
-    /// A blocking restriction imposed on other combatants (CR 509.1b).
-    ScopedBlockRestriction {
-        scope: StaticScope,
-        restriction: Box<BlockRestriction>,
-    },
     /// Toxic N (CR 702.164): combat damage this creature deals to a player
     /// also gives that player N poison counters; a creature's total toxic
     /// value sums every instance (CR 702.164b).
@@ -4628,7 +4623,6 @@ impl StaticAbility {
             | Self::PlayPermission(_)
             | Self::GraveyardCardsHaveScavenge
             | Self::CastSpellsAsThoughFlash { .. }
-            | Self::ScopedBlockRestriction { .. }
             | Self::BlockRestriction(_)
             | Self::CostModification(_)
             | Self::CantBeCountered
@@ -4816,6 +4810,47 @@ impl StaticAbility {
     }
 }
 
+#[derive(managym_state_derive::CatalogBin, Clone, Debug, PartialEq, Eq)]
+pub struct StaticBlockRestriction {
+    pub scope: StaticScope,
+    pub restriction: Box<BlockRestriction>,
+}
+
+impl StaticBlockRestriction {
+    pub fn this(restriction: BlockRestriction) -> Self {
+        Self {
+            scope: StaticScope::This,
+            restriction: Box::new(restriction),
+        }
+    }
+}
+
+// Published self restrictions have no scope or wrapper in digests or tokens.
+impl serde::Serialize for StaticBlockRestriction {
+    fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        if self.scope.is_this() {
+            return self.restriction.serialize(out);
+        }
+        let mut fields = out.serialize_struct("StaticBlockRestriction", 2)?;
+        fields.serialize_field("scope", &self.scope)?;
+        fields.serialize_field("restriction", &self.restriction)?;
+        fields.end()
+    }
+}
+
+impl crate::walk::Walk for StaticBlockRestriction {
+    fn walk(&self, v: &mut dyn crate::walk::Visitor) {
+        v.node(self);
+        if !self.scope.is_this() {
+            v.field("StaticBlockRestriction", "scope", &self.scope);
+            self.scope.walk(v);
+            v.field("StaticBlockRestriction", "restriction", &self.restriction);
+        }
+        self.restriction.walk(v);
+    }
+}
+
 /// Which blocks a creature's blocking restriction forbids (CR 509.1b).
 #[derive(
     managym_state_derive::Authoring,
@@ -4945,7 +4980,7 @@ pub enum AdditionalCost {
     Multikicker(PaymentCost),
     /// Squad (CR 702.157a): an optional cost paid any number of times as the
     /// spell is cast. The card's own enters trigger reads
-    /// `EffectValue::TimesSquadPaid`.
+    /// `EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad)`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Squad(PaymentCost),
     /// Printed casualty (CR 702.153a): an optional sacrifice of a creature

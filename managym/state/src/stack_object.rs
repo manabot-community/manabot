@@ -31,6 +31,56 @@ pub enum AnnouncedPrintedCost {
     Casualty,
 }
 
+/// Printed cost identity independent of the choices made at announcement.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum AdditionalCostKind {
+    Kicker,
+    Optional,
+    Bargain,
+    Gift,
+    FlashSurcharge,
+    Replicate,
+    Entwine,
+    Offspring,
+    Buyback,
+    AnyNumber,
+    Squad,
+    Casualty,
+    CollectEvidence,
+}
+
+impl AnnouncedPrintedCost {
+    pub fn kind(self) -> AdditionalCostKind {
+        match self {
+            Self::Kicker => AdditionalCostKind::Kicker,
+            Self::Optional => AdditionalCostKind::Optional,
+            Self::Bargain => AdditionalCostKind::Bargain,
+            Self::CollectEvidence => AdditionalCostKind::CollectEvidence,
+            Self::Gift(_) => AdditionalCostKind::Gift,
+            Self::FlashSurcharge => AdditionalCostKind::FlashSurcharge,
+            Self::Replicate => AdditionalCostKind::Replicate,
+            Self::Entwine => AdditionalCostKind::Entwine,
+            Self::Offspring => AdditionalCostKind::Offspring,
+            Self::Buyback => AdditionalCostKind::Buyback,
+            Self::AnyNumber => AdditionalCostKind::AnyNumber,
+            Self::Squad => AdditionalCostKind::Squad,
+            Self::Casualty => AdditionalCostKind::Casualty,
+        }
+    }
+}
+
 fn is_one(n: &u8) -> bool {
     *n == 1
 }
@@ -153,14 +203,14 @@ impl AnnouncedCosts {
         self.printed().any(|(i, _, _)| i == slot)
     }
 
-    fn count(&self, kind: AnnouncedPrintedCost) -> u8 {
+    pub fn paid_count(&self, kind: AdditionalCostKind) -> u8 {
         self.printed()
-            .filter(|(_, k, _)| *k == kind)
+            .filter(|(_, k, _)| k.kind() == kind)
             .fold(0u8, |sum, (_, _, n)| sum.saturating_add(n))
     }
 
     pub fn kicker_count(&self) -> u8 {
-        self.count(AnnouncedPrintedCost::Kicker)
+        self.paid_count(AdditionalCostKind::Kicker)
     }
 
     pub fn was_kicked(&self) -> bool {
@@ -168,20 +218,16 @@ impl AnnouncedCosts {
     }
 
     pub fn was_entwined(&self) -> bool {
-        self.count(AnnouncedPrintedCost::Entwine) > 0
+        self.paid_count(AdditionalCostKind::Entwine) > 0
     }
 
     pub fn was_optional_paid(&self) -> bool {
-        self.count(AnnouncedPrintedCost::Optional) > 0
+        self.paid_count(AdditionalCostKind::Optional) > 0
     }
 
     /// CR 701.59c: evidence was collected as the spell was cast.
     pub fn was_evidence_collected(&self) -> bool {
-        self.count(AnnouncedPrintedCost::CollectEvidence) > 0
-    }
-
-    pub fn was_bargained(&self) -> bool {
-        self.count(AnnouncedPrintedCost::Bargain) > 0
+        self.paid_count(AdditionalCostKind::CollectEvidence) > 0
     }
 
     /// In a two-player game the caster promises the gift to their only opponent.
@@ -198,23 +244,11 @@ impl AnnouncedCosts {
     }
 
     pub fn has_flash_surcharge(&self) -> bool {
-        self.count(AnnouncedPrintedCost::FlashSurcharge) > 0
-    }
-
-    pub fn was_offspring_paid(&self) -> bool {
-        self.count(AnnouncedPrintedCost::Offspring) > 0
+        self.paid_count(AdditionalCostKind::FlashSurcharge) > 0
     }
 
     pub fn was_buyback_paid(&self) -> bool {
-        self.count(AnnouncedPrintedCost::Buyback) > 0
-    }
-
-    pub fn any_number_count(&self) -> u8 {
-        self.count(AnnouncedPrintedCost::AnyNumber)
-    }
-
-    pub fn squad_count(&self) -> u8 {
-        self.count(AnnouncedPrintedCost::Squad)
+        self.paid_count(AdditionalCostKind::Buyback) > 0
     }
 
     /// The announced printed casualty slots (CR 702.153a), one per paid cost.
@@ -224,7 +258,7 @@ impl AnnouncedCosts {
     }
 
     pub fn replicate_count(&self) -> u8 {
-        self.count(AnnouncedPrintedCost::Replicate)
+        self.paid_count(AdditionalCostKind::Replicate)
     }
     /// Legacy catalog conditions and observation fields use one bit.
     pub fn has_optional_additional_cost(&self) -> bool {
@@ -972,4 +1006,19 @@ impl ActivatedAbilityOnStack {
             )
         })
     }
+}
+
+#[test]
+fn paid_count_separates_printed_kinds_and_ignores_gift_payload() {
+    let mut costs = AnnouncedCosts::NONE;
+    costs.record_additional(0, &AdditionalCost::Gift(GiftKind::Treasure), 1);
+    costs.record_additional(
+        1,
+        &AdditionalCost::Squad(crate::ability::PaymentCost::Life(1)),
+        3,
+    );
+    assert_eq!(costs.paid_count(AdditionalCostKind::Gift), 1);
+    assert_eq!(costs.gift_promised(), Some(GiftKind::Treasure));
+    assert_eq!(costs.paid_count(AdditionalCostKind::Squad), 3);
+    assert_eq!(costs.paid_count(AdditionalCostKind::Bargain), 0);
 }

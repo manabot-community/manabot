@@ -3,6 +3,7 @@ use super::{
     answer, fact, field, number, program, variant, AnswerLabel, PolicyInputError, Program,
     Projection, TextTerm, TokenKind,
 };
+use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     agent::effect_execution::ManaSpent,
     cards::tokens::public_activation,
@@ -108,7 +109,7 @@ pub(super) fn stack_object_programs(
         }
     }
     if let Some((value, count)) = game.stack_additional_count(item) {
-        if count > 1 || value == EffectValue::TimesSquadPaid {
+        if count > 1 || value == EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad) {
             programs.push(program(&(value, count))?);
         }
     }

@@ -1,4 +1,5 @@
 use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
+use crate::stack_object::AdditionalCostKind;
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -1366,21 +1367,14 @@ pub enum Condition {
     Kicked,
     /// The spell that became this permanent was cast with its offspring cost
     /// paid (CR 702.175a); never `Kicked`.
+    // compatibility: remove in 0.5.0 (additional-cost conditions)
     OffspringPaid,
-    /// The spell that became this permanent was cast with its squad cost
-    /// paid at least once (CR 702.157a).
-    SquadPaid,
     /// The gift was promised as the spell or the spell that became this
     /// permanent was cast (CR 702.174a).
+    // compatibility: remove in 0.5.0 (additional-cost conditions)
     GiftPromised,
-    /// The spell or the spell that became this permanent was bargained: an
-    /// artifact, enchantment, or token was sacrificed as it was cast (CR
-    /// 702.166b). A copy of a bargained spell is bargained (CR 707.10).
-    Bargained,
-    /// Evidence was collected as the spell or the spell that became this
-    /// permanent was cast (CR 701.59c). A copy of such a spell has evidence
-    /// collected (CR 707.10); never `Kicked`.
-    EvidenceCollected,
+    /// The source spell paid the specified printed additional cost at least once.
+    AdditionalCostPaid(AdditionalCostKind),
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -1433,8 +1427,6 @@ pub enum Condition {
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
-    /// The source Case is solved (CR 720.3b).
-    SourceSolved,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// "This Class is level N" exactly (CR 717.2d); a Class with no level
@@ -2032,10 +2024,8 @@ impl Condition {
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
             Self::Kicked
             | Self::OffspringPaid
-            | Self::SquadPaid
             | Self::GiftPromised
-            | Self::Bargained
-            | Self::EvidenceCollected => read == ContextRead::SourceCastPayment,
+            | Self::AdditionalCostPaid(_) => read == ContextRead::SourceCastPayment,
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -2052,9 +2042,12 @@ impl Condition {
             Self::PaidToward(_) | Self::CastWithKeyword(_) => {
                 read == ContextRead::SourceCastPayment
             }
-            Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
+            Self::Monarch { who } => who.reads(read),
+            Self::SourceMatches(predicate) => {
                 read == ContextRead::SourceLki
+                    || (predicate.designation.is_some() && read == ContextRead::SourceRecordedState)
             }
+            Self::SourceTapped | Self::SourceOnBattlefield => read == ContextRead::SourceLki,
             Self::SourceSuspended
             | Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
@@ -2064,7 +2057,6 @@ impl Condition {
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
             | Self::SourceHarnessed
-            | Self::SourceSolved
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -2085,7 +2077,6 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
-            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat { .. }
             | Self::AttackingYou(_)
@@ -2128,16 +2119,13 @@ impl Condition {
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
             Self::Kicked
             | Self::OffspringPaid
-            | Self::SquadPaid
             | Self::GiftPromised
-            | Self::Bargained
-            | Self::EvidenceCollected
+            | Self::AdditionalCostPaid(_)
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
-            | Self::SourceSolved
             | Self::SourceTapped
             | Self::SourceOnBattlefield
             | Self::SourceSuspended
@@ -2151,9 +2139,13 @@ impl Condition {
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
             | Self::PutCounterOnSourceThisTurn { .. }
-            | Self::CastAnotherNamedThisGame { .. }
-            | Self::SourceMatches(_) => Needs::SOURCE,
-            Self::CastAnotherThisTurn(predicate) => {
+            | Self::CastAnotherNamedThisGame { .. } => Needs::SOURCE,
+            // Static monarch checks read the attachment directly from the source.
+            Self::Monarch {
+                who: PlayerSelector::AttachedController,
+            } => Needs::SOURCE,
+            Self::Monarch { who } => who.needs(),
+            Self::SourceMatches(predicate) | Self::CastAnotherThisTurn(predicate) => {
                 Needs::SOURCE.union(Needs::predicate(predicate))
             }
             Self::CastFrom { .. } => Needs::SOURCE,
@@ -2195,7 +2187,6 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
-            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
@@ -3478,9 +3469,6 @@ pub enum EffectValue {
     /// The number of card types the spell being cast shares with cards
     /// exiled with the cost reduction's source (CR 607.2a, 205.2a).
     SharedCardTypesWithExiledWithSource,
-    /// The number of distinct card types among cards still exiled with the
-    /// source's linked ability (CR 607.2a, 205.2a).
-    CardTypesAmongExiledWithSource,
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
@@ -3574,13 +3562,11 @@ pub enum EffectValue {
     AttackedThisTurn(Box<CardPredicate>),
     /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
     TimesKicked,
-    /// Number of times the spell's squad cost was paid (CR 702.157a).
-    TimesSquadPaid,
     /// How many times the resolving `OptionalPayment { repeat }` was paid
     /// (CR 118.12).
     TimesPaid,
-    /// The announced count of the spell’s AnyNumber additional cost (CR 601.2b).
-    TimesAdditionalCostPaid,
+    /// The announced count of the specified printed additional cost (CR 601.2b).
+    TimesAdditionalCostPaid(AdditionalCostKind),
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -6104,6 +6090,7 @@ pub enum Effect {
     /// CR 701.49b-c: put the venture marker on `room` of `dungeon`, then the
     /// room's ability triggers (CR 309.4). Produced by venturing as the option
     /// the player picks.
+    #[author(runtime)]
     EnterRoom {
         dungeon: crate::dungeon::DungeonId,
         room: u8,
@@ -6394,6 +6381,7 @@ pub enum Effect {
     },
     /// CR 701.54. Advance the emblem, then choose a bearer if possible.
     RingTemptsYou,
+    #[author(runtime)]
     ChooseRingBearer {
         what: ObjectSelector,
     },
@@ -10035,13 +10023,11 @@ impl EffectValue {
                 _ => of.reads(read),
             },
             Self::X => read == ContextRead::AnnouncedX,
-            Self::TimesAdditionalCostPaid | Self::TimesKicked | Self::TimesSquadPaid => {
+            Self::TimesAdditionalCostPaid(_) | Self::TimesKicked => {
                 read == ContextRead::SourceCastPayment
             }
             Self::TimesPaid => false,
-            Self::SharedCardTypesWithExiledWithSource | Self::CardTypesAmongExiledWithSource => {
-                read == ContextRead::SourceRecordedState
-            }
+            Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
             Self::StationAmount => read == ContextRead::PaidCost,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 read == ContextRead::SourceCastPayment
@@ -10101,11 +10087,9 @@ impl EffectValue {
                 Needs::FRAME.union(Needs::TRIGGERING)
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
-            Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
             Self::X => Needs::ANNOUNCED_X,
-            Self::TimesAdditionalCostPaid => Needs::ANNOUNCED_COSTS,
+            Self::TimesAdditionalCostPaid(_) => Needs::ANNOUNCED_COSTS,
             Self::TimesKicked
-            | Self::TimesSquadPaid
             | Self::TimesPaid
             | Self::ChosenNumber
             | Self::TargetDivision
@@ -11296,4 +11280,36 @@ fn is_one_attacker(count: &usize) -> bool {
 
 fn is_one_trigger(max: &u8) -> bool {
     *max == 1
+}
+
+#[test]
+fn additional_cost_reads_require_cast_context() {
+    for condition in [
+        Condition::AdditionalCostPaid(AdditionalCostKind::Bargain),
+        Condition::OffspringPaid,
+        Condition::GiftPromised,
+    ] {
+        assert!(condition.reads(ContextRead::SourceCastPayment));
+        assert_eq!(condition.needs(), ValueNeeds::SOURCE);
+    }
+    let count = EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad);
+    assert!(count.reads(ContextRead::SourceCastPayment));
+    assert_eq!(count.needs(), ValueNeeds::ANNOUNCED_COSTS);
+}
+
+#[test]
+fn conditions_propagate_source_context() {
+    let monarch = Condition::Monarch {
+        who: PlayerSelector::AttachedController,
+    };
+    assert!(monarch.reads(ContextRead::SourceAttachment));
+    assert_eq!(monarch.needs(), ValueNeeds::SOURCE);
+
+    let solved = Condition::SourceMatches(CardPredicate {
+        designation: Some(crate::permanent::Designation::Solved),
+        ..Default::default()
+    });
+    assert!(solved.reads(ContextRead::SourceLki));
+    assert!(solved.reads(ContextRead::SourceRecordedState));
+    assert_eq!(solved.needs(), ValueNeeds::SOURCE);
 }

@@ -6,6 +6,7 @@
 use managym::state::card::SourceQuality;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay};
+use managym::state::stack_object::AdditionalCostKind;
 
 use crate::support::game::move_card;
 use crate::support::inspect::{current_object, observed, visible_permanent, zone_of};
@@ -69,9 +70,9 @@ use managym::{
             CardType, DamageRecipient, DamageSource, DamageTransform, EntryScope, GiftKind,
             InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaPaymentAssist,
             ObjectDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
-            SacrificeCost, SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
-            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
-            TriggeredManaAbility, TriggeredManaOutput,
+            SacrificeCost, SetCharacteristics, StaticAbility, StaticBlockRestriction,
+            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
+            StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaRestriction, ManaSpending, SpendPredicate},
         payment::How,
@@ -2279,11 +2280,9 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
-        Condition::Bargained => "Condition::Bargained",
-        Condition::EvidenceCollected => "Condition::EvidenceCollected",
+        Condition::AdditionalCostPaid(_) => "Condition::AdditionalCostPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
         Condition::OffspringPaid => "Condition::OffspringPaid",
-        Condition::SquadPaid => "Condition::SquadPaid",
         Condition::PaidToward(_) => "Condition::PaidToward",
         Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
@@ -2292,7 +2291,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceHarnessed => "Condition::SourceHarnessed",
-        Condition::SourceSolved => "Condition::SourceSolved",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceAttacking => "Condition::SourceAttacking",
@@ -2401,17 +2399,15 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
-        Condition::Bargained,
-        Condition::EvidenceCollected,
+        Condition::AdditionalCostPaid(AdditionalCostKind::Bargain),
+        Condition::AdditionalCostPaid(AdditionalCostKind::CollectEvidence),
         Condition::GiftPromised,
         Condition::OffspringPaid,
-        Condition::SquadPaid,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
         Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,
         Condition::target_matches(CardPredicate::creature()),
         Condition::SourceHarnessed,
-        Condition::SourceSolved,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
@@ -2592,8 +2588,8 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "hob",
             "thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links",
         ),
-        StaticAbility::ScopedBlockRestriction { .. } => witnessed(
-            "StaticAbility::ScopedBlockRestriction",
+        StaticAbility::BlockRestriction(rule) if !rule.scope.is_this() => witnessed(
+            "StaticAbility::BlockRestriction",
             Seen::Actions("block offers omit forbidden pairs"),
             "emblem.the_ring",
             "ltr",
@@ -3179,12 +3175,16 @@ fn static_witnesses() -> Vec<StaticAbility> {
             predicate: CardPredicate::subtype("Elf"),
             scope: StaticScope::This,
         },
-        StaticAbility::ScopedBlockRestriction {
+        StaticAbility::BlockRestriction(StaticBlockRestriction {
             scope: StaticScope::Attached,
-            restriction: Box::new(BlockRestriction::CantBlock(creature())),
-        },
-        StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
-        StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
+            restriction: Box::new(BlockRestriction::CantBeBlockedBy(creature())),
+        }),
+        StaticAbility::BlockRestriction(StaticBlockRestriction::this(BlockRestriction::CantBlock(
+            creature(),
+        ))),
+        StaticAbility::BlockRestriction(StaticBlockRestriction::this(
+            BlockRestriction::CantBeBlockedBy(creature()),
+        )),
         CostModification::reduce(
             CostSubject::spells(CardPredicate::default()),
             EffectValue::Fixed(1),
@@ -4624,7 +4624,7 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         let card = card_definition(row.card);
         let mut names = vec![row.token];
         if let StaticAbility::BlockRestriction(restriction) = &ability {
-            names.push(block_restriction_token(restriction));
+            names.push(block_restriction_token(&restriction.restriction));
         }
         let tokens = tokens_of(&card);
         let mut stripped = card.clone();

@@ -4,6 +4,7 @@
 
 use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
 use crate::state::permission::PlayKeyword;
+use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
@@ -1177,8 +1178,7 @@ impl ReadSet {
                     self.zone(*zone);
                 }
             }
-            EffectValue::SharedCardTypesWithExiledWithSource
-            | EffectValue::CardTypesAmongExiledWithSource => {
+            EffectValue::SharedCardTypesWithExiledWithSource => {
                 self.zone(ZoneType::Exile);
             }
             EffectValue::GraveyardsAtLeast { .. } => {
@@ -1369,10 +1369,8 @@ impl ReadSet {
             | Condition::Monarch { .. }
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
-            | Condition::SquadPaid
             | Condition::GiftPromised
-            | Condition::Bargained
-            | Condition::EvidenceCollected
+            | Condition::AdditionalCostPaid(_)
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
             | Condition::CastFrom { .. }
@@ -1382,7 +1380,6 @@ impl ReadSet {
             | Condition::SourceSuspended
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
-            | Condition::SourceSolved
             | Condition::SourceSaddled { .. }
             | Condition::SourceClassLevel { .. }
             | Condition::SourceClassLevelAtLeast { .. }
@@ -3521,11 +3518,6 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => {
                 Some(self.game().source_spent_to_cast(self.source?.object, value))
             }
-            EffectValue::CardTypesAmongExiledWithSource => {
-                let game = self.game();
-                let linked = game.linked_to_printed(self.source?.object);
-                Some(game.linked_exiled_card_types(linked).types.len() as i32)
-            }
             _ => None,
         }
     }
@@ -4212,15 +4204,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
     fn condition(&self, condition: &Condition, source: NodeSource) -> bool {
         if let Some(entry) = source.permanent.and_then(|id| self.input.entry(id)) {
             let spell = entry.permanent.spell_entry.as_ref();
+            let paid = |kind| spell.is_some_and(|spell| spell.announced_costs.paid_count(kind) > 0);
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
                 Condition::SourceOnBattlefield => return true,
                 Condition::SourceUnprepared => return !entry.prepared,
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);
-                }
-                Condition::SourceSolved => {
-                    return self.input.game().is_solved(source.object);
                 }
                 Condition::CastFrom { zone, owner } => {
                     return spell
@@ -4244,25 +4234,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .and_then(|spell| spell.payment.as_ref())
                         .is_some_and(|paid| paid.paid_toward(*toward))
                 }
-                Condition::GiftPromised => {
-                    return spell
-                        .is_some_and(|spell| spell.announced_costs.gift_promised().is_some())
-                }
-                Condition::EvidenceCollected => {
-                    return spell
-                        .is_some_and(|spell| spell.announced_costs.was_evidence_collected())
-                }
-                Condition::Bargained => {
-                    return spell.is_some_and(|spell| spell.announced_costs.was_bargained())
-                }
+                Condition::GiftPromised => return paid(AdditionalCostKind::Gift),
+                Condition::OffspringPaid => return paid(AdditionalCostKind::Offspring),
+                Condition::AdditionalCostPaid(kind) => return paid(*kind),
                 Condition::CastWithKeyword(keyword) => {
                     return spell.is_some_and(|spell| spell.was_cast_with(*keyword))
-                }
-                Condition::OffspringPaid => {
-                    return spell.is_some_and(|spell| spell.announced_costs.was_offspring_paid())
-                }
-                Condition::SquadPaid => {
-                    return spell.is_some_and(|spell| spell.announced_costs.squad_count() > 0)
                 }
                 Condition::Kicked => {
                     return spell
@@ -5230,7 +5206,6 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::GraveyardCardsHaveScavenge
         | StaticAbility::PlayPermission(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }
-        | StaticAbility::ScopedBlockRestriction { .. }
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::CantBeCountered
