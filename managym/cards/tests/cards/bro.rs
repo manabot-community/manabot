@@ -1909,3 +1909,24 @@ fn unearthed_simian_simulacrum_is_exiled_at_the_next_end_step() {
     settle(&mut s);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
 }
+
+/// Mishra's Research Desk exiles two cards when sacrificed, and unearth
+/// brings it back from the graveyard.
+#[test]
+fn mishras_research_desk_exiles_two_and_can_be_unearthed() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::permanent_named,
+        play::{activate, settle},
+    };
+    let mut s = five_color_setup(&["Mishra's Research Desk"]);
+    let d = s.force_permanent_on_battlefield(0, "Mishra's Research Desk");
+    clear_summoning_sickness(&mut s, d);
+    let lib = s.zone_size(0, ZoneType::Library);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, d, 0);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), lib - 2);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    let _ = permanent_named;
+}

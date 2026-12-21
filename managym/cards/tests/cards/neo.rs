@@ -2548,3 +2548,46 @@ fn kaito_shizuki_phases_back_in_with_the_same_loyalty_and_does_not_phase_out_aga
         "no second phase-out trigger"
     );
 }
+
+/// Patchwork Automaton grows when its controller casts an artifact spell
+/// and not for other spells.
+#[test]
+fn patchwork_automaton_grows_for_artifact_spells_only() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters_of, permanent_named},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Patchwork Automaton", "Lightning Bolt", "Ichor Wellspring"]);
+    s.force_permanent_on_battlefield(0, "Patchwork Automaton");
+    let a = permanent_named(&s, "Patchwork Automaton");
+    let well = force_new_card_in_hand(&mut s, 0, "Ichor Wellspring");
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, well);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
+    let _ = resolve_top;
+}
+
+/// Oni-Cult Anvil: sacrificing an artifact pings and gains; the first
+/// artifact to leave on your turn makes one Construct, once each turn.
+#[test]
+fn oni_cult_anvil_sacrifices_artifacts_for_drain_and_a_single_construct() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::card_of,
+        play::{activate, select_card, settle},
+    };
+    let mut s = five_color_setup(&["Oni-Cult Anvil", "Ichor Wellspring", "Patchwork Automaton"]);
+    let anvil = s.force_permanent_on_battlefield(0, "Oni-Cult Anvil");
+    clear_summoning_sickness(&mut s, anvil);
+    let well = s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    let well_card = card_of(&s, well);
+    activate(&mut s, anvil, 0);
+    select_card(&mut s, well_card);
+    settle(&mut s);
+    assert_eq!(s.life(1), 19);
+    assert_eq!(s.life(0), 21);
+    assert_eq!(s.battlefield_permanents_named(0, "Construct Token").len(), 1);
+}

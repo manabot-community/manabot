@@ -3167,6 +3167,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Meek Attack",
             "Memory Jar",
             "Mimic Vat",
+            "Mishra's Research Desk",
             "Morningtide's Light",
             "Mystifying Maze",
             "Nightblade Brigade",

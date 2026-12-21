@@ -4118,3 +4118,33 @@ fn unidentified_hovership_still_exiles_the_target_after_leaving_first() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
+
+/// Patchwork Beastie can't attack without delirium (CR 508.1c); four card
+/// types among cards in its controller's graveyard lift the restriction.
+#[test]
+fn patchwork_beastie_needs_delirium_to_attack() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard};
+    use managym::agent::action::Action;
+    for (graveyard, can_attack) in [
+        (&["Gray Ogre", "Lightning Bolt", "Ichor Wellspring"][..], false),
+        (&["Gray Ogre", "Lightning Bolt", "Ichor Wellspring", "Mountain"][..], true),
+    ] {
+        let mut s = five_color_setup(&[
+            "Patchwork Beastie",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Ichor Wellspring",
+            "Mountain",
+        ]);
+        let b = s.force_permanent_on_battlefield(0, "Patchwork Beastie");
+        clear_summoning_sickness(&mut s, b);
+        for n in graveyard {
+            plant_in_graveyard(&mut s, 0, n);
+        }
+        s.advance_to_step(managym::flow::turn::StepKind::DeclareAttackers);
+        let offered = s.action_space().actions.iter().any(
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == b),
+        );
+        assert_eq!(offered, can_attack, "graveyard {graveyard:?}");
+    }
+}

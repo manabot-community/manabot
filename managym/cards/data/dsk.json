@@ -1105,6 +1105,65 @@
     "text_box": "Impending 4—{2}{W}{W} (If you cast this spell for its impending cost, it enters with four time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, create two 2/1 white Insect creature tokens with flying."
   },
   {
+    "key": "dsk.patchwork_beastie",
+    "scryfall_id": "895de583-36d2-43fd-927f-8876d4302c73",
+    "name": "Patchwork Beastie",
+    "mana_cost": "{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Beast"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 1}]}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttack",
+        "unless": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        }
+      },
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantBlock",
+        "unless": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        }
+      }
+    ],
+    "text_box": "Delirium — This creature can't attack or block unless there are four or more card types among cards in your graveyard.\nAt the beginning of your upkeep, you may mill a card. (You may put the top card of your library into your graveyard.)"
+  },
+  {
     "key": "dsk.razorkin_needlehead",
     "scryfall_id": "bc73b963-23c0-46d2-853a-34a8b463994e",
     "name": "Razorkin Needlehead",
