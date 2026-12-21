@@ -523,3 +523,21 @@ fn simian_spirit_guide_exiles_from_hand_for_red_without_the_stack() {
     assert!(s.game().state.stack_objects.is_empty());
     assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 1);
 }
+
+/// The mana from Simian Spirit Guide's exile pays for a spell cast right after
+/// it, with no land on the battlefield (CR 605.3b).
+#[test]
+fn simian_spirit_guide_mana_pays_for_a_spell_without_lands() {
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Simian Spirit Guide",
+        "Lightning Bolt",
+    ]);
+    let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    activate_card(&mut s, guide, 0);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+}
