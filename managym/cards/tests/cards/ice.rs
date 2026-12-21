@@ -574,3 +574,26 @@ fn demonic_consultation_offers_only_names_of_real_cards() {
     }));
     assert!(bogus.is_err(), "a nonexistent name is not an option");
 }
+
+/// CR 504.1 / 614.10: Necropotence skips the draw step; paying 1 life exiles
+/// the top card face down and returns it to hand at your next end step.
+#[test]
+fn necropotence_pays_life_for_a_hidden_card_returned_at_end_step() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::activate_named,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Necropotence", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Necropotence");
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    let life = s.life(0);
+    activate_named(&mut s, "Necropotence", 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 1);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+}

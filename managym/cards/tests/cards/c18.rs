@@ -536,3 +536,53 @@ mod retrofitter_foundry {
         assert_eq!(count(&s, "Construct Token"), 1);
     }
 }
+
+/// CR 707.9, 614.12: Estrid's Invocation enters as a copy of an enchantment
+/// you control (no targeting) with the upkeep flicker, which re-enters as a
+/// new object that is again a copy of that enchantment.
+#[test]
+fn estrids_invocation_copies_an_enchantment_and_flickers_each_upkeep() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::permanent_of,
+        play::{cast_card, resolve_top},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Estrid's Invocation", "Dream Halls"]);
+    let halls = s.force_permanent_on_battlefield(0, "Dream Halls");
+    let invocation = force_new_card_in_hand(&mut s, 0, "Estrid's Invocation");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, invocation);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    settle(&mut s);
+    let copy = permanent_of(&s, invocation).expect("entered");
+    assert_eq!(s.game().characteristics(copy).name, "Dream Halls");
+    assert_ne!(copy, halls);
+
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..30 {
+        let space = s.action_space();
+        if space.kind == managym::agent::action::ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(&mut s, 0);
+        } else if crate::support::inspect::has_action(&s, |a| {
+            matches!(a, Action::ChooseTarget { .. })
+        }) {
+            choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        } else if s.game().state.stack_objects.is_empty()
+            && s.game().state.pending_triggers.is_empty()
+            && s.current_step() == StepKind::Upkeep
+            && permanent_of(&s, invocation).is_some_and(|p| p != copy)
+        {
+            break;
+        } else {
+            s.pass_priority();
+        }
+    }
+    let again = permanent_of(&s, invocation).expect("returned");
+    assert_ne!(again, copy, "a new object after the flicker");
+    assert_eq!(s.game().characteristics(again).name, "Dream Halls");
+}

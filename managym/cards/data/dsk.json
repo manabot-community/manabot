@@ -1233,6 +1233,55 @@
     "text_box": "Enchant creature you control\nWhen this Aura enters, exile target nonland permanent an opponent controls until this Aura leaves the battlefield.\nEnchanted creature gets +1/+0 and has lifelink and ward {2}."
   },
   {
+    "key": "dsk.silent_hallcreeper",
+    "scryfall_id": "aac4f0cc-63be-4f08-956e-39839c9735ba",
+    "name": "Silent Hallcreeper",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment", "Creature"],
+    "subtypes": ["Horror"],
+    "power": 1,
+    "toughness": 1,
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlocked"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}],
+                [{"effect": "DrawCards", "count": 1}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature",
+                        "source_relation": "Other"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "BecomeCopy", "what": "This", "of": "Target"}]
+                  }
+                ]
+              ],
+              "unchosen": true
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "This creature can't be blocked.\nWhenever this creature deals combat damage to a player, choose one that hasn't been chosen —\n• Put two +1/+1 counters on this creature.\n• Draw a card.\n• This creature becomes a copy of another target creature you control."
+  },
+  {
     "key": "dsk.split_up",
     "scryfall_id": "1bb9a5b1-48d2-453e-8991-c788bc63e482",
     "name": "Split Up",

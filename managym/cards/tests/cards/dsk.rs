@@ -4118,3 +4118,27 @@ fn unidentified_hovership_still_exiles_the_target_after_leaving_first() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
+
+/// CR 700.2, 509.1b: Silent Hallcreeper can't be blocked and, on combat
+/// damage to a player, offers only the modes it can use (no copy target).
+#[test]
+fn silent_hallcreeper_omits_the_copy_mode_without_another_creature() {
+    use crate::support::inspect::mode_labels;
+    let mut s = five_color_setup(&["Silent Hallcreeper"]);
+    let creeper = s.force_permanent_on_battlefield(0, "Silent Hallcreeper");
+    clear_summoning_sickness(&mut s, creeper);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[creeper]);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(mode_labels(&s).len(), 2, "no other creature to copy yet");
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(
+            &s,
+            creeper,
+            managym::state::permanent::CounterKind::PlusOnePlusOne
+        ),
+        2
+    );
+}
