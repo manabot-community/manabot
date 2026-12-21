@@ -864,3 +864,154 @@ fn dream_halls_discards_a_card_sharing_a_color_with_the_spell() {
     assert_eq!(zone_of(&s, growth), Some(ZoneType::Hand));
     s.assert_life(1, 17);
 }
+
+/// CR 118.9 + CR 202.2: a split card in hand has both halves' colors, but the
+/// half being cast has only its own, so Dream Halls offers Fire (red) for a
+/// red discard and withholds Ice (blue).
+#[test]
+fn dream_halls_reads_the_cast_halfs_colors_for_split_cards() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_profiles, castable},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_unfunded_setup(&["Dream Halls", "Fire // Ice", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    let split = force_new_card_in_hand(&mut s, 0, "Fire // Ice");
+    assert!(
+        !castable(&mut s, split),
+        "a lone card cannot discard itself"
+    );
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    let profiles = cast_profiles(&mut s, split);
+    assert!(profiles.contains(&SpellProfile::SplitLeft), "{profiles:?}");
+    assert!(
+        !profiles.contains(&SpellProfile::SplitRight),
+        "{profiles:?}"
+    );
+    // The split card carries red in hand, so it can pay for the red Shock.
+    assert!(castable(&mut s, shock));
+}
+
+/// CR 118.9 + CR 601.2b: the discard for the Adventure half is paid from the
+/// remaining hand, and the creature half is offered on the same terms.
+#[test]
+fn dream_halls_offers_both_faces_of_an_adventure_card() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_profiles,
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_unfunded_setup(&["Dream Halls", "Lovestruck Beast", "Giant Growth"]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    let beast = force_new_card_in_hand(&mut s, 0, "Lovestruck Beast");
+    force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    let profiles = cast_profiles(&mut s, beast);
+    assert!(profiles.contains(&SpellProfile::Adventure), "{profiles:?}");
+    assert!(profiles.len() >= 2, "{profiles:?}");
+}
+
+/// CR 118.9a + CR 601.2h: Dream Halls' discard and the spell's own discard
+/// additional cost compete for the hand. Thrill of Possibility needs two
+/// cards, one of them red; each slot must be left fillable.
+#[test]
+fn dream_halls_and_a_plain_discard_cost_compete_for_the_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, select_cost_cards},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Dream Halls",
+        "Thrill of Possibility",
+        "Shock",
+        "Giant Growth",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    assert!(
+        !castable(&mut s, thrill),
+        "one red card cannot fill both discard slots"
+    );
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    assert!(castable(&mut s, thrill));
+    cast_card(&mut s, thrill);
+    select_cost_cards(&mut s);
+    assert_eq!(zone_of(&s, shock), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, growth), Some(ZoneType::Graveyard));
+    settle(&mut s);
+}
+
+/// CR 118.9d: Dream Halls replaces only the mana cost, so a cost increase
+/// (Thalia) is still owed.
+#[test]
+fn dream_halls_still_owes_cost_increases() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, castable_with_pool, select_cost_cards},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Dream Halls",
+        "Thalia, Guardian of Thraben",
+        "Lightning Bolt",
+        "Shock",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 0, "Shock");
+    assert!(!castable(&mut s, bolt), "Thalia's {{1}} is still owed");
+    assert!(castable_with_pool(&mut s, "1", bolt));
+    cast_card(&mut s, bolt);
+    select_cost_cards(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Stack));
+}
+
+/// CR 107.3b: an {X} spell cast for Dream Halls' alternative cost has X = 0,
+/// even when no mana could pay its normal cost.
+#[test]
+#[ignore = "cube-staples-34: announcing X before the alternative-cost choice leaves an empty Modal space when only the alternative is payable"]
+fn dream_halls_fixes_x_at_zero_when_only_the_alternative_is_payable() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, castable_with_pool, select_cost_cards},
+    };
+    let mut s = five_color_unfunded_setup(&["Dream Halls", "Subterranean Tremors", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    let tremors = force_new_card_in_hand(&mut s, 0, "Subterranean Tremors");
+    force_new_card_in_hand(&mut s, 0, "Shock");
+    assert!(castable_with_pool(&mut s, "5", tremors));
+    cast_card(&mut s, tremors);
+    select_cost_cards(&mut s);
+    let spell = top_spell(&s);
+    assert_eq!(spell.x, 0);
+    assert_eq!(spell.spent.total(), 0);
+}
+
+/// Two Dream Halls grant the same alternative cost, which is offered once.
+#[test]
+fn two_dream_halls_offer_one_alternative_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::has_action,
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&["Dream Halls", "Lightning Bolt", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    s.force_permanent_on_battlefield(1, "Dream Halls");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 0, "Shock");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(
+        &s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == bolt)
+    ));
+    let offers = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::CastSpell { object, .. } if *object == bolt))
+        .count();
+    assert_eq!(offers, 1);
+}

@@ -1961,6 +1961,25 @@ impl Game {
         parts: impl IntoIterator<Item = impl Borrow<CostComponent>>,
         reserved: Option<ObjectId>,
     ) -> bool {
+        self.nonmana_parts_payable_as(
+            player,
+            source,
+            parts,
+            reserved,
+            Asker::if_present(Some(source)),
+        )
+    }
+
+    /// [`Game::nonmana_parts_payable`] reading "shares a color with" against
+    /// `asker`, which names the face a spell is being cast as (CR 601.2a).
+    pub(crate) fn nonmana_parts_payable_as(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        parts: impl IntoIterator<Item = impl Borrow<CostComponent>>,
+        reserved: Option<ObjectId>,
+        asker: Asker<'_>,
+    ) -> bool {
         let parts: SmallVec<[_; 4]> = parts
             .into_iter()
             .filter(|part| {
@@ -1994,7 +2013,6 @@ impl Game {
                     1,
                 ),
                 CostComponent::DiscardMatching(predicate) => {
-                    let asker = Asker::if_present(Some(source));
                     let cards = self
                         .discard_candidates(player, reserved)
                         .filter(|&card| self.object_matches_predicate(card, predicate, asker))
@@ -2356,7 +2374,11 @@ impl Game {
                     hand.iter()
                         .copied()
                         .filter(|card| {
-                            self.object_matches_predicate(*card, predicate, Asker::if_present(source))
+                            self.object_matches_predicate(
+                                *card,
+                                predicate,
+                                Asker::if_present(source),
+                            )
                         })
                         .collect(),
                 ),
@@ -3170,7 +3192,8 @@ impl Game {
             .chain(payment.receipt.reserved_hand_exiles())
             .collect();
         match &payment.operation {
-            Operation::Spell { object, .. } => {
+            Operation::Spell { object, cast, .. } => {
+                let face = cast.spell(&self.state[*object]);
                 let filter = match payment.owed.first() {
                     Some(CostComponent::DiscardMatching(predicate)) => Some(predicate.as_ref()),
                     _ => None,
@@ -3182,7 +3205,7 @@ impl Game {
                             self.object_matches_predicate(
                                 *candidate,
                                 predicate,
-                                Asker::Source(*object),
+                                Asker::PendingSpell(face),
                             )
                         })
                     })

@@ -2427,7 +2427,14 @@ impl Game {
         probe: SpellPaymentProbe<'_>,
     ) -> Option<ManaCost> {
         let extra = probe.parts();
-        if !self.nonmana_parts_payable(player, object, extra, Some(object)) {
+        let face = cast.spell(&self.state[object]);
+        if !self.nonmana_parts_payable_as(
+            player,
+            object,
+            extra,
+            Some(object),
+            Asker::PendingSpell(face),
+        ) {
             return None;
         }
         let life = extra
@@ -2676,9 +2683,11 @@ impl Game {
             self.discard_candidates(player, Some(object))
                 .filter(|card| {
                     extra.iter().all(|part| match part {
-                        CostComponent::DiscardMatching(predicate) => {
-                            self.object_matches_predicate(*card, predicate, Asker::Source(object))
-                        }
+                        CostComponent::DiscardMatching(predicate) => self.object_matches_predicate(
+                            *card,
+                            predicate,
+                            Asker::PendingSpell(cast.spell(&self.state[object])),
+                        ),
                         _ => true,
                     })
                 })
