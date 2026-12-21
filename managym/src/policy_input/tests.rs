@@ -12710,3 +12710,40 @@ fn room_offers_one_distinct_program_per_locked_door() {
         assert_eq!(distinct.len(), programs.len());
     }
 }
+
+/// CR 601.2i: a name cast twice appears twice, so a second cast of the same
+/// name differs from the first in the policy input.
+#[test]
+fn a_twice_cast_name_repeats_in_the_player_programs() {
+    use crate::{
+        cards::tokens::TokenKind, flow::history_reads::PlayerHistoryFact,
+        state::{ability::HistoryTurn, game_object::PlayerId},
+    };
+    use std::sync::Arc;
+
+    let mut game = priority_fixture(&[]);
+    let seat = PlayerId(0);
+    let island = default_content_pack().definition_id("Island").unwrap();
+    let cast_named = |game: &Game| {
+        let mut programs = Vec::new();
+        runtime_facts::player_programs(
+            game,
+            seat,
+            PlayerHistoryFact::Bent.reader(HistoryTurn::ThisTurn),
+            &mut programs,
+        )
+        .unwrap();
+        let wanted = vec![
+            TextTerm::CastNamed.word(),
+            (TokenKind::DefinitionRef as u16, island.0 as i32),
+        ];
+        programs.iter().filter(|text| **text == wanted).count()
+    };
+    assert_eq!(cast_named(&game), 0);
+    Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
+    assert_eq!(cast_named(&game), 1);
+    Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
+    assert_eq!(cast_named(&game), 2);
+    Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
+    assert_eq!(cast_named(&game), 2, "the count saturates at two");
+}
