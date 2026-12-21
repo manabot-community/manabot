@@ -3392,7 +3392,7 @@ impl Game {
                         .first()
                         .map_or(true, |cast| Some(cast.object) == source)
             }
-            Condition::CastAnotherNamedThisGame { name } => {
+            Condition::CastAnotherNamedThisGame { named: name } => {
                 let casts = &self.state.turn.casts;
                 let own = source.is_some_and(|source| {
                     casts.this_turn[controller.0].iter().any(|cast| {

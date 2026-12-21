@@ -317,6 +317,7 @@ coverage!(PLAYER, PlayerData {
     extra_turns => Term(TextTerm::ExtraTurn),
     extra_turns_begun => Term(TextTerm::ExtraTurnsBegun),
     cast_in_earlier_turn => Term(TextTerm::CastInEarlierTurn),
+    names_cast => Term(TextTerm::CastNamed),
     additional_combats => Term(TextTerm::AdditionalCombat),
     additional_upkeep_steps => Term(TextTerm::AdditionalUpkeepSteps),
     additional_end_steps => Term(TextTerm::AdditionalEndSteps),

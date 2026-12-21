@@ -1022,6 +1022,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub cast_in_earlier_turn: bool,
     #[pyo3(get, set)]
+    pub names_cast: Vec<String>,
+    #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
     pub additional_upkeep_steps: u32,
@@ -1319,6 +1321,7 @@ impl From<PlayerData> for PyPlayer {
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
             cast_in_earlier_turn: value.cast_in_earlier_turn,
+            names_cast: value.names_cast,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
@@ -1380,6 +1383,7 @@ impl From<PyPlayer> for PlayerData {
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
             cast_in_earlier_turn: value.cast_in_earlier_turn,
+            names_cast: value.names_cast,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,

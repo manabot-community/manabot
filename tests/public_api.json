@@ -3120,6 +3120,9 @@
           "monarch": {
             "kind": "attribute"
           },
+          "names_cast": {
+            "kind": "attribute"
+          },
           "no_maximum_hand_size": {
             "kind": "attribute"
           },

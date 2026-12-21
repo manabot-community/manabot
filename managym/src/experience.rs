@@ -796,6 +796,9 @@ pub struct LegacyPlayerView {
     /// Whether this player has cast a spell in an earlier turn of the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cast_in_earlier_turn: bool,
+    /// Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names_cast: Vec<String>,
     /// Additional combat phases still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,

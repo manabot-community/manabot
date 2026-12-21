@@ -20,7 +20,7 @@
         "condition": {
           "AllOf": [
             {"if": "CastFrom", "zone": "Hand", "owner": "You"},
-            {"if": "CastAnotherNamedThisGame", "name": "Approach of the Second Sun"}
+            {"if": "CastAnotherNamedThisGame", "named": "Approach of the Second Sun"}
           ]
         },
         "then": ["WinGame"],

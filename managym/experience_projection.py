@@ -597,6 +597,7 @@ def _serialize_player(
             else {}
         ),
         **({"cast_in_earlier_turn": True} if player.cast_in_earlier_turn else {}),
+        **({"names_cast": list(player.names_cast)} if player.names_cast else {}),
         **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats

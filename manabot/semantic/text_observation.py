@@ -1380,6 +1380,10 @@ class _Renderer:
                 )
             if player.cast_in_earlier_turn:
                 lines.append("Has cast a spell in an earlier turn of this game.")
+            if player.names_cast:
+                lines.append(
+                    "Has cast this game: " + ", ".join(player.names_cast) + "."
+                )
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "

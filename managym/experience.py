@@ -785,6 +785,7 @@ class LegacyPlayerView(ProtocolModel):
     cast_in_earlier_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    names_cast: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_upkeep_steps: UInt32 = Field(
         default=0, exclude_if=lambda value: not value

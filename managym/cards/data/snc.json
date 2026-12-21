@@ -249,7 +249,7 @@
     "additional_costs": [
       {
         "Casualty": {
-          "cost": {"cost": "Sacrifice", "predicate": {"card_type": "Creature", "min_power": 1}}
+          "cost": {"cost": "Sacrifice", "predicate": {"min_power": 1, "card_type": "Creature"}}
         }
       }
     ],

@@ -1494,7 +1494,10 @@ mod repulsive_mutation {
     /// the spell's controller may still decline, and then it is countered.
     #[test]
     fn a_zero_payment_may_still_be_declined() {
-        use crate::support::{game::move_card, inspect::{card_of, top_spell}};
+        use crate::support::{
+            game::move_card,
+            inspect::{card_of, top_spell},
+        };
         use managym::{
             agent::action::{ActionSpaceKind, ActionType},
             state::{game_object::PlayerId, zone::ZoneType},

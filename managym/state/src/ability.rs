@@ -1328,7 +1328,7 @@ pub enum Condition {
     /// a spell with that name other than the resolving one, cast by the
     /// controller in any turn. A copy was never cast (CR 707.10).
     CastAnotherNamedThisGame {
-        name: Box<str>,
+        named: Box<str>,
     },
     /// "if you've done all four this turn": waterbent, earthbent, firebent
     /// and airbent.

@@ -2183,7 +2183,10 @@ mod aether_gust {
             .game()
             .state
             .zones
-            .zone_objects(ZoneType::Graveyard, managym::state::game_object::PlayerId(0))
+            .zone_objects(
+                ZoneType::Graveyard,
+                managym::state::game_object::PlayerId(0)
+            )
             .iter()
             .any(|o| s.game().state[*o].name == "Lightning Bolt"));
     }

@@ -2637,6 +2637,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "extra_turns": "extra turn",
         "extra_turns_begun": "Has begun N extra turn(s)",
         "cast_in_earlier_turn": "Has cast a spell in an earlier turn",
+        "names_cast": "Has cast this game",
         "additional_combats": "additional combat phase",
         "additional_upkeep_steps": "additional upkeep step",
         "additional_end_steps": "additional end step",
@@ -2881,6 +2882,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "completed_dungeons": 0b101,
         "extra_turns": 1,
         "extra_turns_begun": 2,
+        "names_cast": ["Approach of the Second Sun", "Approach of the Second Sun"],
         "cast_in_earlier_turn": True,
         "spells_cast": 2,
         "turn_history": {

@@ -2593,11 +2593,7 @@ mod witherbloom_command {
     /// just milled.
     #[test]
     fn returns_a_land_it_just_milled() {
-        use crate::support::{
-            game::pin_library_top,
-            inspect::zone_of,
-            play::select_card,
-        };
+        use crate::support::{game::pin_library_top, inspect::zone_of, play::select_card};
         use managym::state::{game_object::Target, zone::ZoneType};
         let mut s = five_color_setup(&["Witherbloom Command", "Forest"]);
         let milled = pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);

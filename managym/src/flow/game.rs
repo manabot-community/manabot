@@ -2624,13 +2624,14 @@ impl TrackedState {
             PlayerHistoryFact::SpellsCast,
             HistoryTurn::ThisTurn,
         ));
-        let name = (cast.profile != crate::state::card::SpellProfile::FaceDown).then(|| {
-            let (definition, printing) = self.state.source_base(cast.object);
-            crate::cards::content_pack::default_content_pack()
-                .recorded_spell(definition, printing, cast.profile)
-                .name
-                .clone()
-        });
+        let name = (cast.profile != crate::state::card::SpellProfile::FaceDown)
+            .then(|| {
+                let (definition, printing) = self.state.source_base(cast.object);
+                let pack = crate::cards::content_pack::default_content_pack();
+                let name = &pack.recorded_spell(definition, printing, cast.profile).name;
+                pack.watches_cast_name(name).then(|| name.clone())
+            })
+            .flatten();
         let casts = self.state.turn.casts_mut();
         casts.this_turn[player.0].push(cast);
         if let Some(name) = name {

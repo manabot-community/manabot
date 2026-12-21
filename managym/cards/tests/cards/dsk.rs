@@ -3380,7 +3380,8 @@ fn valgavoths_onslaught_manifests_one_at_a_time_so_enter_triggers_fire_twice() {
         game::force_new_card_in_hand,
         play::{cast_card, choose_mode, select_card},
     };
-    let mut s = five_color_unfunded_setup(&["Valgavoth's Onslaught", "Impact Tremors", "Gray Ogre"]);
+    let mut s =
+        five_color_unfunded_setup(&["Valgavoth's Onslaught", "Impact Tremors", "Gray Ogre"]);
     s.force_permanent_on_battlefield(0, "Impact Tremors");
     let spell = force_new_card_in_hand(&mut s, 0, "Valgavoth's Onslaught");
     let cards = pin_top(

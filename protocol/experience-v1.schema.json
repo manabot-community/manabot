@@ -1845,6 +1845,13 @@
           "description": "The monarch designation (CR 726.1).",
           "type": "boolean"
         },
+        "names_cast": {
+          "description": "Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "no_maximum_hand_size": {
           "type": "boolean"
         },

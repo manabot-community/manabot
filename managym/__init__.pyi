@@ -950,6 +950,8 @@ class Player:
     extra_turns_begun: int
     # Whether this player has cast a spell in an earlier turn of the game.
     cast_in_earlier_turn: bool
+    # Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).
+    names_cast: list[str]
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
     # Additional upkeep steps still to come this turn (active player only).

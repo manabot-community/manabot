@@ -728,6 +728,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         this_turn: _,
         unidentified: _,
         cast_in_earlier_turn: _,
+        names_cast: _,
         previous,
     } = casts.as_ref();
     if let Some(previous) = previous.as_deref() {
@@ -834,6 +835,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         ("extra_turns_begun", Seen::Via("player history")),
         ("casts.cast_in_earlier_turn", Seen::Via("player history")),
+        ("casts.names_cast", Seen::Via("player history")),
         (
             "skipped_turn_actions", Seen::Via("Public continuation frames, Academy schedule and PolicyInput source programs in skip order"),
         ),
@@ -1088,6 +1090,7 @@ effect_variants! {
     RemoveAllCounters,
     GainLife,
     Repeat,
+    Sequence,
     OnNthResolutionThisTurn,
     Scry,
     ManifestDread,
@@ -1427,6 +1430,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: value(),
             effect: Box::new(Effect::CopyTriggeringObject),
         },
+        Effect::Sequence { effects: draw() },
         Effect::RepeatWhile {
             effects: draw(),
             condition: Box::new(Condition::Moved),
@@ -2365,7 +2369,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::FirstSpellOfGame,
         Condition::CastAnotherNamedThisGame {
-            name: "Approach of the Second Sun".into(),
+            named: "Approach of the Second Sun".into(),
         },
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),

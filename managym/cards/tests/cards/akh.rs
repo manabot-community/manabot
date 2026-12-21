@@ -1135,7 +1135,11 @@ mod approach_of_the_second_sun {
         let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
         cast_and_counter_approach(&mut s);
         assert_eq!(
-            s.game().state.turn.casts.times_cast_named(PlayerId(0), APPROACH),
+            s.game()
+                .state
+                .turn
+                .casts
+                .times_cast_named(PlayerId(0), APPROACH),
             1
         );
         s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
@@ -1155,7 +1159,11 @@ mod approach_of_the_second_sun {
         resolve_top(&mut s);
         cast_and_counter_approach(&mut s);
         assert_eq!(
-            s.game().state.turn.casts.times_cast_named(PlayerId(0), APPROACH),
+            s.game()
+                .state
+                .turn
+                .casts
+                .times_cast_named(PlayerId(0), APPROACH),
             2
         );
         assert!(s.game().winner_index().is_none());
@@ -1200,7 +1208,11 @@ mod approach_of_the_second_sun {
         resolve_top(&mut s);
         assert_ne!(crate::support::inspect::top_spell(&s).object, original);
         assert_eq!(
-            s.game().state.turn.casts.times_cast_named(PlayerId(0), APPROACH),
+            s.game()
+                .state
+                .turn
+                .casts
+                .times_cast_named(PlayerId(0), APPROACH),
             1,
             "only the original was cast"
         );
