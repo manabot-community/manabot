@@ -1177,7 +1177,12 @@
         "scope": "This",
         "condition": {
           "if": "Compare",
-          "left": "CardTypesAmongExiledWithSource",
+          "left": {
+            "value": "Property",
+            "of": "ExiledWithSource",
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
           "op": "Ge",
           "right": 4
         },
@@ -1753,7 +1758,7 @@
                 "value": "Arithmetic",
                 "op": "Mul",
                 "left": 1,
-                "right": "TimesAdditionalCostPaid"
+                "right": {"TimesAdditionalCostPaid": "AnyNumber"}
               }
             }
           }

@@ -477,6 +477,33 @@ macro_rules! integers {
 
 integers!(u8, u16, u32, u64, usize, i8, i16, i32, i64);
 
+impl Authoring for crate::card::StaticBlockRestriction {
+    fn to_json(&self) -> Json {
+        if self.scope.is_this() {
+            return self.restriction.to_json();
+        }
+        Json::Object(vec![
+            ("scope".into(), self.scope.to_json()),
+            ("restriction".into(), self.restriction.to_json()),
+        ])
+    }
+
+    fn from_json(value: Json, at: &mut Path) -> Result<Self, AuthoringError> {
+        if matches!(&value, Json::Object(entries) if entries.iter().any(|(key, _)| key == "scope"))
+        {
+            let mut fields = Fields::new(value, at)?;
+            let rule = Self {
+                scope: fields.take("scope", at)?,
+                restriction: fields.take("restriction", at)?,
+            };
+            fields.finish(at)?;
+            Ok(rule)
+        } else {
+            crate::card::BlockRestriction::from_json(value, at).map(Self::this)
+        }
+    }
+}
+
 impl Authoring for crate::ability::TargetChooser {
     const MERGES: bool = true;
     const KEYS: Keys = Keys {

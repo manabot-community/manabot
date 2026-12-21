@@ -832,7 +832,7 @@
                 "value": "Arithmetic",
                 "op": "Mul",
                 "left": 2,
-                "right": "TimesAdditionalCostPaid"
+                "right": {"TimesAdditionalCostPaid": "AnyNumber"}
               }
             }
           }
@@ -871,7 +871,7 @@
                 "value": "Arithmetic",
                 "op": "Mul",
                 "left": 2,
-                "right": "TimesAdditionalCostPaid"
+                "right": {"TimesAdditionalCostPaid": "AnyNumber"}
               }
             }
           }

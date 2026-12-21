@@ -77,7 +77,7 @@
       },
       {
         "effect": "If",
-        "condition": "Bargained",
+        "condition": {"AdditionalCostPaid": "Bargain"},
         "then": [
           {
             "effect": "ApplyContinuous",
@@ -164,7 +164,7 @@
           "ShuffleLibrary",
           {
             "effect": "If",
-            "condition": "Bargained",
+            "condition": {"AdditionalCostPaid": "Bargain"},
             "then": [
               {
                 "effect": "MayCast",
@@ -2103,7 +2103,7 @@
     "spell_effects": [
       {
         "effect": "If",
-        "condition": "Bargained",
+        "condition": {"AdditionalCostPaid": "Bargain"},
         "then": [
           {
             "effect": "DealDamage",

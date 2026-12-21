@@ -8,6 +8,7 @@
 //! form the policy's program vocabulary.
 
 use crate::state::card::{NameFilter, TextSwap};
+use crate::state::stack_object::AdditionalCostKind;
 use std::{
     collections::{BTreeSet, HashSet},
     sync::LazyLock,
@@ -1251,7 +1252,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
     );
     register_rules(out, &EffectValue::CounteredThisWay);
-    register_rules(out, &EffectValue::TimesAdditionalCostPaid);
+    register_rules(
+        out,
+        &EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber),
+    );
     register_rules(out, &crate::state::ability::SpellTargetFilter::Single);
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(

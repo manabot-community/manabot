@@ -22,7 +22,7 @@ use managym::{
             Ability, DamageKind, DamageRecipientFilter, Effect, EffectValue, ObjectSelector, Per,
             TriggerCondition, TriggerSubject,
         },
-        card::{BlockRestriction, CardType, Restriction, StaticAbility},
+        card::{BlockRestriction, CardType, Restriction, StaticAbility, StaticBlockRestriction},
         effect::Modification,
         game_object::PlayerId,
         permanent::CounterKind,
@@ -512,11 +512,11 @@ fn block_restriction_respects_effective_power() {
     s.game_mut().state[attacker_card]
         .statics
         .push(StaticAbility::BlockRestriction(
-            BlockRestriction::CantBeBlockedBy(CardPredicate {
+            StaticBlockRestriction::this(BlockRestriction::CantBeBlockedBy(CardPredicate {
                 card_type: Some(CardType::Creature),
                 max_power: Some(2),
                 ..Default::default()
-            }),
+            })),
         ));
 
     let weak = s.force_permanent_on_battlefield(1, "Gray Ogre");
