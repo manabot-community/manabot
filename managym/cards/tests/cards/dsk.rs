@@ -3813,7 +3813,8 @@ mod optimistic_scavenger {
     use super::*;
     use crate::support::{
         cards::resolve_genesis_wave_into,
-        play::{cast_profile, enter_and_settle},
+        inspect::{library_card, now},
+        play::{cast_profile, enter_and_settle, move_and_settle},
     };
     use managym::state::{card::SpellProfile, permanent::RoomDoor};
 
@@ -3895,8 +3896,19 @@ mod optimistic_scavenger {
     fn simultaneous_enchantments_trigger_for_each() {
         let mut s = five_color_unfunded_setup(&DECK);
         s.set_player_mana_pool(0, "8GGG");
-        let id = scavenger(&mut s);
-        resolve_genesis_wave_into(&mut s, &[ANNEX, ANNEX], 8);
+        let top = resolve_genesis_wave_into(&mut s, &["Optimistic Scavenger", ANNEX, ANNEX], 8);
+        let id = s.game().state.permanent_of(now(&s, top[0])).unwrap();
         assert_eq!(plus(&s, id), 2);
+    }
+
+    /// "Under your control": an enchantment entering under the opponent's
+    /// control does not trigger it.
+    #[test]
+    fn an_opponents_enchantment_entering_does_not_count() {
+        let mut s = five_color_setup(&DECK);
+        let id = scavenger(&mut s);
+        let arena = library_card(&s, 1, "Phyrexian Arena");
+        move_and_settle(&mut s, arena, ZoneType::Battlefield);
+        assert_eq!(plus(&s, id), 0);
     }
 }
