@@ -165,10 +165,13 @@ STAGE1B_ARMS: tuple[Stage1BArm, ...] = (
     "s1-guild-bg",
     "s1-guild-gu",
 )
-STAGE2_ARMS: tuple[Stage2Arm, ...] = (
+STAGE2_GENERALIST_ARMS: tuple[Stage2Arm, ...] = (
     "s2-generalist-control",
     "s2-generalist-self-pool",
     "s2-generalist-league",
+)
+STAGE2_ARMS: tuple[Stage2Arm, ...] = (
+    *STAGE2_GENERALIST_ARMS,
     "s2-specialist-coev",
 )
 ALL_ARMS: tuple[Arm, ...] = (*STAGE1_ARMS, *STAGE1R_ARMS, *STAGE1B_ARMS, *STAGE2_ARMS)
@@ -254,10 +257,10 @@ STAGE1_DECAY_START = 550 * DECISIONS_PER_UPDATE
 STAGE1_DECAY_LEN = 250 * DECISIONS_PER_UPDATE
 STAGE1_PULSE_WINDOW = 250 * DECISIONS_PER_UPDATE
 
-# Stage 2 horizons (1,200u league/self-pool vs 1,600u control for equal-dec + equal-time;
-# 600u/specialist co-evolution = 29.5M total transitions across 3 specialists).
-STAGE2_LEAGUE_UPDATES = 1200
-STAGE2_CONTROL_UPDATES = 1600
+# Stage 2 horizons (600u 1-seat league/self-pool vs 1,200u 2-seat control for equal-dec u600
+# + equal-wall-time u1200 within the remaining $6.64 budget; 600u/specialist co-evolution).
+STAGE2_LEAGUE_UPDATES = 600
+STAGE2_CONTROL_UPDATES = 1200
 STAGE2_COEV_UPDATES = 600
 STAGE2_CHECKPOINT_EVERY = 300
 STAGE2_COEV_CHECKPOINT_EVERY = 200
@@ -267,7 +270,8 @@ COLAB_LEASE_HOURS = 11.9
 TRAIN_RESOURCES = Resources(vram_gb=18, ram_gb=12, vcpus=2)
 COEV_RESOURCES = Resources(vram_gb=20, ram_gb=14, vcpus=2)
 STAGE1_MAX_USD = Decimal("3.00")
-STAGE2_MAX_USD = Decimal("3.75")
+STAGE2_MAX_USD = Decimal("2.10")
+STAGE2_CONTROL_MAX_USD = Decimal("2.00")
 TRAIN_MAX_ATTEMPTS = 12
 
 # Held-out 9-set deals (local M4 Max MLX bf16, $0 rental).
@@ -499,11 +503,11 @@ def _build_9set_settings(
         decay_start = 400 * DECISIONS_PER_UPDATE
         decay_len = 200 * DECISIONS_PER_UPDATE
     elif config.arm == "s2-generalist-control":
-        decay_start = 1000 * DECISIONS_PER_UPDATE
-        decay_len = 600 * DECISIONS_PER_UPDATE
-    else:
         decay_start = 800 * DECISIONS_PER_UPDATE
         decay_len = 400 * DECISIONS_PER_UPDATE
+    else:
+        decay_start = 400 * DECISIONS_PER_UPDATE
+        decay_len = 200 * DECISIONS_PER_UPDATE
 
     if config.arm in STAGE1R_ARMS:
         # Full schedule reset: parent peak_lr=1e-4 + fresh tau power-law decay over the 800u horizon.
@@ -645,7 +649,7 @@ def train(config: Config) -> None:
                 ),
                 pfsp_power=2.0,
                 uniform_floor=0.20,
-                lag_every=1 if config.fixture else 200,
+                lag_every=1 if config.fixture else 150,
                 max_lagged=2 if config.fixture else 3,
                 lag_deck_profile=PROFILE_NATURAL,
             )
@@ -691,7 +695,7 @@ def train(config: Config) -> None:
                 ),
                 pfsp_power=2.0,
                 uniform_floor=0.20,
-                lag_every=1 if config.fixture else 200,
+                lag_every=1 if config.fixture else 150,
                 max_lagged=2 if config.fixture else 3,
                 lag_deck_profile=PROFILE_NATURAL,
             )
@@ -739,11 +743,11 @@ def _env_vars(threads: int, *, fixture: bool) -> tuple[Variable, ...]:
     )
 
 
-def _selected_stage() -> Literal["stage1", "stage1r", "stage1b", "stage2", "all"]:
+def _selected_stage() -> Literal["stage1", "stage1r", "stage1b", "stage2a", "stage2", "all"]:
     raw = os.environ.get("MANABOT_LEAGUE_STAGE", "stage1").strip().lower()
-    if raw not in ("stage1", "stage1r", "stage1b", "stage2", "all"):
+    if raw not in ("stage1", "stage1r", "stage1b", "stage2a", "stage2", "all"):
         raise ValueError(
-            "MANABOT_LEAGUE_STAGE must be 'stage1', 'stage1r', 'stage1b', 'stage2', or 'all', "
+            "MANABOT_LEAGUE_STAGE must be 'stage1', 'stage1r', 'stage1b', 'stage2a', 'stage2', or 'all', "
             f"got {raw!r}"
         )
     return raw  # type: ignore[return-value]
@@ -765,6 +769,8 @@ def training_jobs(
         arms = STAGE1R_ARMS
     elif stage == "stage1b":
         arms = STAGE1B_ARMS
+    elif stage == "stage2a":
+        arms = STAGE2_GENERALIST_ARMS
     elif stage == "stage2":
         arms = STAGE2_ARMS
     else:
@@ -805,7 +811,11 @@ def training_jobs(
             else (
                 STAGE1_MAX_USD
                 if (arm in STAGE1_ARMS or arm in STAGE1R_ARMS or arm in STAGE1B_ARMS)
-                else STAGE2_MAX_USD
+                else (
+                    STAGE2_CONTROL_MAX_USD
+                    if arm == "s2-generalist-control"
+                    else STAGE2_MAX_USD
+                )
             )
         )
         resources = COEV_RESOURCES if arm == "s2-specialist-coev" else TRAIN_RESOURCES
@@ -1250,33 +1260,60 @@ def eval_jobs(state: ExperimentState) -> list[EvalJob]:
                             tags=(f"{prefix}-s2-h2h-eq-dec",),
                         )
                     )
-            # Equal-wall-time H2H: s2-generalist-league@u1200 vs s2-generalist-control@u1600.
-            league_end = checkpoints.get(
-                ("s2-generalist-league", "policy", seed, STAGE2_LEAGUE_UPDATES)
-            )
+            # Equal-wall-time H2H: s2-generalist-league & self-pool @u600 vs s2-generalist-control @u1200.
             ctrl_wall = checkpoints.get(
                 ("s2-generalist-control", "policy", seed, STAGE2_CONTROL_UPDATES)
             )
-            if league_end is not None and ctrl_wall is not None:
-                name = (
-                    f"{prefix}-s2-h2h-eqtime-64-league-u{STAGE2_LEAGUE_UPDATES}"
-                    f"-vs-control-u{STAGE2_CONTROL_UPDATES}-{seed}"
-                )
-                if name not in completed:
-                    job_a, ckpt_a = league_end
-                    _, ckpt_b = ctrl_wall
-                    jobs.append(
-                        _eval_job(
-                            name,
-                            population,
-                            environment,
-                            ckpt_a,
-                            ENDPOINT_DEALS,
-                            checkpoint_player(ckpt_b.ref),
-                            line_count[job_a, "policy"],
-                            tags=(f"{prefix}-s2-h2h-eq-time",),
-                        )
+            if ctrl_wall is not None:
+                _, ckpt_b = ctrl_wall
+                for s2_arm, short_label in (
+                    ("s2-generalist-league", "league"),
+                    ("s2-generalist-self-pool", "self-pool"),
+                ):
+                    arm_end = checkpoints.get((s2_arm, "policy", seed, STAGE2_LEAGUE_UPDATES))
+                    if arm_end is None:
+                        continue
+                    name = (
+                        f"{prefix}-s2-h2h-eqtime-64-{short_label}-u{STAGE2_LEAGUE_UPDATES}"
+                        f"-vs-control-u{STAGE2_CONTROL_UPDATES}-{seed}"
                     )
+                    if name not in completed:
+                        job_a, ckpt_a = arm_end
+                        jobs.append(
+                            _eval_job(
+                                name,
+                                population,
+                                environment,
+                                ckpt_a,
+                                ENDPOINT_DEALS,
+                                checkpoint_player(ckpt_b.ref),
+                                line_count[job_a, "policy"],
+                                tags=(f"{prefix}-s2-h2h-eq-time",),
+                            )
+                        )
+            # Also evaluate every Stage 2 endpoint vs u0 warm anchor (64 deals/set).
+            if u0_anchor is not None:
+                _, u0_ckpt = u0_anchor
+                for s2_arm in STAGE2_GENERALIST_ARMS:
+                    end_u, _ = _arm_updates_and_stride(s2_arm)
+                    end = checkpoints.get((s2_arm, "policy", seed, end_u))
+                    if end is None:
+                        continue
+                    name = f"{prefix}-s2-vs-u0-64-{s2_arm}-{seed}-u{end_u}"
+                    if name not in completed:
+                        job_a, ckpt_a = end
+                        jobs.append(
+                            _eval_job(
+                                name,
+                                population,
+                                environment,
+                                ckpt_a,
+                                ENDPOINT_DEALS,
+                                checkpoint_player(u0_ckpt.ref),
+                                line_count[job_a, "policy"],
+                                tags=(f"{prefix}-s2-vs-u0",),
+                            )
+                        )
             # Co-evolution specialists @u600 vs Stage 1 specialists @u800 & s2-control@u1200.
             s2_ctrl_1200 = checkpoints.get(
                 ("s2-generalist-control", "policy", seed, STAGE2_LEAGUE_UPDATES)
