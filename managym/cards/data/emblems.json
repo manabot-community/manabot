@@ -464,14 +464,15 @@
         "modifications": ["Legendary"]
       },
       {
-        "static": "ScopedBlockRestriction",
-        "scope": {
-          "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"designation": "ring_bearer"}
-          }
-        },
-        "restriction": {"CantBeBlockedBy": {"source_relation": "PowerGreaterThanSource"}}
+        "BlockRestriction": {
+          "scope": {
+            "Matching": {
+              "whose": {"controlled_by": "You"},
+              "predicate": {"designation": "ring_bearer"}
+            }
+          },
+          "restriction": {"CantBeBlockedBy": {"source_relation": "PowerGreaterThanSource"}}
+        }
       }
     ],
     "text_box": "Your Ring-bearer is legendary and can't be blocked by creatures with greater power.\nWhenever your Ring-bearer attacks, draw a card, then discard a card.\nWhenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat.\nWhenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life."

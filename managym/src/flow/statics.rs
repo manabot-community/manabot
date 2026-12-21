@@ -1107,12 +1107,12 @@ impl Game {
                                          slot: usize| {
                 let permissions = &mut play_rules[controller.0];
                 match ability {
-                    StaticAbility::ScopedBlockRestriction { scope, restriction } => {
+                    StaticAbility::BlockRestriction(rule) if !rule.scope.is_this() => {
                         scoped_block_restrictions.push(ScopedBlockRestriction {
                             source: object_id,
                             controller,
-                            scope: scope.clone(),
-                            restriction: restriction.as_ref().clone(),
+                            scope: rule.scope.clone(),
+                            restriction: rule.restriction.as_ref().clone(),
                         });
                     }
                     StaticAbility::PlayerHas {

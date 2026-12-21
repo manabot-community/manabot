@@ -70,9 +70,9 @@ use managym::{
             CardType, DamageRecipient, DamageSource, DamageTransform, EntryScope, GiftKind,
             InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaPaymentAssist,
             ObjectDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
-            SacrificeCost, SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
-            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
-            TriggeredManaAbility, TriggeredManaOutput,
+            SacrificeCost, SetCharacteristics, StaticAbility, StaticBlockRestriction,
+            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
+            StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaRestriction, ManaSpending, SpendPredicate},
         payment::How,
@@ -2577,8 +2577,8 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "hob",
             "thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links",
         ),
-        StaticAbility::ScopedBlockRestriction { .. } => witnessed(
-            "StaticAbility::ScopedBlockRestriction",
+        StaticAbility::BlockRestriction(rule) if !rule.scope.is_this() => witnessed(
+            "StaticAbility::BlockRestriction",
             Seen::Actions("block offers omit forbidden pairs"),
             "emblem.the_ring",
             "ltr",
@@ -3157,12 +3157,16 @@ fn static_witnesses() -> Vec<StaticAbility> {
             predicate: CardPredicate::subtype("Elf"),
             scope: StaticScope::This,
         },
-        StaticAbility::ScopedBlockRestriction {
+        StaticAbility::BlockRestriction(StaticBlockRestriction {
             scope: StaticScope::Attached,
-            restriction: Box::new(BlockRestriction::CantBlock(creature())),
-        },
-        StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
-        StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
+            restriction: Box::new(BlockRestriction::CantBeBlockedBy(creature())),
+        }),
+        StaticAbility::BlockRestriction(StaticBlockRestriction::this(BlockRestriction::CantBlock(
+            creature(),
+        ))),
+        StaticAbility::BlockRestriction(StaticBlockRestriction::this(
+            BlockRestriction::CantBeBlockedBy(creature()),
+        )),
         CostModification::reduce(
             CostSubject::spells(CardPredicate::default()),
             EffectValue::Fixed(1),
@@ -4601,7 +4605,7 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         let card = card_definition(row.card);
         let mut names = vec![row.token];
         if let StaticAbility::BlockRestriction(restriction) = &ability {
-            names.push(block_restriction_token(restriction));
+            names.push(block_restriction_token(&restriction.restriction));
         }
         let tokens = tokens_of(&card);
         let mut stripped = card.clone();

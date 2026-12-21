@@ -5224,7 +5224,6 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::GraveyardCardsHaveScavenge
         | StaticAbility::PlayPermission(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }
-        | StaticAbility::ScopedBlockRestriction { .. }
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::CantBeCountered
