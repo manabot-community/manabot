@@ -217,7 +217,7 @@
             "per": "Object",
             "card": {"Matching": {}}
           },
-          "program": [{"effect": "Move", "what": "Triggering", "to": "Exile"}]
+          "program": [{"effect": "Move", "what": {"select": "Matching", "of": "Triggering", "in_zone": "Graveyard"}, "to": "Exile"}]
         }
       }
     ],
