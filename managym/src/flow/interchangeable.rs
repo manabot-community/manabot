@@ -565,6 +565,7 @@ impl<'a> ReferenceCensus<'a> {
             drawn_this_turn,
             entered_this_turn: _, // gated in `same_permanent_state_cheap`
             damage_pairs,
+            damage_controllers,
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
@@ -626,6 +627,13 @@ impl<'a> ReferenceCensus<'a> {
         }
         if reads.reads(HistoryReads::DAMAGE_PAIRS) {
             damage_pairs.visit_objects(|obj| self.mark_object(obj));
+        }
+        if reads.reads(HistoryReads::DAMAGE_CONTROLLERS) {
+            if let Some(controllers) = damage_controllers {
+                for &(_, recipient) in controllers.iter() {
+                    self.mark_object(recipient);
+                }
+            }
         }
         if reads.reads(HistoryReads::COMBAT_HITS) {
             for hit in combat_hit_sources {
@@ -1130,6 +1138,7 @@ impl<'a> ReferenceCensus<'a> {
             }
             GameEvent::PermanentTransformed { permanent }
             | GameEvent::PermanentTurnedFaceUp { permanent }
+            | GameEvent::DoorUnlocked { permanent, .. }
             | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {
                 for assignment in assignments {
@@ -1727,7 +1736,9 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::Continue
             | FrameCompletion::PlayLand { .. }
             | FrameCompletion::EndTurn => {}
-            FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
+            FrameCompletion::TurnFaceUp(object) | FrameCompletion::UnlockDoor { object, .. } => {
+                self.mark_object(*object)
+            }
             FrameCompletion::TakeCompanion(card) => {
                 self.mark_object(self.game.state.object_of(*card))
             }
@@ -2299,6 +2310,7 @@ impl<'a> ReferenceCensus<'a> {
                         spending: _,
                         play_lands: _,
                         keyword: _,
+                        transformed: _,
                     },
                 spends,
             } => {

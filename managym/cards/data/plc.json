@@ -64,6 +64,47 @@
     "text_box": "Choose one —\n• Prevent all combat damage that would be dealt this turn.\n• Regenerate target creature.\n• Counter target spell that targets you."
   },
   {
+    "key": "plc.dead_gone",
+    "scryfall_id": "96fd8d8e-8f2a-4240-bcb7-18f73fd47bd5",
+    "name": "Dead // Gone",
+    "types": ["Instant"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Dead",
+          "mana_cost": "{R}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ],
+          "text_box": "Dead deals 2 damage to target creature."
+        },
+        "right": {
+          "name": "Gone",
+          "mana_cost": "{2}{R}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "to": "Hand"
+            }
+          ],
+          "text_box": "Return target creature you don't control to its owner's hand."
+        }
+      }
+    }
+  },
+  {
     "key": "plc.magus_of_the_library",
     "scryfall_id": "899db99b-df27-4848-a23d-5c645deae450",
     "name": "Magus of the Library",

@@ -443,6 +443,68 @@
     "text_box": "Draw four cards, then put two cards from your hand on top of your library in any order."
   },
   {
+    "key": "mh3.bridgeworks_battle",
+    "scryfall_id": "ebef3db0-2b58-4581-a79c-fbca9a059e63",
+    "name": "Bridgeworks Battle",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Remember", "what": "Target"}
+        ]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Remembered"},
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "Fight", "first": "Remembered", "second": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature you control gets +2/+2 until end of turn. It fights up to one target creature you don't control. (Each deals damage equal to its power to the other.)",
+    "modal_back": true,
+    "back_face": {
+      "name": "Tanglespan Bridgeworks",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{G}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {G}."
+    }
+  },
+  {
     "key": "mh3.chthonian_nightmare",
     "scryfall_id": "ce5dd2c1-b6e0-4914-b5c9-7dd451c29e22",
     "name": "Chthonian Nightmare",

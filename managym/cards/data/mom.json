@@ -332,6 +332,100 @@
     "text_box": "Trample\nWhenever you attack, choose one —\n• Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.\n• Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures."
   },
   {
+    "key": "mom.invasion_of_gobakhan",
+    "scryfall_id": "11798730-6788-4e0b-a828-b46cab1a4fa7",
+    "name": "Invasion of Gobakhan",
+    "mana_cost": "{1}{W}",
+    "types": ["Battle"],
+    "subtypes": ["Siege"],
+    "defense": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "LookAt",
+                  "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+                },
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+                  "predicate": {"none_of": [{"card_type": "Land"}]},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Exile"},
+                    {
+                      "effect": "GrantPlay",
+                      "what": "Moved",
+                      "until": "WhileInZone",
+                      "terms": {"play_lands": true, "cost_increase": "{2}"},
+                      "to_owner": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As a Siege enters, choose an opponent to protect it. You and others can attack it. When it's defeated, exile it, then cast it transformed.)\nWhen this Siege enters, look at target opponent's hand. You may exile a nonland card from it. For as long as that card remains exiled, its owner may play it. A spell cast this way costs {2} more to cast.",
+    "back_face": {
+      "name": "Lightshield Array",
+      "color_override": ["White"],
+      "types": ["Enchantment"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+            "program": [
+              {
+                "effect": "PutCounters",
+                "on": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "card_type": "Creature",
+                    "attacked_this_turn": true
+                  }
+                },
+                "kind": "plus_one_plus_one",
+                "amount": 1
+              }
+            ]
+          }
+        }
+      ],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      ],
+      "text_box": "At the beginning of your end step, put a +1/+1 counter on each creature that attacked this turn.\nSacrifice this enchantment: Creatures you control gain hexproof and indestructible until end of turn."
+    }
+  },
+  {
     "key": "mom.ozolith_the_shattered_spire",
     "scryfall_id": "c9eee658-29e8-4ab5-8a0e-31f2f28a9a92",
     "name": "Ozolith, the Shattered Spire",

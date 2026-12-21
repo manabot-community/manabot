@@ -1971,7 +1971,7 @@ mod tests {
     fn first_legal_policy_prefix_keeps_vector_execution_identity() {
         use super::{ActionOverflow, PolicyReadError};
         let land_names: Vec<String> = format::eligible_cards()
-            .filter(|card| card.types.is_land())
+            .filter(|card| card.types.is_land() && card.back_face.is_none())
             .take(70)
             .map(|card| card.name.clone())
             .collect();

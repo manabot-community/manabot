@@ -1552,6 +1552,591 @@ fn usher_of_the_fallen_boasts_once_after_attacking() {
     assert!(!can_activate(&s, usher));
 }
 
+/// Valki: its enter trigger reveals the opponent's hand and exiles a creature
+/// card from it until Valki leaves; {X} then turns Valki into a copy of the
+/// exiled creature card with mana value X.
+#[test]
+fn valki_exiles_a_creature_card_and_x_makes_it_a_copy() {
+    use crate::support::{
+        game::{move_card, move_to_hand},
+        inspect::{hand, permanent_of, zone_of},
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    let giant = crate::support::game::force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    assert_eq!(hand(&s, 1), vec![giant]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let giant = crate::support::inspect::now(&s, giant);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+    s.set_player_mana_pool(0, "WWWW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(valki_permanent).name, "Hill Giant");
+
+    // Leaving the battlefield returns the exiled card to its owner's hand.
+    let _ = move_card(&mut s, valki, ZoneType::Graveyard);
+    settle(&mut s);
+    let giant = crate::support::inspect::now(&s, giant);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+}
+
+/// Valki: effects already applying to Valki survive its becoming a copy, and a
+/// Clone copying the copied Valki becomes the exiled creature (rulings
+/// 2021-02-05).
+#[test]
+fn valki_copy_keeps_prior_effects_and_a_clone_of_it_copies_the_creature() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::permanent_of,
+        play::{cast, cast_card, choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant", "Giant Growth", "Clone"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    crate::support::game::force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+
+    s.set_player_mana_pool(0, "3GR");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(valki_permanent)));
+    settle(&mut s);
+
+    s.set_player_mana_pool(0, "WWWW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    settle(&mut s);
+    let view = s.game().characteristics(valki_permanent);
+    assert_eq!(view.name, "Hill Giant");
+    assert_eq!(view.pt(), (6, 6));
+
+    s.set_player_mana_pool(0, "3U");
+    let clone = cast(&mut s, "Clone");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(valki_permanent)));
+    settle(&mut s);
+    let copy = permanent_of(&s, clone).expect("Clone entered");
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Hill Giant");
+    assert_eq!(view.pt(), (3, 3));
+
+    // Ruling 67c439: Clone stays a copy of the creature even if Valki leaves.
+    let _ =
+        crate::support::game::move_card(&mut s, valki, managym::state::zone::ZoneType::Graveyard);
+    let view = s.game().characteristics(copy);
+    assert_eq!(view.name, "Hill Giant");
+    assert_eq!(view.pt(), (3, 3));
+}
+
+/// Tibalt, Cosmic Impostor: the emblem made as it enters keeps the cards its
+/// +2 exiled playable, with mana of any color, after Tibalt has left.
+#[test]
+fn tibalt_emblem_keeps_exiled_cards_playable_after_tibalt_leaves() {
+    use crate::support::{
+        game::{move_card, move_to_hand, pin_library_top},
+        inspect::{can_cast, permanent_of, zone_of},
+        play::{cast_profiles, command},
+    };
+    use managym::{agent::action::Action, state::card::SpellProfile, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let tibalt = move_to_hand(&mut s, "Valki, God of Lies");
+    let top = pin_library_top(&mut s, 0, &["Hill Giant"])[0];
+    s.set_player_mana_pool(0, "BBBBBBR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(cast_profiles(&mut s, tibalt).contains(&SpellProfile::BackFace));
+    command(&mut s, |action| {
+        matches!(action, Action::CastSpell { object, profile, .. }
+            if *object == tibalt && *profile == SpellProfile::BackFace)
+    });
+    settle(&mut s);
+    let walker = permanent_of(&s, tibalt).expect("Tibalt on the battlefield");
+    assert_eq!(
+        s.game().characteristics(walker).name,
+        "Tibalt, Cosmic Impostor"
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Command), 1);
+
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    let top = crate::support::inspect::now(&s, top);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+
+    let _ = move_card(&mut s, tibalt, ZoneType::Graveyard);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "WWWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, crate::support::inspect::now(&s, top)));
+}
+
+/// Birgi: each creature boasts twice on its controller's turn, but never a
+/// third time; each cast adds {R} that survives the step change.
+#[test]
+fn birgi_lets_boast_twice_and_keeps_cast_mana_through_the_turn() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, move_to_hand},
+        inspect::can_activate,
+        play::{activate, attack_with, cast_card, pay_rest, resolve_everything, settle},
+    };
+
+    let mut s = combat_priority_setup(&[
+        "Usher of the Fallen",
+        "Birgi, God of Storytelling",
+        "Hill Giant",
+    ]);
+    let usher = s.force_permanent_on_battlefield(0, "Usher of the Fallen");
+    clear_summoning_sickness(&mut s, usher);
+    s.force_permanent_on_battlefield(0, "Birgi, God of Storytelling");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, usher);
+    settle(&mut s);
+    for boast in 0..3 {
+        s.set_player_mana_pool(0, "20WW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_activate(&s, usher), boast < 2, "boast {boast}");
+        if boast < 2 {
+            activate(&mut s, usher, 0);
+            pay_rest(&mut s);
+            resolve_everything(&mut s);
+        }
+    }
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Human Warrior Token")
+            .len(),
+        2
+    );
+
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast_card(&mut s, giant);
+    settle(&mut s);
+    let kept = s.game().state.players[0]
+        .mana_pool
+        .expiry_total(managym::state::mana::ManaExpiry::EndOfTurn);
+    assert_eq!(kept, 1, "Birgi's {{R}} stays until the turn ends");
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+/// CR 603.3 / 605.1: Birgi's "whenever you cast a spell, add {R}" is a
+/// triggered ability that uses the stack, not a mana ability.
+#[test]
+fn birgi_cast_trigger_waits_on_the_stack_before_adding_mana() {
+    use crate::support::{
+        game::move_to_hand,
+        play::{cast_card, settle},
+    };
+
+    let mut s = five_color_setup(&["Birgi, God of Storytelling", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Birgi, God of Storytelling");
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    cast_card(&mut s, giant);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "spell and Birgi trigger"
+    );
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "no {{R}} until the trigger resolves"
+    );
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+/// Cast `front`'s back face from hand with `mana` and return its permanent.
+fn cast_back_face(
+    s: &mut crate::support::game::Scenario,
+    front: &str,
+    mana: &str,
+) -> managym::state::game_object::PermanentId {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::permanent_of,
+        play::{cast_profiles, command},
+    };
+    use managym::{agent::action::Action, state::card::SpellProfile};
+    let card = move_to_hand(s, front);
+    s.set_player_mana_pool(0, mana);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(cast_profiles(s, card).contains(&SpellProfile::BackFace));
+    command(s, |action| {
+        matches!(action, Action::CastSpell { object, profile, .. }
+            if *object == card && *profile == SpellProfile::BackFace)
+    });
+    settle(s);
+    permanent_of(s, card).expect("back face on the battlefield")
+}
+
+/// Tibalt's −3 exiles a target creature; −8 exiles every graveyard and adds
+/// {R}{R}{R}.
+#[test]
+fn tibalt_minus_three_exiles_a_creature_and_minus_eight_exiles_graveyards() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, set_counters},
+        inspect::{now, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let tibalt = cast_back_face(&mut s, "Valki, God of Lies", "BBBBBBR");
+    set_counters(&mut s, tibalt, CounterKind::Loyalty, 8);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, tibalt, 1);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let tibalt = crate::support::inspect::permanent_named(&s, "Tibalt, Cosmic Impostor");
+    set_counters(&mut s, tibalt, CounterKind::Loyalty, 8);
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, tibalt, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Exile));
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+}
+
+/// Harnfel: discarding a card exiles the top two cards, playable this turn.
+#[test]
+fn harnfel_discards_to_exile_two_cards_playable_this_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{can_cast, now, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Birgi, God of Storytelling", "Hill Giant", "Gray Ogre"]);
+    let harnfel = cast_back_face(&mut s, "Birgi, God of Storytelling", "4R");
+    let top = pin_library_top(&mut s, 0, &["Hill Giant", "Gray Ogre"]);
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, harnfel, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RRRRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    for card in top {
+        let card = now(&s, card);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert!(can_cast(&s, card));
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+}
+
+/// Harnfel: the exiled cards that go unplayed stay exiled once the turn ends
+/// and can no longer be cast; the discarded card is not among them.
+#[test]
+fn harnfel_unplayed_cards_stay_exiled_and_unplayable_next_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_library_top},
+        inspect::{can_cast, now, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Birgi, God of Storytelling", "Hill Giant", "Gray Ogre"]);
+    let harnfel = cast_back_face(&mut s, "Birgi, God of Storytelling", "4R");
+    let top = pin_library_top(&mut s, 0, &["Hill Giant", "Gray Ogre"]);
+    let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    activate(&mut s, harnfel, 0);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "RRRRRR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !crate::support::inspect::stack_text(&s).is_empty() {
+        resolve_top(&mut s);
+        settle(&mut s);
+    }
+    let discarded = now(&s, discarded);
+    assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+    assert!(!can_cast(&s, discarded));
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "WWWWWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for card in top {
+        let card = now(&s, card);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert!(!can_cast(&s, card));
+    }
+}
+
+/// Harnfel: an exiled land is playable only while its controller still has a
+/// land drop (CR 305.2), and the exiled cards stay playable after Harnfel
+/// leaves the battlefield.
+#[test]
+fn harnfel_exiled_land_respects_the_land_drop_and_outlives_harnfel() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, pin_library_top},
+        inspect::{can_cast, now},
+        play::{activate, choose, resolve_top},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    for land_played_first in [true, false] {
+        let mut s = five_color_setup(&[
+            "Birgi, God of Storytelling",
+            "Forest",
+            "Plains",
+            "Hill Giant",
+            "Gray Ogre",
+        ]);
+        let harnfel = cast_back_face(&mut s, "Birgi, God of Storytelling", "4R");
+        if land_played_first {
+            let plains = force_new_card_in_hand(&mut s, 0, "Plains");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            choose(
+                &mut s,
+                |a| matches!(a, Action::PlayLand { object, .. } if *object == plains),
+            );
+        }
+        let top = pin_library_top(&mut s, 0, &["Forest", "Hill Giant"]);
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        activate(&mut s, harnfel, 0);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "RRRRRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if !crate::support::inspect::stack_text(&s).is_empty() {
+            resolve_top(&mut s);
+            settle(&mut s);
+        }
+        let harnfel_object = s.game().state.permanents[harnfel]
+            .as_ref()
+            .expect("permanent")
+            .object;
+        let _ = move_card(&mut s, harnfel_object, ZoneType::Graveyard);
+        settle(&mut s);
+        let forest = now(&s, top[0]);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == forest));
+        assert_eq!(offered, !land_played_first);
+        s.set_player_mana_pool(0, "WWWR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            can_cast(&s, now(&s, top[1])),
+            "Harnfel left; the exile stays playable"
+        );
+    }
+}
+
+/// Tibalt's −8 adds {R}{R}{R} even when every graveyard is already empty.
+#[test]
+fn tibalt_minus_eight_adds_mana_with_no_cards_to_exile() {
+    use crate::support::{
+        game::set_counters,
+        play::{activate, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Valki, God of Lies"]);
+    let tibalt = cast_back_face(&mut s, "Valki, God of Lies", "BBBBBBR");
+    set_counters(&mut s, tibalt, CounterKind::Loyalty, 8);
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, tibalt, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+}
+
+/// Valki: with no exiled creature card of mana value X, activating for that X
+/// changes nothing.
+#[test]
+fn valki_with_no_creature_card_of_that_mana_value_does_nothing() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand},
+        inspect::permanent_of,
+        play::{cast_card, choose_mode},
+    };
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+    s.set_player_mana_pool(0, "WW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(
+        s.game().characteristics(valki_permanent).name,
+        "Valki, God of Lies"
+    );
+}
+
+/// Valki: if Valki leaves before its enter trigger resolves, the opponent
+/// still reveals their hand but no card is exiled (ruling 2021-02-05).
+#[test]
+fn valki_leaving_before_the_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, move_to_hand},
+        inspect::{now, zone_of},
+        play::{cast_card, resolve_top, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "Valki's enter trigger"
+    );
+    let _ = move_card(&mut s, valki, ZoneType::Graveyard);
+    settle(&mut s);
+    let giant = now(&s, giant);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+}
+
+/// Valki: becoming a copy of a creature the turn Valki entered does not
+/// let it attack (CR 302.6), since it has not been under its controller's
+/// control since the turn began.
+#[test]
+fn valki_copy_keeps_summoning_sickness_from_when_valki_entered() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand},
+        inspect::permanent_of,
+        play::{cast_card, choose_mode},
+    };
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+    s.set_player_mana_pool(0, "WWWW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(valki_permanent).name, "Hill Giant");
+    assert!(
+        s.game().state.permanents[valki_permanent]
+            .as_ref()
+            .expect("permanent")
+            .without_continuous_control,
+        "the copy entered this turn and cannot attack"
+    );
+}
+
+/// Valki, rulings 2021-02-05: with two creature cards exiled (Starfield
+/// Vocalist doubles the enter trigger), the exiled card is chosen as the
+/// ability resolves, so Valki can be activated in response to itself and
+/// copy a different creature each time.
+#[test]
+fn valki_activated_in_response_to_itself_chooses_on_resolution() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand},
+        inspect::permanent_of,
+        play::{cast_card, choose_mode},
+    };
+
+    let mut s = five_color_setup(&[
+        "Valki, God of Lies",
+        "Starfield Vocalist",
+        "Hill Giant",
+        "Giant Spider",
+    ]);
+    s.force_permanent_on_battlefield(0, "Starfield Vocalist");
+    let valki = move_to_hand(&mut s, "Valki, God of Lies");
+    force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    force_new_card_in_hand(&mut s, 1, "Giant Spider");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.set_player_mana_pool(0, "1B");
+    cast_card(&mut s, valki);
+    settle(&mut s);
+    let valki_permanent = permanent_of(&s, valki).expect("Valki on the battlefield");
+    s.set_player_mana_pool(0, "WWWWWWWW");
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    activate(&mut s, valki_permanent, 0);
+    choose_mode(&mut s, 4);
+    // Nothing is chosen on activation: Valki is still Valki with both abilities stacked.
+    assert_eq!(
+        s.game().characteristics(valki_permanent).name,
+        "Valki, God of Lies"
+    );
+    // The exiled card is chosen as the ability resolves (LookAndSelect), not on activation.
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LookAndSelect
+    );
+    assert_eq!(s.action_space().actions.len(), 2);
+    s.step_action(0);
+    let first = s.game().characteristics(valki_permanent).name.clone();
+    assert!(
+        ["Hill Giant", "Giant Spider"].contains(&first.as_str()),
+        "{first}"
+    );
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::Priority
+    );
+    // Priority between the two abilities (the stack still holds the other one).
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LookAndSelect
+    );
+    s.step_action(1);
+    let second = s.game().characteristics(valki_permanent).name.clone();
+    assert!(
+        ["Hill Giant", "Giant Spider"].contains(&second.as_str()),
+        "{second}"
+    );
+    assert_ne!(
+        first, second,
+        "each resolution copies a different exiled creature"
+    );
+}
+
 /// Clarion Spirit triggers on exactly your second spell each turn, even when
 /// the first was countered, and not when it is itself the second spell.
 #[test]

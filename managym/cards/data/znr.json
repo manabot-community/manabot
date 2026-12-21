@@ -72,6 +72,21 @@
     "text_box": "Kicker {2}{B} (You may pay an additional {2}{B} as you cast this spell.)\nDestroy target creature or planeswalker with mana value 2 or less. If this spell was kicked, instead destroy target creature or planeswalker."
   },
   {
+    "key": "znr.brightclimb_pathway",
+    "scryfall_id": "d24c3d51-795d-4c01-a34a-3280fccd2d78",
+    "name": "Brightclimb Pathway",
+    "types": ["Land"],
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Grimclimb Pathway",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{B}"}],
+      "text_box": "{T}: Add {B}."
+    }
+  },
+  {
     "key": "znr.broken_wings",
     "scryfall_id": "c0fc2dfd-85b0-4add-be18-b39549235921",
     "name": "Broken Wings",

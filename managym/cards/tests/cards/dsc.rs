@@ -751,3 +751,132 @@ mod ursine_monstrosity {
         }
     }
 }
+
+mod rooms {
+    use super::*;
+    use managym::state::card::SpellProfile;
+
+    const CORRIDOR: &str = "Spiked Corridor // Torture Pit";
+
+    #[test]
+    fn spiked_corridor_makes_three_devils_that_ping_when_they_die() {
+        let mut s = five_color_unfunded_setup(&[CORRIDOR]);
+        s.set_player_mana_pool(0, "3R");
+        let card = crate::support::game::move_to_hand(&mut s, CORRIDOR);
+        crate::support::play::cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Devil Token").len(), 3);
+        let room = permanent_of(&s, card).unwrap();
+        let object = s.game().state.permanents[room].as_ref().unwrap().object;
+        assert_eq!(s.game().state[object].name, "Spiked Corridor");
+        assert_eq!(s.game().state[object].mana_value_with_x(0), 4);
+    }
+
+    #[test]
+    fn torture_pit_adds_two_to_noncombat_damage_to_an_opponent_only() {
+        let mut s = five_color_unfunded_setup(&[CORRIDOR, "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "3R");
+        let card = crate::support::game::move_to_hand(&mut s, CORRIDOR);
+        crate::support::play::cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - 5);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(s.life(0), 17);
+    }
+
+    /// The Pit's extra damage comes from the original source (ruling
+    /// 4b72dd): Merciless Enforcers' ping becomes 3, and its lifelink
+    /// gains 3.
+    #[test]
+    fn torture_pit_damage_is_dealt_by_the_original_source() {
+        use crate::support::play::{activate_named, resolve_top};
+        let mut s = five_color_unfunded_setup(&[CORRIDOR, "Merciless Enforcers"]);
+        s.force_permanent_on_battlefield(0, "Merciless Enforcers");
+        pit(&mut s);
+        s.set_player_mana_pool(0, "3B");
+        activate_named(&mut s, "Merciless Enforcers", 0);
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+    }
+
+    /// Fire's 2 damage is divided first (CR 601.2d), then the Pit adds 2
+    /// to the part dealt to the opponent only (ruling affa51).
+    #[test]
+    fn torture_pit_adds_two_after_fire_divides_its_damage() {
+        use crate::support::{game::move_to_hand, play::cast_profile};
+        let mut s = five_color_unfunded_setup(&[CORRIDOR, "Fire // Ice", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        pit(&mut s);
+        let card = move_to_hand(&mut s, "Fire // Ice");
+        s.set_player_mana_pool(0, "1R");
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        while s.action_space().kind != ActionSpaceKind::Priority {
+            s.step_action(0);
+        }
+        resolve_top(&mut s);
+        s.assert_life(1, 20 - 3);
+        assert_eq!(s.game().state.permanents[ogre].as_ref().unwrap().damage, 1);
+    }
+
+    /// The damaged player orders prevention and the Pit (ruling 7d9528):
+    /// prevention first leaves nothing for the Pit to add, the Pit first
+    /// makes Deflecting Palm prevent and return all 5.
+    #[test]
+    fn the_damaged_player_orders_deflecting_palm_and_the_pit() {
+        let mut results = Vec::new();
+        for pick in 0..2 {
+            let mut s = five_color_unfunded_setup(&[CORRIDOR, "Lightning Bolt", "Deflecting Palm"]);
+            pit(&mut s);
+            let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+            s.set_player_mana_pool(0, "R");
+            cast_card(&mut s, bolt);
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            s.advance_until(
+                |s| {
+                    s.action_space().kind == ActionSpaceKind::Priority
+                        && s.action_space().player == Some(PlayerId(1))
+                },
+                "no priority".into(),
+            );
+            let palm = force_new_card_in_hand(&mut s, 1, "Deflecting Palm");
+            s.set_player_mana_pool(1, "RW");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(&mut s, palm);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+                "no source choice".into(),
+            );
+            select_card(&mut s, bolt);
+            s.advance_until(
+                |s| s.action_space().kind == ActionSpaceKind::Modal,
+                "no replacement order".into(),
+            );
+            assert_eq!(s.action_space().player, Some(PlayerId(1)));
+            s.step_action(pick);
+            settle(&mut s);
+            results.push((s.life(0), s.life(1)));
+        }
+        results.sort();
+        assert_eq!(results, [(15, 20), (17, 20)]);
+    }
+
+    fn pit(s: &mut Scenario) {
+        s.set_player_mana_pool(0, "3R");
+        let card = crate::support::game::move_to_hand(s, CORRIDOR);
+        crate::support::play::cast_profile(s, card, SpellProfile::SplitRight);
+        settle(s);
+    }
+}

@@ -455,6 +455,40 @@ fn ramunap_excavator_graveyard_land_uses_the_land_drop_without_activations() {
     assert!(!can_play_land(&s, second));
 }
 
+/// Claim reanimates a creature card with mana value 2 or less; Fame is
+/// aftermath, castable only from the graveyard and exiled afterward.
+#[test]
+fn claim_fame_reanimates_small_creatures_and_fame_is_aftermath() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_profile, cast_profiles, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Claim // Fame", "Llanowar Elves", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Claim // Fame");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bears = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    assert_eq!(cast_profiles(&mut s, card), [SpellProfile::SplitLeft]);
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    assert!(!s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::GraveyardCard(bears)));
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+
+    let mut s = five_color_setup(&["Claim // Fame", "Gray Ogre"]);
+    let card = plant_in_graveyard(&mut s, 0, "Claim // Fame");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(cast_profiles(&mut s, card), [SpellProfile::SplitRight]);
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
 /// Earthshaker Khenra's enter trigger targets only creatures whose power is at
 /// most its own (CR 608.2b); the chosen creature can't block, others can.
 #[test]
