@@ -820,79 +820,12 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "intervening_if": {
-            "if": "Compare",
-            "left": {
-              "value": "Property",
-              "of": {
-                "select": "Each",
-                "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
-              },
-              "property": "CardTypes",
-              "aggregate": "Distinct"
-            },
-            "op": "Ge",
-            "right": 4
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
           },
-          "program": [
-            {
-              "effect": "TargetClause",
-              "requirement": {
-                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-                "min": 1,
-                "max": 2,
-                "division": 2
-              },
-              "effects": [
-                {
-                  "effect": "PutCounters",
-                  "on": "Targets",
-                  "kind": "plus_one_plus_one",
-                  "amount": "TargetDivision"
-                },
-                {
-                  "effect": "ForEachTarget",
-                  "effects": [
-                    {
-                      "effect": "If",
-                      "condition": {
-                        "if": "Compare",
-                        "left": {
-                          "value": "Property",
-                          "of": {
-                            "select": "Each",
-                            "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
-                          },
-                          "property": "CardTypes",
-                          "aggregate": "Distinct"
-                        },
-                        "op": "Ge",
-                        "right": 6
-                      },
-                      "then": [
-                        {
-                          "effect": "PutCounters",
-                          "on": "Target",
-                          "kind": "plus_one_plus_one",
-                          "amount": {
-                            "value": "Property",
-                            "of": "Target",
-                            "property": {"Counters": "plus_one_plus_one"}
-                          }
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "intervening_if": {
             "if": "Compare",
             "left": {

@@ -224,37 +224,28 @@
       {
         "Triggered": {
           "condition": {
-            "when": "EntersTheBattlefield",
-            "subject": {
-              "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"card_type": "Creature"},
-                "another": true
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"},
+                    "another": true
+                  }
+                }
+              },
+              {
+                "when": "Dies",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"},
+                    "another": true
+                  }
+                }
               }
-            }
-          },
-          "intervening_if": {
-            "if": "Compare",
-            "left": {"value": "Property", "of": "Triggering", "property": "Power"},
-            "op": "Gt",
-            "right": {"value": "Property", "of": "This", "property": "Power"}
-          },
-          "program": [
-            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
-          ]
-        }
-      },
-      {
-        "Triggered": {
-          "condition": {
-            "when": "Dies",
-            "subject": {
-              "Matching": {
-                "whose": {"controlled_by": "You"},
-                "predicate": {"card_type": "Creature"},
-                "another": true
-              }
-            }
+            ]
           },
           "intervening_if": {
             "if": "Compare",
