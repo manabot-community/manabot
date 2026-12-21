@@ -1009,6 +1009,8 @@ fn goblin_cratermaker_sacrifice_deals_two_damage() {
     choose_mode(&mut s, 0);
     s.choose_target_named("Gray Ogre");
     resolve_everything(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Goblin Cratermaker").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Goblin Cratermaker")
+        .is_empty());
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }

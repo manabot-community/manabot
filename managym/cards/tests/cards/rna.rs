@@ -967,7 +967,10 @@ mod hydroid_krasis {
             settle(&mut s);
             s.assert_life(0, 20 + half);
             assert_eq!(hand(&s, 0).len(), before + half as usize, "X={x}");
-            assert_eq!(counters(&s, permanent_named(&s, "Hydroid Krasis")), x as i32);
+            assert_eq!(
+                counters(&s, permanent_named(&s, "Hydroid Krasis")),
+                x as i32
+            );
         }
     }
 }
