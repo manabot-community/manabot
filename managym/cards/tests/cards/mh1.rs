@@ -3259,7 +3259,8 @@ fn granted_convoke_hybrid_pips_mix_with_mana() {
 mod plague_engineer {
     use crate::support::{
         game::five_color_setup,
-        play::{cast, choose_entry_value, pay_rest, resolve_top},
+        inspect::card_of,
+        play::{cast, choose_entry_value, pay_rest, resolve_top, select_card},
     };
     use managym::state::permanent::ValueChoice;
 
@@ -3301,15 +3302,19 @@ mod plague_engineer {
         settle(&mut s);
         cast(&mut s, "Raging Goblin");
         resolve_top(&mut s);
+        let monk = s.battlefield_permanents_named(0, "Monk Token")[0];
+        let monk_card = card_of(&s, monk);
+        select_card(&mut s, monk_card);
         settle(&mut s);
         s.battlefield_permanents_named(0, "Monk Token").len()
     }
 
     /// Cranial Insertion #4389 q16: with Monk chosen, Cori-Steel Cutter's Monk
-    /// enters as 0/0 and dies before it can be armed; another type leaves it.
+    /// enters as 0/0 but nobody checks state-based actions before the trigger
+    /// attaches the Equipment (CR 704.3), so +1/+1 keeps it alive.
     #[test]
     fn cori_steel_cutters_monk_dies_under_the_engineer() {
         assert_eq!(monks_after_two_spells("Elf"), 1);
-        assert_eq!(monks_after_two_spells("Monk"), 0);
+        assert_eq!(monks_after_two_spells("Monk"), 1);
     }
 }
