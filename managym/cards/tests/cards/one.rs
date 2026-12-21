@@ -1,5 +1,8 @@
 //! Phyrexia: All Will Be One.
 
+use crate::support::game::Scenario;
+use managym::state::game_object::PermanentId;
+
 #[test]
 fn foundations_5e_offer_immortality() {
     use managym::state::card::Keyword;
@@ -1324,6 +1327,753 @@ fn archfiend_of_the_dross_oil_checks_wait_for_the_upkeep_ability_and_use_lki() {
         move_card(&mut s, object, ZoneType::Graveyard);
         resolve_everything(&mut s);
         assert_eq!(s.game().is_game_over(), loses, "oil {oil}");
+    }
+}
+
+/// Toxic 1 (CR 702.164c, CR 120.3g): combat damage Skrelv deals to a player
+/// also gives that player a poison counter; damage to a creature, or an
+/// attack that is blocked, gives none. Skrelv cannot block (CR 509.1b).
+#[test]
+fn skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::has_action,
+        play::{attack_with, choose, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+
+    for blocked in [false, true] {
+        let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+        let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+        clear_summoning_sickness(&mut s, skrelv);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, skrelv);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        if blocked {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == ogre),
+            );
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(
+            s.game().state.players[1].counters.get(CounterKind::Poison),
+            if blocked { 0 } else { 1 },
+            "blocked {blocked}"
+        );
+        s.assert_life(1, if blocked { 20 } else { 19 });
+        assert_eq!(
+            s.game().state.players[0].counters.get(CounterKind::Poison),
+            0
+        );
+    }
+
+    // Skrelv cannot block.
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+    let skrelv = s.force_permanent_on_battlefield(1, "Skrelv, Defector Mite");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert!(!has_action(&s, |a| {
+        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == skrelv)
+    }));
+}
+
+/// Oracle ruling (2023-02-04): a replacement that modifies the damage does not
+/// change the poison counters toxic gives (CR 702.164c). Twinflame Tyrant
+/// doubles Skrelv's 1 combat damage, but toxic 1 still gives exactly one.
+#[test]
+fn skrelv_defector_mite_toxic_ignores_doubled_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Twinflame Tyrant"]);
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, skrelv);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        1
+    );
+}
+
+fn grant_toxic(s: &mut Scenario, skrelv: PermanentId, target: PermanentId, color: &str) {
+    use crate::support::play::{activate, choose_entry_value, pay_rest, settle};
+    use managym::state::game_object::Target;
+    activate(s, skrelv, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(s, color);
+    settle(s);
+}
+
+/// Skrelv's ability grants toxic 1 to another creature you control each time
+/// it resolves (CR 702.164b: toxic instances stack), and the chosen color
+/// stops creatures of that color from blocking it (CR 509.1b).
+#[test]
+fn skrelv_defector_mite_ability_stacks_toxic_and_restricts_blockers_by_chosen_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::has_action,
+        play::attack_with,
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+
+    for (color, ogre_can_block) in [("Red", false), ("White", true)] {
+        let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+        let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+        clear_summoning_sickness(&mut s, skrelv);
+        let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ally);
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for _ in 0..2 {
+            grant_toxic(&mut s, skrelv, ally, color);
+            // Stand in for an untap effect (Voltaic Key) so Skrelv can activate again.
+            s.game_mut().state.permanents[skrelv]
+                .as_mut()
+                .unwrap()
+                .tapped = false;
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ally);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        assert_eq!(
+            has_action(&s, |a| matches!(
+                a,
+                Action::DeclareBlocker { blocker: b, attacker: Some(_), .. } if *b == blocker
+            )),
+            ogre_can_block,
+            "{color}"
+        );
+        if !ogre_can_block {
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            assert_eq!(
+                s.game().state.players[1].counters.get(CounterKind::Poison),
+                2
+            );
+            s.assert_life(1, 18);
+        }
+    }
+}
+
+/// Skrelv's ability gives hexproof from the chosen color (CR 702.11d): an
+/// opponent's spell of that color cannot target the creature, a spell of
+/// another color still can.
+#[test]
+fn skrelv_defector_mite_grants_hexproof_only_from_the_chosen_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::offered_targets,
+        play::cast,
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    for (spell, mana, targetable) in [
+        ("Lightning Bolt", "R", false),
+        ("Swords to Plowshares", "W", true),
+    ] {
+        let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre", spell]);
+        s.advance_to_active_step(1, StepKind::Main);
+        let skrelv = s.force_permanent_on_battlefield(1, "Skrelv, Defector Mite");
+        clear_summoning_sickness(&mut s, skrelv);
+        let ally = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        grant_toxic(&mut s, skrelv, ally, "Red");
+        s.pass_priority();
+        s.set_player_mana_pool(0, mana);
+        cast(&mut s, spell);
+        assert_eq!(
+            offered_targets(&s).contains(&Target::Permanent(ally)),
+            targetable,
+            "{spell}"
+        );
+    }
+}
+
+/// Skrelv's ability targets "another creature you control": Skrelv itself is
+/// never offered.
+#[test]
+fn skrelv_defector_mite_ability_cannot_target_itself() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::offered_targets,
+        play::activate,
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, skrelv, 0);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(!targets.contains(&Target::Permanent(skrelv)));
+}
+
+/// Toxic is an extra result of combat damage, not a replacement: a lifelinking
+/// creature given toxic by Skrelv still gains life from the same damage.
+#[test]
+fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Vampire Nighthawk"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    clear_summoning_sickness(&mut s, hawk);
+    grant_toxic(&mut s, skrelv, hawk, "Red");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hawk);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        1
+    );
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}
+
+/// CR 702.164c, 120.3g: toxic reads combat damage only. Fanatical Firebrand,
+/// given toxic 1 by Skrelv, sacrifices itself to deal 1 noncombat damage: the
+/// departed source still has toxic 1 in last-known information, yet gives 0
+/// poison counters.
+#[test]
+fn skrelv_defector_mite_noncombat_damage_gives_no_poison() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Fanatical Firebrand"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    clear_summoning_sickness(&mut s, firebrand);
+    let firebrand_obj = s.game().permanent_object(firebrand).unwrap();
+    grant_toxic(&mut s, skrelv, firebrand, "Red");
+
+    activate(&mut s, firebrand, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        0
+    );
+    let lki = s
+        .game()
+        .object_lki(firebrand_obj)
+        .expect("departed Firebrand");
+    assert_eq!(lki.battlefield.toxic, 1);
+}
+
+/// {W/P} is paid with 2 life when no white mana is available (CR 107.4f).
+#[test]
+fn skrelv_defector_mite_ability_can_be_paid_with_two_life() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::activate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, skrelv, 0);
+    s.choose_target_named("Gray Ogre");
+    s.step_action(0);
+    s.assert_life(0, 18);
+}
+
+#[test]
+fn vraska_betrayals_sting_abilities() {
+    use crate::support::{
+        game::{clear_hand, enter_battlefield, five_color_setup, set_counters},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Vraska, Betrayal's Sting", "Gray Ogre"]);
+    let vraska = enter_battlefield(&mut s, "Vraska, Betrayal's Sting");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_hand(&mut s, 0);
+    let life = s.life(0);
+
+    // 0: draw a card, lose 1 life.
+    activate(&mut s, vraska, 0);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    s.assert_life(0, life - 1);
+
+    // -2: the creature becomes a Treasure artifact and stops being a creature.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, vraska, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let types = s.game().characteristics(ogre).types;
+    assert!(types.is_artifact() && !types.is_creature());
+    assert_eq!(zone_of(&s, card_of(&s, ogre)), Some(ZoneType::Battlefield));
+
+    // -9: the opponent gets poison counters up to nine, and no more.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    set_counters(&mut s, vraska, CounterKind::Loyalty, 9);
+    s.game_mut().state.players[1]
+        .counters
+        .change(CounterKind::Poison, 3);
+    activate(&mut s, vraska, 2);
+    assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        9
+    );
+}
+
+#[test]
+fn the_eternal_wanderer_abilities() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+
+    // 0: 2/2 double-strike Samurai.
+    activate(&mut s, wanderer, 1);
+    settle(&mut s);
+    let samurai = s.battlefield_permanents_named(0, "Samurai Token");
+    assert_eq!(samurai.len(), 1);
+    assert_eq!(s.game().characteristics(samurai[0]).pt(), (2, 2));
+
+    // +1: exile your own creature; it returns at the beginning of this turn's end step.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, wanderer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+
+    // -4: each player keeps one creature they control.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, wanderer, CounterKind::Loyalty, 4);
+    activate(&mut s, wanderer, 2);
+    settle(&mut s);
+    let mine = s.battlefield_permanents_named(0, "Gray Ogre").len()
+        + s.battlefield_permanents_named(0, "Samurai Token").len();
+    let theirs = s.battlefield_permanents_named(1, "Gray Ogre").len();
+    assert_eq!((mine, theirs), (1, 1));
+}
+
+#[test]
+fn vraska_betrayals_sting_is_mana_value_six_despite_phyrexian_mana() {
+    use crate::support::{game::five_color_setup, inspect::find_owned_card};
+
+    let s = five_color_setup(&["Vraska, Betrayal's Sting"]);
+    let card = find_owned_card(&s, 0, "Vraska, Betrayal's Sting");
+    assert_eq!(s.game().state[card].mana_value_with_x(0), 6);
+}
+
+#[test]
+fn vraska_betrayals_sting_treasure_keeps_supertypes_and_drops_other_types() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Vraska, Betrayal's Sting", "Thalia, Guardian of Thraben"]);
+    let vraska = enter_battlefield(&mut s, "Vraska, Betrayal's Sting");
+    let thalia = s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    assert!(s.game().characteristics(thalia).is_legendary);
+    activate(&mut s, vraska, 1);
+    assert!(s.choose_target(Target::Permanent(thalia)));
+    settle(&mut s);
+    let c = s.game().characteristics(thalia);
+    assert!(c.types.is_artifact() && !c.types.is_creature());
+    assert!(c.is_legendary, "supertypes survive the type change");
+    assert_eq!(c.subtypes, ["Treasure"]);
+}
+
+#[test]
+fn the_eternal_wanderer_exiled_creature_returns_at_its_owners_end_step_without_her() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, move_card},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    activate(&mut s, wanderer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    let object = s.game().permanent_object(wanderer).unwrap();
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, ogre_card),
+        Some(ZoneType::Exile),
+        "not your end step"
+    );
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn the_eternal_wanderer_minus_four_has_no_target_with_a_hexproof_creature_present() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre", "Slippery Bogle"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, wanderer, CounterKind::Loyalty, 4);
+    activate(&mut s, wanderer, 2);
+    assert!(
+        offered_targets(&s).is_empty(),
+        "the ability itself is untargeted"
+    );
+    settle(&mut s);
+    let kept = s.battlefield_permanents_named(1, "Slippery Bogle");
+    assert_eq!(
+        kept.len() + s.battlefield_permanents_named(1, "Gray Ogre").len(),
+        1
+    );
+    let _ = bogle;
+}
+
+/// CR 608.2d: the -4 choice is not targeting, so the opponent's hexproof
+/// creature is offered and may be the one kept.
+#[test]
+fn the_eternal_wanderer_minus_four_offers_and_keeps_a_hexproof_creature() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::{card_of, offered_cards, zone_of},
+        play::{activate, resolve_top, select_card, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre", "Slippery Bogle"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let (bogle_card, ogre_card) = (card_of(&s, bogle), card_of(&s, ogre));
+    set_counters(&mut s, wanderer, CounterKind::Loyalty, 4);
+    activate(&mut s, wanderer, 2);
+    resolve_top(&mut s);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&bogle_card) && offered.contains(&ogre_card));
+    select_card(&mut s, bogle_card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bogle_card), Some(ZoneType::Battlefield));
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// +1 on the opponent's turn (granted instant-speed loyalty) exiles their
+/// creature, and it returns at that same turn's end step.
+#[test]
+fn the_eternal_wanderer_plus_one_on_the_opponents_turn_returns_at_that_end_step() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, player_effect},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            effect::{EffectDuration, Modification},
+            game_object::Target,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.advance_to_active_step(1, StepKind::Main);
+    player_effect(
+        &mut s,
+        0,
+        Modification::LoyaltyAtInstantSpeed(Box::default()),
+        EffectDuration::EndOfTurn,
+    );
+    s.pass_priority();
+    activate(&mut s, wanderer, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// Other replacement effects apply to the loyalty counters Vraska enters with.
+#[test]
+fn vraska_betrayals_sting_entering_loyalty_is_doubled_by_doubling_season() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::counters_of,
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&["Vraska, Betrayal's Sting", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let vraska = enter_battlefield(&mut s, "Vraska, Betrayal's Sting");
+    assert_eq!(counters_of(&s, vraska, CounterKind::Loyalty), 12);
+}
+
+mod armored_scrapgorger {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, move_card, plant_in_graveyard, set_counters,
+        },
+        inspect::{card_of, counters_of, zone_of},
+        play::{attack_with, resolve_top, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    fn ready_scrapgorger(
+        s: &mut crate::support::game::Scenario,
+    ) -> managym::state::game_object::PermanentId {
+        let scrap = s.force_permanent_on_battlefield(0, "Armored Scrapgorger");
+        clear_summoning_sickness(s, scrap);
+        scrap
+    }
+
+    /// Becoming tapped (here by attacking) exiles a graveyard card and adds an oil counter.
+    #[test]
+    fn attacking_exiles_a_graveyard_card_and_adds_oil() {
+        let mut s = five_color_setup(&["Armored Scrapgorger", "Hill Giant"]);
+        let scrap = ready_scrapgorger(&mut s);
+        let dead = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, scrap);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::GraveyardCard(dead)));
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, dead), Some(ZoneType::Exile));
+        assert_eq!(counters_of(&s, scrap, CounterKind::Oil), 1);
+    }
+
+    /// 2023-02-04: if the target leaves the graveyard first, the trigger
+    /// is countered on resolution and no oil counter is added.
+    #[test]
+    fn no_oil_when_the_target_has_left_the_graveyard() {
+        let mut s = five_color_setup(&["Armored Scrapgorger", "Hill Giant"]);
+        let scrap = ready_scrapgorger(&mut s);
+        let dead = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, scrap);
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::GraveyardCard(dead)));
+        }
+        move_card(&mut s, dead, ZoneType::Hand);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, scrap, CounterKind::Oil), 0);
+    }
+
+    /// With three or more oil counters it gets +3/+0.
+    #[test]
+    fn three_oil_counters_give_plus_three_power() {
+        let mut s = five_color_setup(&["Armored Scrapgorger"]);
+        let scrap = ready_scrapgorger(&mut s);
+        assert_eq!(s.game().characteristics(scrap).pt(), (0, 3));
+        set_counters(&mut s, scrap, CounterKind::Oil, 2);
+        assert_eq!(s.game().characteristics(scrap).pt(), (0, 3));
+        set_counters(&mut s, scrap, CounterKind::Oil, 3);
+        assert_eq!(s.game().characteristics(scrap).pt(), (3, 3));
+        let _ = card_of(&s, scrap);
+    }
+}
+
+/// Ossification: enchants a basic land you control and exiles a creature or
+/// planeswalker; it can't enchant a nonbasic land.
+#[test]
+fn ossification_exiles_a_creature_until_it_leaves() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{enchant_with, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Ossification", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    let aura = enchant_with(&mut s, "Ossification", "1W", plains);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    let object = s.game().permanent_object(aura).expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// CR 603.4 / 610.3a: Ossification leaving before its entry trigger resolves
+/// exiles nothing.
+#[test]
+fn ossification_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, state::game_object::Target, state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Ossification", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let plains = s.force_permanent_on_battlefield(0, "Plains");
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Ossification");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(plains)));
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+        if !s.game().state.stack_objects.is_empty()
+            && !s.battlefield_permanents_named(0, "Ossification").is_empty()
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let object = s
+        .game()
+        .permanent_object(s.battlefield_permanents_named(0, "Ossification")[0])
+        .expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+#[test]
+fn the_eternal_wanderer_plus_one_with_no_creature_to_exile_still_adds_loyalty_and_returns_nothing()
+{
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Eternal Wanderer", "Gray Ogre"]);
+    let wanderer = enter_battlefield(&mut s, "The Eternal Wanderer");
+    activate(&mut s, wanderer, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[wanderer]
+            .as_ref()
+            .unwrap()
+            .counters
+            .get(CounterKind::Loyalty),
+        6
+    );
+    assert!(s.game().state.delayed_triggers.is_empty());
+    // A creature exiled later is not swept back by a delayed trigger from the empty +1.
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let object = s.game().permanent_object(ogre).unwrap();
+    crate::support::game::move_card(&mut s, object, ZoneType::Exile);
+    s.advance_to_active_step(1, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+}
+
+/// The Eternal Wanderer: no more than one creature can attack her each combat.
+#[test]
+fn the_eternal_wanderer_is_offered_to_only_one_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::{choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::combat::AttackTarget,
+        state::permanent::CounterKind,
+    };
+
+    let mut s = combat_priority_setup(&["Gray Ogre", "The Eternal Wanderer"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let wanderer = s.force_permanent_on_battlefield(1, "The Eternal Wanderer");
+    crate::support::game::set_counters(&mut s, wanderer, CounterKind::Loyalty, 5);
+    clear_summoning_sickness(&mut s, first);
+    clear_summoning_sickness(&mut s, second);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    let wanderer_object = s.game().permanent_object(wanderer);
+    let at_wanderer = |a: &Action| matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(p)), .. } if Some(*p) == wanderer_object);
+    assert!(s.action_space().actions.iter().any(at_wanderer));
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareAttacker { attack: Some(AttackTarget::Permanent(p)), .. }
+            if Some(*p) == wanderer_object)
+    });
+    if s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let remaining = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| at_wanderer(a))
+            .count();
+        assert_eq!(remaining, 0, "second attacker cannot also attack her");
     }
 }
 

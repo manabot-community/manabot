@@ -1,5 +1,6 @@
 use super::effects::ActivationLock;
 use crate::state::card::NameFilter;
+use crate::state::permanent::RoomDoor;
 use crate::state::permission::{LeaveStack, PlayCost, PlayKeyword, PlayScope};
 // action.rs
 // Player action computation and action space construction.
@@ -289,6 +290,7 @@ impl Game {
                                 format!("with warp for {price}")
                             }
                             (_, _, Some(PlayKeyword::Escape)) => "with escape".into(),
+                            (_, _, Some(PlayKeyword::Blitz)) => "with blitz".into(),
                             (_, _, Some(PlayKeyword::Harmonize)) => match &play.terms.cost {
                                 PlayCost::Mana(cost) => {
                                     format!("with harmonize for {}", cost_description(cost))
@@ -322,7 +324,7 @@ impl Game {
                             (_, PlayScope::LibraryTop { .. }, _) => "from library".into(),
                             (
                                 PlayRoute::Static { source, .. },
-                                PlayScope::ExiledWithSource { .. },
+                                PlayScope::ExiledWithSource { .. } | PlayScope::ExiledWithChosen,
                                 _,
                             ) => {
                                 format!(
@@ -548,6 +550,15 @@ impl Game {
                     .collect::<Vec<_>>()
                     .join(" or ")
             )),
+            Action::UnlockDoor { object, door, .. } => {
+                let (left, right) = self.state[*object].copiable_face().split_halves()?;
+                let half = if *door == RoomDoor::Left { left } else { right };
+                Some(format!(
+                    "Unlock {} for {}",
+                    half.name,
+                    cost_description(half.mana_cost.as_ref()?)
+                ))
+            }
             Action::TakeCompanion { object, .. } => {
                 Some(format!("Put {} into your hand for {{3}}", self.state[*object].name))
             }
@@ -598,6 +609,9 @@ impl Game {
                         ),
                         AlternativeCost::Evoke(cost) => {
                             format!("Evoke {}", payment_description(cost))
+                        }
+                        AlternativeCost::Blitz(cost) => {
+                            format!("Blitz {}", payment_description(cost))
                         }
                         AlternativeCost::Dash(cost) => {
                             format!("Dash {}", cost_description(cost))
@@ -661,6 +675,9 @@ impl Game {
                         AdditionalCost::Offspring(cost) => {
                             Some(format!("Offspring {}", payment_description(cost)))
                         }
+                        AdditionalCost::Casualty { cost, .. } => {
+                            Some(format!("Casualty: {}", payment_description(cost)))
+                        }
                     },
                 },
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
@@ -675,6 +692,17 @@ impl Game {
                     CostComponent::ExileFromGraveyardSymbols { .. }
                     | CostComponent::CollectEvidence { .. }
                     | CostComponent::ExileFromGraveyardCardTypes { .. } => {
+                        Some("Finish exiling cards".into())
+                    }
+                    _ => None,
+                },
+                None => match &self.state.suspended_decision.as_ref()?.decision {
+                    Decision::Payment(progress)
+                        if matches!(
+                            progress.owed.first(),
+                            Some(CostComponent::CollectEvidence { .. })
+                        ) =>
+                    {
                         Some("Finish exiling cards".into())
                     }
                     _ => None,
@@ -1051,6 +1079,13 @@ impl Game {
                     let noun = if mode == 1 { "card" } else { "cards" };
                     format!("Exile {mode} {}", predicate_description(predicate, noun))
                 }
+                (AdditionalCost::AnyNumber(PaymentCost::Sacrifice(cost)), _) => {
+                    let noun = if mode == 1 { "permanent" } else { "permanents" };
+                    format!(
+                        "Sacrifice {mode} {}",
+                        predicate_description(&cost.predicate, noun)
+                    )
+                }
                 (AdditionalCost::Multikicker(_), 0) => "Don't kick".into(),
                 (AdditionalCost::Multikicker(cost), 1) => {
                     format!("Kick once ({})", payment_description(cost))
@@ -1276,7 +1311,13 @@ impl Game {
                         },
                         |definition| definition.name.clone(),
                     );
-                Some(format!("{name}: {}", candidate.description()))
+                Some(match candidate.redirect_destination() {
+                    Some((dest, amount)) => format!(
+                        "{name}: Redirect the next {amount} damage to {}",
+                        self.observed_object_name(dest)
+                    ),
+                    None => format!("{name}: {}", candidate.description()),
+                })
             }
             Some(Decision::OrderEntryChoices { questions, .. }) => {
                 let card = self.state.entry_object(questions.get(mode)?.entrant());
@@ -1432,6 +1473,8 @@ impl Game {
                     tapped_and_attacking,
                     base_pt: None,
                     attach_to: None,
+                    attacking: false,
+                    blocking: None,
                 }] => Some(token_creation_description(
                     "a",
                     false,
@@ -1791,6 +1834,19 @@ impl Game {
                 actions.push(Action::TurnFaceUp { player, object });
             }
         }
+        if sorcery_timing && !locked {
+            debug_assert!(
+                self.pool_has_rooms
+                    || !self
+                        .iter_battlefield_permanents(player)
+                        .any(|id| self.state[self.live_permanent(id).object]
+                            .copiable_face()
+                            .is_room_card())
+            );
+            if self.pool_has_rooms {
+                self.append_door_unlocks(player, &mut actions);
+            }
+        }
         if let Some(object) = self.take_companion_offer(player) {
             actions.push(Action::TakeCompanion { player, object });
         }
@@ -1866,6 +1922,9 @@ impl Game {
                         spends(&self.card_activation_cost(player, card, &ability))
                     })
             }),
+            Action::UnlockDoor { object, door, .. } => self
+                .locked_door_cost(object, door)
+                .is_some_and(|cost| cost.mana_value > 0),
             Action::TurnFaceUp { object, .. } => self
                 .turn_up_mana_costs(object)
                 .iter()
@@ -1900,6 +1959,43 @@ impl Game {
             costs.extend(printing.mana_cost.as_ref());
         }
         costs
+    }
+
+    /// The mana cost of a Room's locked `door` (CR 709.5, 116.2k), read from
+    /// the combined card; `None` when the door is not a locked half.
+    pub(crate) fn locked_door_cost(&self, object: ObjectId, door: RoomDoor) -> Option<&ManaCost> {
+        let permanent = self.state.permanents[self.state.permanent_of(object)?].as_ref()?;
+        if permanent.has_designation(door.designation()) {
+            return None;
+        }
+        let (left, right) = self.state[object].copiable_face().split_halves()?;
+        let half = match door {
+            RoomDoor::Left => left,
+            RoomDoor::Right => right,
+        };
+        half.mana_cost.as_ref()
+    }
+
+    /// CR 116.2k: offer each affordable locked door of the player's Rooms.
+    fn append_door_unlocks(&self, player: PlayerId, actions: &mut Vec<Action>) {
+        for id in self.iter_battlefield_permanents(player) {
+            let object = self.live_permanent(id).object;
+            if !self.state[object].copiable_face().is_room_card() {
+                continue;
+            }
+            for door in [RoomDoor::Left, RoomDoor::Right] {
+                if self
+                    .locked_door_cost(object, door)
+                    .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
+                {
+                    actions.push(Action::UnlockDoor {
+                        player,
+                        object,
+                        door,
+                    });
+                }
+            }
+        }
     }
 
     /// The cost of turning `object` face up, as one payment: a choice when
@@ -1952,6 +2048,10 @@ impl Game {
             let controlled = permanent.controller == player;
             if controlled
                 && self.state[permanent.object].is_face_down()
+                && !self.has_restriction(
+                    permanent_id,
+                    crate::state::card::Restriction::CantTurnFaceUp,
+                )
                 && self
                     .turn_up_mana_costs(permanent.object)
                     .into_iter()
@@ -2810,6 +2910,10 @@ impl Game {
                 {
                     return Err(AgentError("its controller must have priority".into()));
                 }
+                if self.has_restriction(permanent, crate::state::card::Restriction::CantTurnFaceUp)
+                {
+                    return Err(AgentError("it can't be turned face up".into()));
+                }
                 let cost = self
                     .turn_up_cost(*object)
                     .ok_or_else(|| AgentError("no turn-up cost".into()))?;
@@ -2819,6 +2923,37 @@ impl Game {
                     cost,
                     super::knowledge::Announcement::TurnFaceUp,
                     FrameCompletion::TurnFaceUp(*object),
+                )
+            }
+            Action::UnlockDoor {
+                player,
+                object,
+                door,
+            } => {
+                use super::decision::FrameCompletion;
+                if self.state.priority.holder != *player
+                    || !self.can_cast_sorceries(*player)
+                    || self
+                        .lookup_current_permanent(*object)
+                        .ok()
+                        .and_then(|id| self.state.permanents[id].as_ref())
+                        .is_none_or(|p| p.controller != *player)
+                {
+                    return Err(AgentError("cannot unlock a door now".into()));
+                }
+                let cost = self
+                    .locked_door_cost(*object, *door)
+                    .ok_or_else(|| AgentError("that door is not locked".into()))?
+                    .clone();
+                self.begin_special_action_payment(
+                    *player,
+                    *object,
+                    CostComponent::mana(cost),
+                    super::knowledge::Announcement::UnlockDoor,
+                    FrameCompletion::UnlockDoor {
+                        object: *object,
+                        door: *door,
+                    },
                 )
             }
             Action::TakeCompanion { player, object } => self.take_companion(*player, *object),
@@ -3117,7 +3252,10 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::Sacrifice { .. } => "Sacrifice",
         Effect::Prepare { .. } => "Prepare",
         Effect::Unprepare { .. } => "Unprepare",
+        Effect::RingTemptsYou => "RingTemptsYou",
+        Effect::ChooseRingBearer { .. } => "ChooseRingBearer",
         Effect::Harness { .. } => "Harness",
+        Effect::Solve { .. } => "Solve",
         Effect::Suspect { .. } => "Suspect",
         Effect::Monstrosity { .. } => "Monstrosity",
         Effect::Connive { .. } => "Connive",
@@ -4138,6 +4276,8 @@ mod identity_tests {
                         tapped: true,
                         base_pt: None,
                         attach_to: None,
+                        attacking: false,
+                        blocking: None,
                     }],
                     vec![Effect::CreateToken {
                         token: "token.goblin_1_1_r".into(),
@@ -4146,6 +4286,8 @@ mod identity_tests {
                         tapped: false,
                         base_pt: None,
                         attach_to: None,
+                        attacking: false,
+                        blocking: None,
                     }],
                     vec![Effect::create_tokens("token.food", 1)],
                 ],

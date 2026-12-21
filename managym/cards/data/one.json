@@ -130,6 +130,65 @@
     "text_box": "Flying\nThis creature enters with four oil counters on it.\nAt the beginning of your upkeep, remove an oil counter from this creature. Then if it has no oil counters on it, you lose the game.\nWhenever a creature an opponent controls dies, its controller loses 2 life."
   },
   {
+    "key": "one.armored_scrapgorger",
+    "scryfall_id": "61e220d0-38c9-4584-940b-8a9e983ecfe7",
+    "name": "Armored Scrapgorger",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Beast"],
+    "power": 0,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTapped", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {"effect": "PutCounters", "on": "This", "kind": "oil", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "oil"}},
+          "op": "Ge",
+          "right": 3
+        },
+        "modifications": [{"ModifyPt": {"power": 3, "toughness": 0}}]
+      }
+    ],
+    "text_box": "This creature gets +3/+0 as long as it has three or more oil counters on it.\n{T}: Add one mana of any color.\nWhenever this creature becomes tapped, exile target card from a graveyard and put an oil counter on this creature."
+  },
+  {
     "key": "one.atraxa_grand_unifier",
     "scryfall_id": "4a1f905f-1d55-4d02-9d24-e58070793d3f",
     "name": "Atraxa, Grand Unifier",
@@ -568,6 +627,52 @@
     "text_box": "Target creature gains deathtouch and indestructible until end of turn. (Damage and effects that say \"destroy\" don't destroy it.)"
   },
   {
+    "key": "one.ossification",
+    "scryfall_id": "0da03224-c1af-438f-96c2-b0e41e1070b7",
+    "name": "Ossification",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "supertype": "basic",
+          "card_type": "Land"
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Creature", "Planeswalker"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Enchant basic land you control\nWhen this Aura enters, exile target creature or planeswalker an opponent controls until this Aura leaves the battlefield."
+  },
+  {
     "key": "one.ovika_enigma_goliath",
     "scryfall_id": "b298cf34-7aa5-4f97-a86c-7f28d2113b87",
     "name": "Ovika, Enigma Goliath",
@@ -666,6 +771,188 @@
     "text_box": "Choose one —\n• Each opponent sacrifices a nontoken creature of their choice.\n• Each opponent sacrifices a creature token of their choice.\n• Each opponent sacrifices a planeswalker of their choice."
   },
   {
+    "key": "one.skrelv_defector_mite",
+    "scryfall_id": "2e55ca48-0fe0-44bd-9453-02cda0b7f5da",
+    "name": "Skrelv, Defector Mite",
+    "mana_cost": "{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Mite"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{W/P}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ChooseValue",
+                "kind": "Color",
+                "effects": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"GrantStatic": {"Toxic": 1}},
+                    "duration": "EndOfTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"GrantStatic": {"HexproofFrom": "ChosenColor"}},
+                    "duration": "EndOfTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {
+                      "GrantStatic": {
+                        "BlockRestriction": {
+                          "CantBeBlockedBy": {
+                            "source_relation": "ChosenColor",
+                            "card_type": "Creature"
+                          }
+                        }
+                      }
+                    },
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"Toxic": 1}, {"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "Toxic 1 (Players dealt combat damage by this creature also get a poison counter.)\nSkrelv can't block.\n{W/P}, {T}: Choose a color. Another target creature you control gains toxic 1 and hexproof from that color until end of turn. It can't be blocked by creatures of that color this turn. ({W/P} can be paid with either {W} or 2 life.)"
+  },
+  {
+    "key": "one.the_eternal_wanderer",
+    "scryfall_id": "905f0dd4-0197-45f8-8e7f-396d6dcef600",
+    "name": "The Eternal Wanderer",
+    "mana_cost": "{4}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+              },
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "If",
+                "condition": {"if": "TargetMatches", "whose": {"owned_by": "You"}},
+                "then": [
+                  {"effect": "Move", "what": "Target", "to": "Exile"},
+                  {
+                    "effect": "If",
+                    "condition": "Moved",
+                    "then": [
+                      {
+                        "effect": "CreateDelayedTrigger",
+                        "event": {
+                          "Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}
+                        },
+                        "frequency": "Once",
+                        "expiry": "Never",
+                        "remember": "Moved",
+                        "program": [
+                          {
+                            "effect": "Move",
+                            "what": "Remembered",
+                            "to": "Battlefield",
+                            "under": "Owner"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ],
+                "otherwise": [
+                  {"effect": "Move", "what": "Target", "to": "Exile"},
+                  {
+                    "effect": "If",
+                    "condition": "Moved",
+                    "then": [
+                      {
+                        "effect": "CreateDelayedTrigger",
+                        "event": {
+                          "Whenever": {"when": "BeginningOf", "step": "End", "whose": "Opponent"}
+                        },
+                        "frequency": "Once",
+                        "expiry": "Never",
+                        "remember": "Moved",
+                        "program": [
+                          {
+                            "effect": "Move",
+                            "what": "Remembered",
+                            "to": "Battlefield",
+                            "under": "Owner"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.samurai_2_2_w_double_strike", "count": 1}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -4}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "EachPlayerChooses",
+            "from": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+            },
+            "own": true,
+            "chooser": "EachPlayer",
+            "by_you": true,
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Unselected"}]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeAttackedByMoreThanOne"}],
+    "text_box": "No more than one creature can attack The Eternal Wanderer each combat.\n+1: Exile up to one target artifact or creature. Return that card to the battlefield under its owner's control at the beginning of that player's next end step.\n0: Create a 2/2 white Samurai creature token with double strike.\n−4: For each player, choose a creature that player controls. Each player sacrifices all creatures they control not chosen this way."
+  },
+  {
     "key": "one.thrun_breaker_of_silence",
     "scryfall_id": "374b5642-8fd2-414b-b634-9a9cba801846",
     "name": "Thrun, Breaker of Silence",
@@ -687,5 +974,120 @@
       }
     ],
     "text_box": "This spell can't be countered.\nTrample\nThrun can't be the target of nongreen spells your opponents control or abilities from nongreen sources your opponents control.\nDuring your turn, Thrun has indestructible."
+  },
+  {
+    "key": "one.vraska_betrayals_sting",
+    "scryfall_id": "f59f2b07-47ad-4efd-ae8c-1c04b9265024",
+    "name": "Vraska, Betrayal's Sting",
+    "mana_cost": "{4}{B/P}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Vraska"],
+    "loyalty": 6,
+    "keywords": ["compleated"],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1},
+          "Proliferate"
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": "LoseAllAbilities",
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetTypes": {"types": ["Artifact"], "subtypes": ["Treasure"]}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "GrantActivated": {
+                    "costs": [
+                      {"cost": "Object", "what": "This", "how": "Tapped"},
+                      {"cost": "Object", "what": "This", "how": "Sacrificed"}
+                    ],
+                    "mana_cost": "{0}",
+                    "effects": [
+                      {
+                        "effect": "ChooseOne",
+                        "options": [
+                          [{"effect": "AddMana", "mana": "{W}"}],
+                          [{"effect": "AddMana", "mana": "{U}"}],
+                          [{"effect": "AddMana", "mana": "{B}"}],
+                          [{"effect": "AddMana", "mana": "{R}"}],
+                          [{"effect": "AddMana", "mana": "{G}"}]
+                        ]
+                      }
+                    ]
+                  }
+                },
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -9}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {"value": "Player", "who": "Target", "quantity": {"Counters": "poison"}},
+                  "op": "Lt",
+                  "right": 9
+                },
+                "then": [
+                  {
+                    "effect": "PutCounters",
+                    "on": "Target",
+                    "kind": "poison",
+                    "amount": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": 9,
+                      "right": {
+                        "value": "Player",
+                        "who": "Target",
+                        "quantity": {"Counters": "poison"}
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Compleated ({B/P} can be paid with {B} or 2 life. If life was paid, this planeswalker enters with two fewer loyalty counters.)\n0: You draw a card and lose 1 life. Proliferate.\n−2: Target creature becomes a Treasure artifact with \"{T}, Sacrifice this artifact: Add one mana of any color\" and loses all other card types and abilities.\n−9: If target player has fewer than nine poison counters, they get a number of poison counters equal to the difference."
   }
 ]

@@ -360,7 +360,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             card::{
                 ActivatedAbilityDefinition, CardDefId, CardType, DamageRecipient, DamageSource,
                 DamageTransform, EntryCopyScope, EntryScope, EntryUnless, GraveyardMover, Keywords,
-                LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient,
+                LoyaltyCost, PreventionCounterAmount, PreventionCounterRecipient, RedirectTarget,
                 ReplacementEffect, ReplacementZone, Restriction, SacrificeCost, SpellProfile,
                 StateBasedAction, StaticAbility, StaticScope, TapCost, TransformAction,
                 ValueChoiceKind,
@@ -481,6 +481,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Monocolored,
         NotColor(Color::Green),
         ColoredSpells,
+        Multicolored,
     );
     for &quality in SourceQuality::ALL {
         register_rules(out, &quality);
@@ -501,6 +502,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     );
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
+    register_rules(out, &StaticAbility::Toxic(1));
     register_rules(out, &StaticAbility::FlashWithCleanupSacrifice);
     register_rules(out, &StaticAbility::GraveyardCardsHaveScavenge);
     register_rules(
@@ -533,6 +535,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, EffectDuration;
         EndOfTurn, Indefinite, WhileYouControlSource, UntilYourNextTurn, UntilEndOfYourNextTurn,
         UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
+        ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
         EndOfCombat, WhileYouControlAffected, WhileAttached,
     );
@@ -557,6 +560,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &Effect::BecomeMonarch {
             player: crate::state::ability::PlayerSelector::TriggeringController,
+        },
+    );
+    register_rules(
+        out,
+        &Effect::ChooseRingBearer {
+            what: ObjectSelector::Selected,
         },
     );
     witnesses!(out, Bending; Water, Earth, Fire, Air);
@@ -715,7 +724,9 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         PreventNext { then: vec![] },
         PreventAndRetaliate,
         ReplaceWithCounters(counter),
+        RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
+    witnesses!(out, RedirectTarget; Selected, ; omit Exact);
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
         WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions, WhileInExileAfterThisTurn,
@@ -858,6 +869,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Sacrifice(sacrifice()),
         SacrificeX(sacrifice()),
         SacrificeManaValueX(sacrifice()),
+        SacrificePowerX(sacrifice()),
         TapX(tap()),
         ExileFromGraveyardX { predicate: creature() },
         DiscardX,
@@ -910,6 +922,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Legendary,
         AddKeywords(Keywords::of(&[Keyword::Haste])),
         SetBasePt { power: Some(1), toughness: Some(1) },
+        SetLoyalty(3),
     );
     witnesses!(out, Modification;
         SetName("Mountain".into()),
@@ -934,6 +947,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
         CantDrawMoreThan(1),
+        ExtraLoyaltyActivations(2),
+        AttackTax(ManaCost::parse("{2}")),
         OpponentEffectsCantCauseDiscard,
         OpponentEffectsCantCauseSacrifice,
         CantCastMoreThan { spells: predicate(), each_turn: 1 },
@@ -952,15 +967,16 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, Saddled, LoseKeywords,
+            Firebending, SetBasePt, SetLoyalty, ModifyPt, Saddled, LoseKeywords,
             KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, SourcesDamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
+            CreaturesAttackEachCombat,
             AdditionalLandPlay,
             UnlimitedLandPlays,
             NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
             LifeTotalCantChange, PayLifeToAddMana,
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
-            FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
+            FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation, ExtraBoastActivation,
             SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
             CantLoseAndOpponentsCantWin, DamageLifeFloor,
             LoseLandTypes, Hexproof, Control,
@@ -983,8 +999,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         EnterOrZone { cost: PaymentCost::Life(1), otherwise: ZoneType::Graveyard },
         AsEntersPutCounter { on: ObjectClause::default(), kind: CounterKind::Phylactery },
+        AsEntersCreateEmblem { emblem: "emblem.tibalt_cosmic_impostor".into() },
         ExileIfWouldDie {
             whose,
+            damaged_by: Actor::You,
             predicate: creature(),
             then: vec![Effect::gain_life(1)],
             linked: true,
@@ -993,7 +1011,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None },
         ExileInstead,
         EnterZoneInstead { on: EntryScope::This, unless_cast: true, to: ZoneType::Exile },
-        ExileOnResolve { counter: CounterKind::Dream },
+        ExileOnResolve { counter: Some(CounterKind::Dream), yours: false, returns: false },
         DiscardedInstead { by: Actor::You, to: ZoneType::Exile, yours: false, optional: false },
         EntersPrepared,
         DrawInstead { who: Actor::You, except_first_in_draw_step: true, effects: vec![] },
@@ -1027,7 +1045,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
         ModifyCounters {
             controlled_by: managym_state::ability::Actor::You,
-            effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer
+            effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer, players: false
         },
         MultiplyTokens { controlled_by: Actor::You, multiplier: 2 },
         Regenerate,
@@ -1100,6 +1118,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Buyback,
                     Squad,
                     AnyNumber,
+                    Casualty,
                 ]
                 .into_iter()
                 .enumerate()
@@ -1199,6 +1218,13 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &GameEvent::FacedDilemma { player });
     register_rules(out, &GameEvent::Surveilled { player });
     register_rules(out, &GameEvent::Connived { player });
+    register_rules(
+        out,
+        &GameEvent::RingTempted {
+            player,
+            bearer: None,
+        },
+    );
     register_rules(out, &GameEvent::Investigated { player });
     register_rules(out, &GameEvent::LibrarySearched { player });
     register_rules(out, &Condition::Always);
@@ -1230,10 +1256,23 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &TriggerCondition::YouCycleThis);
     register_rules(
         out,
+        &TriggerCondition::BecomesAttached {
+            subject: TriggerSubject::This,
+        },
+    );
+    register_rules(
+        out,
         &TriggerCondition::TurnedFaceUp {
             subject: TriggerSubject::This,
         },
     );
+    register_rules(
+        out,
+        &TriggerCondition::UnlocksDoor {
+            door: crate::state::permanent::RoomDoor::Left,
+        },
+    );
+    register_rules(out, &TriggerCondition::FullyUnlocksRoom { who: Actor::You });
     register_rules(
         out,
         &TriggerCondition::TappedForMana {

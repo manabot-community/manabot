@@ -159,7 +159,8 @@ export type PermanentRestriction =
   | 'cant_have_counters_put_on_it'
   | 'cant_be_sacrificed'
   | 'cant_be_beamed_up'
-  | 'cant_block_alone';
+  | 'cant_block_alone'
+  | 'cant_turn_face_up';
 
 export interface RestrictionView {
   kind: PermanentRestriction;
@@ -176,6 +177,7 @@ export interface PermanentState {
   definition_key?: string;
   printed_loyalty?: number | null;
   loyalty_activated_this_turn?: boolean;
+  further_loyalty_activations_this_turn?: number;
   attacked_permanent?: number;
   /** Effective evergreen grants, keyed by keyword: granting permanent, effect timestamp, or counter. */
   keyword_grants?: Record<string, AbilityGrantView>;
@@ -196,7 +198,7 @@ export interface PermanentState {
   /** Power-up activations this object has used. */
   power_up_activations?: number;
   phased_out?: boolean;
-  /** Designations held, by lowercase name: harnessed, suspected, prepared, monstrous. */
+  /** Designations held, by lowercase name. */
   designations?: string[];
   /** Class level; absent is level 1 or not a Class. */
   class_level?: number;
@@ -206,6 +208,8 @@ export interface PermanentState {
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */
   granted_firebending?: number;
+  /** Total toxic value; omitted at zero. */
+  toxic?: number;
   text_box?: string;
   id: number;
   name: string | null;
@@ -355,6 +359,7 @@ export interface PlayerState {
   no_maximum_hand_size?: boolean;
   enduring_story?: boolean;
   citys_blessing?: boolean;
+  ring_temptations?: number;
   monarch?: boolean;
   /** Speed (CR 702.179); absent means no speed. */
   speed?: number;
@@ -524,6 +529,7 @@ export interface PlayerControlView {
   player: number;
   controller: number;
   whole_turn: boolean;
+  extra_turn_after?: boolean;
   active: boolean;
   effective: boolean;
 }

@@ -56,6 +56,24 @@
     "text_box": "Choose one —\n• Counter target spell.\n• Target player draws two cards.\n• Gain control of target nonland permanent with mana value 1 or less."
   },
   {
+    "key": "mh1.collector_ouphe",
+    "scryfall_id": "085107a2-c1ec-473c-81d8-23e5a7197776",
+    "name": "Collector Ouphe",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ouphe"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"card_type": "Artifact"}}},
+        "kind": "CantActivateAbilities"
+      }
+    ],
+    "text_box": "Activated abilities of artifacts can't be activated."
+  },
+  {
     "key": "mh1.deep_forest_hermit",
     "scryfall_id": "3287775f-7bec-4e8f-bb8d-daf5ce92e4a8",
     "name": "Deep Forest Hermit",
@@ -769,6 +787,31 @@
     "text_box": "{T}, Pay 1 life: Add {B} or {G}.\n{1}, {T}, Sacrifice this land: Draw a card."
   },
   {
+    "key": "mh1.plague_engineer",
+    "scryfall_id": "8f32b0e9-5eb2-4b26-8c06-5d4561f0295d",
+    "name": "Plague Engineer",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Carrier"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": -1, "toughness": -1}}]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "Deathtouch\nAs this creature enters, choose a creature type.\nCreatures of the chosen type your opponents control get -1/-1."
+  },
+  {
     "key": "mh1.prismatic_vista",
     "scryfall_id": "e37da81e-be12-45a2-9128-376f1ad7b3e8",
     "name": "Prismatic Vista",
@@ -1309,6 +1352,81 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}: Add {U} or {R}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mh1.talisman_of_curiosity",
+    "scryfall_id": "fd52688a-39fd-430f-b950-cb56e0004396",
+    "name": "Talisman of Curiosity",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {U}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mh1.talisman_of_hierarchy",
+    "scryfall_id": "826f99c7-f534-4183-8f0d-efe1609808ac",
+    "name": "Talisman of Hierarchy",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mh1.talisman_of_resilience",
+    "scryfall_id": "cc25a254-edd2-4817-ab80-7373239da7d2",
+    "name": "Talisman of Resilience",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {B} or {G}. This artifact deals 1 damage to you."
   },
   {
     "key": "mh1.unsettled_mariner",

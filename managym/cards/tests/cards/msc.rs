@@ -1,10 +1,13 @@
 use crate::support::{
     game::{
-        clear_summoning_sickness, enters_battlefield_with_triggers, five_color_setup, move_card,
-        Scenario,
+        clear_summoning_sickness, enters_battlefield_with_triggers, five_color_setup,
+        five_color_unfunded_setup, move_card, set_counters, Scenario,
     },
-    inspect::{counters, keywords, permanent_named},
-    play::{attack_with, choose, flicker_permanent, pass_until, settle, stack_departures},
+    inspect::{counters, keywords, permanent, permanent_named, permanent_of},
+    play::{
+        attack_with, attack_with_group, cast, choose, choose_mode, flicker_permanent, pass_until,
+        settle, spend_colorless, stack_departures,
+    },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
@@ -12,6 +15,7 @@ use managym::{
     state::{
         card::Keyword,
         game_object::{AttackTarget, PermanentId, PlayerId, Target},
+        permanent::CounterKind,
         zone::ZoneType,
     },
 };
@@ -219,6 +223,403 @@ fn okoye_watches_again_in_an_extra_combat_after_trampling_twice() {
     attack_with(&mut s, ogre);
     assert_eq!(s.game().state.stack_objects.len(), 1);
     assert_eq!(counters(&s, ogre), 1);
+}
+
+const BATROC: &str = "Batroc the Leaper";
+
+/// Cast Batroc paying Multikicker `kicks` times (CR 702.33c) and stop at the
+/// ETB trigger's target announcement, or at a settled board when X is 0.
+fn cast_batroc(s: &mut Scenario, kicks: u8) {
+    use crate::support::{game::move_to_hand, play::cast_card};
+    s.set_player_mana_pool(0, &format!("1R{}", "C".repeat(2 * usize::from(kicks))));
+    let batroc = move_to_hand(s, BATROC);
+    cast_card(s, batroc);
+    if kicks > 0 {
+        choose(
+            s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == usize::from(kicks)),
+        );
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+    } else {
+        settle(s);
+    }
+}
+
+#[test]
+fn batroc_the_leaper_unkicked_is_a_two_two_with_no_targets() {
+    let mut s = five_color_setup(&[BATROC]);
+    s.advance_to_active_step(0, StepKind::Main);
+    cast_batroc(&mut s, 0);
+    let batroc = permanent_named(&s, BATROC);
+    assert_eq!(counters(&s, batroc), 0);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn batroc_the_leaper_kicked_twice_hits_up_to_two_targets_for_its_power() {
+    let mut s = five_color_setup(&[BATROC, "Gray Ogre", "Craw Wurm"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast_batroc(&mut s, 2);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(
+        !s.choose_target(Target::Permanent(wurm)),
+        "a third target exceeds X = 2"
+    );
+    settle(&mut s);
+    let batroc = permanent_named(&s, BATROC);
+    assert_eq!(counters(&s, batroc), 2);
+    s.assert_life(1, 16);
+    assert!(s.game().permanent_object(ogre).is_none());
+}
+
+/// "Up to X targets": with X = 2, choosing one target and declining the rest
+/// hits only that target; declining at once hits nothing (CR 601.2c).
+#[test]
+fn batroc_the_leaper_may_choose_fewer_targets_than_x() {
+    for choose_ogre in [true, false] {
+        let mut s = five_color_setup(&[BATROC, "Gray Ogre"]);
+        s.advance_to_active_step(0, StepKind::Main);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast_batroc(&mut s, 2);
+        if choose_ogre {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(counters(&s, permanent_named(&s, BATROC)), 2);
+        s.assert_life(1, 20);
+        assert_eq!(s.game().permanent_object(ogre).is_none(), choose_ogre);
+    }
+}
+
+/// Damage equals Batroc's power as the trigger resolves: a counter added
+/// meanwhile counts, and if he has left the battlefield his last-known power
+/// is used (CR 608.2h).
+#[test]
+fn batroc_the_leaper_damage_uses_live_then_last_known_power() {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+
+    for (removed, life) in [(false, 15), (true, 16)] {
+        let mut s = five_color_setup(&[BATROC]);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_batroc(&mut s, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        let batroc = permanent_named(&s, BATROC);
+        if removed {
+            let card = crate::support::inspect::card_of(&s, batroc);
+            move_card(&mut s, card, ZoneType::Graveyard);
+        } else {
+            set_counters(&mut s, batroc, CounterKind::PlusOnePlusOne, 3);
+        }
+        settle(&mut s);
+        s.assert_life(1, life);
+    }
+}
+
+/// A flickered Batroc returns unkicked: no counters and no targets (CR 400.7).
+#[test]
+fn batroc_the_leaper_flickered_forgets_its_kicks() {
+    let mut s = five_color_setup(&[BATROC, "Gray Ogre", "Unsummon"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_batroc(&mut s, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    s.assert_life(1, 16);
+    let batroc = permanent_named(&s, BATROC);
+    s.set_player_mana_pool(0, "U");
+    flicker_permanent(&mut s, batroc);
+    settle(&mut s);
+    assert_eq!(counters(&s, permanent_named(&s, BATROC)), 0);
+    s.assert_life(1, 16);
+}
+
+mod the_fantasticar {
+    use crate::support::{
+        game::{five_color_setup, Scenario},
+        inspect::permanent_named,
+        play::{cast, choose_mode, pass_until, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    const NAME: &str = "The Fantasticar";
+
+    fn is_creature(s: &Scenario) -> bool {
+        let id = permanent_named(s, NAME);
+        s.game().characteristics(id).types.is_creature()
+    }
+
+    fn cast_ritual(s: &mut Scenario, choices: &[usize]) {
+        s.set_player_mana_pool(0, "B");
+        cast(s, "Dark Ritual");
+        resolve_choices(s, choices);
+    }
+
+    fn resolve_choices(s: &mut Scenario, choices: &[usize]) {
+        for &mode in choices {
+            pass_until(s, ActionSpaceKind::Modal);
+            choose_mode(s, mode);
+        }
+        settle(s);
+    }
+
+    const ACCEPT: usize = 0;
+    const DECLINE: usize = 1;
+
+    #[test]
+    fn the_fantasticar_animates_on_a_noncreature_cast_only_when_accepted() {
+        for mode in [ACCEPT, DECLINE] {
+            let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
+            s.force_permanent_on_battlefield(0, NAME);
+            assert!(!is_creature(&s));
+            cast_ritual(&mut s, &[mode]);
+            assert_eq!(is_creature(&s), mode == ACCEPT);
+        }
+    }
+
+    /// The fourth noncreature spell of the turn may sacrifice the Fantasticar
+    /// for four 4/4 flying haste Constructs; creature spells never count.
+    #[test]
+    fn the_fantasticar_trades_itself_for_four_constructs_on_the_fourth_noncreature_spell() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, NAME);
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Gray Ogre");
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        for _ in 0..3 {
+            cast_ritual(&mut s, &[DECLINE]);
+        }
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
+        assert_eq!(constructs(&s), 0);
+        cast_ritual(&mut s, &[ACCEPT, ACCEPT]);
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 0);
+        let constructs = s.battlefield_permanents_named(0, "Construct Token");
+        assert_eq!(constructs.len(), 4);
+        let kw = crate::support::inspect::keywords(&s, constructs[0]);
+        assert!(kw.has(managym::state::card::Keyword::Flying));
+        assert!(kw.has(managym::state::card::Keyword::Haste));
+    }
+
+    fn constructs(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Construct Token").len()
+    }
+
+    #[test]
+    fn declining_the_fourth_spell_sacrifice_keeps_the_car_without_a_fifth_spell_offer() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual", "Cabal Ritual"]);
+        s.force_permanent_on_battlefield(0, NAME);
+        for _ in 0..3 {
+            cast_ritual(&mut s, &[DECLINE]);
+        }
+        cast_ritual(&mut s, &[DECLINE, DECLINE]);
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 1);
+        assert_eq!(constructs(&s), 0);
+
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Cabal Ritual");
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            2,
+            "only animation triggers"
+        );
+        resolve_choices(&mut s, &[ACCEPT]);
+        assert!(is_creature(&s));
+        assert_eq!(constructs(&s), 0);
+    }
+
+    #[test]
+    fn losing_the_fantasticar_before_the_trigger_resolves_makes_no_constructs() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
+        let car = s.force_permanent_on_battlefield(0, NAME);
+        for _ in 0..3 {
+            cast_ritual(&mut s, &[DECLINE]);
+        }
+        s.set_player_mana_pool(0, "B");
+        cast(&mut s, "Dark Ritual");
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        let card = crate::support::inspect::card_of(&s, car);
+        crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(constructs(&s), 0);
+    }
+
+    #[test]
+    fn entering_after_three_noncreature_spells_still_counts_the_fourth() {
+        let mut s = five_color_setup(&[NAME, "Dark Ritual"]);
+        for _ in 0..3 {
+            cast(&mut s, "Dark Ritual");
+            settle(&mut s);
+        }
+        s.force_permanent_on_battlefield(0, NAME);
+        cast_ritual(&mut s, &[ACCEPT, ACCEPT]);
+        assert_eq!(s.battlefield_permanents_named(0, NAME).len(), 0);
+        assert_eq!(constructs(&s), 4);
+    }
+}
+
+mod mister_fantastic {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    const MISTER: &str = "Mister Fantastic";
+
+    #[test]
+    fn draws_at_beginning_of_combat_only_after_a_noncreature_spell() {
+        for (spell, draws) in [("Lightning Bolt", 1usize), ("Gray Ogre", 0)] {
+            let mut s = five_color_setup(&[MISTER, spell, "Forest"]);
+            s.force_permanent_on_battlefield(0, MISTER);
+            cast(&mut s, spell);
+            if spell == "Lightning Bolt" {
+                assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+            }
+            settle(&mut s);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+            settle(&mut s);
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + draws, "{spell}");
+        }
+        let _ = (activate, clear_summoning_sickness);
+    }
+
+    /// Copying Mister Fantastic's own draw trigger twice draws three cards.
+    #[test]
+    fn copies_a_triggered_ability_twice() {
+        let mut s = five_color_setup(&[MISTER, "Lightning Bolt", "Forest"]);
+        let mister = s.force_permanent_on_battlefield(0, MISTER);
+        clear_summoning_sickness(&mut s, mister);
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        settle(&mut s);
+        s.advance_to_step(managym::flow::turn::StepKind::BeginningOfCombat);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "WURG");
+        activate(&mut s, mister, 0);
+        for _ in 0..8 {
+            if s.action_space().kind == managym::agent::action::ActionSpaceKind::ChooseTarget {
+                s.step_action(0);
+            } else {
+                break;
+            }
+        }
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 3);
+    }
+}
+
+const ARCHNEMESIS: &str = "Archnemesis";
+
+/// Player 0 casts Archnemesis on player 1 (CR 303.4, "Enchant opponent").
+fn archnemesis_on_opponent(s: &mut Scenario) -> PermanentId {
+    s.set_player_mana_pool(0, "1UB");
+    let card = cast(s, ARCHNEMESIS);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(s);
+    settle(s);
+    let aura = permanent_of(s, card).expect("Archnemesis resolves");
+    assert_eq!(permanent(s, aura).attached_player(), Some(PlayerId(1)));
+    aura
+}
+
+fn archnemesis_game() -> Scenario {
+    five_color_unfunded_setup(&[
+        ARCHNEMESIS,
+        "Gray Ogre",
+        "Runeclaw Bear",
+        "Ajani, Caller of the Pride",
+    ])
+}
+
+/// CR 508.3d: attacking the enchanted player with several creatures triggers
+/// once; the drain, draw and life gain happen on declaration.
+#[test]
+fn archnemesis_triggers_once_per_attack_on_the_enchanted_player() {
+    let mut s = archnemesis_game();
+    archnemesis_on_opponent(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    for creature in [ogre, bear] {
+        clear_summoning_sickness(&mut s, creature);
+    }
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[ogre, bear]);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+        hand + 1
+    );
+}
+
+/// CR 508.3d: attacking the enchanted player's planeswalker is not
+/// attacking the player.
+#[test]
+fn archnemesis_ignores_attacks_on_a_planeswalker() {
+    let mut s = archnemesis_game();
+    archnemesis_on_opponent(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Ajani, Caller of the Pride");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    choose(&mut s, |action| {
+        matches!(action, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(object)), .. }
+            if *permanent == ogre && *object == walker_object)
+    });
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        s.decline_attack();
+    }
+    assert!(s.game().state.stack_objects.is_empty());
+    s.assert_life(1, 20);
+}
+
+/// "Whenever a player attacks you, you may attach this Aura to that player":
+/// the opponent's attack offers the choice, and attaching to the player it
+/// already enchants changes nothing (CR 701.3b). A creature attacking its
+/// own controller's opponent never drains.
+#[test]
+fn archnemesis_offers_to_reattach_when_its_player_attacks_and_never_drains_on_that_attack() {
+    for mode in [0, 1] {
+        let mut s = archnemesis_game();
+        let aura = archnemesis_on_opponent(&mut s);
+        let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+        clear_summoning_sickness(&mut s, bear);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, bear);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        assert_eq!(permanent(&s, aura).attached_player(), Some(PlayerId(1)));
+        s.assert_life(1, 20);
+    }
+}
+
+/// CR 303.4 / "Enchant opponent": Archnemesis cannot enchant its own caster.
+#[test]
+fn archnemesis_cannot_enchant_its_controller() {
+    use crate::support::inspect::offered_targets;
+    let mut s = archnemesis_game();
+    s.set_player_mana_pool(0, "1UB");
+    cast(&mut s, ARCHNEMESIS);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Player(PlayerId(1))));
+    assert!(!targets.contains(&Target::Player(PlayerId(0))));
 }
 
 /// Council of Reeds exempts creatures you control from the legend rule, so a second copy stays.

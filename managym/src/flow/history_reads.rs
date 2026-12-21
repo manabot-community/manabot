@@ -7,8 +7,8 @@ use crate::{
     flow::{statics::Characteristics, turn::TurnState},
     state::{
         ability::{
-            AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction, TriggerCondition,
-            TurnCount, TurnOccurrence,
+            Actor, AttackSize, Condition, EffectValue, HistoryTurn, KeywordAction,
+            TriggerCondition, TurnCount, TurnOccurrence,
         },
         card::{CardDefId, Keyword},
         game_object::ObjectId,
@@ -249,6 +249,7 @@ object_history_bits! {
     MANA_SOURCES = 17,
     TARGETED_THIS_TURN = 18,
     GRAVEYARD_ORDER = 19,
+    DAMAGE_CONTROLLERS = 20,
 }
 
 impl HistoryReads {
@@ -603,6 +604,9 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
     fn field(&mut self, _owner: &'static str, field: &'static str, value: &dyn Any) {
         let set = value.downcast_ref::<bool>() == Some(&true);
         let reads = match field {
+            "damaged_by" if value.downcast_ref::<Actor>().is_some_and(|a| !a.is_any()) => {
+                HistoryReads::DAMAGE_CONTROLLERS
+            }
             "dealt_damage_this_turn" if set => HistoryReads::DAMAGE_TAKEN,
             "has_dealt_damage_this_turn" if set => HistoryReads::DAMAGE_DEALT,
             "counter_put_by_you_this_turn"
@@ -735,6 +739,10 @@ mod tests {
             (HistoryReads::ATTACKS, "khm.varragoth_bloodsky_sire"),
             (HistoryReads::ENTRY, "fra.gallia_the_merrymaker"),
             (HistoryReads::DAMAGE_PAIRS, "dka.predator_ooze"),
+            (
+                HistoryReads::DAMAGE_CONTROLLERS,
+                "neo.kumano_faces_kakkazan",
+            ),
             (HistoryReads::COMBAT_HITS, "fin.blitzball"),
             (HistoryReads::CREWED, "fin.balthier_and_fran"),
             (

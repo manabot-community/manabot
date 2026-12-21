@@ -145,6 +145,12 @@ pub(super) fn player_programs(
         game.state.monarch == Some(seat),
         TextTerm::Monarch,
     );
+    if player.ring_temptations > 0 {
+        programs.push(fact(
+            TextTerm::RingTemptations,
+            number(player.ring_temptations as i32),
+        ));
+    }
     if player.speed > 0 {
         programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));
     }
@@ -425,6 +431,12 @@ pub(super) fn permanent_programs(
         permanent.loyalty_activated_this_turn,
         TextTerm::LoyaltyActivatedThisTurn,
     );
+    if permanent.further_loyalty_activations_this_turn > 0 {
+        programs.push(fact(
+            TextTerm::FurtherLoyaltyActivations,
+            number(permanent.further_loyalty_activations_this_turn.into()),
+        ));
+    }
     let damage_history = permanent.history;
     if damage_history != Default::default() {
         for history in damage_history.differences(Default::default()) {

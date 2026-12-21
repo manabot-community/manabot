@@ -1,12 +1,397 @@
 //! Tests for cards filed in `src/emn.rs`, in card order.
 
 use crate::support::{
-    game::{clear_summoning_sickness, five_color_setup, protection},
-    inspect::observed,
-    play::{cast, settle, target_opponent},
+    game::{
+        clear_summoning_sickness, five_color_setup, force_new_card_in_hand, move_to_hand,
+        plant_in_graveyard, protection, Scenario,
+    },
+    inspect::{keywords, now, observed, permanent, permanent_named, zone_of},
+    play::{
+        cast, cast_card, castable, castable_with_pool, choose, settle, spend_colorless,
+        target_opponent,
+    },
 };
-use managym::state::card::SourceQuality;
-use managym::state::{card::CardType, game_object::Target};
+use managym::{
+    agent::{action::Action, observation::Observation},
+    flow::turn::StepKind,
+    state::{
+        ability::Actor,
+        card::{CardType, Keyword, ReplacementEffect, Skipped, SourceQuality},
+        effect::{Affected, EffectDuration, Modification},
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    },
+};
+
+const EMRAKUL: &str = "Emrakul, the Promised End";
+
+fn promise_turn(s: &mut Scenario) {
+    cast(s, EMRAKUL);
+    spend_colorless(s);
+    target_opponent(s);
+    settle(s);
+}
+
+fn next_upkeep(s: &mut Scenario, owner: usize, chooser: usize) {
+    let turn = s.game().state.turn.turn_number;
+    s.advance_until(
+        |s| s.game().state.turn.turn_number > turn && s.current_step() == StepKind::Upkeep,
+        "next upkeep".into(),
+    );
+    assert_eq!(s.game().state.turn.turn_number, turn + 1);
+    assert_eq!(s.active_player(), owner);
+    assert_eq!(s.action_space().player, Some(PlayerId(chooser)));
+}
+
+#[test]
+fn emrakul_counts_distinct_owned_graveyard_types() {
+    let mut s = five_color_setup(&[
+        EMRAKUL,
+        "Baleful Strix",
+        "Crib Swap",
+        "Wrath of God",
+        "Trouble in Pairs",
+        "Jace, the Mind Sculptor",
+    ]);
+    let card = move_to_hand(&mut s, EMRAKUL);
+    plant_in_graveyard(&mut s, 1, "Wrath of God");
+    for (name, cost) in [
+        ("Island", 12),
+        ("Mountain", 12),
+        ("Baleful Strix", 10),
+        ("Crib Swap", 8),
+        ("Jace, the Mind Sculptor", 7),
+        ("Trouble in Pairs", 6),
+        ("Wrath of God", 5),
+    ] {
+        plant_in_graveyard(&mut s, 0, name);
+        assert!(
+            !castable_with_pool(&mut s, &(cost - 1).to_string(), card),
+            "{name}"
+        );
+        assert!(
+            castable_with_pool(&mut s, &cost.to_string(), card),
+            "{name}"
+        );
+    }
+    // No printed Battle in the catalog yet.
+    let battle = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().state[battle].types.types = [CardType::Battle].into();
+    assert!(!castable_with_pool(&mut s, "3", card));
+    assert!(castable_with_pool(&mut s, "4", card));
+    cast_card(&mut s, card);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert!(s.game().player_control_views()[0].extra_turn_after);
+}
+
+#[test]
+fn emrakul_countering_the_spell_leaves_the_cast_trigger() {
+    let mut s = five_color_setup(&[EMRAKUL, "Counterspell"]);
+    let spell = cast(&mut s, EMRAKUL);
+    spend_colorless(&mut s);
+    target_opponent(&mut s);
+    cast(&mut s, "Counterspell");
+    assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    next_upkeep(&mut s, 1, 0);
+    next_upkeep(&mut s, 1, 1);
+}
+
+#[test]
+fn emrakul_instant_protection_allows_untargeted_pump() {
+    let mut s = five_color_setup(&[
+        EMRAKUL,
+        "Lightning Bolt",
+        "Make a Stand",
+        "Fuel the Flames",
+        "Craw Wurm",
+    ]);
+    promise_turn(&mut s);
+    let id = permanent_named(&s, EMRAKUL);
+    assert!(keywords(&s, id).has(Keyword::Flying));
+    assert!(keywords(&s, id).has(Keyword::Trample));
+    cast(&mut s, "Lightning Bolt");
+    assert!(!s.choose_target(Target::Permanent(id)));
+    target_opponent(&mut s);
+    settle(&mut s);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    cast(&mut s, "Fuel the Flames");
+    settle(&mut s);
+    assert_eq!(permanent(&s, wurm).damage, 2);
+    assert_eq!(permanent(&s, id).damage, 0);
+    cast(&mut s, "Make a Stand");
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(id).power, 14);
+}
+
+#[test]
+fn emrakul_hands_off_control_and_resources_at_turn_boundaries() {
+    let mut s = five_color_setup(&[EMRAKUL, "Time Warp"]);
+    promise_turn(&mut s);
+    force_new_card_in_hand(&mut s, 0, "Island");
+    let control_frame = |s: &Scenario| {
+        let obs = Observation::for_player(s.game(), PlayerId(0));
+        let frame = obs.continuation.iter().find(|f| f.kind == 13).unwrap();
+        (frame.decision, frame.mode)
+    };
+    assert_eq!(control_frame(&s), (6, Some(0)));
+    let pending = s.game().player_control_views();
+    assert!(pending[0].extra_turn_after && !pending[0].active);
+    assert!(s.game().state.turn.extra_turns.is_empty());
+    next_upkeep(&mut s, 1, 0);
+    assert_eq!(control_frame(&s), (2, Some(1)));
+    let active = s.game().player_control_views();
+    assert!(active[0].effective && !active[0].extra_turn_after);
+    assert_eq!(s.game().state.turn.extra_turns.len(), 1);
+    assert_eq!(s.game().state.turn.extra_turns[0].player, PlayerId(1));
+    s.advance_to_active_step(1, StepKind::Main);
+    let warp = force_new_card_in_hand(&mut s, 1, "Time Warp");
+    s.set_player_mana_pool(0, "3UU");
+    assert!(!castable(&mut s, warp));
+    s.set_player_mana_pool(1, "3UU");
+    let waiting = Observation::for_player(s.game(), PlayerId(1));
+    assert!(waiting.action_space.actions.is_empty());
+    assert!(!waiting
+        .opponent_cards
+        .iter()
+        .any(|c| c.zone == ZoneType::Hand));
+    assert!(Observation::for_player(s.game(), PlayerId(0))
+        .opponent_cards
+        .iter()
+        .any(|c| c.zone == ZoneType::Hand));
+    cast_card(&mut s, warp);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(s.action_space().actions[0].player(), PlayerId(1));
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 5);
+    assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
+    assert_eq!(zone_of(&s, warp), Some(ZoneType::Graveyard));
+    next_upkeep(&mut s, 0, 0);
+    assert!(s.game().player_control_views().is_empty());
+    next_upkeep(&mut s, 1, 1);
+    assert!(!Observation::for_player(s.game(), PlayerId(0))
+        .opponent_cards
+        .iter()
+        .any(|c| c.zone == ZoneType::Hand));
+    next_upkeep(&mut s, 0, 0);
+}
+
+#[test]
+fn emrakul_waits_through_skipped_turns() {
+    for what in [Skipped::Turn, Skipped::ExtraTurn] {
+        let mut s = five_color_setup(&[EMRAKUL, "Time Warp"]);
+        promise_turn(&mut s);
+        if what == Skipped::ExtraTurn {
+            cast(&mut s, "Time Warp");
+            target_opponent(&mut s);
+            settle(&mut s);
+        }
+        let player = PlayerId(1);
+        s.game_mut().apply_continuous(
+            None,
+            player,
+            [Affected::Player(player)],
+            Modification::replacement(ReplacementEffect::Skip {
+                who: Actor::You,
+                what,
+                optional: false,
+                then: Vec::new(),
+            }),
+            EffectDuration::Indefinite,
+        );
+        if what == Skipped::Turn {
+            next_upkeep(&mut s, 0, 0);
+            assert!(s.game().player_control_views()[0].extra_turn_after);
+            assert!(s.game().state.turn.extra_turns.is_empty());
+        }
+        next_upkeep(&mut s, 1, 0);
+        assert_eq!(s.game().state.turn.extra_turns_begun, [0, 0]);
+        next_upkeep(&mut s, 1, 1);
+        next_upkeep(&mut s, 0, 0);
+    }
+}
+
+#[test]
+fn emrakul_compensation_can_itself_be_skipped() {
+    let mut s = five_color_setup(&[EMRAKUL, "Trouble in Pairs"]);
+    s.force_permanent_on_battlefield(0, "Trouble in Pairs");
+    promise_turn(&mut s);
+    next_upkeep(&mut s, 1, 0);
+    assert_eq!(s.game().state.turn.extra_turns.len(), 1);
+    next_upkeep(&mut s, 0, 0);
+    assert!(s.game().state.turn.extra_turns.is_empty());
+}
+
+#[test]
+fn emrakul_each_trigger_pays_out_even_when_overridden() {
+    for sequence in [[true, true], [true, false], [false, true]] {
+        let mut s = five_color_setup(&[EMRAKUL, "Secret of Bloodbending"]);
+        for emrakul in sequence {
+            s.set_player_mana_pool(0, "14UUUU");
+            if emrakul {
+                promise_turn(&mut s);
+            } else {
+                cast(&mut s, "Secret of Bloodbending");
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                target_opponent(&mut s);
+                choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+                settle(&mut s);
+            }
+        }
+        next_upkeep(&mut s, 1, 0);
+        let controls = s.game().player_control_views();
+        assert!(!controls[0].effective && controls[1].effective);
+        for _ in sequence.into_iter().filter(|x| *x) {
+            next_upkeep(&mut s, 1, 1);
+            assert!(s.game().player_control_views().is_empty());
+        }
+        next_upkeep(&mut s, 0, 0);
+    }
+}
+
+#[test]
+fn emrakul_compensation_precedes_older_time_warp() {
+    for opponent_first in [false, true] {
+        let mut s = five_color_setup(&[EMRAKUL, "Time Warp"]);
+        promise_turn(&mut s);
+        cast(&mut s, "Time Warp");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        if opponent_first {
+            cast(&mut s, "Time Warp");
+            target_opponent(&mut s);
+            settle(&mut s);
+        } else {
+            next_upkeep(&mut s, 0, 0);
+        }
+        next_upkeep(&mut s, 1, 0);
+        next_upkeep(&mut s, 1, 1);
+        next_upkeep(&mut s, 0, 0);
+        next_upkeep(&mut s, 1, 1);
+    }
+}
+
+#[test]
+fn emrakul_cast_during_control_waits_for_the_compensating_turn() {
+    let mut s = five_color_setup(&[EMRAKUL, "Leyline of Anticipation"]);
+    s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+    promise_turn(&mut s);
+    next_upkeep(&mut s, 1, 0);
+    s.pass_priority();
+    assert_eq!(s.action_space().actions[0].player(), PlayerId(0));
+    s.set_player_mana_pool(0, "13");
+    promise_turn(&mut s);
+    let controls = s.game().player_control_views();
+    assert!(controls[0].active && controls[1].extra_turn_after);
+    next_upkeep(&mut s, 1, 0);
+    next_upkeep(&mut s, 1, 1);
+    next_upkeep(&mut s, 0, 0);
+}
+
+#[test]
+fn emrakul_replays_semantic_commands_across_both_turns() {
+    use crate::support::game::deck;
+    use managym::{
+        agent::{
+            action::ActionType,
+            env::{Env, GameSnapshot},
+        },
+        decision::Command,
+        flow::state_edit::{CardDestination, GameStateEdit},
+        state::player::{GameSetup, ManaPayment, PlayerConfig},
+    };
+
+    // Journal setup along with the cast so the cold replay can reconstruct both.
+    let mut live = Env::new(487, false, false);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("caster", deck(&[("Island", 39), (EMRAKUL, 1)])),
+        PlayerConfig::new("opponent", deck(&[("Island", 40)])),
+    ]);
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    live.reset(setup).unwrap();
+    live.step(0).unwrap();
+    live.step(0).unwrap();
+    live.edit_game_state([
+        GameStateEdit::ClearHand { player: 0 },
+        GameStateEdit::ClearHand { player: 1 },
+    ])
+    .unwrap();
+    let mut edits = vec![
+        GameStateEdit::MoveToBattlefield {
+            player: 0,
+            name: "Island".into(),
+            zone: None,
+            controller: None,
+            ready: true,
+            tapped: false,
+            attached_to: None
+        };
+        13
+    ];
+    edits.push(GameStateEdit::MoveCard {
+        player: 0,
+        name: EMRAKUL.into(),
+        zone: None,
+        to: CardDestination::Hand,
+    });
+    live.edit_game_state(edits).unwrap();
+    let step = |env: &mut Env, kind| {
+        let obs = env.decision_observation().unwrap();
+        let index = obs
+            .action_space
+            .actions
+            .iter()
+            .position(|a| a.action_type == kind)
+            .unwrap();
+        env.step(index as i64).unwrap();
+    };
+    while live.decision_observation().unwrap().turn.step != StepKind::Main {
+        step(&mut live, ActionType::PriorityPassPriority);
+    }
+    step(&mut live, ActionType::PriorityCastSpell);
+    step(&mut live, ActionType::ChooseTarget);
+    for _ in 0..4 {
+        step(&mut live, ActionType::PriorityPassPriority);
+    }
+    let pending = live.decision_observation().unwrap();
+    assert!(pending
+        .continuation
+        .iter()
+        .any(|f| f.kind == 13 && f.decision == 6));
+    let snapshot = live.snapshot().unwrap();
+    let mut cold = GameSnapshot::from_replay_json(&snapshot.to_replay_json().unwrap())
+        .unwrap()
+        .restore(Default::default())
+        .unwrap();
+    assert_eq!(live.state_digest().unwrap(), cold.state_digest().unwrap());
+    for i in 0..150 {
+        let obs = live.decision_observation().unwrap();
+        if obs.turn.turn_number == pending.turn.turn_number + 3 {
+            assert_eq!(obs.turn.active_player_id, pending.turn.active_player_id);
+            return;
+        }
+        let index = obs
+            .action_space
+            .actions
+            .iter()
+            .position(|a| a.action_type == ActionType::PriorityPassPriority)
+            .unwrap_or(0);
+        let frame = live.semantic_decision_frame().unwrap();
+        let command = Command {
+            command_id: format!("emrakul-{i}"),
+            expected_revision: frame.revision,
+            offer_id: frame.offers[index].id.0,
+            object_preconditions: vec![],
+        };
+        live.execute_semantic_command(&command).unwrap();
+        cold.execute_semantic_command(&command).unwrap();
+        assert_eq!(live.state_digest().unwrap(), cold.state_digest().unwrap());
+    }
+    panic!("normal turn order did not resume");
+}
 
 #[test]
 fn imprisoned_in_the_moon_makes_a_colorless_land_that_taps_for_colorless() {
@@ -1020,4 +1405,87 @@ fn lupine_prototype_attacks_only_when_a_player_has_no_cards_in_hand() {
     attack_with(&mut s, wolf);
     s.force_card_in_hand(1, "Gray Ogre");
     assert!(crate::support::inspect::tapped(&s, wolf), "still attacking");
+}
+
+mod selfless_spirit {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, now, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+
+    /// Sacrificing it makes the creatures you control at resolution indestructible
+    /// until end of turn; one entering later does not get it.
+    #[test]
+    fn locks_in_creatures_that_exist_at_resolution() {
+        let mut s = five_color_setup(&[
+            "Selfless Spirit",
+            "Gray Ogre",
+            "Hill Giant",
+            "Day of Judgment",
+        ]);
+        let spirit = s.force_permanent_on_battlefield(0, "Selfless Spirit");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, spirit);
+        activate(&mut s, spirit, 0);
+        resolve_top(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+        let late = s.force_permanent_on_battlefield(0, "Hill Giant");
+        assert!(!keywords(&s, late).has(Keyword::Indestructible));
+        settle(&mut s);
+        let _ = (now, zone_of, ZoneType::Graveyard);
+    }
+}
+
+mod cryptbreaker {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::tapped,
+        play::{activate, offers_ability, select_cost_cards, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// {1}{B}, {T}, discard a card: a 2/2 black Zombie token.
+    #[test]
+    fn discarding_makes_a_zombie_token() {
+        let mut s = five_color_setup(&["Cryptbreaker", "Hill Giant"]);
+        let breaker = s.force_permanent_on_battlefield(0, "Cryptbreaker");
+        clear_summoning_sickness(&mut s, breaker);
+        force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "1B");
+        activate(&mut s, breaker, 0);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+        assert!(tapped(&s, breaker));
+    }
+
+    /// 2016-07-13: tapping three Zombies, even summoning-sick ones
+    /// including Cryptbreaker itself, draws a card and loses 1 life.
+    #[test]
+    fn tapping_three_summoning_sick_zombies_draws_and_loses_life() {
+        let mut s = five_color_setup(&["Cryptbreaker", "Carrion Feeder"]);
+        let breaker = s.force_permanent_on_battlefield(0, "Cryptbreaker");
+        s.force_permanent_on_battlefield(0, "Carrion Feeder");
+        let third = s.force_permanent_on_battlefield(0, "Carrion Feeder");
+        let _ = third;
+        let hand = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, breaker, 1);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.life(0), 19);
+        assert_eq!(s.untapped_permanents_named(0, "Carrion Feeder"), 0);
+    }
+
+    /// Two Zombies are not enough.
+    #[test]
+    fn two_zombies_cannot_pay() {
+        let mut s = five_color_setup(&["Cryptbreaker", "Carrion Feeder"]);
+        let breaker = s.force_permanent_on_battlefield(0, "Cryptbreaker");
+        s.force_permanent_on_battlefield(0, "Carrion Feeder");
+        assert!(!offers_ability(&mut s, breaker, 1));
+    }
 }

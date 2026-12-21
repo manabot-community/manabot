@@ -468,7 +468,11 @@ impl ExecutionNote for CastChoices {
         for (count, name) in [
             (usize::from(*x), "X ="),
             (usize::from(announced_costs.replicate_count()), "replicated"),
-            (announced_costs.casualty_grants().count(), "casualty"),
+            (
+                announced_costs.casualty_grants().count()
+                    + announced_costs.paid_printed_casualty().count(),
+                "casualty",
+            ),
             (announced_costs.conspire_grants().count(), "conspired"),
         ] {
             if count > 0 {
@@ -898,6 +902,7 @@ pub(super) fn keyword_and_counter_facts(keywords: &Keywords, counters: &Counters
 /// origins, grant keys and object ids stay internal.
 pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
     let PermanentLki {
+        designations: _,
         copiable: _,
         transforms,
         inherited_from,
@@ -931,6 +936,7 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
         is_legendary,
         token,
         // Their own notes.
+        toxic: _,
         attacking: _,
         in_combat: _,
         tapped: _,

@@ -1,0 +1,119 @@
+[
+  {
+    "key": "frc.avacyn_angel_of_horror",
+    "scryfall_id": "4fc478a2-7cf8-4946-a631-51bd4f1823e6",
+    "name": "Avacyn, Angel of Horror",
+    "mana_cost": "{5}{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Angel"],
+    "power": 8,
+    "toughness": 8,
+    "keywords": ["flying", "deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"none_of": [{"token": true}], "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "Triggering",
+              "program": [{"effect": "Move", "what": "Remembered", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, deathtouch\nWhenever Avacyn or another nontoken creature you control dies, return that card to the battlefield under your control at the beginning of the next end step."
+  },
+  {
+    "key": "frc.ginger_queen_of_sweets",
+    "scryfall_id": "321e0ec3-e2d7-4bd8-98df-8fec88e365c0",
+    "name": "Ginger, Queen of Sweets",
+    "mana_cost": "{6}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Food", "Noble"],
+    "power": 6,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "BecomeMonarch"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {"if": "Monarch", "who": "You"},
+          "program": [{"effect": "CreateToken", "token": "token.gingerbrute", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "GainLife", "amount": 6}]
+      }
+    ],
+    "text_box": "When Ginger enters, you become the monarch.\n{2}, {T}, Sacrifice Ginger: You gain 6 life.\nAt the beginning of each upkeep, if you're the monarch, create a Gingerbrute token. (It's a {1} 1/1 Food Golem artifact creature with haste, \"{1}: This token can't be blocked this turn except by creatures with haste,\" and \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "frc.memnarch_the_warden",
+    "scryfall_id": "264ff4ea-8dd3-4a57-9829-8f127956b108",
+    "name": "Memnarch, the Warden",
+    "mana_cost": "{10}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Wizard"],
+    "power": 8,
+    "toughness": 9,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.myr_1_1", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "DrawCards",
+              "count": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Indestructible\nWhen Memnarch enters, create two 1/1 colorless Myr artifact creature tokens.\nWhenever Memnarch attacks, draw a card for each artifact you control."
+  }
+]

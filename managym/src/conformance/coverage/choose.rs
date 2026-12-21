@@ -942,6 +942,7 @@ impl<'a> Chooser<'a> {
             | Action::Plot { object, .. }
             | Action::Suspend { object, .. }
             | Action::TurnFaceUp { object, .. }
+            | Action::UnlockDoor { object, .. }
                 if self.ctx.player && self.ctx.is_card(object) =>
             {
                 self.score_tested_card(false)

@@ -19,3 +19,9 @@ lci.warden_of_the_inner_sky	5268f772-5b42-4b5b-9e57-c32c662a42f3	plci	lci
 lci.get_lost	522dd417-364b-44ab-8ca9-fb55db5f26a6	plci pspl pwcs	lci
 lci.trumpeting_carnosaur	f2ef8bda-373d-4387-900d-0f1b6ccf72e9	plci	lci
 lci.bonehoard_dracosaur	7ba550a5-81fc-42c2-8df8-ad455d938605	plci	lci
+lci.restless_prairie	c071257a-63e7-48d0-a677-0b396a09b624	plci plst	lci
+lci.restless_ridgeline	4c0f4a63-586a-4dde-9621-b0dd9118b2e5	plci	lci
+lci.restless_vents	696e7ddb-bdc7-40ee-bc5c-59e98f4a7401	plci	lci
+lci.souls_of_the_lost	c05d5a51-8e39-4475-9743-1adc60283c5a	plci	lci
+lci.anim_pakal_thousandth_moon	05551d91-50c6-46d1-86a4-cd3d177d0923	plci plst	lci
+lci.kutzil_malamet_exemplar	3233af43-7826-4895-b67e-03c6102c2cd5	plst sld	lci

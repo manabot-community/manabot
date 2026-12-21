@@ -1,5 +1,75 @@
 [
   {
+    "key": "ltr.anduril_flame_of_the_west",
+    "scryfall_id": "7e7b9eea-a224-4db1-a089-cb385f7af20c",
+    "name": "Andúril, Flame of the West",
+    "mana_cost": "{3}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "Attached",
+            "per": "Object",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {"if": "TriggeringMatches", "supertype": "legendary"},
+              "then": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.flying_spirit",
+                  "count": 2,
+                  "tapped_and_attacking": true
+                }
+              ],
+              "otherwise": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.flying_spirit",
+                  "count": 2,
+                  "tapped": true
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 3, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +3/+1.\nWhenever equipped creature attacks, create two tapped 1/1 white Spirit creature tokens with flying. If that creature is legendary, instead create two of those tokens that are tapped and attacking.\nEquip {2}"
+  },
+  {
     "key": "ltr.arwen_mortal_queen",
     "scryfall_id": "547f92d4-cd1d-4ca7-a6e2-6473b4d3c832",
     "name": "Arwen, Mortal Queen",
@@ -574,6 +644,49 @@
       {"effect": "DrawCards", "count": 1}
     ],
     "text_box": "Return target spell to its owner's hand.\nDraw a card."
+  },
+  {
+    "key": "ltr.samwise_the_stouthearted",
+    "scryfall_id": "214c270e-29ca-4d69-bea6-9252ae7707ad",
+    "name": "Samwise the Stouthearted",
+    "mana_cost": "{1}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Halfling", "Peasant"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "from_battlefield_this_turn": true,
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "max": 1
+              }
+            },
+            {"effect": "Move", "what": "Targets", "to": "Hand"},
+            "RingTemptsYou"
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen Samwise enters, choose up to one target permanent card in your graveyard that was put there from the battlefield this turn. Return it to your hand. Then the Ring tempts you."
   },
   {
     "key": "ltr.stern_scolding",

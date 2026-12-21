@@ -10299,8 +10299,7 @@
                       "select": "Matching",
                       "of": "Moved",
                       "predicate": {"subtype": "Equipment"}
-                    },
-                    "what": "This"
+                    }
                   }
                 ]
               }
@@ -10720,7 +10719,7 @@
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
           "program": [
             {"effect": "CreateToken", "token": "token.sturdy_shield", "count": 1},
-            {"effect": "Attach", "attachment": "CreatedThisWay", "what": "This"}
+            {"effect": "Attach", "attachment": "CreatedThisWay"}
           ]
         }
       }

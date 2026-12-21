@@ -1,6 +1,7 @@
+rix.bombard
 rix.brasss_bounty
 rix.fanatical_firebrand
 rix.gleaming_barrier
+rix.ravenous_chupacabra
 rix.swab_goblin
 rix.thrashing_brontodon
-rix.bombard

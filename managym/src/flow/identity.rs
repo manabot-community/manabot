@@ -417,6 +417,7 @@ impl Game {
             }
         }
         Some(PermanentLki {
+            designations: permanent.designations,
             copiable,
             transforms: permanent.transforms,
             inherited_from: self.inherited_definition_id(permanent_id),
@@ -434,6 +435,7 @@ impl Game {
                 has_no_abilities: !characteristics.has_abilities(None, &definition),
                 has_adventure: self.copiable_printed(object).has_adventure(),
                 is_legendary: characteristics.is_legendary,
+                toxic: u8::try_from(characteristics.toxic_value()).unwrap_or(u8::MAX),
                 token: !definition.is_card(),
                 attacking: permanent.attacking,
                 in_combat: self.permanent_in_combat(permanent_id),
@@ -537,6 +539,7 @@ impl Game {
                 whole_turn: control.duration
                     == crate::state::ability::PlayerControlDuration::NextTurn,
                 active: control.active,
+                extra_turn_after: control.extra_turn_after,
                 effective: control.active
                     && !self.state.turn.player_controls[index + 1..]
                         .iter()

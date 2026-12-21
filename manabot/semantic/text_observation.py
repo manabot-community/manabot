@@ -170,6 +170,7 @@ _STAGES = frozenset(
         "name_card",
         "choose_creature_type",
         "as_enters_counter",
+        "untap_limit",
         "discard",
         "select_milled",
         "select_cards",
@@ -670,16 +671,20 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "CantHaveCountersPutOnIt": "can't have counters put on it",
         "CantBeSacrificed": "can't be sacrificed",
         "CantBeBeamedUp": "can't be beamed up",
+        "CantTurnFaceUp": "can't be turned face up",
         "DoesntUntap": "doesn't untap during its controller's untap step",
         "Saddled": "saddled",
         "Prepared": "prepared",
         "Harnessed": "harnessed",
+        "Solved": "solved",
         "Suspected": "suspected (menace, can't block)",
         "NothingCanBeCountered": "spells and abilities can't be countered",
         "AttackRequirement": "attacks the chosen player if able",
         "EachCreatureAttacksAndAvoidsController": (
             "each creature attacks a player other than the effect's controller if able"
         ),
+        "CreaturesAttackEachCombat": "creatures attack each combat if able",
+        "AttackTax": "creatures can't attack unless their controller pays the attack cost",
         "CantActivateAbilities": "its activated abilities can't be activated",
         "CantActivateNonmanaAbilities": "its nonmana abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
@@ -712,6 +717,12 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "FirstCoinFlipWins": "wins the first coin flip each turn",
         "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
         "ExtraPowerUpActivation": "may activate each power-up ability one more time",
+        "ExtraLoyaltyActivations": (
+            f"may activate its printed loyalty abilities {effect.amount} more "
+            f"{'time' if effect.amount == 1 else 'times'} each turn"
+        ),
+        "SetLoyalty": f"has starting loyalty {effect.amount}",
+        "ExtraBoastActivation": "may activate each boast ability one more time during their turn",
         "SeesOpponentsHands": "sees their opponents' hands",
         "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
         "SearchedCardsExiled": "exiles each card they find while searching their library",
@@ -1076,9 +1087,12 @@ class _Renderer:
                 else "unavailable player"
             )
             if relation.kind == 13:
-                duration = "combat phase" if relation.decision == 1 else "turn"
+                duration = "combat phase" if relation.decision & 3 == 1 else "turn"
                 interval = "this" if relation.mode == 1 else "their next"
-                details.append(f"controls {player} during {interval} {duration}")
+                text = f"controls {player} during {interval} {duration}"
+                if relation.decision & 4:
+                    text += "; after that turn, that player takes an extra turn"
+                details.append(text)
             else:
                 details.append(f"chooses for {player} using that player's resources")
         elif relation.kind == 12:
@@ -1329,6 +1343,8 @@ class _Renderer:
                 lines.append("Is the monarch.")
             if player.citys_blessing:
                 lines.append("Has the city's blessing for the rest of the game.")
+            if player.ring_temptations:
+                lines.append(f"Ring temptations {player.ring_temptations}.")
             if player.speed:
                 lines.append(f"Has speed {player.speed}.")
             if player.venture_marker is not None:
@@ -1579,7 +1595,7 @@ class _Renderer:
             if permanent.phased_out:
                 optional += "; phased out"
             for designation in permanent.designations:
-                optional += f"; {designation}"
+                optional += f"; {designation.replace('_', '-')}"
             if permanent.class_level:
                 optional += f"; class level {permanent.class_level}"
             if permanent.chosen_modes:
@@ -1599,6 +1615,10 @@ class _Renderer:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:
                 optional += "; activated a loyalty ability this turn"
+            if permanent.further_loyalty_activations_this_turn:
+                further = permanent.further_loyalty_activations_this_turn
+                noun = "ability" if further == 1 else "abilities"
+                optional += f"; activated {further} further loyalty {noun} this turn"
             if permanent.once_each_turn_used:
                 optional += (
                     "; once-each-turn abilities used this turn "
@@ -1608,6 +1628,8 @@ class _Renderer:
                 optional += (
                     f"; firebending {permanent.granted_firebending} until end of turn"
                 )
+            if permanent.toxic:
+                optional += f"; toxic {permanent.toxic}"
             if keywords := _keywords(characteristics.keywords):
                 optional += f"; effective keywords {keywords}"
             optional += self._characteristics(permanent)
@@ -1779,6 +1801,7 @@ class _Renderer:
             "UntilEndOfYourNextTurn": "until the end of its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
+            "ControllersNextTurn": "during its controller's next turn: ",
             "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceTapped": "while its source remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",

@@ -106,6 +106,41 @@
     "text_box": "Target creature you control gets +2/+2 and gains hexproof until end of turn. (It can't be the target of spells or abilities your opponents control.)"
   },
   {
+    "key": "kld.bomat_courier",
+    "scryfall_id": "425bff89-ad15-4d22-bce9-a4a07dbafd87",
+    "name": "Bomat Courier",
+    "mana_cost": "{1}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "Move",
+              "face_down": true,
+              "what": {"LibraryTop": 1},
+              "to": "Exile",
+              "linked": "WithSource"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": ["DiscardHand", {"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{R}",
+        "effects": [{"effect": "Move", "what": "ExiledWithSource", "to": "Hand"}]
+      }
+    ],
+    "text_box": "Haste\nWhenever this creature attacks, exile the top card of your library face down. (You can't look at it.)\n{R}, Discard your hand, Sacrifice this creature: Put all cards exiled with this creature into their owners' hands."
+  },
+  {
     "key": "kld.botanical_sanctum",
     "scryfall_id": "8744471b-a528-47d9-84d0-4526273f55e9",
     "name": "Botanical Sanctum",
@@ -483,6 +518,64 @@
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\n{5}{U}: This creature can't be blocked this turn."
   },
   {
+    "key": "kld.gonti_lord_of_luxury",
+    "scryfall_id": "7735ecda-9bb0-4ef9-86b2-16e5b6592e61",
+    "name": "Gonti, Lord of Luxury",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Aetherborn", "Rogue"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "LibraryTopOf", "player": "Target", "count": 4},
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "face_down": true, "what": "Selected", "to": "Exile"},
+                    {"effect": "MayLookAtWhileExiled", "what": "Moved"},
+                    {
+                      "effect": "GrantPlay",
+                      "what": "Moved",
+                      "until": "WhileInZone",
+                      "terms": {"spending": "AnyType"}
+                    },
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Move",
+                      "library_end": "BottomRandom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhen Gonti enters, look at the top four cards of target opponent's library, exile one of them face down, then put the rest on the bottom of that library in a random order. You may cast that card for as long as it remains exiled, and mana of any type can be spent to cast that spell."
+  },
+  {
     "key": "kld.inspiring_vantage",
     "scryfall_id": "160ac412-005f-48ca-a204-10207307c6c2",
     "name": "Inspiring Vantage",
@@ -644,6 +737,37 @@
       }
     ],
     "text_box": "Menace (This creature can't be blocked except by two or more creatures.)\nWhen this creature enters, you may destroy another target creature. If a creature is destroyed this way, you gain life equal to its toughness."
+  },
+  {
+    "key": "kld.paradoxical_outcome",
+    "scryfall_id": "17e50157-bf49-4c5f-9b8a-bf73484e63a5",
+    "name": "Paradoxical Outcome",
+    "mana_cost": "{3}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "none_of": [{"card_type": "Land"}, {"token": true}]
+          },
+          "max": 2147483647
+        },
+        "effects": [
+          {"effect": "Move", "what": "Targets", "to": "Hand"},
+          {
+            "effect": "DrawCards",
+            "count": {
+              "value": "Objects",
+              "of": {"select": "Matching", "of": "Moved", "in_zone": "Hand", "owned_by": "You"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Return any number of target nonland, nontoken permanents you control to their owners' hands. Draw a card for each card returned to your hand this way."
   },
   {
     "key": "kld.skysovereign_consul_flagship",

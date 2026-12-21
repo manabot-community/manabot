@@ -1,5 +1,35 @@
 [
   {
+    "key": "znr.archon_of_emeria",
+    "scryfall_id": "228c1650-da3c-4099-91b6-18e3873c9cdb",
+    "name": "Archon of Emeria",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Archon"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "who": "AnyPlayer",
+        "modification": {"CantCastMoreThan": {"each_turn": 1}}
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"none_of": [{"supertype": "basic"}], "card_type": "Land"}
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nEach player can't cast more than one spell each turn.\nNonbasic lands your opponents control enter tapped."
+  },
+  {
     "key": "znr.bloodchiefs_thirst",
     "scryfall_id": "059e8447-6b1c-4651-a734-a8fea2cbf7b2",
     "name": "Bloodchief's Thirst",
@@ -40,6 +70,21 @@
       }
     },
     "text_box": "Kicker {2}{B} (You may pay an additional {2}{B} as you cast this spell.)\nDestroy target creature or planeswalker with mana value 2 or less. If this spell was kicked, instead destroy target creature or planeswalker."
+  },
+  {
+    "key": "znr.brightclimb_pathway",
+    "scryfall_id": "d24c3d51-795d-4c01-a34a-3280fccd2d78",
+    "name": "Brightclimb Pathway",
+    "types": ["Land"],
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Grimclimb Pathway",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{B}"}],
+      "text_box": "{T}: Add {B}."
+    }
   },
   {
     "key": "znr.broken_wings",
@@ -307,6 +352,66 @@
     "text_box": "Whenever you gain life, each opponent loses 1 life."
   },
   {
+    "key": "znr.maul_of_the_skyclaves",
+    "scryfall_id": "f18f2608-0d44-442c-97a1-12ac94b7abac",
+    "name": "Maul of the Skyclaves",
+    "mana_cost": "{2}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}{W}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["flying", "first_strike"]}
+        ]
+      }
+    ],
+    "text_box": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+2 and has flying and first strike.\nEquip {2}{W}{W}"
+  },
+  {
     "key": "znr.nullpriest_of_oblivion",
     "scryfall_id": "086fc7fb-efcf-4676-8455-39b63edaec6a",
     "name": "Nullpriest of Oblivion",
@@ -401,6 +506,77 @@
       }
     ],
     "text_box": "When Omnath enters, draw a card.\nLandfall — Whenever a land you control enters, you gain 4 life if this is the first time this ability has resolved this turn. If it's the second time, add {R}{G}{W}{U}. If it's the third time, Omnath deals 4 damage to each opponent and each planeswalker you don't control."
+  },
+  {
+    "key": "znr.scourge_of_the_skyclaves",
+    "scryfall_id": "43fec4b5-2a9c-4448-9fef-045d0e6725c2",
+    "name": "Scourge of the Skyclaves",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "additional_costs": [{"Kicker": {"Mana": "{4}{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachPlayer",
+              "effects": [
+                {
+                  "effect": "LoseLife",
+                  "player": "You",
+                  "amount": {
+                    "value": "Arithmetic",
+                    "op": "DivUp",
+                    "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+                    "right": 2
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 20,
+                "right": {
+                  "value": "Player",
+                  "who": "EachPlayer",
+                  "quantity": "LifeTotal",
+                  "aggregate": "Max"
+                }
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 20,
+                "right": {
+                  "value": "Player",
+                  "who": "EachPlayer",
+                  "quantity": "LifeTotal",
+                  "aggregate": "Max"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Kicker {4}{B}\nWhen you cast this spell, if it was kicked, each player loses half their life, rounded up.\nScourge of the Skyclaves's power and toughness are each equal to 20 minus the highest life total among players."
   },
   {
     "key": "znr.sea_gate_stormcaller",
@@ -579,7 +755,7 @@
                 {
                   "effect": "If",
                   "condition": {"if": "TargetMatches", "predicate": {"subtype": "Equipment"}},
-                  "then": [{"effect": "Attach", "attachment": "Target", "what": "This"}]
+                  "then": [{"effect": "Attach", "attachment": "Target"}]
                 }
               ]
             }

@@ -170,6 +170,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             | PlayerQuantity::ExtraTurnsBegun
             | PlayerQuantity::TotalCounters
             | PlayerQuantity::Counters(_)
+            | PlayerQuantity::RingTemptations
             | PlayerQuantity::Speed => false,
             PlayerQuantity::PartySize => zones.contains(&ZoneType::Battlefield),
         },

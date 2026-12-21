@@ -103,6 +103,55 @@
     "text_box": "Whenever a player taps a land for mana, that player adds one mana of any type that land produced."
   },
   {
+    "key": "chk.kiki_jiki_mirror_breaker",
+    "scryfall_id": "162018eb-5483-4fa2-9c5a-abb639eecf91",
+    "name": "Kiki-Jiki, Mirror Breaker",
+    "mana_cost": "{2}{R}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "none_of": [{"supertype": "Legendary"}],
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "CreateTokenCopy",
+                "of": "Target",
+                "exceptions": [{"AddKeywords": ["haste"]}]
+              },
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "CreatedThisWay",
+                "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\n{T}: Create a token that's a copy of target nonlegendary creature you control, except it has haste. Sacrifice it at the beginning of the next end step."
+  },
+  {
     "key": "chk.minamo_school_at_waters_edge",
     "scryfall_id": "7536292c-da25-41c8-ba28-1e35758a7f3d",
     "name": "Minamo, School at Water's Edge",
@@ -200,6 +249,37 @@
       }
     ],
     "text_box": "Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a +1/+1 counter on it."
+  },
+  {
+    "key": "chk.senseis_divining_top",
+    "scryfall_id": "4a08ca06-58db-4ce6-b490-be4bea8956a1",
+    "name": "Sensei's Divining Top",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 3},
+            "max": 0,
+            "if_declined": [
+              {"effect": "Move", "library_end": "Top", "what": "Unselected", "to": "Library"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "Move", "library_end": "Top", "what": "This", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "{1}: Look at the top three cards of your library, then put them back in any order.\n{T}: Draw a card, then put this artifact on top of its owner's library."
   },
   {
     "key": "chk.shizo_deaths_storehouse",

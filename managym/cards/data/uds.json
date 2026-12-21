@@ -1,5 +1,40 @@
 [
   {
+    "key": "uds.academy_rector",
+    "scryfall_id": "4367bc78-0912-4abd-8edd-bc792558d01a",
+    "name": "Academy Rector",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "May", "effects": [{"effect": "Move", "what": "This", "to": "Exile"}]},
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Enchantment"},
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                },
+                "ShuffleLibrary"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, you may exile it. If you do, search your library for an enchantment card, put that card onto the battlefield, then shuffle."
+  },
+  {
     "key": "uds.emperor_crocodile",
     "scryfall_id": "9ccba208-1e24-45bb-a556-a3eb936efb10",
     "name": "Emperor Crocodile",
@@ -86,5 +121,37 @@
       {"effect": "SearchAndExileNamed", "player": "TargetController", "named": "Target"}
     ],
     "text_box": "Exile target artifact. Search its controller's graveyard, hand, and library for all cards with the same name as that artifact and exile them. Then that player shuffles."
+  },
+  {
+    "key": "uds.treachery",
+    "scryfall_id": "613694aa-b169-400d-8063-2b83d8303611",
+    "name": "Treachery",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+              "max": 5,
+              "effects": [{"effect": "Untap", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Continuous", "scope": "Attached", "modifications": ["Control"]}],
+    "text_box": "Enchant creature\nWhen this Aura enters, untap up to five lands.\nYou control enchanted creature."
   }
 ]

@@ -46,6 +46,175 @@
     "text_box": "You may play an additional land on each of your turns.\nLands you control are every basic land type in addition to their other types."
   },
   {
+    "key": "thb.elspeth_conquers_death",
+    "scryfall_id": "ea20208b-1939-4c69-8cfd-c0a42f9dc427",
+    "name": "Elspeth Conquers Death",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "min_mana_value": 3
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"Players": "EachOpponent"},
+              "modification": {
+                "SpellCost": {
+                  "subject": {
+                    "subject": "Spells",
+                    "predicate": {"none_of": [{"card_type": "Creature"}]},
+                    "origin": "Any"
+                  },
+                  "change": {"Increase": {"Generic": 2}}
+                }
+              },
+              "duration": "UntilYourNextTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "any_of": [{"card_type": "Creature"}, {"card_type": "Planeswalker"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Battlefield"},
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [
+                    {
+                      "effect": "ChooseOne",
+                      "options": [
+                        [
+                          {
+                            "effect": "PutCounters",
+                            "on": "Moved",
+                            "kind": "plus_one_plus_one",
+                            "amount": 1
+                          }
+                        ],
+                        [{"effect": "PutCounters", "on": "Moved", "kind": "loyalty", "amount": 1}]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Exile target permanent an opponent controls with mana value 3 or greater.\nII — Noncreature spells your opponents cast cost {2} more to cast until your next turn.\nIII — Return target creature or planeswalker card from your graveyard to the battlefield. Put a +1/+1 counter or a loyalty counter on it."
+  },
+  {
+    "key": "thb.kiora_bests_the_sea_god",
+    "scryfall_id": "2b604451-4f6c-4cfa-8d3a-01f18d01d88f",
+    "name": "Kiora Bests the Sea God",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {"effect": "CreateToken", "token": "token.kraken_8_8_u_hexproof", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "Tap",
+                  "what": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                    "controller": "TargetPlayer"
+                  }
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {
+                    "select": "Each",
+                    "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+                    "controller": "TargetPlayer"
+                  },
+                  "modification": {"Restriction": "DoesntUntap"},
+                  "duration": "ControllersNextUntapStep"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "Indefinite"
+                },
+                {"effect": "Untap", "what": "Target"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create an 8/8 blue Kraken creature token with hexproof.\nII — Tap all nonland permanents target opponent controls. They don't untap during their controller's next untap step.\nIII — Gain control of target permanent an opponent controls. Untap it."
+  },
+  {
     "key": "thb.kroxa_titan_of_deaths_hunger",
     "scryfall_id": "cee0459b-9aac-4d2f-abe4-4d5fedde7eb8",
     "name": "Kroxa, Titan of Death's Hunger",
@@ -370,6 +539,69 @@
     "text_box": "When this creature enters, look at the top X cards of your library, where X is your devotion to blue. Put up to one of them on top of your library and the rest on the bottom of your library in a random order. If X is greater than or equal to the number of cards in your library, you win the game. (Each {U} in the mana costs of permanents you control counts toward your devotion to blue.)"
   },
   {
+    "key": "thb.the_akroan_war",
+    "scryfall_id": "28ea046b-1bbc-4430-a859-321602c9e928",
+    "name": "The Akroan War",
+    "mana_cost": "{3}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "WhileSourceOnBattlefield"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"Players": "EachOpponent"},
+              "modification": "CreaturesAttackEachCombat",
+              "duration": "UntilYourNextTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+              "what": "Affected",
+              "by": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "tapped": true, "card_type": "Creature"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Gain control of target creature for as long as this Saga remains on the battlefield.\nII — Until your next turn, creatures your opponents control attack each combat if able.\nIII — Each tapped creature deals damage to itself equal to its power."
+  },
+  {
     "key": "thb.underworld_breach",
     "scryfall_id": "0e51d796-7279-4c06-87f0-37adbdaa41df",
     "name": "Underworld Breach",
@@ -472,5 +704,53 @@
       }
     ],
     "text_box": "When Uro enters, sacrifice it unless it escaped.\nWhenever Uro enters or attacks, you gain 3 life and draw a card, then you may put a land card from your hand onto the battlefield.\nEscape—{G}{G}{U}{U}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)"
+  },
+  {
+    "key": "thb.woe_strider",
+    "scryfall_id": "05500b14-d36d-49b3-82b0-d0c533d4ec00",
+    "name": "Woe Strider",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Horror"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.goat_0_1_w", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}, "another": true}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Scry", "count": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{3}{B}{B}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 4}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": 2,
+        "condition": {"CastWithKeyword": "Escape"}
+      }
+    ],
+    "text_box": "When this creature enters, create a 0/1 white Goat creature token.\nSacrifice another creature: Scry 1.\nEscape—{3}{B}{B}, Exile four other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)\nThis creature escapes with two +1/+1 counters on it."
   }
 ]

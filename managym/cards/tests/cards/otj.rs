@@ -828,6 +828,30 @@ fn slickshot_show_off_plot_is_public_and_uses_no_stack() {
     assert_eq!(s.game().characteristics(permanent).power, 3);
 }
 
+/// Plotting Outcaster Trailblazer is a special action; on a later turn it is
+/// cast from exile without paying its mana cost and its enters trigger runs.
+#[test]
+fn outcaster_trailblazer_plots_then_casts_free_on_a_later_turn() {
+    let mut s = five_color_unfunded_setup(&["Outcaster Trailblazer"]);
+    let card = in_hand(&mut s, 0, "Outcaster Trailblazer");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, card), "not on the turn it was plotted");
+    next_main(&mut s);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    assert_eq!(pool(&s, 0), 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
 /// Resolve the real ETB against an already-cast spell, with the opponent
 /// taking priority and casting Aven Interrupter in response.
 fn aven_interrupt(s: &mut Scenario, spell: Target) {
@@ -1685,7 +1709,15 @@ fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
     let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
     s.set_player_mana_pool(0, "W");
     cast_card(&mut s, pixie);
-    crate::support::play::resolve_top(&mut s);
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::ChooseTarget { .. }))
+        },
+        "the copy choice is offered".into(),
+    );
     let offered = offered_targets(&s);
     assert_eq!(
         offered.len(),
@@ -2057,6 +2089,291 @@ fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
         s.game().state.permanents[back].as_ref().unwrap().controller,
         PlayerId(1)
     );
+}
+
+/// Assimilation Aegis (XMage flow): the entry trigger exiles a creature; each
+/// time the Aegis becomes attached, the host copies it for as long as it stays
+/// attached. Re-equipping reverts the old host and copies on the new one, and
+/// destroying the Aegis returns the exiled creature.
+#[test]
+fn assimilation_aegis_copies_exiled_creature_while_attached() {
+    use crate::support::{game::five_color_setup, inspect::observed, play::enter_until_target};
+    let mut s = five_color_setup(&[
+        "Assimilation Aegis",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Disenchant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(observed(&s, ogre).power, 6, "Gray Ogre became a Craw Wurm");
+
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(observed(&s, ogre).power, 2, "old host reverts");
+    assert_eq!(observed(&s, giant).power, 6, "new host copies");
+
+    let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, disenchant);
+    assert!(s.choose_target(Target::Permanent(aegis)));
+    settle(&mut s);
+    assert_eq!(
+        observed(&s, giant).power,
+        3,
+        "host reverts when the Aegis dies"
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Craw Wurm").len(),
+        1,
+        "exiled creature returns under its owner's control"
+    );
+}
+
+/// Outcaster Trailblazer's mana comes from a triggered ability (2024-04-12
+/// ruling): it waits on the stack and can be responded to.
+#[test]
+fn outcaster_trailblazer_mana_uses_the_stack() {
+    use crate::support::game::{enter_battlefield, five_color_setup};
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&["Outcaster Trailblazer"]);
+    let pool = s.game().state.players[0].mana_pool.mana().total();
+    enter_battlefield(&mut s, "Outcaster Trailblazer");
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "the trigger is placed on the stack".into(),
+    );
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the trigger is on the stack"
+    );
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), pool);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), pool + 1);
+}
+
+/// Static abilities that change an entering creature's power count when
+/// deciding whether the draw triggers.
+#[test]
+fn outcaster_trailblazer_counts_static_power_changes_on_entering_creatures() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
+    for anthem in [false, true] {
+        let mut s =
+            five_color_setup(&["Outcaster Trailblazer", "Anthem of Champions", "Hill Giant"]);
+        enter_and_settle(&mut s, "Outcaster Trailblazer");
+        if anthem {
+            s.force_permanent_on_battlefield(0, "Anthem of Champions");
+        }
+        let before = hand(&s, 0).len();
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(
+            hand(&s, 0).len(),
+            before + usize::from(anthem),
+            "a 3/3 Giant is 4 power only under the anthem"
+        );
+    }
+}
+
+/// Once the draw has triggered, the creature leaving does not stop it.
+#[test]
+fn outcaster_trailblazer_draws_even_if_the_big_creature_leaves_in_response() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::hand,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Outcaster Trailblazer", "Serra Angel"]);
+    enter_and_settle(&mut s, "Outcaster Trailblazer");
+    let before = hand(&s, 0).len();
+    let angel = enter_battlefield(&mut s, "Serra Angel");
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "the trigger is placed on the stack".into(),
+    );
+    let card = crate::support::inspect::card_of(&s, angel);
+    crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Outcaster Trailblazer adds a mana when it enters, and draws when another
+/// creature with power 4 or greater enters under its controller.
+#[test]
+fn outcaster_trailblazer_adds_mana_and_draws_for_big_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&[
+        "Outcaster Trailblazer",
+        "Gray Ogre",
+        "Serra Angel",
+        "Forest",
+    ]);
+    let pool = s.game().state.players[0].mana_pool.mana().total();
+    enter_and_settle(&mut s, "Outcaster Trailblazer");
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), pool + 1);
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(hand(&s, 0).len(), before, "2-power Ogre draws nothing");
+    enter_and_settle(&mut s, "Serra Angel");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "4-power Angel draws");
+}
+
+/// Assimilation Aegis leaving before its entry trigger resolves exiles nothing.
+#[test]
+fn assimilation_aegis_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{enter_until_target, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Assimilation Aegis", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    let object = s.game().permanent_object(aegis).expect("aegis object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+/// Plant a second card in Assimilation Aegis's exile link (as if a later
+/// trigger had exiled it) and return the exiled card's object.
+fn link_exiled_to_aegis(s: &mut Scenario, card: &str) -> managym::state::game_object::ObjectId {
+    use crate::support::game::{force_new_card_in_hand, move_card};
+    use managym::state::zone::ZoneType;
+    let hand = force_new_card_in_hand(s, 0, card);
+    let exiled = move_card(s, hand, ZoneType::Exile);
+    let mut link = s.game().state.exile_links[0].clone();
+    link.exiled_object = exiled;
+    s.game_mut().state.exile_links.push(link);
+    exiled
+}
+
+/// With several exiled creature cards the host's controller chooses one each
+/// time (2024-04-12 ruling); a noncreature exiled card is not an option.
+#[test]
+fn assimilation_aegis_chooses_among_exiled_creature_cards() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::observed,
+        play::{enter_until_target, select_card},
+    };
+    let mut s = five_color_setup(&[
+        "Assimilation Aegis",
+        "Craw Wurm",
+        "Gray Ogre",
+        "Forest",
+        "Hill Giant",
+    ]);
+    let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    settle(&mut s);
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    let ogre = link_exiled_to_aegis(&mut s, "Gray Ogre");
+    link_exiled_to_aegis(&mut s, "Forest");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "the copy choice is offered".into(),
+    );
+    let offered = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::SelectCard { .. }))
+        .count();
+    assert_eq!(offered, 2, "the exiled Forest is not a copy candidate");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(observed(&s, host).power, 2, "Hill Giant became Gray Ogre");
+}
+
+/// With no exiled creature card, the host becomes no copy (2024-04-12 ruling).
+#[test]
+fn assimilation_aegis_without_an_exiled_creature_copies_nothing() {
+    use crate::support::{game::five_color_setup, inspect::observed};
+    let mut s = five_color_setup(&["Assimilation Aegis", "Hill Giant"]);
+    let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Assimilation Aegis");
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    assert_eq!(observed(&s, host).power, 3, "Hill Giant stays itself");
+}
+
+/// The host copies only the printed exiled creature, keeps its own counters, and
+/// never leaves the battlefield, so it is the same permanent afterwards
+/// (2024-04-12 rulings).
+#[test]
+fn assimilation_aegis_copy_keeps_counters_and_the_same_permanent() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::observed,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Assimilation Aegis", "Craw Wurm", "Hill Giant"]);
+    let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target_aegis(&mut s);
+    set_counters(&mut s, host, CounterKind::PlusOnePlusOne, 1);
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    assert_eq!(
+        observed(&s, host).power,
+        7,
+        "printed 6 plus the host's counter"
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Hill Giant")[0],
+        host,
+        "same permanent: no zone change"
+    );
+}
+
+fn enter_until_target_aegis(s: &mut Scenario) {
+    crate::support::play::enter_until_target(s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    settle(s);
 }
 
 /// Gisa, the Hellraiser: a crime makes two tapped Zombie Rogues once each

@@ -1026,6 +1026,128 @@ mod soul_scar_mage {
     }
 }
 
+/// Commit tucks a spell or nonland permanent second from the top; Memory is
+/// aftermath and resets both players to seven cards.
+#[test]
+fn commit_memory_tucks_a_permanent_and_memory_refills_hands() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, plant_in_graveyard},
+        inspect::{hand, zone_of},
+        play::{cast_profile, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Commit // Memory", "Sol Ring"]);
+    let card = move_to_hand(&mut s, "Commit // Memory");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = crate::support::inspect::card_of(&s, ring);
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[ring].is_none());
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Library));
+
+    let mut s = five_color_setup(&["Commit // Memory"]);
+    let card = plant_in_graveyard(&mut s, 0, "Commit // Memory");
+    s.set_player_mana_pool(0, "4UU");
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    resolve_top(&mut s);
+    crate::support::play::settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), 7);
+    assert_eq!(hand(&s, 1).len(), 7);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// Rulings 2017-04-18 (CR 701.24, 111.7, 704.5e): Commit puts a spell into its
+/// owner's library second from the top without countering it, even an
+/// uncounterable one; with an empty library it becomes the only card; a copy of
+/// a spell ceases to exist instead of staying in the library.
+#[test]
+fn commit_tucks_uncounterable_spells_into_any_library_and_copies_cease() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, shorten_library},
+        inspect::{library, zone_of},
+        play::{cast, cast_card, cast_profile, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{
+        ability::{CopyTargets, Effect, ObjectSelector, TargetSpec},
+        card::SpellProfile,
+        game_object::Target,
+        zone::ZoneType,
+    };
+
+    // Uncounterable spell tucked second from the top of a full library.
+    let mut s = five_color_setup(&["Commit // Memory", "Savage Summoning"]);
+    let commit = move_to_hand(&mut s, "Commit // Memory");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Savage Summoning");
+    let summoning = crate::support::inspect::top_spell(&s).object;
+    cast_profile(&mut s, commit, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::StackSpell(summoning)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, summoning), Some(ZoneType::Library));
+    let cards = library(&s, 0);
+    assert_eq!(
+        cards
+            .iter()
+            .rposition(|&o| o == crate::support::inspect::now(&s, summoning)),
+        Some(cards.len() - 2)
+    );
+    assert!(
+        s.game().state.stack_objects.is_empty(),
+        "removed, not resolved"
+    );
+
+    // Empty library: the tucked spell is the only card.
+    let mut s = five_color_setup(&["Commit // Memory", "Savage Summoning"]);
+    let commit = move_to_hand(&mut s, "Commit // Memory");
+    let spell = move_to_hand(&mut s, "Savage Summoning");
+    shorten_library(&mut s, 0, 0);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast_card(&mut s, spell);
+    let summoning = crate::support::inspect::top_spell(&s).object;
+    cast_profile(&mut s, commit, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::StackSpell(summoning)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        library(&s, 0),
+        vec![crate::support::inspect::now(&s, summoning)]
+    );
+
+    // A copy of a spell tucked into a library ceases to exist.
+    let mut s = five_color_setup(&["Commit // Memory", "Savage Summoning", "Counterspell"]);
+    let commit = move_to_hand(&mut s, "Commit // Memory");
+    let copier = crate::support::game::force_new_card_in_hand(&mut s, 0, "Counterspell");
+    s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
+        what: ObjectSelector::target(TargetSpec::spell()),
+        exceptions: vec![],
+        targets: CopyTargets::MayChooseNew,
+    }]
+    .into();
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Savage Summoning");
+    let original = crate::support::inspect::top_spell(&s).object;
+    cast_card(&mut s, copier);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    resolve_top(&mut s);
+    let copy = crate::support::inspect::top_spell(&s).object;
+    assert_ne!(copy, original);
+    cast_profile(&mut s, commit, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::StackSpell(copy)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(!library(&s, 0).contains(&crate::support::inspect::now(&s, copy)));
+    assert_ne!(zone_of(&s, copy), Some(ZoneType::Library));
+    assert_eq!(
+        zone_of(&s, original),
+        Some(ZoneType::Graveyard),
+        "the original resolved"
+    );
+}
+
 /// Hazoret the Fervent attacks only while its controller holds one or fewer
 /// cards, and its attack stays declared when the hand refills afterwards.
 #[test]

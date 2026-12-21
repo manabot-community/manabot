@@ -204,3 +204,186 @@ fn fervor_lets_a_new_creature_attack_at_once() {
     s.advance_to_step(StepKind::EndOfCombat);
     s.assert_life(1, 18);
 }
+
+/// Mind Stone taps for {C} and sacrifices itself with {1} to draw a card.
+#[test]
+fn mind_stone_sacrifices_to_draw() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&["Mind Stone"]);
+    let stone = s.force_permanent_on_battlefield(0, "Mind Stone");
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, stone, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    assert!(s.battlefield_permanents_named(0, "Mind Stone").is_empty());
+}
+
+/// Let `mine` untap so its next activation is legal (scenario setup).
+fn untap(s: &mut Scenario, id: managym::state::game_object::PermanentId) {
+    s.game_mut().state.permanents[id].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+}
+
+/// CR 605.3b: Gemstone Mine's trailing "if there are no mining counters,
+/// sacrifice it" runs inside the mana ability, so the third activation still
+/// adds its mana as the land goes to the graveyard.
+#[test]
+fn gemstone_mine_enters_with_three_counters_and_sacrifices_on_the_last() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::counters_of,
+        play::{activate, choose_mode, play_land},
+    };
+    use managym::state::{mana::Mana, permanent::CounterKind};
+
+    let mut s = five_color_unfunded_setup(&["Gemstone Mine"]);
+    s.allow_priority_floats();
+    let mine = play_land(&mut s, "Gemstone Mine");
+    assert_eq!(counters_of(&s, mine, CounterKind::Mining), 3);
+    for (left, mode, color) in [(2, 0, "W"), (1, 1, "U"), (0, 2, "B")] {
+        s.set_player_mana_pool(0, "");
+        activate(&mut s, mine, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(color));
+        assert!(s.game().state.stack_objects.is_empty());
+        if left > 0 {
+            assert_eq!(counters_of(&s, mine, CounterKind::Mining), left);
+            untap(&mut s, mine);
+        }
+    }
+    assert!(s.game().state.permanents[mine].is_none(), "sacrificed");
+    assert!(s
+        .battlefield_permanents_named(0, "Gemstone Mine")
+        .is_empty());
+}
+
+/// CR 614.1 + CR 122.6: Doubling Season doubles Gemstone Mine's mining
+/// counters as it enters, so it survives six activations, not three.
+#[test]
+fn gemstone_mine_with_doubling_season_enters_with_six_counters() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::counters_of,
+        play::{activate, choose_mode, play_land},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Gemstone Mine", "Doubling Season"]);
+    s.allow_priority_floats();
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let mine = play_land(&mut s, "Gemstone Mine");
+    assert_eq!(counters_of(&s, mine, CounterKind::Mining), 6);
+    for left in (1..6).rev() {
+        s.set_player_mana_pool(0, "");
+        activate(&mut s, mine, 0);
+        choose_mode(&mut s, 0);
+        assert_eq!(counters_of(&s, mine, CounterKind::Mining), left);
+        untap(&mut s, mine);
+    }
+    assert!(
+        s.game().state.permanents[mine].is_some(),
+        "still on the battlefield"
+    );
+}
+
+/// Ruling 2004-10-04: counters removed by another effect do not sacrifice
+/// Gemstone Mine, and with none left it can no longer be activated.
+#[test]
+fn gemstone_mine_with_no_counters_stays_and_cannot_be_activated() {
+    use crate::support::game::{five_color_unfunded_setup, set_counters};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Gemstone Mine"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gemstone Mine");
+    set_counters(&mut s, mine, CounterKind::Mining, 0);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    settle(&mut s);
+    assert!(s.game().state.permanents[mine].is_some(), "not sacrificed");
+    let offered = s.action_space().actions.iter().any(|a| {
+        matches!(a, managym::agent::action::Action::ActivateAbility { permanent, .. }
+            | managym::agent::action::Action::TapForMana { permanent, .. } if *permanent == mine)
+    });
+    assert!(!offered, "no counter to remove, so no activation");
+}
+
+fn enchanted_mine_on_last_counter(s: &mut Scenario) -> managym::state::game_object::PermanentId {
+    use crate::support::game::set_counters;
+    use managym::state::{
+        game_object::AttachmentTarget,
+        mana::Color,
+        permanent::{CounterKind, ValueChoice},
+    };
+    let mine = s.force_permanent_on_battlefield(0, "Gemstone Mine");
+    set_counters(s, mine, CounterKind::Mining, 1);
+    let host = s.game().state.permanents[mine].as_ref().unwrap().object;
+    let aura = s.force_permanent_on_battlefield(0, "Shimmerwilds Growth");
+    let aura = s.game_mut().state.permanents[aura].as_mut().unwrap();
+    aura.attached_to = Some(AttachmentTarget::Permanent(host));
+    aura.chosen = Some(std::sync::Arc::new(ValueChoice::Color(Color::Blue)));
+    mine
+}
+
+/// CR 106.12a, 605.3b: an Aura on Gemstone Mine triggers when the land is
+/// tapped, before the land sacrifices itself on its last counter, so the
+/// enchanted-land bonus still adds its mana.
+#[test]
+fn gemstone_mine_last_counter_still_triggers_an_attached_mana_aura() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Shimmerwilds Growth", "Gemstone Mine"]);
+    let mine = enchanted_mine_on_last_counter(&mut s);
+    s.allow_priority_floats();
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, mine, 0);
+    choose_mode(&mut s, 0);
+    assert!(s.game().state.permanents[mine].is_none(), "sacrificed");
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("WU"));
+}
+
+/// CR 605.3b, 601.2h: paying a two-mana spell with Gemstone Mine on its last
+/// counter still collects Shimmerwilds Growth's bonus mana, whether the
+/// caster taps by hand or lets the engine choose the sources.
+#[test]
+fn gemstone_mine_last_counter_pays_a_two_mana_spell_in_either_payment_mode() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, tap_for_mana},
+    };
+    use managym::state::player::ManaPayment;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s =
+            five_color_unfunded_setup(&["Mind Stone", "Shimmerwilds Growth", "Gemstone Mine"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.game_mut().skip_trivial = true;
+        s.game_mut().mana_payment[0] = payment;
+        let mine = enchanted_mine_on_last_counter(&mut s);
+        let spell = force_new_card_in_hand(&mut s, 0, "Mind Stone");
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, spell);
+        if payment == ManaPayment::Manual && s.game().state.permanents[mine].is_some() {
+            tap_for_mana(&mut s, mine);
+        }
+        pay_rest(&mut s);
+        assert!(
+            s.game().state.permanents[mine].is_none(),
+            "payment={payment:?}: the mine was sacrificed while paying"
+        );
+        let on_battlefield = s.battlefield_permanents_named(0, "Mind Stone").len();
+        assert_eq!(
+            on_battlefield + s.game().state.stack_objects.len(),
+            1,
+            "payment={payment:?}: the spell was cast"
+        );
+    }
+}

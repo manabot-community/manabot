@@ -1,0 +1,78 @@
+[
+  {
+    "key": "tmc.michelangelo_the_heart",
+    "scryfall_id": "4c6b7f78-3882-42cc-bac5-4df33938a6f2",
+    "notes": [
+      "Partner—Character select has no rules effect outside Commander and is not modeled."
+    ],
+    "name": "Michelangelo, the Heart",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Mutant", "Ninja", "Turtle"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "SecondMain", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "AttackedThisTurn"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+                {"effect": "CreateToken", "token": "token.food", "count": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nRaid (the Fridge) — At the beginning of your second main phase, if you attacked this turn, put a +1/+1 counter on target creature and create a Food token.\nPartner—Character select (You can have two commanders if both have this ability.)"
+  },
+  {
+    "key": "tmc.roadkill_rodney",
+    "scryfall_id": "3fc23e7a-5059-4c8d-85bd-224f4c1bfc1c",
+    "name": "Roadkill Rodney",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Robot"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["deathtouch"],
+    "additional_costs": [{"Squad": {"Mana": "{3}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "SquadPaid",
+          "program": [{"effect": "CreateTokenCopy", "count": "TimesSquadPaid", "of": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.mutagen", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Squad {3} (As an additional cost to cast this spell, you may pay {3} any number of times. When this creature enters, create that many tokens that are copies of it.)\nDeathtouch\nWhenever this creature deals combat damage to a player, create a Mutagen token."
+  }
+]

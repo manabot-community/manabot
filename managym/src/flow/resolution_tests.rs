@@ -57,6 +57,22 @@ enum Entry {
 const ENTRIES: [Entry; 3] = [Entry::Spell, Entry::Activated, Entry::Triggered];
 
 #[test]
+fn conjured_cards_have_deck_origin_on_their_first_move() {
+    let configs: Vec<_> = ["a", "b"]
+        .into_iter()
+        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 20)])))
+        .collect();
+    let mut game = Game::new_capturing(configs, 17, true);
+    game.conjure_into_library(PlayerId(0), &["Black Lotus".into(), "Time Walk".into()]);
+    let moves = &game.card_capture.as_ref().unwrap().moves;
+    assert_eq!(moves.len(), 2);
+    for (movement, name) in moves.iter().zip(["Black Lotus", "Time Walk"]) {
+        assert_eq!(movement.object.name, name);
+        assert_eq!(movement.object.origin, "deck");
+    }
+}
+
+#[test]
 fn this_selects_only_a_live_unphased_source_for_an_activation() {
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
@@ -2148,6 +2164,7 @@ fn hidden_selection_known_capture_pins_the_exact_copy_after_control_expires() {
         controller: viewer,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     let original = root.state.delayed_triggers[0].remembered[0].object;
     let mut frame = super::EffectFrame::new(player, Vec::new());
@@ -5434,6 +5451,7 @@ fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
             multiplier,
             additional,
             who: crate::state::ability::Actor::AnyPlayer,
+            players: false,
         }];
     }
 }
@@ -5858,6 +5876,41 @@ fn partly_paid_counter_removal_cost_cannot_be_declined() {
         6
     );
     assert!(!game.characteristics(bounty).is_creature());
+}
+
+#[test]
+fn repeated_sacrifices_require_distinct_eligible_permanents() {
+    use crate::flow::payment::CostComponent;
+    use crate::state::{card::SacrificeCost, payment::Toward};
+
+    let player = PlayerId(0);
+    let (mut game, _, _) = fixture(player);
+    let ogres = [0; 4].map(|_| {
+        game.scenario_force_battlefield(player, "Gray Ogre", true)
+            .unwrap()
+    });
+    let source = game.live_permanent(ogres[0]).object;
+    let cost = SacrificeCost {
+        count: 2,
+        predicate: CardPredicate::creature(),
+        another: false,
+        attached_to_source: false,
+    };
+    for another in [false, true] {
+        let cost = SacrificeCost {
+            another,
+            ..cost.clone()
+        };
+        let sacrifice = CostComponent::Sacrifice(cost.clone(), Toward::Printed);
+        let bounce = CostComponent::ReturnToHand(cost, Toward::Printed);
+        // A return with the same candidates exercises the general matcher.
+        for second in [sacrifice.clone(), bounce] {
+            assert_eq!(
+                game.nonmana_parts_payable(player, source, [&sacrifice, &second], None),
+                !another
+            );
+        }
+    }
 }
 
 #[test]
@@ -9227,7 +9280,12 @@ fn sampled_foretold_and_unrestricted_slots_share_the_same_deal() {
         .unwrap()
         .arrival
         .into_id();
-    root.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
+    root.let_look_at_face_down(
+        exiled,
+        FaceDownViewer::Player(owner),
+        None,
+        Default::default(),
+    );
     root.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
         owner,
@@ -9578,7 +9636,12 @@ fn hypothesize_decklist_reads_a_face_up_pending_entry_from_face_down_exile() {
         .unwrap()
         .arrival
         .into_id();
-    game.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
+    game.let_look_at_face_down(
+        exiled,
+        FaceDownViewer::Player(owner),
+        None,
+        Default::default(),
+    );
     game.state.cast_permissions.grants.push(PlayGrant::new(
         exiled,
         owner,
@@ -10900,7 +10963,12 @@ fn full_board_with_four_of_each_emblem_per_seat() {
                 .count()
         );
         for id in game.iter_battlefield_permanents(seat) {
-            assert_eq!(game.object_pt(game.permanent_object(id).unwrap()), (18, 18));
+            // Ajani and Vivien each grant +2/+2, and Gideon grants +1/+1.
+            let expected = 2 + 4 * (2 + 2 + 1);
+            assert_eq!(
+                game.object_pt(game.permanent_object(id).unwrap()),
+                (expected, expected)
+            );
         }
     }
 }
@@ -12402,13 +12470,14 @@ fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
             min: 1.into(),
             max: Some(1.into()),
             max_total_power: None,
-            greatest_power: false,
-            card_types: vec![
+            greatest: None,
+            card_types: Box::new([
                 CardType::Artifact,
                 CardType::Creature,
                 CardType::Enchantment,
                 CardType::Planeswalker,
-            ],
+            ]),
+            subtypes: None,
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachOpponent,
                 what: ObjectSelector::Unselected,
@@ -12641,6 +12710,81 @@ fn inline_mana_split_commits_the_complete_replaced_output_once() {
     let mut expected = Mana::parse("UU");
     expected.mana[Color::Green as usize] = 22;
     assert_eq!(game.state.players[0].mana_pool.mana(), &expected);
+}
+
+/// CR 726.2: "you're the monarch" / "an opponent is the monarch" / "there is a
+/// monarch" read the crown relative to the ability's controller, and the
+/// crown changing invalidates cached layer state.
+#[test]
+fn monarch_condition_reads_the_crown_relative_to_the_controller() {
+    let (me, them) = (PlayerId(0), PlayerId(1));
+    let (mut game, _, _) = fixture(me);
+    let holds = |game: &Game, who: crate::state::ability::PlayerSelector| {
+        game.check_condition(&crate::state::ability::Condition::Monarch { who }, me, None)
+    };
+    for who in [
+        crate::state::ability::PlayerSelector::You,
+        crate::state::ability::PlayerSelector::EachOpponent,
+        crate::state::ability::PlayerSelector::EachPlayer,
+    ] {
+        assert!(!holds(&game, who.clone()), "no monarch yet: {who:?}");
+    }
+    game.become_monarch(me);
+    assert!(holds(&game, crate::state::ability::PlayerSelector::You));
+    assert!(!holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachOpponent
+    ));
+    assert!(holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachPlayer
+    ));
+    let revision = game.state.revisions();
+    game.become_monarch(them);
+    assert!(!holds(&game, crate::state::ability::PlayerSelector::You));
+    assert!(holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachOpponent
+    ));
+    assert!(holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachPlayer
+    ));
+    assert_ne!(
+        game.state.revisions(),
+        revision,
+        "crown change must invalidate layers"
+    );
+}
+
+/// CR 613 / 726.2: a layer-4 static gated on the crown follows
+/// `become_monarch`, for whoever holds it.
+#[test]
+fn monarch_condition_gates_a_static_layer_effect_as_the_crown_moves() {
+    use crate::state::{
+        ability::Condition,
+        card::{StaticAbility, StaticScope},
+    };
+    let (me, them) = (PlayerId(0), PlayerId(1));
+    let (mut game, _, _) = fixture(me);
+    let source = game
+        .scenario_force_battlefield(me, "Mountain", true)
+        .unwrap();
+    let object = game.permanent_object(source).unwrap();
+    game.state[object].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        Some(Condition::Monarch {
+            who: crate::state::ability::PlayerSelector::You,
+        }),
+        vec![Modification::AddTypes(vec![CardType::Artifact])],
+    )];
+    assert!(!game.characteristics(source).types.is_artifact());
+    game.become_monarch(me);
+    assert!(game.characteristics(source).types.is_artifact());
+    game.become_monarch(them);
+    assert!(!game.characteristics(source).types.is_artifact());
+    game.become_monarch(me);
+    assert!(game.characteristics(source).types.is_artifact());
 }
 
 #[test]

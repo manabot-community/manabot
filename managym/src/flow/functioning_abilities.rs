@@ -121,6 +121,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(effect) if effect.characteristic_defining => {
             FunctionZones::AllZones
         }
+        StaticAbility::Continuous(effect) => effect
+            .in_zone
+            .map_or(FunctionZones::Default, FunctionZones::InZone),
         StaticAbility::PlayPermission(play) => match play.from {
             PlayScope::ThisCard(zone) => FunctionZones::InZone(zone),
             PlayScope::AnyOf(ref places) => {
@@ -163,8 +166,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::FlashWithCleanupSacrifice
         | StaticAbility::CantSpendManaToCast
         | StaticAbility::CastOnlyIf(_) => FunctionZones::Casting,
-        StaticAbility::Continuous(_)
-        | StaticAbility::HexproofFrom(_)
+        StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::CantBeTargetedBy { .. }
         | StaticAbility::Protection(_)
@@ -175,9 +177,11 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::CastSpellsAsThoughFlash { .. }
         | StaticAbility::GrantsAnyColorManaAbility(_)
         | StaticAbility::HasActivatedAbilitiesOf { .. }
+        | StaticAbility::ScopedBlockRestriction { .. }
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::Ward(_)
+        | StaticAbility::Toxic(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
@@ -200,6 +204,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::UntapLimit { .. }
         | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
@@ -245,6 +250,9 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Transforms { .. }
         | TriggerCondition::TurnedFaceUp { .. }
+        | TriggerCondition::UnlocksDoor { .. }
+        | TriggerCondition::FullyUnlocksRoom { .. }
+        | TriggerCondition::BecomesAttached { .. }
         | TriggerCondition::ControlChanged { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
@@ -309,6 +317,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::AsEntersMove { .. }
         | ReplacementEffect::AsEntersPutCounter { .. }
+        | ReplacementEffect::AsEntersCreateEmblem { .. }
         | ReplacementEffect::EnterOrZone { .. }
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,
@@ -470,6 +479,15 @@ impl Game {
             self.object_function_context(object),
             &self.state[object].statics,
         )
+    }
+
+    pub(super) fn graveyard_continuous_statics(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = (usize, &StaticAbility)> + '_ {
+        self.functioning_object_statics_indexed(object).filter(|(_, ability)| {
+            matches!(ability, StaticAbility::Continuous(effect) if effect.in_zone == Some(ZoneType::Graveyard))
+        })
     }
 
     pub(crate) fn trigger_condition_functions(

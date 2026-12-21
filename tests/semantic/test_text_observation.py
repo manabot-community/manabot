@@ -90,6 +90,11 @@ def test_every_native_decision_code_has_a_label() -> None:
             "EachCreatureAttacksAndAvoidsController",
             "each creature attacks a player other than the effect's controller if able",
         ),
+        ("CreaturesAttackEachCombat", "creatures attack each combat if able"),
+        (
+            "AttackTax",
+            "creatures can't attack unless their controller pays the attack cost",
+        ),
         ("CastOnlyFromHand", "can cast spells only from their hand"),
         (
             "CantCastOrActivateNonmana",
@@ -102,6 +107,7 @@ def test_every_native_decision_code_has_a_label() -> None:
             "can't lose the game and their opponents can't win the game",
         ),
         ("CantAttackYou", "can't attack the effect's controller"),
+        ("CantTurnFaceUp", "can't be turned face up"),
         (
             "CantBlockYourCreatures",
             "can't block creatures the effect's controller controls",
@@ -1376,6 +1382,20 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
+def test_ring_progress_and_bearer_are_public() -> None:
+    decision = capture_text_decision(priority_root((), ("Gray Ogre",)))
+    payload = json.loads(decision.capture_json)
+    state = payload["observation"]["viewer_state"]
+    state["agent"]["ring_temptations"] = 5
+    state["agent_permanents"][0]["designations"] = ["ring_bearer"]
+    rendered = render_decision(_redigest(payload))
+    assert rendered.text.count("Ring temptations 5.") == 1
+    assert "; ring-bearer" in rendered.text
+    projection = serialize_observation(_viewer_observation(rendered))
+    assert projection["agent"]["ring_temptations"] == 5
+    assert "ring_temptations" not in projection["opponent"]
+
+
 def test_monarch_is_shown_only_in_the_holders_section() -> None:
     decision = capture_text_decision(priority_root((), ("Swamp", "Gray Ogre")))
     assert "Is the monarch." not in decision.text
@@ -2372,6 +2392,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "mana_value": "the battlefield form’s mana value",
         "attacked_permanent": "attacking <defender alias>",
         "loyalty_activated_this_turn": "activated a loyalty ability this turn",
+        "further_loyalty_activations_this_turn": "activated N further loyalty abilities this turn",
         "counters_put_this_turn": "counter_put_this_turn",
         "opponent_counters_put_this_turn": "opponent put counters on it this turn",
         "targeted_this_turn": "targeted by its controller this turn",
@@ -2418,11 +2439,12 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "exhausted_abilities": "exhaust abilities used",
         "power_up_activations": "power-up abilities activated",
         "phased_out": "phased out",
-        "designations": "harnessed, suspected, prepared, monstrous",
+        "designations": "harnessed, suspected, prepared, monstrous, ring-bearer",
         "class_level": "class level",
         "chosen_modes": "modes already chosen",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
+        "toxic": "toxic",
         "blocking": "blocking",
         "abilities_lost": "has lost all abilities, or has lost base abilities",
         "granted_mana_abilities": "granted mana ability",
@@ -2606,6 +2628,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "enduring_story": "Has an enduring story",
         "monarch": "Is the monarch.",
         "citys_blessing": "Has the city's blessing",
+        "ring_temptations": "Ring temptations N.",
         "speed": "Has speed N",
         "turn_history": "This turn:",
         "noncombat_damage_taken_last_turn": "Took N noncombat damage last turn.",

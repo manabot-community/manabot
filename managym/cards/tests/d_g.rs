@@ -30,6 +30,8 @@ mod dsk;
 mod dst;
 #[path = "cards/dtk.rs"]
 mod dtk;
+#[path = "cards/ecc.rs"]
+mod ecc;
 #[path = "cards/ecl.rs"]
 mod ecl;
 #[path = "cards/eld.rs"]
@@ -48,6 +50,8 @@ mod exo;
 mod fem;
 #[path = "cards/fic.rs"]
 mod fic;
+#[path = "cards/frc.rs"]
+mod frc;
 #[path = "cards/frf.rs"]
 mod frf;
 #[path = "cards/fut.rs"]

@@ -112,6 +112,65 @@
     "text_box": "Flying, trample\nWhen Atsushi dies, choose one —\n• Exile the top two cards of your library. Until the end of your next turn, you may play those cards.\n• Create three Treasure tokens."
   },
   {
+    "key": "neo.blade_of_the_oni",
+    "scryfall_id": "b6bc3f71-b4ce-4c05-be3c-7a0faad476c3",
+    "name": "Blade of the Oni",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Equipment", "Demon"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{B}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{2}{B}{B}",
+        "restrictions": {
+          "sorcery_timing": true,
+          "condition": {
+            "if": "AttachedTo",
+            "attachment": "This",
+            "predicate": {"card_type": "Creature"}
+          }
+        },
+        "effects": [{"effect": "Unattach", "what": "This"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"SetBasePt": {"power": 5, "toughness": 5}},
+          {"AddKeywords": ["menace"]},
+          {"AddColors": ["Black"]},
+          {"AddSubtypes": ["Demon"]}
+        ]
+      },
+      "Reconfigure"
+    ],
+    "text_box": "Menace\nEquipped creature has base power and toughness 5/5, has menace, and is a black Demon in addition to its other colors and types.\nReconfigure {2}{B}{B} ({2}{B}{B}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn't a creature.)"
+  },
+  {
     "key": "neo.boseiju_who_endures",
     "scryfall_id": "2135ac5a-187b-4dc9-8f82-34e8d1603416",
     "name": "Boseiju, Who Endures",
@@ -228,6 +287,96 @@
     ],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Flying, ward {2}\nChannel — {2}{G}, Discard this card: Return target card from your graveyard to your hand.\nChannel — {1}{U}, Discard this card: Return target creature to its owner's hand."
+  },
+  {
+    "key": "neo.eiganjo_seat_of_the_empire",
+    "scryfall_id": "c375a022-5b57-496d-a802-e4ea8376e9e4",
+    "name": "Eiganjo, Seat of the Empire",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{2}{W}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 4,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "any_of": [{"attacking": true}, {"blocking": true}],
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}.\nChannel — {2}{W}, Discard this card: It deals 4 damage to target attacking or blocking creature. This ability costs {1} less to activate for each legendary creature you control."
+  },
+  {
+    "key": "neo.experimental_synthesizer",
+    "scryfall_id": "c47931c9-685d-4b83-8299-bc347224b4e8",
+    "name": "Experimental Synthesizer",
+    "mana_cost": "{R}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "LeavesTheBattlefield", "subject": "This"}
+            ]
+          },
+          "program": [
+            {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{2}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "CreateToken", "token": "token.samurai_2_2_w_vigilance", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "When this artifact enters or leaves the battlefield, exile the top card of your library. Until end of turn, you may play that card.\n{2}{R}, Sacrifice this artifact: Create a 2/2 white Samurai creature token with vigilance. Activate only as a sorcery."
   },
   {
     "key": "neo.fable_of_the_mirror_breaker",
@@ -385,6 +534,134 @@
       }
     ],
     "text_box": "Flying, menace\nWhen Junji dies, choose one —\n• Each opponent discards two cards and loses 2 life.\n• Put target non-Dragon creature card from a graveyard onto the battlefield under your control. You lose 2 life."
+  },
+  {
+    "key": "neo.kaito_shizuki",
+    "scryfall_id": "2d35a710-3008-4e27-8afd-6e83329f9917",
+    "name": "Kaito Shizuki",
+    "mana_cost": "{1}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Kaito"],
+    "loyalty": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {"if": "SourceMatches", "entered_this_turn": true},
+          "program": [{"effect": "PhaseOut", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "AttackedThisTurn"},
+              "op": "Lt",
+              "right": 1
+            },
+            "then": [{"effect": "Discard"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.ninja_1_1_u_unblockable", "count": 1}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.kaito_shizuki"}]
+      }
+    ],
+    "text_box": "At the beginning of your end step, if Kaito entered this turn, he phases out.\n+1: Draw a card. Then discard a card unless you attacked this turn.\n−2: Create a 1/1 blue Ninja creature token with \"This token can't be blocked.\"\n−7: You get an emblem with \"Whenever a creature you control deals combat damage to a player, search your library for a blue or black creature card, put it onto the battlefield, then shuffle.\""
+  },
+  {
+    "key": "neo.kumano_faces_kakkazan",
+    "scryfall_id": "28d92cad-45b0-479d-97fc-c175f3a3f259",
+    "name": "Kumano Faces Kakkazan",
+    "mana_cost": "{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "Union": [
+                  {"Players": "EachOpponent"},
+                  {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Planeswalker"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"NextSpellOfType": "Creature"},
+              "modification": {
+                "Replacement": {
+                  "replace": "EntersWithCounters",
+                  "on": "This",
+                  "kind": "plus_one_plus_one",
+                  "count": 1
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "transformed": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter.)\nI — This Saga deals 1 damage to each opponent and each planeswalker they control.\nII — When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+    "back_face": {
+      "name": "Etching of Kumano",
+      "color_override": ["Red"],
+      "types": ["Creature", "Enchantment"],
+      "subtypes": ["Human", "Shaman"],
+      "power": 2,
+      "toughness": 2,
+      "keywords": ["haste"],
+      "replacement_effects": [
+        {"replace": "ExileIfWouldDie", "damaged_by": "You", "predicate": {"card_type": "Creature"}}
+      ],
+      "text_box": "Haste\nIf a creature dealt damage this turn by a source you controlled would die, exile it instead."
+    }
   },
   {
     "key": "neo.kyodai_soul_of_kamigawa",
@@ -604,6 +881,165 @@
     "text_box": "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nMarch of Wretched Sorrow deals X damage to target creature or planeswalker and you gain X life."
   },
   {
+    "key": "neo.michikos_reign_of_truth",
+    "scryfall_id": "74f12c23-5c15-4ae6-8f4d-c5e6c1878817",
+    "name": "Michiko's Reign of Truth",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_types_any": ["Artifact", "Enchantment"]
+                          }
+                        }
+                      },
+                      "toughness": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_types_any": ["Artifact", "Enchantment"]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_types_any": ["Artifact", "Enchantment"]
+                          }
+                        }
+                      },
+                      "toughness": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_types_any": ["Artifact", "Enchantment"]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "transformed": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Target creature gets +1/+1 until end of turn for each artifact and/or enchantment you control.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+    "back_face": {
+      "name": "Portrait of Michiko",
+      "color_override": ["White"],
+      "types": ["Creature", "Enchantment"],
+      "subtypes": ["Human", "Noble"],
+      "power": 0,
+      "toughness": 0,
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": "This",
+          "modifications": [
+            {
+              "ModifyPt": {
+                "power": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_types_any": ["Artifact", "Enchantment"]
+                    }
+                  }
+                },
+                "toughness": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_types_any": ["Artifact", "Enchantment"]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "text_box": "This creature gets +1/+1 for each artifact and/or enchantment you control."
+    }
+  },
+  {
     "key": "neo.mirrorshell_crab",
     "scryfall_id": "0394c8df-2e8a-4477-93b7-569934d7b936",
     "name": "Mirrorshell Crab",
@@ -678,6 +1114,60 @@
     ],
     "mana_abilities": [{"mana": "{U}"}],
     "text_box": "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control."
+  },
+  {
+    "key": "neo.rabbit_battery",
+    "scryfall_id": "5d33a5b7-797b-4079-8d62-edd124c0fb5a",
+    "name": "Rabbit Battery",
+    "mana_cost": "{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Equipment", "Rabbit"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{R}",
+        "restrictions": {
+          "sorcery_timing": true,
+          "condition": {
+            "if": "AttachedTo",
+            "attachment": "This",
+            "predicate": {"card_type": "Creature"}
+          }
+        },
+        "effects": [{"effect": "Unattach", "what": "This"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}, {"AddKeywords": ["haste"]}]
+      },
+      "Reconfigure"
+    ],
+    "text_box": "Haste\nEquipped creature gets +1/+1 and has haste.\nReconfigure {R} ({R}: Attach to target creature you control; or unattach from a creature. Reconfigure only as a sorcery. While attached, this isn't a creature.)"
   },
   {
     "key": "neo.reckoner_bankbuster",
@@ -760,6 +1250,104 @@
     "mana_abilities": [{"mana": "{C}"}],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
     "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type."
+  },
+  {
+    "key": "neo.sokenzan_crucible_of_defiance",
+    "scryfall_id": "aa548dcd-c1dd-492d-a69f-c65dfeef0633",
+    "name": "Sokenzan, Crucible of Defiance",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{3}{R}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.plain_spirit", "count": 2},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "CreatedThisWay",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{R}"}],
+    "text_box": "{T}: Add {R}.\nChannel — {3}{R}, Discard this card: Create two 1/1 colorless Spirit creature tokens. They gain haste until end of turn. This ability costs {1} less to activate for each legendary creature you control."
+  },
+  {
+    "key": "neo.takenuma_abandoned_mire",
+    "scryfall_id": "499037cc-a577-41cb-8ca2-5e117945634f",
+    "name": "Takenuma, Abandoned Mire",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "supertype": "legendary",
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "zone": "Hand",
+        "mana_cost": "{3}{B}",
+        "effects": [
+          {"effect": "MillCards", "count": 3},
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Graveyard"},
+            "predicate": {"card_types_any": ["Creature", "Planeswalker"]},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{B}"}],
+    "text_box": "{T}: Add {B}.\nChannel — {3}{B}, Discard this card: Mill three cards, then return a creature or planeswalker card from your graveyard to your hand. This ability costs {1} less to activate for each legendary creature you control."
   },
   {
     "key": "neo.tameshi_reality_architect",

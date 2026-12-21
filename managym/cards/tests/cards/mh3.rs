@@ -5896,3 +5896,636 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
         assert_eq!(zone_of(&s, chosen), Some(ZoneType::Battlefield));
     }
 }
+
+/// Bridgeworks Battle: +2/+2 then fight; with no opposing target it only pumps,
+/// and the back face enters tapped unless 3 life is paid.
+#[test]
+fn bridgeworks_battle_pumps_and_fights_an_opposing_creature() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Bridgeworks Battle", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs_card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Bridgeworks Battle");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (4, 4));
+    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2024-06-07: Bridgeworks Battle can be cast with only the creature you
+/// control as a target; it is pumped and nothing fights.
+#[test]
+fn bridgeworks_battle_casts_with_only_the_controlled_target() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Bridgeworks Battle", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs_card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Bridgeworks Battle");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (4, 4));
+    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Battlefield));
+}
+
+/// Rulings 2024-06-07: if the creature you control is an illegal target on
+/// resolution nothing is pumped and nothing fights; if only the other creature
+/// is illegal the pump still applies and no damage is dealt.
+#[test]
+fn bridgeworks_battle_with_an_illegal_target_pumps_or_fights_only_what_remains() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    for controlled_leaves in [true, false] {
+        let mut s = five_color_setup(&["Bridgeworks Battle", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (mine_card, theirs_card) = (card_of(&s, mine), card_of(&s, theirs));
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, "Bridgeworks Battle");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        let leaver = if controlled_leaves {
+            mine_card
+        } else {
+            theirs_card
+        };
+        move_card(&mut s, leaver, ZoneType::Graveyard);
+        settle(&mut s);
+        if controlled_leaves {
+            assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Battlefield));
+            assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+        } else {
+            assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Battlefield));
+            assert_eq!(s.game().characteristics(mine).pt(), (4, 4));
+            let taken = s.game().state.permanents[mine].as_ref().unwrap().history;
+            assert!(!taken.taken_this_turn(), "no damage was dealt to it");
+        }
+    }
+}
+
+/// CR 614.12 (ruling 2024-06-07): the Vault checks the battlefield before a
+/// Swamp entering with it, so it enters tapped.
+#[test]
+fn spymasters_vault_entering_with_its_first_swamp_enters_tapped() {
+    use crate::support::{cards::resolve_genesis_wave_into, game::force_lands};
+    for existing in [0, 1] {
+        let mut s = five_color_setup(&["Spymaster's Vault", "Genesis Wave"]);
+        force_lands(&mut s, 0, "Swamp", existing);
+        s.set_player_mana_pool(0, "2GGG");
+        resolve_genesis_wave_into(&mut s, &["Spymaster's Vault", "Swamp"], 2);
+        let vault = s.battlefield_permanents_named(0, "Spymaster's Vault")[0];
+        assert_eq!(tapped(&s, vault), existing == 0, "{existing} Swamps before");
+    }
+}
+
+/// Spymaster's Vault connives X for the creatures that died this turn.
+#[test]
+fn spymasters_vault_connives_for_each_creature_that_died_this_turn() {
+    let mut s = five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Elixir", "Swamp"]);
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, vault);
+    s.set_player_mana_pool(0, "B");
+    pin_top(&mut s, &["Elixir", "Swamp"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, ogre, CounterKind::PlusOnePlusOne),
+        0,
+        "no creature died: X is 0"
+    );
+}
+
+/// Ruling 2024-06-07 (CR 701.50): with X > 0 the Vault's connive draws, then
+/// discards, then adds counters in one resolution; the nonland discard grants a
+/// counter and no player gets priority in between.
+#[test]
+fn spymasters_vault_connive_draws_discards_and_counts_atomically() {
+    let mut s =
+        five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Hill Giant", "Elixir"]);
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, vault);
+    let giant_object = s.game().state.permanents[giant].as_ref().unwrap().object;
+    move_card(&mut s, giant_object, ZoneType::Graveyard);
+    s.set_player_mana_pool(0, "B");
+    pin_top(&mut s, &["Elixir"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(hand(&s, 0).len(), 1, "drew before discarding");
+    s.step_action(0);
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert!(hand(&s, 0).is_empty());
+}
+
+/// CR 608.2b: with its only target gone, Spymaster's Vault's connive does not
+/// resolve at all: nothing is drawn or discarded.
+#[test]
+fn spymasters_vault_fizzles_when_its_creature_leaves() {
+    let mut s = five_color_unfunded_setup(&["Spymaster's Vault", "Gray Ogre", "Elixir", "Swamp"]);
+    let vault = s.force_permanent_on_battlefield(0, "Spymaster's Vault");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, vault);
+    s.set_player_mana_pool(0, "B");
+    let top = pin_top(&mut s, &["Elixir", "Swamp"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, vault, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let object = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(hand(&s, 0).is_empty(), "no card drawn");
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    assert!(tapped(&s, vault), "the cost stays paid");
+}
+
+/// A type-setting effect removes Yavimaya's ability regardless of timestamp.
+#[test]
+fn magus_and_harbinger_turn_off_yavimaya_in_either_order() {
+    let land = "Yavimaya, Cradle of Growth";
+    for (creature, basic, replacement) in [
+        ("Magus of the Moon", "Island", "Mountain"),
+        ("Harbinger of the Seas", "Mountain", "Island"),
+    ] {
+        for order in [[creature, land], [land, creature]] {
+            let mut s = five_color_setup(&[land, creature, basic]);
+            let theirs = s.force_permanent_on_battlefield(1, basic);
+            for name in order {
+                s.force_permanent_on_battlefield(0, name);
+            }
+            let yavimaya = permanent_named(&s, land);
+            assert_eq!(
+                s.game().characteristics(theirs).subtypes.as_slice(),
+                [basic],
+                "{order:?}"
+            );
+            assert_eq!(
+                s.game().characteristics(yavimaya).subtypes.as_slice(),
+                [replacement],
+                "{order:?}"
+            );
+        }
+    }
+}
+
+/// Birthing Ritual looks at seven cards, then sacrifices a creature to put a
+/// creature card with mana value at most 1 plus the sacrificed creature's from
+/// among them onto the battlefield; the rest go to the bottom. The limit reads
+/// the sacrificed creature's mana value (CR 608.2h) from inside the selection.
+#[test]
+fn birthing_ritual_puts_a_creature_up_to_one_more_than_the_sacrificed_value() {
+    use crate::support::play::select_card;
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Ritual", "Savannah Lions", "Bear Cub", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let top = pin_top(&mut s, &["Gray Ogre", "Bear Cub"]);
+    let (ogre, cub) = (top[0], top[1]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    select_card(&mut s, cub);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, cub), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+}
+
+/// While Birthing Ritual waits on the optional sacrifice, the seven looked-at
+/// cards stay hidden from the opponent (CR 401.5), and the owner's observation
+/// round-trips through its serialized form.
+#[test]
+fn birthing_ritual_suspended_on_the_sacrifice_hides_the_looked_at_cards() {
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Ritual", "Savannah Lions", "Bear Cub", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let top = pin_top(&mut s, &["Gray Ogre", "Bear Cub"]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert!(s.game().state.suspended_decision.is_some());
+    let ids: Vec<i32> = top
+        .iter()
+        .map(|card| s.game().state[*card].id.0 as i32)
+        .collect();
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    assert!(opponent
+        .opponent_cards
+        .iter()
+        .all(|card| !ids.contains(&card.id)));
+    assert!(opponent
+        .agent_cards
+        .iter()
+        .all(|card| !ids.contains(&card.id)));
+    let owner = Observation::for_player(s.game(), PlayerId(0));
+    let restored: Observation = serde_json::from_str(&owner.to_json()).unwrap();
+    assert_eq!(restored.to_json(), owner.to_json());
+}
+
+/// Declining the optional sacrifice ("you may sacrifice a creature. If you
+/// do ...", CR 608.2c) offers no creature even one of mana value 0, and the
+/// whole seven go to the bottom; a sacrifice whose limit excludes everything
+/// or a declined put also bottoms all of them (XMage `BirthingRitualTest`).
+#[test]
+fn birthing_ritual_declining_the_sacrifice_or_the_put_bottoms_all_seven() {
+    use crate::support::play::select_card;
+    let decline = |s: &mut Scenario| {
+        let i = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::Decline { .. }))
+            .expect("decline offered");
+        s.step_action(i);
+    };
+    let names = [
+        "Birthing Ritual",
+        "Savannah Lions",
+        "Walking Ballista",
+        "Bear Cub",
+        "Gray Ogre",
+    ];
+
+    // Declined sacrifice: the 0-value creature is not put onto the battlefield.
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let top = pin_top(&mut s, &["Walking Ballista", "Bear Cub"]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    decline(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Library));
+    }
+
+    // Declined put after a sacrifice: all seven still go to the bottom.
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let top = pin_top(&mut s, &["Bear Cub", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    decline(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Library));
+    }
+
+    // A creature over the limit (Gray Ogre, value 3 > 1 + 1) is not offered.
+    let mut s = five_color_unfunded_setup(&names);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, lions);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+}
+
+/// Birthing Ritual's trigger needs a creature as the end step begins, and its
+/// resolution does nothing if that creature is gone; X in a revealed card's
+/// cost is 0 for the mana value limit.
+#[test]
+fn birthing_ritual_needs_a_creature_to_trigger_and_to_resolve_and_counts_x_as_zero() {
+    use crate::support::play::select_card;
+
+    // No creature at the beginning of the end step: nothing triggers.
+    let mut s = five_color_unfunded_setup(&["Birthing Ritual", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    s.advance_to_active_step(0, StepKind::End);
+    assert!(crate::support::inspect::stack_text(&s).is_empty());
+
+    // The creature leaves with the trigger on the stack: it resolves to nothing.
+    let mut s = five_color_unfunded_setup(&["Birthing Ritual", "Savannah Lions", "Bear Cub"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let lions = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let lions = card_of(&s, lions);
+    let cub = pin_top(&mut s, &["Bear Cub"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    move_card(&mut s, lions, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cub), Some(ZoneType::Library));
+
+    // A revealed X creature has mana value 0, within the limit of 1.
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Ritual", "Walking Ballista", "Savannah Lions"]);
+    s.force_permanent_on_battlefield(0, "Birthing Ritual");
+    let sacrificed = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    let sacrificed = card_of(&s, sacrificed);
+    let ballista = pin_top(&mut s, &["Walking Ballista"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, sacrificed);
+    select_card(&mut s, ballista);
+    settle(&mut s);
+    assert_ne!(
+        zone_of(&s, ballista),
+        Some(ZoneType::Library),
+        "entered, then died as a 0/0"
+    );
+}
+
+mod eladamri_korvecdal {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{now, zone_of},
+        play::{activate, cast_card, castable, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    const ELADAMRI: &str = "Eladamri, Korvecdal";
+
+    #[test]
+    fn casts_creature_spells_but_not_lands_from_the_top_of_the_library() {
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Forest"]);
+        s.force_permanent_on_battlefield(0, ELADAMRI);
+        let top = pin_top(&mut s, &["Forest", "Gray Ogre"]);
+        s.set_player_mana_pool(0, "2R");
+        assert!(!castable(&mut s, top[0]), "a land is not a creature spell");
+        let ogre = pin_top(&mut s, &["Gray Ogre", "Forest"])[0];
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, ogre));
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// CR 305.9: a land creature is played, never cast, so Eladamri's
+    /// "cast creature spells" permission does not reach it.
+    #[test]
+    fn a_land_creature_on_top_cannot_be_played_with_eladamri() {
+        let mut s = five_color_setup(&[ELADAMRI, "Dryad Arbor"]);
+        s.force_permanent_on_battlefield(0, ELADAMRI);
+        let top = pin_top(&mut s, &["Dryad Arbor"]);
+        s.set_player_mana_pool(0, "G");
+        assert!(!castable(&mut s, top[0]));
+        assert!(!crate::support::inspect::can_play_land(&s, top[0]));
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+    }
+
+    fn reveal(card: &str, from: ZoneType) -> Option<ZoneType> {
+        use crate::support::{
+            game::move_card,
+            play::{choose_mode, resolve_top, select_card},
+        };
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear", card]);
+        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
+        clear_summoning_sickness(&mut s, eladamri);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let revealed = pin_top(&mut s, &[card])[0];
+        if from == ZoneType::Hand {
+            move_card(&mut s, revealed, from);
+        }
+        s.set_player_mana_pool(0, "G");
+        activate(&mut s, eladamri, 0);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.step_action(0);
+        }
+        resolve_top(&mut s);
+        // CR 608.2d: only the library option survives with an empty hand.
+        let choices = if from == ZoneType::Hand { 2 } else { 1 };
+        assert_eq!(s.action_space().actions.len(), choices);
+        choose_mode(&mut s, 0);
+        if from == ZoneType::Hand {
+            select_card(&mut s, revealed);
+        }
+        settle(&mut s);
+        assert_eq!(s.untapped_permanents_named(0, ELADAMRI), 0);
+        zone_of(&s, now(&s, revealed))
+    }
+
+    #[test]
+    fn an_empty_hand_leaves_only_the_library_reveal() {
+        assert_eq!(
+            reveal("Hill Giant", ZoneType::Library),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    #[test]
+    fn revealing_a_noncreature_from_the_top_leaves_it_there() {
+        assert_eq!(reveal("Forest", ZoneType::Library), Some(ZoneType::Library));
+    }
+
+    #[test]
+    fn revealing_a_creature_from_hand_puts_it_onto_the_battlefield() {
+        assert_eq!(
+            reveal("Hill Giant", ZoneType::Hand),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    #[test]
+    fn revealing_a_noncreature_from_hand_leaves_it_there() {
+        assert_eq!(reveal("Forest", ZoneType::Hand), Some(ZoneType::Hand));
+    }
+
+    /// "Activate only during your turn": the ability is not offered on the
+    /// opponent's turn.
+    #[test]
+    fn can_only_be_activated_during_your_turn() {
+        use crate::support::play::offers_ability;
+        let mut s = five_color_setup(&[ELADAMRI, "Gray Ogre", "Runeclaw Bear"]);
+        let eladamri = s.force_permanent_on_battlefield(0, ELADAMRI);
+        clear_summoning_sickness(&mut s, eladamri);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        s.set_player_mana_pool(0, "G");
+        assert!(offers_ability(&mut s, eladamri, 0), "offered on your turn");
+        crate::support::play::next_precombat_main_of(&mut s, 1);
+        s.set_player_mana_pool(0, "G");
+        assert!(!offers_ability(&mut s, eladamri, 0), "not on their turn");
+    }
+}
+
+mod accursed_marauder {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{library_card, offered_cards, zone_of},
+        play::{pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    /// Each player sacrifices a nontoken creature of their own choice,
+    /// the active player choosing first; both leave together.
+    #[test]
+    fn each_player_chooses_and_sacrifices_a_nontoken_creature() {
+        let mut s = five_color_setup(&["Accursed Marauder", "Hill Giant", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let mine = crate::support::inspect::card_of(&s, mine);
+        let theirs = crate::support::inspect::card_of(&s, theirs);
+        let marauder = library_card(&s, 0, "Accursed Marauder");
+        move_card(&mut s, marauder, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&mine));
+        assert!(!offered.contains(&theirs), "only your own creatures");
+        assert_eq!(offered.len(), 2, "Hill Giant or the Marauder itself");
+        select_card(&mut s, mine);
+        // The opponent's lone nontoken creature is a trivial choice.
+        settle(&mut s);
+        assert_eq!(zone_of(&s, mine), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Accursed Marauder").len(),
+            1
+        );
+    }
+
+    /// Alone on the battlefield with no other nontoken creature, the
+    /// Marauder must sacrifice itself.
+    #[test]
+    fn the_marauder_sacrifices_itself_when_it_is_the_only_choice() {
+        let mut s = five_color_setup(&["Accursed Marauder"]);
+        let marauder = library_card(&s, 0, "Accursed Marauder");
+        move_card(&mut s, marauder, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Accursed Marauder")
+            .is_empty());
+    }
+}
+
+/// Tokens are not nontoken creatures: a Goat token is never offered or
+/// sacrificed, so only the nontoken creatures are choices.
+#[test]
+fn accursed_marauder_leaves_tokens_alone() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::{card_of, library_card, offered_cards, permanent_named, zone_of};
+    use crate::support::play::{
+        cast, pass_until, pay_rest, resolve_everything, select_card, settle,
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Accursed Marauder", "Woe Strider"]);
+    cast(&mut s, "Woe Strider");
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let strider = card_of(&s, permanent_named(&s, "Woe Strider"));
+    let marauder = library_card(&s, 0, "Accursed Marauder");
+    move_card(&mut s, marauder, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 2, "Strider or the Marauder, never the Goat");
+    assert!(offered.contains(&strider));
+    select_card(&mut s, strider);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goat Token").len(), 1);
+    assert_eq!(zone_of(&s, strider), Some(ZoneType::Graveyard));
+}
+
+/// Cranial Ram's Germ is +X/+1 where X counts artifacts you control, the Ram
+/// included; a Doubling Season pair of Germs attaches it to only one.
+#[test]
+fn cranial_ram_germ_counts_artifacts_and_attaches_once() {
+    use crate::support::inspect::observed;
+    let mut s = five_color_setup(&["Cranial Ram", "Sol Ring"]);
+    enter_and_settle(&mut s, "Cranial Ram");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
+    };
+    let row = observed(&s, germ);
+    assert_eq!((row.power, row.toughness), (1, 1));
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let row = observed(&s, germ);
+    assert_eq!((row.power, row.toughness), (2, 1));
+
+    let mut s2 = five_color_setup(&["Cranial Ram", "Doubling Season"]);
+    s2.force_permanent_on_battlefield(0, "Doubling Season");
+    enter_and_settle(&mut s2, "Cranial Ram");
+    let [germ] = s2.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ survives; the unattached 0/0 dies");
+    };
+    assert_eq!(observed(&s2, germ).toughness, 1);
+}
+
+fn pyrosurfer_attack(lands: usize) -> (Scenario, PermanentId, PermanentId) {
+    let mut s = crate::support::game::combat_priority_setup(&[
+        "Reckless Pyrosurfer",
+        "Gray Ogre",
+        "Forest",
+        "Forest",
+    ]);
+    let surfer = s.force_permanent_on_battlefield(0, "Reckless Pyrosurfer");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    for _ in 0..lands {
+        enter_and_settle(&mut s, "Forest");
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[surfer, ogre]);
+    settle(&mut s);
+    (s, surfer, ogre)
+}
+
+/// CR 702.91a-b: each landfall grants one battle cry, and each instance
+/// triggers separately; the source is not "other".
+#[test]
+fn reckless_pyrosurfer_stacks_one_battle_cry_per_landfall() {
+    for lands in 0..=2 {
+        let (s, surfer, ogre) = pyrosurfer_attack(lands);
+        assert_eq!(s.game().characteristics(ogre).power, 2 + lands as i32);
+        assert_eq!(s.game().characteristics(surfer).power, 2);
+    }
+}
+
+/// XMage BattleCryTest: the boost and the granted ability end with the turn.
+#[test]
+fn reckless_pyrosurfer_battle_cry_and_boost_end_with_the_turn() {
+    let (mut s, surfer, ogre) = pyrosurfer_attack(1);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    assert_eq!(s.game().characteristics(surfer).power, 2);
+}

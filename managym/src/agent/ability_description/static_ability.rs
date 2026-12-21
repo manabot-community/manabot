@@ -159,6 +159,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             condition,
             // Only orders the layers (CR 604.3); it has no words of its own.
             characteristic_defining: _,
+            in_zone,
             modifications,
         }) => {
             let (subject, affected) = scope_subject(scope);
@@ -176,7 +177,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 })
                 .collect::<Vec<_>>()
                 .join("; ");
-            while_condition(condition.as_ref(), sentences)
+            let sentences = while_condition(condition.as_ref(), sentences);
+            match in_zone {
+                Some(ZoneType::Graveyard) => {
+                    format!("While this card is in your graveyard: {sentences}")
+                }
+                Some(_) | None => sentences,
+            }
         }
         StaticAbility::GraveyardCardsHaveScavenge => {
             "Each creature card in your graveyard has scavenge. The scavenge cost is equal to its mana cost.".into()
@@ -215,6 +222,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             let subject = capitalized(scope_subject(scope).0);
             format!("{subject} has all activated abilities of all {cards} {source}")
         }
+        StaticAbility::ScopedBlockRestriction { scope, restriction } => {
+            let (subject, affected) = scope_subject(scope);
+            modification_sentence(TriggerText::symbolic("permanent"), &capitalized(subject), &affected,
+                &Modification::BlockRestriction(restriction.clone()), EffectDuration::Indefinite)
+        }
         StaticAbility::BlockRestriction(restriction) => modification_sentence(
             TriggerText::symbolic("permanent"),
             "This",
@@ -245,6 +257,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             format!("Suspend {time}—{}", cost_description(cost))
         }
         StaticAbility::Ward(cost) => ward_description(cost),
+        StaticAbility::Toxic(n) => format!("Toxic {n}"),
         StaticAbility::Reconfigure => "Reconfigure".into(),
         StaticAbility::Fading(n) => format!("Fading {n}"),
         StaticAbility::Vanishing(0) => "Vanishing".into(),
@@ -432,6 +445,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::MayNotUntap => {
             "You may choose not to untap this during your untap step".into()
         }
+        StaticAbility::UntapLimit { predicate, max, condition } => while_condition(
+            condition.as_ref(),
+            format!(
+                "Players can't untap more than {max} {} during their untap steps",
+                predicate_description(predicate, "permanents")
+            ),
+        ),
         StaticAbility::UntapsDuringOtherUntapSteps => {
             "Untap this during each other player's untap step".into()
         }
@@ -478,6 +498,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 AlternativeCost::Surge(cost) => format!("have surge {}", cost_description(cost)),
                 AlternativeCost::Evoke(cost) => format!("have evoke {}", payment_description(cost)),
                 AlternativeCost::Dash(cost) => format!("have dash {}", cost_description(cost)),
+                AlternativeCost::Blitz(cost) => format!("have blitz {}", payment_description(cost)),
                 AlternativeCost::Sneak(cost) => format!("have sneak {}", cost_description(cost)),
                 AlternativeCost::WebSlinging(cost) => {
                     format!("have web-slinging {}", cost_description(cost))
@@ -742,6 +763,9 @@ fn play_permission_description(play: &StaticPlay) -> String {
                     Actor::AnyPlayer => "",
                 };
                 format!("from among the cards exiled with this{when}{owned}")
+            }
+            PlayScope::ExiledWithChosen => {
+                "from among the cards exiled with the permanent this emblem names".to_owned()
             }
             PlayScope::ExiledWithCounter { counter, owner } => format!(
                 "from among {} exiled cards with {} counters on them",

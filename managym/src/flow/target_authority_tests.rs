@@ -1399,6 +1399,7 @@ fn batch_alternatives_deduplicate_and_use_the_same_zone_admission_in_layers() {
             scope: StaticScope::This,
             condition: None,
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::ModifyPt {
                 power: selector.count(),
                 toughness: EffectValue::Fixed(0),
@@ -1616,6 +1617,7 @@ fn trigger_order_projection_tracks_visible_frames_across_groups() {
         controller: opponent,
         duration: PlayerControlDuration::NextTurn,
         active: true,
+        extra_turn_after: false,
     });
     let space = controlled.flush_triggers().unwrap();
     controlled.publish_action_space(space);
@@ -4953,6 +4955,34 @@ fn colored_spells_distinguishes_cast_triggers_from_permanent_abilities() {
 }
 
 #[test]
+fn additional_count_can_sacrifice_lands_after_tapping_them_for_mana() {
+    use crate::state::card::{AdditionalCost, SacrificeCost};
+
+    let (mut game, bolt, ..) = fixture();
+    let spell = game.move_object(bolt, ZoneType::Hand);
+    let player = game.state[spell].owner;
+    game.state[spell].additional_costs = vec![AdditionalCost::AnyNumber(PaymentCost::Sacrifice(
+        SacrificeCost {
+            count: 1,
+            predicate: CardPredicate::land(),
+            another: false,
+            attached_to_source: false,
+        },
+    ))];
+    for _ in 0..2 {
+        game.scenario_force_battlefield(player, "Mountain", true)
+            .unwrap();
+    }
+    game.begin_cast(player, spell, Default::default()).unwrap();
+    assert_eq!(
+        game.pending_choice_action_space().unwrap().actions,
+        [0, 1, 2].map(|mode| Action::ChooseMode { player, mode })
+    );
+    assert!(game.announce_additional_count_action(player, 3).is_err());
+    game.announce_additional_count_action(player, 2).unwrap();
+}
+
+#[test]
 fn additional_count_squad_folds_zero_and_rejects_invalid_answers() {
     use crate::state::{card::AdditionalCost, mana::ManaCost};
     for lands in [1, 5] {
@@ -5098,4 +5128,165 @@ fn additional_count_reduces_price_independently_of_x() {
             1
         );
     }
+}
+
+#[test]
+fn ring_bearer_follows_the_exact_appearance_until_control_changes() {
+    use crate::state::permanent::Designation::{RingBearer, Suspected};
+    let (mut game, _, _, Target::Permanent(id), _) = fixture() else {
+        unreachable!()
+    };
+    let object = game.permanent_object(id).unwrap();
+    let predicate: CardPredicate =
+        serde_json::from_str(r#"{"designation":"ring_bearer"}"#).unwrap();
+    let matches = |game: &Game, object| {
+        game.recorded_object_matches_predicate(object, &predicate, Asker::Rules)
+    };
+    assert!(!matches(&game, object));
+    game.state.edit_permanent(id, |p| {
+        p.set_designation(Suspected, true);
+        p.set_designation(RingBearer, true);
+    });
+    assert!(matches(&game, object));
+    game.commit_control_change(id, PlayerId(1), None, None);
+    assert!(!matches(&game, object));
+    game.commit_control_change(id, PlayerId(0), None, None);
+    assert!(!matches(&game, object));
+    assert!(game.state.permanents[id]
+        .as_ref()
+        .unwrap()
+        .has_designation(Suspected));
+    game.state
+        .edit_permanent(id, |p| p.set_designation(RingBearer, true));
+    let buried = game.move_object(object, ZoneType::Graveyard);
+    assert!(matches(&game, object));
+    assert!(!matches(&game, buried));
+}
+
+/// CR 608.2b rechecks "power less than or equal to this creature's power" at
+/// resolution against live power, and CR 608.2h reads the source's last known
+/// power once it has left the battlefield.
+#[test]
+fn power_at_most_source_tracks_live_candidate_power_and_source_lki() {
+    use crate::state::predicate::SourceRelation;
+    let (mut game, _, _, Target::Permanent(source), _) = fixture() else {
+        unreachable!()
+    };
+    let mut ogre = || {
+        game.scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+            .unwrap()
+    };
+    let (small, big) = (ogre(), ogre());
+    for (id, power) in [(small, -1), (big, 1)] {
+        let affected = game.affected_permanent(id).unwrap();
+        game.apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::ModifyPt {
+                power,
+                toughness: 0,
+            },
+            EffectDuration::EndOfTurn,
+        );
+    }
+    let predicate = |relation| CardPredicate {
+        source_relation: Some(relation),
+        ..Default::default()
+    };
+    let source_object = game.permanent_object(source).unwrap();
+    let matches = |game: &Game, relation, id| {
+        let candidate = game.permanent_object(id).unwrap();
+        game.object_matches_predicate(
+            candidate,
+            &predicate(relation),
+            Asker::Source(source_object),
+        )
+    };
+    // Source power 2: 1 and 2 qualify for at-most; only 1 for less-than.
+    for (relation, expected) in [
+        (SourceRelation::PowerAtMostSource, [true, true, false]),
+        (SourceRelation::PowerLessThanSource, [true, false, false]),
+    ] {
+        assert_eq!(
+            [small, source, big].map(|id| matches(&game, relation, id)),
+            expected
+        );
+    }
+    // The source leaves; its last known power 2 still bounds the candidates.
+    game.move_object(source_object, ZoneType::Graveyard);
+    let relation = SourceRelation::PowerAtMostSource;
+    assert_eq!(
+        [small, big].map(|id| matches(&game, relation, id)),
+        [true, false]
+    );
+}
+
+#[test]
+fn casualty_x_menu_matches_scan_at_power_and_announcement_limits() {
+    use crate::flow::{game::CastChoices, play::XAnnouncements};
+    use crate::state::{
+        card::{AdditionalCost, SacrificeCost},
+        permanent::CounterKind,
+    };
+
+    let (mut game, bolt, ..) = fixture();
+    let spell = game.move_object(bolt, ZoneType::Hand);
+    let player = game.state[spell].owner;
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let sacrifice = SacrificeCost {
+        count: 1,
+        predicate: CardPredicate::creature(),
+        another: false,
+        attached_to_source: false,
+    };
+    let casualty = AdditionalCost::Casualty {
+        cost: PaymentCost::SacrificePowerX(sacrifice.clone()),
+        exceptions: vec![],
+    };
+    let mut cast = CastChoices::default();
+    cast.announced_costs.record_additional(0, &casualty, 1);
+    game.state[spell].additional_costs = vec![casualty];
+    let check = |game: &Game, expected: Vec<u8>| {
+        let values = |request| {
+            game.legal_x_values(player, spell, &cast, request)
+                .collect::<Vec<_>>()
+        };
+        let menu = values(XAnnouncements::Menu);
+        assert_eq!(menu, values(XAnnouncements::Scan(0..=u8::MAX)));
+        assert_eq!(menu, expected);
+    };
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::MinusOneMinusOne, 3);
+    check(&game, vec![]);
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::MinusOneMinusOne, -3);
+    let mut power = 2;
+    for (min, next) in [(3, 2), (0, 2), (0, 4), (1, 24), (0, 255)] {
+        game.state[spell].x_min = min;
+        game.state.permanents[ogre]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::PlusOnePlusOne, next - power);
+        power = next;
+        check(&game, (min..=power as u8).collect());
+    }
+
+    // The only creature big enough for high X must pay the other sacrifice.
+    game.scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let mut large = sacrifice;
+    large.predicate.min_power = Some(5);
+    game.state[spell]
+        .additional_costs
+        .push(AdditionalCost::Pay(PaymentCost::Sacrifice(large)));
+    check(&game, vec![0, 1, 2]);
 }

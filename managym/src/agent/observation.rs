@@ -152,6 +152,8 @@ pub struct PlayerData {
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub ring_temptations: u32,
     /// CR 309.7 / 701.49: the dungeon this player's venture marker is in and
     /// its room index (`DungeonId` ordinal, room index in that dungeon).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -861,7 +863,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 116] = [
+pub const MODIFICATION_NAMES: [&str; 122] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -978,6 +980,12 @@ pub const MODIFICATION_NAMES: [&str; 116] = [
     "UnlimitedLandPlays",
     "AttackRequirement",
     Restriction::CantBlockAlone.name(),
+    Restriction::CantTurnFaceUp.name(),
+    "ExtraBoastActivation",
+    "SetLoyalty",
+    "CreaturesAttackEachCombat",
+    "AttackTax",
+    "ExtraLoyaltyActivations",
 ];
 
 impl ContinuousEffectData {
@@ -1131,6 +1139,11 @@ impl ContinuousEffectData {
             Modification::ModifyPt { power, toughness } => {
                 (data.power, data.toughness) = (Some(*power), Some(*toughness));
             }
+            Modification::SetLoyalty(loyalty) => data.amount = Some(*loyalty),
+            Modification::ExtraLoyaltyActivations(extra) => data.amount = Some(i32::from(*extra)),
+            Modification::AttackTax(_) => {
+                data.describe_program(modification, &ObjectSelector::you());
+            }
             Modification::Restriction(kind) => {
                 if let Restriction::MinBlockers(count) = kind {
                     data.amount = Some(i32::from(*count));
@@ -1162,6 +1175,10 @@ impl ContinuousEffectData {
                         transform: DamageTransform::Prevent(n),
                         ..
                     } => i32::try_from(*n).ok(),
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } => i32::try_from(*amount).ok(),
                     _ => None,
                 };
                 let affected = if matches!(
@@ -1205,6 +1222,7 @@ impl ContinuousEffectData {
             | Modification::FirstCoinFlipWins
             | Modification::ReuseExhaustOnceEachTurn
             | Modification::ExtraPowerUpActivation
+            | Modification::ExtraBoastActivation
             | Modification::SeesOpponentsHands
             | Modification::ControlledWhileSearchingLibrary
             | Modification::SearchedCardsExiled
@@ -1216,7 +1234,8 @@ impl ContinuousEffectData {
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented(_)
             | Modification::NothingCanBeCountered
-            | Modification::EachCreatureAttacksAndAvoidsController => {}
+            | Modification::EachCreatureAttacksAndAvoidsController
+            | Modification::CreaturesAttackEachCombat => {}
         }
         data
     }
@@ -1235,6 +1254,13 @@ impl ContinuousEffectData {
         let Modification::Replacement(replacement) = &effect.modification else {
             return;
         };
+        if let Some((dest, _)) = replacement.redirection() {
+            let name = game.observed_object_name(dest);
+            self.description = self
+                .description
+                .take()
+                .map(|text| text.replace("the chosen permanent", &name));
+        }
         if let ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(source),
             ..
@@ -1248,7 +1274,7 @@ impl ContinuousEffectData {
         }
     }
 
-    fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
+    pub(crate) fn observed(game: &Game, effect: &ContinuousEffect) -> Self {
         let mut data = Self::new(effect);
         data.name_public_choice(game, effect);
         data
@@ -2085,6 +2111,7 @@ impl Observation {
             monarch: game.state.monarch == Some(player),
             citys_blessing: game.state.players[player.0].citys_blessing,
             speed: game.state.players[player.0].speed,
+            ring_temptations: game.state.players[player.0].ring_temptations,
             venture_marker: game.state.players[player.0]
                 .dungeon
                 .current
@@ -2521,6 +2548,7 @@ impl Observation {
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
+            further_loyalty_activations_this_turn: permanent.further_loyalty_activations_this_turn,
             once_each_turn_used: if turn.ability_uses_this_turn.is_empty() {
                 0
             } else {
@@ -2534,6 +2562,7 @@ impl Observation {
                     .count() as i32
             },
             granted_firebending: i32::from(characteristics.firebending),
+            toxic: characteristics.toxic_value() as u32,
             temp_subtypes: characteristics.added_subtypes.clone(),
             cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,
@@ -2722,7 +2751,19 @@ impl Observation {
         (characteristics.power, characteristics.toughness) = card.power_toughness;
         if game.state[id].kind() == crate::state::game_object::ObjectKind::Emblem {
             characteristics.name = game.unnamed_label(id).into();
-            characteristics.text_box = Arc::clone(&game.state[id].retained_base().1.text_box);
+            let (definition, face) = game.state[id].retained_base();
+            characteristics.text_box = Arc::clone(&face.text_box);
+            if default_content_pack().stable_key(definition) == Some("emblem.the_ring") {
+                // CR 701.54c. Each printed line is one successive ability.
+                let count = game.state.players[game.state[id].owner.0].ring_temptations;
+                if let Some((end, _)) = face
+                    .text_box
+                    .match_indices('\n')
+                    .nth(count.saturating_sub(1) as usize)
+                {
+                    characteristics.text_box = face.text_box[..end].into();
+                }
+            }
         }
         CardData {
             characteristics,
@@ -3294,6 +3335,8 @@ impl Observation {
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }
             | GameEvent::PermanentTurnedFaceUp { .. }
+            | GameEvent::DoorUnlocked { .. }
+            | GameEvent::PermanentAttached { .. }
             | GameEvent::ControlChanged { .. }
             | GameEvent::MonarchChanged { .. }
             | GameEvent::DayNightChanged { .. }
@@ -3323,6 +3366,7 @@ impl Observation {
             | GameEvent::DieRolled { .. }
             | GameEvent::Surveilled { .. }
             | GameEvent::Connived { .. }
+            | GameEvent::RingTempted { .. }
             | GameEvent::Investigated { .. }
             | GameEvent::AttackersDeclared { .. }
             | GameEvent::AttackersUnblocked { .. }
@@ -3544,6 +3588,7 @@ impl Observation {
             Action::PlayLand { object, .. }
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
+            | Action::UnlockDoor { object, .. }
             | Action::TakeCompanion { object, .. }
             | Action::Foretell { object, .. }
             | Action::Plot { object, .. }
@@ -3646,7 +3691,7 @@ impl Observation {
                     ) => {
                         return candidates
                             .get(*mode)
-                            .and_then(|candidate| visible.reference(candidate.source()).object)
+                            .and_then(|candidate| visible.reference(candidate.focus()).object)
                             .map(|id| PublicId(id as u32))
                             .into_iter()
                             .collect();
@@ -4132,6 +4177,7 @@ mod focus_tests {
             controller: owner,
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         game.publish_action_space(game.suspended_decision_action_space().unwrap());
         assert_eq!(game.action_space().unwrap().player, Some(owner));
@@ -4629,7 +4675,11 @@ impl VisibleCard {
         let object = &game.state[object_id];
         Self {
             color_override: game.color_override_bits(object_id, added_colors),
-            chosen: object.chosen_value().cloned(),
+            // Exact objects reach observers as policy-input edges, never as this answer.
+            chosen: object
+                .chosen_value()
+                .filter(|choice| !matches!(choice, ValueChoice::Objects(_)))
+                .cloned(),
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,
@@ -5063,6 +5113,7 @@ mod tests {
                     controller: viewer,
                     duration: PlayerControlDuration::NextTurn,
                     active: true,
+                    extra_turn_after: false,
                 });
             }
             let hidden = if controlled { card } else { absent };

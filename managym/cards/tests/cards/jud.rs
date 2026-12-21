@@ -386,6 +386,7 @@ mod wishes {
             controller: PlayerId(1),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         resolve_top(&mut s);
         assert!(offered_cards(&s).is_empty());
@@ -432,5 +433,126 @@ fn sylvan_safekeeper_shroud_stops_all_targeting() {
     assert!(
         !s.choose_target(Target::Permanent(ogre)),
         "own spells cannot target it either"
+    );
+}
+
+fn has_haste(
+    s: &crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) -> bool {
+    crate::support::inspect::keywords(s, id).has(managym::state::card::Keyword::Haste)
+}
+
+#[test]
+fn anger_in_the_graveyard_gives_your_creatures_haste_only_with_a_mountain() {
+    let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::move_from_library(
+        &mut s,
+        0,
+        "Anger",
+        managym::state::zone::ZoneType::Graveyard,
+    );
+    assert!(!has_haste(&s, mine), "no Mountain yet");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(has_haste(&s, mine));
+    assert!(!has_haste(&s, theirs), "only creatures you control");
+    s.game_mut().state.permanents[mountain]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(1);
+    assert!(!has_haste(&s, mine), "the Mountain must be yours");
+}
+
+#[test]
+fn anger_on_the_battlefield_gives_haste_to_nobody_else() {
+    let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    let anger = s.force_permanent_on_battlefield(0, "Anger");
+    assert!(has_haste(&s, anger));
+    assert!(!has_haste(&s, ogre));
+}
+
+/// A layer read before Anger arrives must not outlive the arrival.
+#[test]
+fn anger_entering_the_graveyard_after_a_layer_read_grants_haste() {
+    let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(!has_haste(&s, ogre));
+    crate::support::game::move_from_library(
+        &mut s,
+        0,
+        "Anger",
+        managym::state::zone::ZoneType::Graveyard,
+    );
+    assert!(has_haste(&s, ogre));
+}
+
+/// CR 613.7d: the graveyard ability's timestamp is when Anger arrives there,
+/// even without a Mountain. Dress Down's "lose all abilities" is a layer 6
+/// effect, so whichever arrived later wins.
+#[test]
+fn anger_timestamp_is_set_when_it_enters_the_graveyard() {
+    for anger_first in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain", "Dress Down"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if anger_first {
+            crate::support::game::move_from_library(
+                &mut s,
+                0,
+                "Anger",
+                managym::state::zone::ZoneType::Graveyard,
+            );
+            s.force_permanent_on_battlefield(0, "Dress Down");
+        } else {
+            s.force_permanent_on_battlefield(0, "Dress Down");
+            crate::support::game::move_from_library(
+                &mut s,
+                0,
+                "Anger",
+                managym::state::zone::ZoneType::Graveyard,
+            );
+        }
+        s.force_permanent_on_battlefield(0, "Mountain");
+        assert_eq!(
+            has_haste(&s, ogre),
+            !anger_first,
+            "anger_first = {anger_first}"
+        );
+    }
+}
+
+/// An externally placed graveyard card (`plant_in_graveyard`, external
+/// positions) is tracked like a live arrival, so Anger works and stops when it leaves.
+#[test]
+fn anger_planted_in_the_graveyard_grants_haste_until_it_leaves() {
+    let mut s = five_color_unfunded_setup(&["Anger", "Gray Ogre", "Mountain"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(!has_haste(&s, ogre));
+    let anger = plant_in_graveyard(&mut s, 0, "Anger");
+    assert!(has_haste(&s, ogre));
+    s.game_mut()
+        .state
+        .place_object(anger, PlayerId(0), managym::state::zone::ZoneType::Exile);
+    assert!(!has_haste(&s, ogre));
+}
+
+/// A Mountain made by a layer 4 effect counts for Anger (CR 305.7, 613.7d).
+#[test]
+fn anger_planted_in_the_graveyard_counts_a_nonbasic_land_made_a_mountain_by_magus_of_the_moon() {
+    let mut s =
+        five_color_unfunded_setup(&["Anger", "Gray Ogre", "Overgrown Tomb", "Magus of the Moon"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Overgrown Tomb");
+    plant_in_graveyard(&mut s, 0, "Anger");
+    assert!(!has_haste(&s, ogre), "a nonbasic land is no Mountain");
+    s.force_permanent_on_battlefield(0, "Magus of the Moon");
+    assert!(
+        has_haste(&s, ogre),
+        "Magus makes the nonbasic land a Mountain"
     );
 }

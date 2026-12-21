@@ -22,6 +22,38 @@ use managym::{
     },
 };
 
+/// Threshold is read as Cabal Ritual resolves, while it is still on the
+/// stack. Exiling a card in response can turn threshold off (CR 608.2c).
+#[test]
+fn cabal_ritual_adds_five_only_with_seven_other_cards_in_the_graveyard_at_resolution() {
+    use crate::support::game::{five_color_setup_counts, move_card};
+
+    for (cards, exile_in_response, expected) in [
+        (0, false, "BBB"),
+        (6, false, "BBB"),
+        (7, false, "BBBBB"),
+        (9, false, "BBBBB"),
+        (7, true, "BBB"),
+    ] {
+        let mut s = five_color_setup_counts(&[("Cabal Ritual", 1), ("Gray Ogre", 9)]);
+        let planted = (0..cards)
+            .map(|_| plant_in_graveyard(&mut s, 0, "Gray Ogre"))
+            .collect::<Vec<_>>();
+        s.set_player_mana_pool(0, "1B");
+        cast(&mut s, "Cabal Ritual");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        if exile_in_response {
+            move_card(&mut s, planted[0], ZoneType::Exile);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse(expected),
+            "{cards} graveyard cards, exiled in response: {exile_in_response}"
+        );
+    }
+}
+
 /// Ruling 2004-10-04: the two graveyard cards are exiled as a cost, before
 /// the opponent can respond, and need two cards to be there at all.
 #[test]

@@ -1037,6 +1037,8 @@ pub struct PyPlayer {
     pub monarch: bool,
     #[pyo3(get, set)]
     pub speed: u8,
+    #[pyo3(get, set)]
+    pub ring_temptations: u32,
     /// (dungeon ordinal, room index) of the venture marker (CR 309.7).
     #[pyo3(get, set)]
     pub venture_marker: Option<(u8, u8)>,
@@ -1326,6 +1328,7 @@ impl From<PlayerData> for PyPlayer {
             monarch: value.monarch,
             citys_blessing: value.citys_blessing,
             speed: value.speed,
+            ring_temptations: value.ring_temptations,
             venture_marker: value.venture_marker,
             completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,
@@ -1386,6 +1389,7 @@ impl From<PyPlayer> for PlayerData {
             monarch: value.monarch,
             citys_blessing: value.citys_blessing,
             speed: value.speed,
+            ring_temptations: value.ring_temptations,
             venture_marker: value.venture_marker,
             completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,
@@ -2245,6 +2249,10 @@ impl PyPermanent {
         self.data.loyalty_activated_this_turn
     }
     #[getter]
+    fn further_loyalty_activations_this_turn(&self) -> u8 {
+        self.data.further_loyalty_activations_this_turn
+    }
+    #[getter]
     fn once_each_turn_used(&self) -> i32 {
         self.data.once_each_turn_used
     }
@@ -2259,6 +2267,14 @@ impl PyPermanent {
     #[setter]
     fn set_granted_firebending(&mut self, value: i32) {
         self.data.granted_firebending = value;
+    }
+    #[getter]
+    fn toxic(&self) -> u32 {
+        self.data.toxic
+    }
+    #[setter]
+    fn set_toxic(&mut self, value: u32) {
+        self.data.toxic = value;
     }
     #[getter]
     fn chosen(&self) -> Option<String> {

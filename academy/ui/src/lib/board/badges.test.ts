@@ -87,8 +87,8 @@ describe('effective battlefield state', () => {
   });
 
   it('shows status and designations projected from the permanent', () => {
-    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared'] });
-    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared']);
+    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared', 'ring_bearer'] });
+    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared', 'Ring-bearer']);
   });
 
   it('packs effective colors before counters and keeps the full reading', () => {
@@ -204,6 +204,11 @@ describe('effective battlefield state', () => {
     expect(board(beast).map(badgeReading)).toEqual([
       "Can't attack alone", "Can't block alone · Spell, until end of turn",
     ]);
+  });
+
+  it('shows a face-down creature that cannot be turned face up', () => {
+    const coat = creature({ restrictions: [{ kind: 'cant_turn_face_up', source: 'Unable to Scream' }] });
+    expect(board(coat).map(badgeReading)).toEqual(["Can't turn face up · Unable to Scream"]);
   });
 
   it('names a keyword counter as the source of its keyword, on one chip', () => {

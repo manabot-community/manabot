@@ -507,7 +507,9 @@ impl Effects {
                 Effect::Prepare { what } => self.mark(what, Polarity::Beneficial),
                 Effect::Unprepare { what } => self.mark(what, Polarity::Harmful),
                 Effect::Unattach { what } => self.mark(what, Polarity::Harmful),
-                Effect::Harness { what } => self.mark(what, Polarity::Beneficial),
+                Effect::ChooseRingBearer { what } | Effect::Harness { what } => {
+                    self.mark(what, Polarity::Beneficial)
+                }
                 Effect::Suspect { what } => self.mark(what, Polarity::Harmful),
                 Effect::Monstrosity { what, .. } => self.mark(what, Polarity::Beneficial),
                 Effect::Connive { what, .. } => self.mark(what, Polarity::Beneficial),
@@ -621,7 +623,7 @@ impl Effects {
                     self.tokens += weight * repeat as f32 * estimate(count)
                 }
                 Effect::Investigate { .. } => self.tokens += weight * repeat as f32,
-                Effect::ManifestDread => self.tokens += weight,
+                Effect::ManifestDread | Effect::Cloak => self.tokens += weight,
                 // An Army grows by N counters: about one 2/2 per two.
                 Effect::Amass { count, .. } => {
                     self.tokens += weight * repeat as f32 * estimate(count) / 2.0

@@ -212,6 +212,73 @@
     "text_box": "Hexproof\nYou can't cast noncreature spells.\n{2}: This creature loses all abilities until end of turn. Any player may activate this ability.\nIf a spell or ability an opponent controls causes you to discard this card, put it onto the battlefield instead of putting it into your graveyard."
   },
   {
+    "key": "grn.pelt_collector",
+    "scryfall_id": "bee125cb-12b9-4f78-8e1d-6018d9c52275",
+    "name": "Pelt Collector",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"},
+                    "another": true
+                  }
+                }
+              },
+              {
+                "when": "Dies",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"},
+                    "another": true
+                  }
+                }
+              }
+            ]
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "Triggering", "property": "Power"},
+            "op": "Gt",
+            "right": {"value": "Property", "of": "This", "property": "Power"}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": "This",
+            "property": {"Counters": "plus_one_plus_one"}
+          },
+          "op": "Ge",
+          "right": 3
+        },
+        "modifications": [{"AddKeywords": ["trample"]}]
+      }
+    ],
+    "text_box": "Whenever another creature you control enters or dies, if that creature's power is greater than this creature's, put a +1/+1 counter on this creature.\nAs long as this creature has three or more +1/+1 counters on it, it has trample."
+  },
+  {
     "key": "grn.swiftblade_vindicator",
     "scryfall_id": "285c4d9e-0f22-49a8-b68c-150fd0d4b617",
     "name": "Swiftblade Vindicator",

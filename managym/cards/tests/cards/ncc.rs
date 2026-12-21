@@ -425,3 +425,182 @@ fn lethal_scheme_convoke_cannot_tap_more_creatures_than_the_cost_needs() {
         .iter()
         .any(|a| matches!(a, Action::WaterbendTap { .. })));
 }
+
+/// Caldaia Guardian: blitz (CR 702.152a), the dies trigger, and CR 707.10.
+mod caldaia_guardian {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::zone_of,
+        play::{attack_with, cast_card, choose, resolve_everything, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{
+            game_object::{ObjectId, PlayerId},
+            zone::ZoneType,
+        },
+    };
+
+    const GUARDIAN: &str = "Caldaia Guardian";
+
+    fn hand_size(s: &Scenario) -> usize {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .len()
+    }
+
+    fn cast(s: &mut Scenario, blitz: bool) -> ObjectId {
+        let card = force_new_card_in_hand(s, 0, GUARDIAN);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_card(s, card);
+        assert_eq!(
+            s.action_space().kind,
+            ActionSpaceKind::PayOrNot,
+            "blitz is offered"
+        );
+        choose(s, |a| {
+            if blitz {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        spend_colorless(s);
+        resolve_everything(s);
+        card
+    }
+
+    /// A blitzed creature has haste, is sacrificed at the next end step,
+    /// draws a card as it dies, and its own trigger makes two Citizens.
+    #[test]
+    fn blitzed_guardian_attacks_then_is_sacrificed_and_draws() {
+        let mut s = five_color_setup(&[GUARDIAN]);
+        let card = cast(&mut s, true);
+        let guardian = s.battlefield_permanents_named(0, GUARDIAN)[0];
+        let hand = hand_size(&s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, guardian);
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(hand_size(&s), hand + 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Citizen Token").len(), 2);
+    }
+
+    /// Cast for its mana cost, the Guardian stays and draws nothing.
+    #[test]
+    fn unblitzed_guardian_stays_on_the_battlefield() {
+        let mut s = five_color_setup(&[GUARDIAN]);
+        cast(&mut s, false);
+        let hand = hand_size(&s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, GUARDIAN).len(), 1);
+        assert_eq!(hand_size(&s), hand);
+    }
+
+    /// CR 707.10 ruling: a Clone of a blitzed creature is not blitzed.
+    #[test]
+    fn a_clone_of_a_blitzed_guardian_is_not_blitzed() {
+        let mut s = five_color_setup(&[GUARDIAN, "Clone"]);
+        cast(&mut s, true);
+        let guardian = s.battlefield_permanents_named(0, GUARDIAN)[0];
+        let clone = force_new_card_in_hand(&mut s, 0, "Clone");
+        cast_card(&mut s, clone);
+        spend_colorless(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(guardian)));
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, GUARDIAN).len(), 1);
+    }
+
+    /// CR 707.10: a copy of a blitzed creature spell was cast for the same
+    /// alternative cost, so the copy is hasty, sacrificed at the end step,
+    /// and draws when it dies.
+    #[test]
+    fn a_copied_blitz_spell_makes_a_blitzed_copy() {
+        use crate::support::play::{copy_creature_spell, resolve_top};
+        let mut s = five_color_setup(&[GUARDIAN, "Choreographed Sparks"]);
+        let card = force_new_card_in_hand(&mut s, 0, GUARDIAN);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        copy_creature_spell(&mut s, card);
+        resolve_top(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, GUARDIAN).len(), 2);
+        let hand = hand_size(&s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, GUARDIAN).is_empty());
+        assert_eq!(hand_size(&s), hand + 2);
+    }
+
+    /// Blitz does not require an attack: declining still sacrifices it.
+    #[test]
+    fn blitz_does_not_force_an_attack() {
+        let mut s = five_color_setup(&[GUARDIAN]);
+        let card = cast(&mut s, true);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        s.decline_attack();
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    /// The draw triggers when it dies for any reason, not just the sacrifice.
+    #[test]
+    fn blitzed_guardian_draws_when_burned() {
+        let mut s = five_color_setup(&[GUARDIAN, "Lightning Bolt"]);
+        cast(&mut s, true);
+        let guardian = s.battlefield_permanents_named(0, GUARDIAN)[0];
+        let hand = hand_size(&s);
+        crate::support::play::bolt(&mut s, guardian);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, GUARDIAN).is_empty());
+        assert_eq!(hand_size(&s), hand + 1);
+    }
+
+    /// A blitzed creature that left and returned before the end-step
+    /// sacrifice resolves is a new object and stays.
+    #[test]
+    fn guardian_that_left_before_the_sacrifice_stays_where_it_is() {
+        let mut s = five_color_setup(&[GUARDIAN, "Unsummon"]);
+        cast(&mut s, true);
+        s.advance_to_active_step(0, StepKind::End);
+        let guardian = s.battlefield_permanents_named(0, GUARDIAN)[0];
+        s.set_player_mana_pool(0, "U");
+        crate::support::play::flicker_permanent(&mut s, guardian);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, GUARDIAN).len(), 1);
+    }
+
+    /// Paying the blitz cost is still casting: the spell can be countered.
+    #[test]
+    fn blitz_spell_can_be_countered() {
+        let mut s = five_color_setup(&[GUARDIAN, "Counterspell"]);
+        let card = force_new_card_in_hand(&mut s, 0, GUARDIAN);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        let spell = crate::support::inspect::top_spell(&s).object;
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        s.set_player_mana_pool(1, "UU");
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(managym::state::game_object::Target::StackSpell(spell)));
+        }
+        crate::support::play::pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, GUARDIAN).is_empty());
+    }
+}

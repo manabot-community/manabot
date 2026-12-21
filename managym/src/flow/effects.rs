@@ -25,7 +25,7 @@ use crate::{
             ReplacementZone, Restriction, Skipped, StaticAbility,
         },
         effect::{Affected, ContinuousEffect, EffectDuration, MaxHandSize, Modification},
-        game_object::{ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
+        game_object::{AttachmentTarget, ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
     },
@@ -115,6 +115,19 @@ impl Game {
                 .map(|id| self.live_permanent(id))
         };
         let effect_source = source_object.or(source);
+        let affected: Vec<Affected> = match duration {
+            // CR 611.2b: an effect bound to a counter never starts on an
+            // object that has none.
+            EffectDuration::WhileAffectedHasCounter(kind) => affected
+                .into_iter()
+                .filter(|affected| match *affected {
+                    Affected::Object(object) => present_permanent(object)
+                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
+                    _ => false,
+                })
+                .collect(),
+            _ => affected.into_iter().collect(),
+        };
         let source_object = match duration {
             EffectDuration::WhileYouControlSource
             | EffectDuration::WhileSourceOnBattlefield
@@ -133,20 +146,28 @@ impl Game {
                 source_object
             }
             EffectDuration::UntilSourceCastFromExile => source_object,
+            // CR 611.2b: "for as long as [this] remains attached" never starts
+            // unless the attachment is attached now (to the affected object,
+            // when it is another).
+            EffectDuration::WhileAttached => {
+                let Some(attachment) = effect_source else {
+                    return;
+                };
+                let Some(permanent) = present_permanent(attachment) else {
+                    return;
+                };
+                let Some(AttachmentTarget::Permanent(host)) = permanent.attached_to else {
+                    return;
+                };
+                let on_attachment_or_host = affected.iter().all(|affected| {
+                    matches!(*affected, Affected::Object(object) if object == attachment || object == host)
+                });
+                if !on_attachment_or_host {
+                    return;
+                }
+                Some(attachment)
+            }
             _ => None,
-        };
-        let affected: Vec<Affected> = match duration {
-            // CR 611.2b: an effect bound to a counter never starts on an
-            // object that has none.
-            EffectDuration::WhileAffectedHasCounter(kind) => affected
-                .into_iter()
-                .filter(|affected| match *affected {
-                    Affected::Object(object) => present_permanent(object)
-                        .is_some_and(|permanent| permanent.counter_count(kind) > 0),
-                    _ => false,
-                })
-                .collect(),
-            _ => affected.into_iter().collect(),
         };
         if self.presentation.is_some() {
             if let Modification::Replacement(effect) = &modification {
@@ -175,6 +196,12 @@ impl Game {
                 _ => None,
             });
         let mut pt_objects = Vec::new();
+        // CR 603.7e: the delayed return belongs to the replacement's source.
+        let returns_from_exile = matches!(
+            &modification,
+            Modification::Replacement(effect)
+                if matches!(**effect, ReplacementEffect::ExileOnResolve { returns: true, .. })
+        );
         let keeps_player_source = matches!(
             modification,
             Modification::Replacement(_)
@@ -194,7 +221,9 @@ impl Game {
                 affected,
                 modification: modification.clone(),
                 duration,
-                source_object: if matches!(affected, Affected::Player(_)) && keeps_player_source {
+                source_object: if (matches!(affected, Affected::Player(_)) && keeps_player_source)
+                    || returns_from_exile
+                {
                     effect_source
                 } else {
                     source_object
@@ -295,12 +324,14 @@ impl Game {
         self.permanent_object(permanent_id).map(Affected::Object)
     }
 
-    /// Records affecting the permanent's current incarnation, in timestamp
-    /// order.
+    /// Records binding the permanent's current incarnation, in timestamp
+    /// order. "During its controller's next turn" records bind nothing until
+    /// that turn begins (CR 611.2a).
     pub fn effects_on(&self, permanent_id: PermanentId) -> impl Iterator<Item = &ContinuousEffect> {
         self.permanent_object(permanent_id)
             .into_iter()
             .flat_map(|object| self.state.effects.on(object))
+            .filter(|effect| effect.duration != EffectDuration::ControllersNextTurn)
     }
 
     /// The definition whose activated and triggered abilities the permanent
@@ -1038,12 +1069,43 @@ impl Game {
         }
     }
 
+    /// `player`'s turn begins: "during its controller's next turn" records on
+    /// permanents `player` controls now bind, through this turn's cleanup.
+    fn begin_controllers_next_turn(&mut self, player: PlayerId) {
+        if !self
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.duration == EffectDuration::ControllersNextTurn)
+        {
+            return;
+        }
+        let due: Vec<ObjectId> = self
+            .state
+            .effects
+            .iter()
+            .filter(|effect| effect.duration == EffectDuration::ControllersNextTurn)
+            .filter_map(|effect| match effect.affected {
+                Affected::Object(object) => Some(object),
+                _ => None,
+            })
+            .filter(|&object| {
+                self.state
+                    .permanent_of(object)
+                    .and_then(|id| self.state.permanents[id].as_ref())
+                    .is_some_and(|permanent| permanent.controller == player)
+            })
+            .collect();
+        self.state.effects.begin_controllers_next_turn(&due);
+    }
+
     /// `player`'s turn begins: their "until your next turn" records and
     /// delayed triggers end.
     pub(crate) fn end_until_your_next_turn_effects(&mut self, player: PlayerId) {
         self.end_effects(|effect| {
             effect.duration == EffectDuration::UntilYourNextTurn && effect.controller == player
         });
+        self.begin_controllers_next_turn(player);
         if self.state.effects.has_end_of_your_next_turn(player) {
             self.state.effects.begin_end_of_your_next_turn(player);
         }
@@ -1120,6 +1182,7 @@ impl Game {
                     EffectDuration::WhileYouControlSource
                         | EffectDuration::WhileSourceOnBattlefield
                         | EffectDuration::WhileSourceTapped
+                        | EffectDuration::WhileAttached
                 ) && effect.source_object == Some(object))
         });
     }

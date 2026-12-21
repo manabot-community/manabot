@@ -88,6 +88,50 @@
     "text_box": "Lifelink\nWhen this creature enters, return up to one target creature card from your graveyard to the battlefield with a lifelink counter on it.\nMiracle {1}{B} (You may cast this card for its miracle cost when you draw it if it's the first card you drew this turn.)"
   },
   {
+    "key": "dsc.spiked_corridor",
+    "scryfall_id": "b90164a1-8b0a-4445-a0ad-43e4c3324925",
+    "name": "Spiked Corridor // Torture Pit",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Spiked Corridor",
+          "mana_cost": "{3}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {"effect": "CreateToken", "token": "token.devil_1_1_r_dies_damage", "count": 3}
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, create three 1/1 red Devil creature tokens with \"When this token dies, it deals 1 damage to any target.\"\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Torture Pit",
+          "mana_cost": "{3}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "replacement_effects": [
+            {
+              "replace": "ModifyDamage",
+              "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+              "recipient": {"Matching": {"players": "Opponent"}},
+              "kind": "Noncombat",
+              "transform": {"Add": 2}
+            }
+          ],
+          "text_box": "If a source you control would deal noncombat damage to an opponent, it deals that much damage plus 2 instead.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
     "key": "dsc.ursine_monstrosity",
     "scryfall_id": "73cc6df4-3564-4ace-bf8a-eac3e62d725a",
     "name": "Ursine Monstrosity",

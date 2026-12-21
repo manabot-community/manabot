@@ -2610,15 +2610,23 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",
+            "Gemstone Mine",
             "Grove of the Burnwillows",
             "Rubble Rouser",
             "Strixhaven Stadium",
             "Talisman of Conviction",
             "Talisman of Creativity",
+            "Talisman of Curiosity",
             "Talisman of Dominance",
+            "Talisman of Hierarchy",
+            "Talisman of Impulse",
+            "Talisman of Indulgence",
             "Talisman of Progress",
+            "Talisman of Resilience",
+            "Talisman of Unity",
             "Tarnished Citadel",
-            "The Great Henge"
+            "The Great Henge",
+            "Twitching Doll",
         ]
     );
 }

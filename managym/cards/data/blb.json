@@ -1,5 +1,136 @@
 [
   {
+    "key": "blb.artists_talent",
+    "scryfall_id": "8b9e51d9-189b-4dd6-87cb-628ea6373e81",
+    "name": "Artist's Talent",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch"},
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{R}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{2}{R}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"none_of": [{"card_type": "Creature"}]},
+          "origin": "Any"
+        },
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {"SourceClassLevelAtLeast": 3},
+        "effect": {
+          "replace": "ModifyDamage",
+          "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+          "recipient": {
+            "Matching": {
+              "players": "Opponent",
+              "whose": {"controlled_by": "Opponent"},
+              "permanents": {}
+            }
+          },
+          "kind": "Noncombat",
+          "transform": {"Add": 2}
+        }
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever you cast a noncreature spell, you may discard a card. If you do, draw a card.\n{2}{R}: Level 2\nNoncreature spells you cast cost {1} less to cast.\n{2}{R}: Level 3\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead."
+  },
+  {
+    "key": "blb.azure_beastbinder",
+    "scryfall_id": "211af1bf-910b-41a5-b928-f378188d1871",
+    "name": "Azure Beastbinder",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Rogue"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Creature", "Planeswalker"]
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": "LoseAllAbilities",
+                  "duration": "UntilYourNextTurn"
+                },
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"card_type": "Creature"}},
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+                      "duration": "UntilYourNextTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"BlockRestriction": {"CantBeBlockedBy": {"min_power": 2, "card_type": "Creature"}}}
+    ],
+    "text_box": "Vigilance\nThis creature can't be blocked by creatures with power 2 or greater.\nWhenever this creature attacks, up to one target artifact, creature, or planeswalker an opponent controls loses all abilities until your next turn. If it's a creature, it also has base power and toughness 2/2 until your next turn."
+  },
+  {
     "key": "blb.bakersbane_duo",
     "scryfall_id": "5309354f-1ff4-4fa9-9141-01ea2f7588ab",
     "name": "Bakersbane Duo",
@@ -218,6 +349,77 @@
     "text_box": "When Beza enters, create a Treasure token if an opponent controls more lands than you. You gain 4 life if an opponent has more life than you. Create two 1/1 blue Fish creature tokens if an opponent controls more creatures than you. Draw a card if an opponent has more cards in hand than you."
   },
   {
+    "key": "blb.caretakers_talent",
+    "scryfall_id": "ad5ea98a-e36e-4ab9-b4da-cc572f3777db",
+    "name": "Caretaker's Talent",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"token": true}}
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"BecomesClassLevel": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{W}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{3}{W}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"token": true, "card_type": "Creature"}
+          }
+        },
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.\n{W}: Level 2\nWhen this Class becomes level 2, create a token that's a copy of target token you control.\n{3}{W}: Level 3\nCreature tokens you control get +2/+2."
+  },
+  {
     "key": "blb.cruelclaws_heist",
     "scryfall_id": "cab4539a-0157-4cbe-b50f-6e2575df74e9",
     "name": "Cruelclaw's Heist",
@@ -369,6 +571,76 @@
     "text_box": "Whenever one or more other creatures you control leave the battlefield without dying, draw a card.\n{1}{U}, {T}: Return another target creature you control to its owner's hand."
   },
   {
+    "key": "blb.dragonhawk_fates_tempest",
+    "scryfall_id": "8659789c-6a2c-439f-a348-b9b1b06c55b8",
+    "name": "Dragonhawk, Fate's Tempest",
+    "mana_cost": "{3}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "LibraryTop": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "min_power": 4,
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              },
+              "to": "Exile"
+            },
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "UntilYourNextEndStep",
+              "terms": {"play_lands": true}
+            },
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "Moved",
+              "program": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {
+                    "value": "Arithmetic",
+                    "op": "Mul",
+                    "left": 2,
+                    "right": {"value": "Objects", "of": "Remembered", "in_zone": "Exile"}
+                  },
+                  "what": {"Players": "EachOpponent"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Dragonhawk enters or attacks, exile the top X cards of your library, where X is the number of creatures you control with power 4 or greater. You may play those cards until your next end step. At the beginning of your next end step, Dragonhawk deals 2 damage to each opponent for each of those cards that are still exiled."
+  },
+  {
     "key": "blb.emberheart_challenger",
     "scryfall_id": "0035082e-bb86-4f95-be48-ffc87fe5286d",
     "name": "Emberheart Challenger",
@@ -468,6 +740,45 @@
       }
     ],
     "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice a token: Draw a card.\n{3}, {T}, Pay 1 life: Create a 1/1 blue Fish creature token.\n{4}, {T}: Create a Treasure token."
+  },
+  {
+    "key": "blb.heartfire_hero",
+    "scryfall_id": "48ace959-66b2-40c8-9bff-fd7ed9c99a82",
+    "name": "Heartfire Hero",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Mouse", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "BecomesTargeted",
+            "subject": "This",
+            "by": "You",
+            "first_this_turn": true
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Power"},
+              "what": {"Players": "EachOpponent"},
+              "by": "Triggering"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Valiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, put a +1/+1 counter on it.\nWhen this creature dies, it deals damage equal to its power to each opponent."
   },
   {
     "key": "blb.hired_claw",
@@ -676,6 +987,79 @@
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, target creature you control deals damage equal to its power to target creature you don't control.\n{1}{G}: Level 2\nWhenever you attack, target attacking creature gets +1/+0 and gains trample until end of turn.\n{3}{G}: Level 3\nAt the beginning of your end step, if you control a creature with power 4 or greater, draw a card."
   },
   {
+    "key": "blb.innkeepers_talent",
+    "scryfall_id": "941b0afc-0e8f-45f2-ae7f-07595e164611",
+    "name": "Innkeeper's Talent",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "AllTargets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{G}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{3}{G}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"counters": "Present"}}
+        },
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [{"GrantStatic": {"Ward": {"Mana": "{1}"}}}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {"SourceClassLevelAtLeast": 3},
+        "effect": {
+          "replace": "ModifyCounters",
+          "controlled_by": "AnyPlayer",
+          "multiplier": 2,
+          "who": "You",
+          "players": true
+        }
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control.\n{G}: Level 2\nPermanents you control with counters on them have ward {1}.\n{3}{G}: Level 3\nIf you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead."
+  },
+  {
     "key": "blb.into_the_flood_maw",
     "scryfall_id": "50b9575a-53d9-4df7-b86c-cda021107d3f",
     "name": "Into the Flood Maw",
@@ -751,6 +1135,143 @@
       }
     ],
     "text_box": "As long as there are four or more card types among cards exiled with this creature, it gets +4/+4 and has trample.\n{1}: Exile target card from a graveyard."
+  },
+  {
+    "key": "blb.kitsa_otterball_elite",
+    "scryfall_id": "c8ff751a-ec64-41d5-b22c-2a483ad9a9b2",
+    "name": "Kitsa, Otterball Elite",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Otter", "Wizard"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "restrictions": {
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "This", "property": "Power"},
+            "op": "Ge",
+            "right": 3
+          }
+        },
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Stack"],
+                "whose": {"controlled_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "CopySpell", "what": "Target", "targets": "MayChooseNew"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{T}: Draw a card, then discard a card.\n{2}, {T}: Copy target instant or sorcery spell you control. You may choose new targets for the copy. Activate only if Kitsa's power is 3 or greater."
+  },
+  {
+    "key": "blb.lumra_bellow_of_the_woods",
+    "scryfall_id": "ae4f3aaf-3960-48cd-b34b-32e4ae5ae088",
+    "name": "Lumra, Bellow of the Woods",
+    "mana_cost": "{4}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Bear"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["reach", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 4},
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Land"
+                }
+              },
+              "to": "Battlefield",
+              "tapped": true
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              },
+              "toughness": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Reach, vigilance\nLumra's power and toughness are each equal to the number of lands you control.\nWhen Lumra enters, mill four cards. Then return all land cards from your graveyard to the battlefield tapped."
   },
   {
     "key": "blb.lunar_convocation",
@@ -1008,6 +1529,190 @@
     "text_box": "Destroy target creature with power or toughness 4 or greater."
   },
   {
+    "key": "blb.rottenmouth_viper",
+    "scryfall_id": "735e79b1-a3a9-4ddf-8bbc-f756c8a0452b",
+    "name": "Rottenmouth Viper",
+    "mana_cost": "{5}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Snake"],
+    "power": 6,
+    "toughness": 6,
+    "additional_costs": [
+      {"AnyNumber": {"cost": "Sacrifice", "predicate": {"none_of": [{"card_type": "Land"}]}}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "blight", "amount": 1},
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "Union": [
+                      {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "none_of": [{"card_type": "Land"}]
+                        }
+                      },
+                      {"Zone": "Hand"}
+                    ]
+                  },
+                  "max": {"value": "Property", "of": "This", "property": {"Counters": "blight"}},
+                  "effects": [
+                    {
+                      "effect": "Simultaneously",
+                      "effects": [
+                        {
+                          "effect": "Sacrifice",
+                          "what": {
+                            "select": "Matching",
+                            "of": "Selected",
+                            "in_zone": "Battlefield"
+                          }
+                        },
+                        {
+                          "effect": "DiscardCards",
+                          "what": {"select": "Matching", "of": "Selected", "in_zone": "Hand"}
+                        },
+                        {
+                          "effect": "Repeat",
+                          "count": {
+                            "value": "Arithmetic",
+                            "op": "Sub",
+                            "left": {
+                              "value": "Property",
+                              "of": "This",
+                              "property": {"Counters": "blight"}
+                            },
+                            "right": {"value": "Objects", "of": "Selected"}
+                          },
+                          "then": {"effect": "LoseLife", "player": "You", "amount": 4}
+                        }
+                      ]
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Repeat",
+                      "count": {
+                        "value": "Property",
+                        "of": "This",
+                        "property": {"Counters": "blight"}
+                      },
+                      "then": {"effect": "LoseLife", "player": "You", "amount": 4}
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "blight", "amount": 1},
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "Union": [
+                      {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "none_of": [{"card_type": "Land"}]
+                        }
+                      },
+                      {"Zone": "Hand"}
+                    ]
+                  },
+                  "max": {"value": "Property", "of": "This", "property": {"Counters": "blight"}},
+                  "effects": [
+                    {
+                      "effect": "Simultaneously",
+                      "effects": [
+                        {
+                          "effect": "Sacrifice",
+                          "what": {
+                            "select": "Matching",
+                            "of": "Selected",
+                            "in_zone": "Battlefield"
+                          }
+                        },
+                        {
+                          "effect": "DiscardCards",
+                          "what": {"select": "Matching", "of": "Selected", "in_zone": "Hand"}
+                        },
+                        {
+                          "effect": "Repeat",
+                          "count": {
+                            "value": "Arithmetic",
+                            "op": "Sub",
+                            "left": {
+                              "value": "Property",
+                              "of": "This",
+                              "property": {"Counters": "blight"}
+                            },
+                            "right": {"value": "Objects", "of": "Selected"}
+                          },
+                          "then": {"effect": "LoseLife", "player": "You", "amount": 4}
+                        }
+                      ]
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Repeat",
+                      "count": {
+                        "value": "Property",
+                        "of": "This",
+                        "property": {"Counters": "blight"}
+                      },
+                      "then": {"effect": "LoseLife", "player": "You", "amount": 4}
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": 1,
+                "right": "TimesAdditionalCostPaid"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, you may sacrifice any number of nonland permanents. This spell costs {1} less to cast for each permanent sacrificed this way.\nWhenever this creature enters or attacks, put a blight counter on it. Then for each blight counter on it, each opponent loses 4 life unless that player sacrifices a nonland permanent of their choice or discards a card."
+  },
+  {
     "key": "blb.savor",
     "scryfall_id": "1397f689-dca1-4d35-864b-92c5606afb9a",
     "name": "Savor",
@@ -1143,6 +1848,42 @@
       }
     ],
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more creatures you control die, create a Food token. This ability triggers only once each turn.\n{1}{B}: Level 2\nWhenever you sacrifice a permanent, target player mills two cards.\n{2}{B}: Level 3\nAt the beginning of your end step, you may sacrifice three other nonland permanents. If you do, return a creature card from your graveyard to the battlefield with a finality counter on it."
+  },
+  {
+    "key": "blb.scrapshooter",
+    "scryfall_id": "c42ab407-e72d-4c48-9a9e-2055b5e71c69",
+    "name": "Scrapshooter",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Raccoon", "Archer"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["reach"],
+    "additional_costs": [{"Gift": "Card"}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "GiftPromised",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Enchantment"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, when it enters, they draw a card.)\nReach\nWhen this creature enters, if the gift was promised, destroy target artifact or enchantment an opponent controls."
   },
   {
     "key": "blb.stargaze",

@@ -27,6 +27,7 @@ pub enum AnnouncedPrintedCost {
     Buyback,
     AnyNumber,
     Squad,
+    Casualty,
 }
 
 fn is_one(n: &u8) -> bool {
@@ -127,6 +128,7 @@ impl AnnouncedCosts {
             AdditionalCost::Offspring(_) => Kind::Offspring,
             AdditionalCost::Buyback(_) => Kind::Buyback,
             AdditionalCost::Squad(_) => Kind::Squad,
+            AdditionalCost::Casualty { .. } => Kind::Casualty,
         };
         self.record(AnnouncedCost::Printed { slot, kind, count });
     }
@@ -206,6 +208,12 @@ impl AnnouncedCosts {
 
     pub fn squad_count(&self) -> u8 {
         self.count(AnnouncedPrintedCost::Squad)
+    }
+
+    /// The announced printed casualty slots (CR 702.153a), one per paid cost.
+    pub fn paid_printed_casualty(&self) -> impl Iterator<Item = usize> + '_ {
+        self.printed()
+            .filter_map(|(slot, kind, _)| (kind == AnnouncedPrintedCost::Casualty).then_some(slot))
     }
 
     pub fn replicate_count(&self) -> u8 {

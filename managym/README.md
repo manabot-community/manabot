@@ -2861,8 +2861,9 @@ Unconditional static "can't block" rules (`StaticAbility::restriction(..., Restr
 and duration-limited `Modification::Restriction(Restriction::CantBlock)` effects
 exclude the creature from eligible blockers and report
 `PermanentRestriction::CantBlock` once per source in permanent details;
-filtered `BlockRestriction` rules (`CantBlock` and `CantBeBlockedBy`, in either
-`StaticAbility::BlockRestriction` or `Modification::BlockRestriction`) require
+filtered `BlockRestriction` rules (`CantBlock` and `CantBeBlockedBy`, in
+`StaticAbility::BlockRestriction`, `StaticAbility::ScopedBlockRestriction`, or
+`Modification::BlockRestriction`) require
 a nonempty predicate and share one attacker–blocker pair check.
 [Blocking restrictions (CR 509.1b)](../docs/engine.md#blocking-restrictions)
 
@@ -3014,6 +3015,14 @@ Command the Stage checks the immediately preceding turn at each upkeep.
 Ruric Thar, Magecrusher loses hexproof after dealing combat damage. That
 history survives turn changes and starts fresh if Ruric Thar leaves the
 battlefield and returns.
+
+### Controlling another player's turn
+
+Emrakul's cast trigger lets you make the opponent's decisions on their next
+turn, using their resources. If they skip that turn, control waits. Each
+resolved trigger gives them an extra turn afterward, even if another effect
+takes over their decisions. See [Player control](../docs/engine.md#player-control)
+for turn order and visibility.
 
 ## Licence
 

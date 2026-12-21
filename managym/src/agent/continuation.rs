@@ -180,7 +180,7 @@ pub struct ContinuationFrame {
     /// 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
     /// delayed trigger (CR 603.7; `decision` names its event, see
     /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat (decision: 1 when an extra main follows, 2 for consecutive combats after a main),
-    /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
+    /// 13 player control (context: controlled player, decision: 1 combat/2 turn, +4 when a pending control promises an extra turn after it,
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
     pub kind: u8,
@@ -776,7 +776,7 @@ impl Game {
             decision: match control.duration {
                 PlayerControlDuration::NextCombat => 1,
                 PlayerControlDuration::NextTurn => 2,
-            },
+            } | u8::from(control.extra_turn_after) << 2,
             mode: Some(usize::from(control.active)),
             ..Default::default()
         }));
@@ -1596,9 +1596,11 @@ mod tests {
                     min: 0.into(),
                     max: None,
                     max_total_power: None,
-                    greatest_power: false,
+                    greatest: None,
                     card_types: Vec::new(),
                     card_type: None,
+                    subtypes: Vec::new(),
+                    subtype: None,
                     next_type: 0,
                     waiting: vec![],
                     chosen: vec![],

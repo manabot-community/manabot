@@ -29,6 +29,82 @@ fn casts(object: managym::state::game_object::ObjectId) -> impl Fn(&Action) -> b
     move |action| matches!(action, Action::CastSpell { object: c, .. } if *c == object)
 }
 
+/// Collector Ouphe stops every activated ability of artifacts, mana
+/// abilities and Equip included, while triggered abilities and cards in other
+/// zones are untouched (CR 602.5, CR 605.1a).
+#[test]
+fn collector_ouphe_blocks_artifact_activated_and_mana_abilities() {
+    use crate::support::inspect::{can_activate, can_cast};
+    let mut s = five_color_unfunded_setup(&[
+        "Collector Ouphe",
+        "Talisman of Creativity",
+        "Swiftfoot Boots",
+        "Gray Ogre",
+        "Sol Ring",
+    ]);
+    s.force_permanent_on_battlefield(0, "Talisman of Creativity");
+    let boots = s.force_permanent_on_battlefield(0, "Swiftfoot Boots");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, boots));
+    assert!(can_cast(&s, ring), "the Talisman pays for Sol Ring");
+    let ouphe = s.force_permanent_on_battlefield(1, "Collector Ouphe");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, boots));
+    assert!(!can_cast(&s, ring), "no artifact mana while Ouphe is out");
+    let ouphe_card = crate::support::inspect::card_of(&s, ouphe);
+    crate::support::game::move_card(&mut s, ouphe_card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ring));
+}
+
+/// Soul-Guide Lantern still exiles on entry, but cannot sacrifice itself.
+#[test]
+fn collector_ouphe_blocks_artifact_ability_that_would_sacrifice_it() {
+    use crate::support::{game::plant_in_graveyard, inspect::can_activate};
+    let mut s = five_color_unfunded_setup(&["Collector Ouphe", "Soul-Guide Lantern", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Collector Ouphe");
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let lantern = crate::support::play::enter_until_target(&mut s, "Soul-Guide Lantern");
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    settle(&mut s);
+    // The enters trigger ran: it exiled the Ogre from the graveyard.
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    let lantern = crate::support::inspect::permanent_of(&s, lantern).unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, lantern));
+}
+
+/// Ruling `538000d30633`: with Collector Ouphe as the only creature, Witch's
+/// Oven cannot be activated by sacrificing the Ouphe to its own cost.
+#[test]
+fn collector_ouphe_blocks_oven_even_when_sacrificing_ouphe_would_pay() {
+    use crate::support::inspect::can_activate;
+    let mut s = five_color_unfunded_setup(&["Collector Ouphe", "Witch's Oven", "Gray Ogre"]);
+    let oven = s.force_permanent_on_battlefield(0, "Witch's Oven");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate(&s, oven), "baseline: Ogre can be sacrificed");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    s.force_permanent_on_battlefield(0, "Collector Ouphe");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate(&s, oven));
+}
+
+/// Ruling `e06a5f90db0d`: only artifacts on the battlefield are stopped, so
+/// an artifact card in hand still cycles.
+#[test]
+fn collector_ouphe_allows_off_battlefield_artifact_cycling() {
+    use crate::support::inspect::can_activate_card;
+    let mut s = five_color_setup(&["Collector Ouphe", "Kree Sentinel"]);
+    let sentinel = force_new_card_in_hand(&mut s, 0, "Kree Sentinel");
+    s.force_permanent_on_battlefield(1, "Collector Ouphe");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, sentinel));
+}
+
 /// Outside its caster's turn and without mana, Force of Negation is cast by
 /// exiling another blue card; the countered noncreature spell is exiled.
 /// A creature spell is never a legal target.
@@ -2686,6 +2762,14 @@ mod archmages_charm_tests {
 }
 
 #[test]
+fn talisman_of_curiosity_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana(
+        "Talisman of Curiosity",
+        ["G", "U"],
+    );
+}
+
+#[test]
 fn goblin_engineer_enter_trigger_puts_a_chosen_artifact_in_the_graveyard_or_skips_search() {
     let mut s = five_color_setup(&["Goblin Engineer", "Sol Ring", "Dolmen Gate"]);
     put_onto_battlefield(&mut s, 0, "Goblin Engineer");
@@ -3170,4 +3254,74 @@ fn granted_convoke_hybrid_pips_mix_with_mana() {
         assert_eq!(spent.mana().len(), 1);
         assert_eq!(spent.contributed(How::Tapped, Toward::Convoke).count(), 2);
     }
+}
+
+mod plague_engineer {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, choose_entry_value, pay_rest, resolve_top, select_card},
+    };
+    use managym::state::permanent::ValueChoice;
+
+    fn pt(
+        s: &crate::support::game::Scenario,
+        id: managym::state::game_object::PermanentId,
+    ) -> (i32, i32) {
+        s.game().characteristics(id).pt()
+    }
+
+    /// The type is chosen as it enters, and only the opponents' creatures of
+    /// that type shrink.
+    #[test]
+    fn shrinks_only_opposing_creatures_of_the_chosen_type() {
+        let mut s = five_color_setup(&["Plague Engineer", "Hill Giant", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Plague Engineer");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Giant");
+        assert_eq!(pt(&s, mine), (3, 3));
+        assert_eq!(pt(&s, theirs), (2, 2));
+        assert_eq!(pt(&s, ogre), (2, 2));
+    }
+
+    fn monks_after_two_spells(chosen: &str) -> usize {
+        use crate::support::play::settle;
+        let mut s = five_color_setup(&["Plague Engineer", "Cori-Steel Cutter", "Raging Goblin"]);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        let engineer = s.force_permanent_on_battlefield(1, "Plague Engineer");
+        s.game_mut().state.permanents[engineer]
+            .as_mut()
+            .unwrap()
+            .chosen = Some(ValueChoice::CreatureType(chosen.into()).into());
+        s.force_permanent_on_battlefield(0, "Cori-Steel Cutter");
+        cast(&mut s, "Raging Goblin");
+        settle(&mut s);
+        cast(&mut s, "Raging Goblin");
+        resolve_top(&mut s);
+        let monk = s.battlefield_permanents_named(0, "Monk Token")[0];
+        let monk_card = card_of(&s, monk);
+        select_card(&mut s, monk_card);
+        settle(&mut s);
+        s.battlefield_permanents_named(0, "Monk Token").len()
+    }
+
+    /// Cranial Insertion #4389 q16: with Monk chosen, Cori-Steel Cutter's Monk
+    /// enters as 0/0 but nobody checks state-based actions before the trigger
+    /// attaches the Equipment (CR 704.3), so +1/+1 keeps it alive.
+    #[test]
+    fn cori_steel_cutters_monk_survives_under_the_engineer() {
+        assert_eq!(monks_after_two_spells("Elf"), 1);
+        assert_eq!(monks_after_two_spells("Monk"), 1);
+    }
+}
+
+#[test]
+fn white_black_and_black_green_talismans_ping_only_for_colored_mana() {
+    use crate::support::cards::talisman_pings_only_for_colored_mana;
+    talisman_pings_only_for_colored_mana("Talisman of Hierarchy", ["W", "B"]);
+    talisman_pings_only_for_colored_mana("Talisman of Resilience", ["B", "G"]);
 }

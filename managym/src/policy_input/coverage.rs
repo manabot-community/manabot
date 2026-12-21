@@ -299,6 +299,7 @@ coverage!(PLAYER, PlayerData {
     citys_blessing => Term(TextTerm::CitysBlessing),
     monarch => Term(TextTerm::Monarch),
     speed => Term(TextTerm::Speed),
+    ring_temptations => Term(TextTerm::RingTemptations),
     venture_marker => Term(TextTerm::VentureMarker),
     completed_dungeons => Term(TextTerm::CompletedDungeons),
     hexproof => Derived("effect nodes and player static rules in definitions"),
@@ -358,7 +359,9 @@ coverage!(PERMANENT, PermanentData {
     chosen_modes => Term(TextTerm::ChosenMode),
     once_each_turn_used => Derived("UsedAbility and AbilityTriggered programs"),
     loyalty_activated_this_turn => Term(TextTerm::LoyaltyActivatedThisTurn),
+    further_loyalty_activations_this_turn => Term(TextTerm::FurtherLoyaltyActivations),
     granted_firebending => Term(TextTerm::GrantedFirebending),
+    toxic => Program,
     temp_subtypes => Term(TextTerm::EffectiveSubtypes),
     counters => Program,
     counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),
@@ -571,6 +574,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
                 vec![EnteredThisTurn.word()]
             }
             HistoryReads::DAMAGE_PAIRS => vec![AnswerLabel::Damaged.word()],
+            HistoryReads::DAMAGE_CONTROLLERS => vec![AnswerLabel::DamagedByController.word()],
             HistoryReads::COMBAT_HITS => {
                 vec![
                     AnswerLabel::DealtCombatDamageTo.word(),

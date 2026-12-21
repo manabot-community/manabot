@@ -1197,3 +1197,183 @@ fn gadrak_stays_attacking_after_the_artifacts_leave() {
     s.advance_to_step(StepKind::End);
     s.assert_life(1, 15);
 }
+
+mod jolrael_mwonvuli_recluse {
+    use super::*;
+    use crate::support::game::clear_hand;
+    use crate::support::play::resolve_top;
+
+    const JOLRAEL: &str = "Jolrael, Mwonvuli Recluse";
+
+    #[test]
+    fn second_card_drawn_each_turn_makes_one_cat() {
+        let mut s = five_color_setup(&[JOLRAEL, "Divination"]);
+        s.force_permanent_on_battlefield(0, JOLRAEL);
+        cast(&mut s, "Divination");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 1);
+    }
+
+    #[test]
+    fn activation_sets_base_power_and_toughness_to_hand_size() {
+        let mut s = five_color_setup(&[JOLRAEL, "Gray Ogre"]);
+        let jolrael = s.force_permanent_on_battlefield(0, JOLRAEL);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        for _ in 0..3 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        activate(&mut s, jolrael, 0);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        for id in [jolrael, ogre] {
+            let c = s.game().characteristics(id);
+            assert_eq!((c.power, c.toughness), (3, 3));
+        }
+    }
+
+    #[test]
+    fn the_trigger_fires_only_once_each_turn() {
+        let mut s = five_color_setup(&[JOLRAEL, "Divination", "Divination"]);
+        s.force_permanent_on_battlefield(0, JOLRAEL);
+        for _ in 0..2 {
+            cast(&mut s, "Divination");
+            crate::support::play::spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Cat Token").len(), 1);
+    }
+
+    #[test]
+    fn x_is_fixed_as_the_ability_resolves() {
+        let mut s = five_color_setup(&[JOLRAEL, "Gray Ogre"]);
+        let jolrael = s.force_permanent_on_battlefield(0, JOLRAEL);
+        clear_hand(&mut s, 0);
+        for _ in 0..2 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        activate(&mut s, jolrael, 0);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let c = s.game().characteristics(jolrael);
+        assert_eq!((c.power, c.toughness), (2, 2));
+    }
+
+    /// Later set-to-value effects overwrite Jolrael's; modifiers and counters
+    /// apply on top regardless of when they began (CR 613.4b, 613.4c).
+    #[test]
+    fn later_set_effects_overwrite_while_counters_and_modifiers_still_apply() {
+        use crate::support::game::{set_counters, until_end_of_turn};
+        use managym::state::{effect::Modification, permanent::CounterKind};
+        let mut s = five_color_setup(&[JOLRAEL, "Gray Ogre"]);
+        let jolrael = s.force_permanent_on_battlefield(0, JOLRAEL);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_hand(&mut s, 0);
+        for _ in 0..3 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::ModifyPt {
+                power: 1,
+                toughness: 0,
+            },
+        );
+        activate(&mut s, jolrael, 0);
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (5, 4), "3/3 base + counter + pump");
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::SetBasePt {
+                power: Some(6),
+                toughness: Some(6),
+            },
+        );
+        let c = s.game().characteristics(ogre);
+        assert_eq!((c.power, c.toughness), (8, 7), "later set overwrites 3/3");
+    }
+}
+
+mod conclave_mentor {
+    use crate::support::{
+        game::{five_color_setup, move_card, set_counters, Scenario},
+        inspect::{card_of, counters_of, permanent_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    fn setup() -> Scenario {
+        five_color_setup(&["Conclave Mentor", "Voldaren Thrillseeker"])
+    }
+
+    /// CR 614.1c: each +1/+1 counter placement gets one more; Backup 2 puts
+    /// three on the entering creature, and the Mentor does not boost itself
+    /// entering with none.
+    #[test]
+    fn adds_one_counter_to_each_placement() {
+        let mut s = setup();
+        let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let thrill = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(thrill)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, thrill, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(counters_of(&s, mentor, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// CR 614.1c: the Mentor does not add to itself, so entering with
+    /// Metallic Mimic's counter it keeps exactly that one.
+    #[test]
+    fn does_not_add_to_itself_entering_with_a_counter() {
+        use crate::support::{
+            game::five_color_setup,
+            play::{cast, choose_entry_value, enter_and_settle, resolve_top, spend_colorless},
+        };
+        let mut s = five_color_setup(&["Metallic Mimic", "Conclave Mentor"]);
+        cast(&mut s, "Metallic Mimic");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Centaur");
+        enter_and_settle(&mut s, "Conclave Mentor");
+        let mentor = s.battlefield_permanents_named(0, "Conclave Mentor")[0];
+        assert_eq!(counters_of(&s, mentor, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Two Mentors add two extra counters.
+    #[test]
+    fn two_mentors_stack() {
+        let mut s = setup();
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        let id = enter_until_target(&mut s, "Voldaren Thrillseeker");
+        let thrill = permanent_of(&s, id).unwrap();
+        assert!(s.choose_target(Target::Permanent(thrill)));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, thrill, CounterKind::PlusOnePlusOne), 4);
+    }
+
+    /// CR 608.2h: the dies trigger gains life equal to last known power.
+    #[test]
+    fn dies_gains_life_equal_to_last_known_power() {
+        let mut s = setup();
+        let mentor = s.force_permanent_on_battlefield(0, "Conclave Mentor");
+        set_counters(&mut s, mentor, CounterKind::PlusOnePlusOne, 3);
+        let card = card_of(&s, mentor);
+        let before = s.life(0);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        assert_eq!(s.life(0), before + 5);
+    }
+}

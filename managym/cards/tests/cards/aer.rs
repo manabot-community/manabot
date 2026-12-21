@@ -1435,3 +1435,166 @@ fn kari_zev_ragavan_chooses_a_planeswalker_independently_of_kari() {
         Some(AttackTarget::Player(_))
     ));
 }
+
+/// Spire of Industry's colored mana needs an artifact and 1 life; its {C}
+/// ability has neither requirement.
+#[test]
+fn spire_of_industry_makes_color_only_while_you_control_an_artifact() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::tapped,
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Spire of Industry", "Healer's Hawk", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let spire = s.force_permanent_on_battlefield(0, "Spire of Industry");
+    let hawk = move_to_hand(&mut s, "Healer's Hawk");
+    assert!(!castable(&mut s, hawk), "no artifact, colorless only");
+
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert!(castable(&mut s, hawk));
+    cast_card(&mut s, hawk);
+    settle(&mut s);
+    assert!(tapped(&s, spire));
+    s.assert_life(0, 19);
+}
+
+/// CR 119.4: a player may pay life only if their life total is at least the
+/// payment, so Spire of Industry's colored ability is still legal at 1 life
+/// (and costs the game); a player already at 0 could not pay it.
+#[test]
+fn spire_of_industry_colored_mana_is_payable_at_one_life() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    let mut s = five_color_unfunded_setup(&["Spire of Industry", "Healer's Hawk", "Sol Ring"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Spire of Industry");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let hawk = move_to_hand(&mut s, "Healer's Hawk");
+    s.game_mut().state.players[0].life = 1;
+    assert!(castable(&mut s, hawk), "1 life covers the 1-life payment");
+    cast_card(&mut s, hawk);
+    settle(&mut s);
+    s.assert_life(0, 0);
+    s.assert_game_over();
+    s.assert_winner(1);
+}
+
+mod renegade_rallier {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, offered_targets, zone_of},
+        play::{bolt, enter_and_settle, enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// A permanent leaving first turns revolt on; only MV 2 or less is offered.
+    #[test]
+    fn revolt_returns_a_cheap_permanent_card() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Llanowar Elves",
+            "Gray Ogre",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        enter_until_target(&mut s, "Renegade Rallier");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(elves)));
+        assert!(!offered.contains(&Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(elves)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Battlefield));
+    }
+
+    /// With nothing having left, the trigger is never put on the stack.
+    #[test]
+    fn without_revolt_nothing_returns() {
+        let mut s = five_color_setup(&["Renegade Rallier", "Llanowar Elves"]);
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        enter_and_settle(&mut s, "Renegade Rallier");
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+    }
+
+    /// Revolt is checked when Rallier enters: a permanent leaving afterwards
+    /// returns nothing.
+    #[test]
+    fn a_departure_after_entry_returns_nothing() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Llanowar Elves",
+            "Hill Giant",
+            "Lightning Bolt",
+        ]);
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        enter_and_settle(&mut s, "Renegade Rallier");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Graveyard));
+    }
+
+    /// A land card has mana value 0, each colored symbol counts, and {X} is 0
+    /// in the graveyard; a three-mana card is still out of range.
+    #[test]
+    fn graveyard_mana_value_reads_the_printed_cost() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Plains",
+            "Baleful Strix",
+            "Walking Ballista",
+            "Gray Ogre",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let plains = plant_in_graveyard(&mut s, 0, "Plains");
+        let strix = plant_in_graveyard(&mut s, 0, "Baleful Strix");
+        let ballista = plant_in_graveyard(&mut s, 0, "Walking Ballista");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        enter_until_target(&mut s, "Renegade Rallier");
+        let offered = offered_targets(&s);
+        for card in [plains, strix, ballista] {
+            assert!(offered.contains(&Target::GraveyardCard(card)));
+        }
+        assert!(!offered.contains(&Target::GraveyardCard(ogre)));
+    }
+
+    /// Revolt is a yes-or-no check: two permanents leaving still return one card.
+    #[test]
+    fn revolt_with_two_departures_returns_one_card() {
+        let mut s = five_color_setup(&[
+            "Renegade Rallier",
+            "Lightning Bolt",
+            "Hill Giant",
+            "Llanowar Elves",
+            "Baleful Strix",
+        ]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let second = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let strix = plant_in_graveyard(&mut s, 0, "Baleful Strix");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        bolt(&mut s, second);
+        settle(&mut s);
+        enter_until_target(&mut s, "Renegade Rallier");
+        assert!(s.choose_target(Target::GraveyardCard(elves)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, elves)), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, now(&s, strix)), Some(ZoneType::Graveyard));
+    }
+}

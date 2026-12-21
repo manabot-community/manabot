@@ -236,7 +236,10 @@ fn walk_values(
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | (
-                        "PlayerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime",
+                        "PlayerHas"
+                        | "CastSpellsAsThoughFlash"
+                        | "TriggersAdditionalTime"
+                        | "UntapLimit",
                         "condition",
                     ) => Needs::SOURCE,
                     (
@@ -267,7 +270,8 @@ fn walk_values(
                     }
                     ("Continuous", "modifications") => {
                         if fields.get("characteristic_defining") == Some(&Value::Bool(true)) {
-                            Needs::AFFECTED
+                            // A CDA is its own source in every zone (CR 604.3).
+                            Needs::SOURCE.union(Needs::AFFECTED)
                         } else {
                             bindings.union(Needs::AFFECTED)
                         }
@@ -1262,7 +1266,9 @@ impl TargetAudit {
                 | Effect::Unprepare { .. }
                 | Effect::Unattach { .. }
                 | Effect::SetClassLevel(_)
+                | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
+                | Effect::Solve { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
@@ -1316,6 +1322,7 @@ impl TargetAudit {
                 | Effect::Fabricate { .. }
                 | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
+                | Effect::RingTemptsYou
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
                 | Effect::Amass { .. }
@@ -1328,6 +1335,7 @@ impl TargetAudit {
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
                 | Effect::ManifestDread
+                | Effect::Cloak
                 | Effect::SeparatePiles { .. }
                 | Effect::Surveil { .. }
                 | Effect::Proliferate
@@ -1342,6 +1350,7 @@ impl TargetAudit {
                 | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
                 | Effect::OpenSealedPack
+                | Effect::Conjure { .. }
                 | Effect::Learn
                 | Effect::LookAt { .. }
                 | Effect::CounterUnlessPays { .. }
@@ -2311,7 +2320,13 @@ fn block_restrictions<'a>(value: &'a Value, path: &str, found: &mut Vec<(String,
         Value::Object(map) => {
             for (key, child) in map {
                 let path = format!("{path}/{key}");
-                if let ("BlockRestriction", Value::Object(restriction)) = (key.as_str(), child) {
+                if let ("BlockRestriction" | "ScopedBlockRestriction", Value::Object(restriction)) =
+                    (key.as_str(), child)
+                {
+                    let restriction = restriction
+                        .get("restriction")
+                        .and_then(Value::as_object)
+                        .unwrap_or(restriction);
                     for (kind, predicate) in restriction {
                         found.push((format!("{path}/{kind}"), predicate));
                     }
@@ -2402,6 +2417,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 (false, false, false, None) if plot => generic,
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
+                (false, true, _, Some(_)) => matching && !floor,
                 (true, _, _, Some(_)) => matching && if own_ability { generic } else { !floor },
                 (false, false, true, Some(target)) => equip && target == "This" && generic,
                 _ => false,
@@ -2709,6 +2725,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                     matches!(
                         **effect,
                         ReplacementEffect::ModifyDamage { .. }
+                            | ReplacementEffect::ModifyCounters { .. }
                             | ReplacementEffect::Skip { .. }
                             | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
@@ -2999,6 +3016,7 @@ fn rejects_modification_without_a_layer_and_a_conditional_cda() {
         scope: StaticScope::This,
         condition: Some(Condition::YourTurn),
         characteristic_defining: true,
+        in_zone: None,
         modifications: vec![Modification::CantGainLife],
     })];
     assert_eq!(
@@ -3108,6 +3126,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Avacyn, Angel of Horror",
             "Avenger of the Fallen",
             "Berserk",
             "Biolume Egg",
@@ -3139,6 +3158,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Gray and Adira, Forever Joined",
             "Hide on the Ceiling",
             "Inalla, Archmage Ritualist",
+            "Kiki-Jiki, Mirror Breaker",
             "Koya, Death from Above",
             "Kykar, Zephyr Awakener",
             "L'Rell, Fierce Visionary",
@@ -3153,6 +3173,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
             "Phelia, Exuberant Shepherd",
+            "Phyrexian Dragon Engine",
+            "Priest of Fell Rites",
             "Push the Limit",
             "Random Encounter",
             "Reflection of Kiki-Jiki",
@@ -3167,6 +3189,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Scrapwork Mutt",
             "Shallow Grave",
             "Shock Brigade",
+            "Simian Simulacrum",
             "Sneak Attack",
             "Splinter Twin",
             "Stadium Headliner",
@@ -3174,6 +3197,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Tasha Yar, Out of Time",
             "Teferi, Hero of Dominaria",
             "Test of Priorities",
+            "The Eternal Wanderer",
             "The Fire Crystal",
             "Through the Breach",
             "Touch the Spirit Realm",
@@ -3210,6 +3234,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Summon: Fenrir",
             "Summon: G.F. Cerberus",
             "Summon: G.F. Cerberus",
+            "Summon: Good King Mog XII",
+            "Summon: Good King Mog XII",
             "Teach by Example",
             "The Clone Saga",
             "The Mirari Conjecture",
@@ -3233,11 +3259,13 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         &[
             "Alchemist's Gambit",
             "Coalstoke Gearhulk",
+            "Dragonhawk, Fate's Tempest",
             "Esper Terra",
             "Esper Terra",
             "Esper Terra",
             "Foggy Swamp Visions",
             "Mardu Siegebreaker",
+            "The Eternal Wanderer",
             "Will Riker, First in the Field",
         ],
     ),
@@ -3278,6 +3306,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "The Inner Light",
             "The Last Ronin",
             "The Naked Time",
+            "The Ring",
             "The Wrath of Khan",
             "Thunder of Unity",
             "Thunder of Unity",
@@ -3290,7 +3319,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
 
 /// Frozen v11 policy inputs number a waiting delayed trigger's event. Every
 /// card whose watcher was a dedicated event before they all became trigger
-/// conditions keeps its number; code 8 stays what it was.
+/// conditions keeps its number. New generic watchers, including The Ring, use code 8.
 #[test]
 fn migrated_delayed_triggers_keep_their_v11_codes() {
     struct Watchers(Vec<u8>);
@@ -3457,7 +3486,11 @@ fn any_number_costs_have_one_supported_payment_per_face() {
         for cost in &face.additional_costs {
             if let AdditionalCost::AnyNumber(payment) = cost {
                 assert!(
-                    !seen && matches!(payment, PaymentCost::ExileFromHand(_)),
+                    !seen
+                        && matches!(
+                            payment,
+                            PaymentCost::ExileFromHand(_) | PaymentCost::Sacrifice(_)
+                        ),
                     "unsupported repeated cost on {}",
                     face.name
                 );

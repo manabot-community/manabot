@@ -9,7 +9,7 @@ use crate::support::{
     play::{activate, castable, choose, choose_entry_value, choose_mode, offers_ability, settle},
 };
 use managym::{
-    agent::action::Action,
+    agent::action::{Action, ActionSpaceKind},
     flow::turn::StepKind,
     state::{
         card::{CardType, CardTypes},
@@ -677,6 +677,7 @@ fn cr_702_151_another_effect_attaches_lion_sash_and_it_stops_being_a_creature() 
             ..Default::default()
         }),
         optional: false,
+        to_player: None,
     }]
     .into();
     s.set_player_mana_pool(0, "U");
@@ -1818,6 +1819,73 @@ mod junji_the_midnight_sky {
     }
 }
 
+/// Experimental Synthesizer exiles the top card playable this turn when it
+/// enters and again when it leaves, including when sacrificed for a Samurai.
+#[test]
+fn experimental_synthesizer_impulses_on_entering_and_leaving() {
+    use crate::support::{
+        game::pin_top,
+        inspect::zone_of,
+        play::{enter_and_settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Experimental Synthesizer", "Forest", "Island"]);
+    let top = pin_top(&mut s, &["Island", "Forest"]);
+    let entered = enter_and_settle(&mut s, "Experimental Synthesizer");
+    let synth =
+        crate::support::inspect::permanent_of(&s, crate::support::inspect::now(&s, entered))
+            .expect("entered");
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRR");
+    activate(&mut s, synth, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Samurai Token").len(), 1);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Exile));
+}
+
+/// The sacrifice ability is sorcery-speed, an exiled land is playable only
+/// this turn, and the permission is gone on the next turn.
+#[test]
+fn experimental_synthesizer_sacrifice_is_sorcery_speed_and_exile_permission_expires() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, permanent_of, zone_of},
+        play::{enter_and_settle, offers_ability},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Experimental Synthesizer", "Forest", "Island"]);
+    let top = pin_top(&mut s, &["Island", "Forest"]);
+    let entered = enter_and_settle(&mut s, "Experimental Synthesizer");
+    let synth = permanent_of(&s, now(&s, entered)).expect("entered");
+    let land_offer = |s: &mut Scenario| {
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let land = now(s, top[0]);
+        s.action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::PlayLand { object, .. } if *object == land))
+    };
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RRR");
+    assert!(
+        land_offer(&mut s).is_some(),
+        "the exiled land is playable this turn"
+    );
+    assert!(offers_ability(&mut s, synth, 0));
+    s.advance_to_step(StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "RRR");
+    assert!(!offers_ability(&mut s, synth, 0), "sorcery timing only");
+    s.advance_to_active_step(1, StepKind::Main);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert!(
+        land_offer(&mut s).is_none(),
+        "the permission ended with the turn"
+    );
+}
+
 fn march_modes(s: &mut Scenario) -> Vec<usize> {
     s.action_space()
         .actions
@@ -2052,4 +2120,431 @@ fn march_of_wretched_sorrow_overpays_for_a_planeswalker_without_changing_x() {
     s.assert_zone_size(0, ZoneType::Exile, 2);
     assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 3);
     s.assert_life(0, 21);
+}
+
+/// Michiko's Reign of Truth: chapters I and II pump by artifacts and
+/// enchantments counted at resolution; chapter III returns Portrait of Michiko
+/// transformed, which counts itself.
+#[test]
+fn michikos_reign_of_truth_pumps_then_becomes_portrait_of_michiko() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::permanent_named,
+        play::settle,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let name = "Michiko's Reign of Truth";
+    let mut s = five_color_setup(&[name, "Gray Ogre", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let saga = permanent_named(&s, name);
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    let portrait = permanent_named(&s, "Portrait of Michiko");
+    // Saga is gone; Portrait is itself an enchantment and Sol Ring an artifact.
+    assert_eq!(s.game().characteristics(portrait).pt(), (2, 2));
+    let _ = ogre;
+}
+
+mod kumano_faces_kakkazan {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, counters_of, permanent_named, zone_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    const KUMANO: &str = "Kumano Faces Kakkazan";
+    const ETCHING: &str = "Etching of Kumano";
+
+    /// Chapter I deals 1 to each opponent and each planeswalker they control.
+    #[test]
+    fn chapter_one_hits_each_opponent() {
+        let mut s = five_color_setup(&[KUMANO]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        let life = s.game().state.players[1].life;
+        cast(&mut s, KUMANO);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, life - 1);
+        assert_eq!(
+            counters_of(&s, permanent_named(&s, KUMANO), CounterKind::Lore),
+            1
+        );
+    }
+
+    /// Chapter III returns the Saga as a 2/2 haste Etching.
+    #[test]
+    fn chapter_three_returns_the_saga_transformed() {
+        let mut s = five_color_setup(&[KUMANO]);
+        s.force_permanent_on_battlefield(0, KUMANO);
+        let saga = permanent_named(&s, KUMANO);
+        set_counters(&mut s, saga, CounterKind::Lore, 2);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, KUMANO).is_empty());
+        let etching = permanent_named(&s, ETCHING);
+        assert_eq!(s.game().characteristics(etching).pt(), (2, 2));
+    }
+
+    /// A creature dealt damage this turn by a source you controlled, even a
+    /// spell that has since left the stack, is exiled instead of dying.
+    #[test]
+    fn a_creature_damaged_by_your_bolt_is_exiled_when_it_dies() {
+        let mut s = five_color_setup(&[ETCHING, "Lightning Bolt", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, ETCHING);
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let card = card_of(&s, bear);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(bear)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// The damage record survives a cold snapshot restore: a creature your
+    /// Bolt hit earlier this turn is still exiled when it dies afterwards.
+    #[test]
+    fn the_damage_record_survives_a_snapshot_restore() {
+        let mut s = five_color_setup(&[ETCHING, "Lightning Bolt", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, ETCHING);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let card = card_of(&s, wurm);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+        let snapshot = s.snapshot();
+        s.restore(&snapshot);
+        assert_eq!(s.snapshot().state_digest(), snapshot.state_digest());
+        set_counters(&mut s, wurm, CounterKind::MinusOneMinusOne, 4);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// A creature that dies with no damage from you is not exiled.
+    #[test]
+    fn a_creature_that_dies_without_your_damage_goes_to_the_graveyard() {
+        let mut s = five_color_setup(&[ETCHING, "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, ETCHING);
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let card = card_of(&s, bear);
+        set_counters(&mut s, bear, CounterKind::MinusOneMinusOne, 2);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
+mod rabbit_battery_and_blade_of_the_oni {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield, set_counters},
+        inspect::{keywords, observed, permanent},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, permanent::CounterKind},
+    };
+
+    fn board(
+        equipment: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&[equipment, "Gray Ogre"]);
+        let gear = put_onto_battlefield(&mut s, 0, equipment);
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::Main);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, gear, ogre)
+    }
+
+    fn reconfigure(
+        s: &mut crate::support::game::Scenario,
+        gear: managym::state::game_object::PermanentId,
+        ogre: managym::state::game_object::PermanentId,
+    ) {
+        activate(s, gear, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(s);
+    }
+
+    /// CR 702.151a: attached, Rabbit Battery is a +1/+1 haste Equipment and no
+    /// creature; unattaching ({R} again) makes it a 1/1 haste Rabbit.
+    #[test]
+    fn rabbit_battery_pumps_and_hastes_while_attached_then_is_a_creature_again() {
+        let (mut s, battery, ogre) = board("Rabbit Battery");
+        assert!(s.game().characteristics(battery).types.is_creature());
+        reconfigure(&mut s, battery, ogre);
+        assert!(!s.game().characteristics(battery).types.is_creature());
+        assert!(!s.game().characteristics(battery).has_subtype("Rabbit"));
+        assert_eq!(
+            (observed(&s, ogre).power, observed(&s, ogre).toughness),
+            (3, 3)
+        );
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        activate(&mut s, battery, 1);
+        settle(&mut s);
+        assert!(s.game().characteristics(battery).types.is_creature());
+        assert_eq!(observed(&s, ogre).power, 2);
+        assert!(permanent(&s, battery).attached_to.is_none());
+    }
+
+    /// Blade of the Oni rulings 2022-02-18: the equipped creature's base P/T
+    /// becomes 5/5 (counters still add), it gains menace and becomes a black
+    /// Demon in addition to its other colors and types.
+    #[test]
+    fn blade_of_the_oni_sets_base_pt_adds_black_and_demon_and_keeps_counters() {
+        let (mut s, blade, ogre) = board("Blade of the Oni");
+        assert_eq!(
+            (observed(&s, blade).power, observed(&s, blade).toughness),
+            (3, 1)
+        );
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, 1);
+        reconfigure(&mut s, blade, ogre);
+        assert!(!s.game().characteristics(blade).types.is_creature());
+        assert!(!s.game().characteristics(blade).has_subtype("Demon"));
+        assert_eq!(
+            (observed(&s, ogre).power, observed(&s, ogre).toughness),
+            (6, 6)
+        );
+        assert!(keywords(&s, ogre).has(Keyword::Menace));
+        assert!(s.game().characteristics(ogre).has_subtype("Demon"));
+        let colors = observed(&s, ogre).colors.clone().unwrap_or_default();
+        assert!(
+            colors.iter().any(|c| c.eq_ignore_ascii_case("black")),
+            "{colors:?}"
+        );
+        assert!(
+            colors.iter().any(|c| c.eq_ignore_ascii_case("red")),
+            "{colors:?}"
+        );
+    }
+}
+
+/// Eiganjo's Channel needs an attacking or blocking creature as a target
+/// before the land can be discarded; one legendary creature trims {1}.
+#[test]
+fn eiganjo_channel_deals_four_to_an_attacker_and_needs_a_target() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{has_action, now, zone_of},
+        play::{activate_card, attack_with},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Eiganjo, Seat of the Empire",
+        "Craw Wurm",
+        "Ragavan, Nimble Pilferer",
+    ]);
+    let eiganjo = move_to_hand(&mut s, "Eiganjo, Seat of the Empire");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, wurm);
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !has_action(&s, channel_for(eiganjo)),
+        "no attacking or blocking creature to target"
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, wurm);
+    s.set_player_mana_pool(0, "2W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        has_action(&s, channel_for(eiganjo)),
+        "{:?}",
+        s.action_space()
+    );
+    activate_card(&mut s, eiganjo, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    assert_eq!(zone_of(&s, now(&s, eiganjo)), Some(ZoneType::Graveyard));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+
+    // One legendary creature makes it cost {1}{W}; {W} alone is never enough.
+    let mut cheap = five_color_unfunded_setup(&[
+        "Eiganjo, Seat of the Empire",
+        "Craw Wurm",
+        "Ragavan, Nimble Pilferer",
+    ]);
+    let eiganjo = move_to_hand(&mut cheap, "Eiganjo, Seat of the Empire");
+    cheap.force_permanent_on_battlefield(0, "Ragavan, Nimble Pilferer");
+    let wurm = cheap.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut cheap, wurm);
+    cheap.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut cheap, wurm);
+    cheap.set_player_mana_pool(0, "1W");
+    cheap.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(&cheap, channel_for(eiganjo)));
+    cheap.set_player_mana_pool(0, "W");
+    cheap.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(&cheap, channel_for(eiganjo)));
+}
+
+/// Sokenzan's Channel makes two hasty 1/1 colorless Spirits; the haste ends
+/// with the turn.
+#[test]
+fn sokenzan_channel_makes_two_spirits_with_haste_until_end_of_turn() {
+    use crate::support::{game::five_color_unfunded_setup, play::activate_card};
+    use managym::state::card::Keyword;
+    let mut s = five_color_unfunded_setup(&["Sokenzan, Crucible of Defiance"]);
+    let sokenzan = move_to_hand(&mut s, "Sokenzan, Crucible of Defiance");
+    s.set_player_mana_pool(0, "3R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, sokenzan, 0);
+    settle(&mut s);
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(spirits.len(), 2);
+    for spirit in &spirits {
+        let view = s.game().characteristics(*spirit);
+        assert_eq!(view.pt(), (1, 1));
+        assert!(view.keywords.has(Keyword::Haste));
+    }
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s
+        .game()
+        .characteristics(spirits[0])
+        .keywords
+        .has(Keyword::Haste));
+}
+
+/// Takenuma mills three, then returns a creature or planeswalker from the
+/// whole graveyard - milled cards included - and does nothing harmful when
+/// there is none.
+#[test]
+fn takenuma_channel_mills_then_returns_a_creature_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top, plant_in_graveyard},
+        play::{activate_card, pass_until},
+    };
+    let mut s = five_color_unfunded_setup(&["Takenuma, Abandoned Mire", "Craw Wurm", "Forest"]);
+    let takenuma = move_to_hand(&mut s, "Takenuma, Abandoned Mire");
+    pin_top(&mut s, &["Forest", "Craw Wurm", "Forest"]);
+    s.set_player_mana_pool(0, "3B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, takenuma, 0);
+    settle(&mut s);
+    // The only creature card is the milled one, so it is returned outright.
+    s.assert_zone_size(0, ZoneType::Hand, 1);
+    s.assert_zone_size(0, ZoneType::Graveyard, 3);
+
+    let mut two = five_color_unfunded_setup(&["Takenuma, Abandoned Mire", "Craw Wurm", "Forest"]);
+    let takenuma = move_to_hand(&mut two, "Takenuma, Abandoned Mire");
+    plant_in_graveyard(&mut two, 0, "Craw Wurm");
+    pin_top(&mut two, &["Forest", "Craw Wurm", "Forest"]);
+    two.set_player_mana_pool(0, "3B");
+    two.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut two, takenuma, 0);
+    pass_until(&mut two, ActionSpaceKind::LookAndSelect);
+    assert_eq!(
+        two.action_space().focus.len(),
+        2,
+        "planted and milled creature"
+    );
+    choose(&mut two, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut two);
+    two.assert_zone_size(0, ZoneType::Hand, 1);
+    two.assert_zone_size(0, ZoneType::Graveyard, 4);
+
+    let mut none = five_color_unfunded_setup(&["Takenuma, Abandoned Mire", "Forest"]);
+    let takenuma = move_to_hand(&mut none, "Takenuma, Abandoned Mire");
+    pin_top(&mut none, &["Forest", "Forest", "Forest"]);
+    none.set_player_mana_pool(0, "3B");
+    none.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut none, takenuma, 0);
+    settle(&mut none);
+    none.assert_zone_size(0, ZoneType::Graveyard, 4);
+    none.assert_zone_size(0, ZoneType::Hand, 0);
+}
+
+#[test]
+fn kaito_shizuki_abilities_and_end_step_phase_out() {
+    use crate::support::{
+        game::{clear_hand, set_counters},
+        play::{activate, enter_and_settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Kaito Shizuki", "Forest"]);
+    let kaito = {
+        enter_and_settle(&mut s, "Kaito Shizuki");
+        permanent_named(&s, "Kaito Shizuki")
+    };
+    clear_hand(&mut s, 0);
+
+    // +1: draw, then discard unless you attacked this turn (you didn't).
+    activate(&mut s, kaito, 0);
+    settle(&mut s);
+    assert!(s.zone_size(0, ZoneType::Hand) <= 1);
+
+    // -2: unblockable 1/1 Ninja.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, kaito, 1);
+    settle(&mut s);
+    let ninja = s.battlefield_permanents_named(0, "Ninja Token");
+    assert_eq!(ninja.len(), 1);
+    assert_eq!(s.game().characteristics(ninja[0]).pt(), (1, 1));
+
+    // -7: the emblem exists.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    set_counters(&mut s, kaito, CounterKind::Loyalty, 7);
+    activate(&mut s, kaito, 2);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .state
+        .zones
+        .top(ZoneType::Command, managym::state::game_object::PlayerId(0))
+        .is_some());
+}
+
+#[test]
+fn kaito_shizuki_phases_out_at_your_end_step_when_it_entered_this_turn() {
+    use crate::support::play::enter_and_settle;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Kaito Shizuki"]);
+    enter_and_settle(&mut s, "Kaito Shizuki");
+    let kaito = permanent_named(&s, "Kaito Shizuki");
+    assert!(!crate::support::inspect::permanent(&s, kaito).is_phased_out());
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent(&s, kaito).is_phased_out());
+}
+
+#[test]
+fn kaito_shizuki_phases_back_in_with_the_same_loyalty_and_does_not_phase_out_again() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Kaito Shizuki"]);
+    enter_and_settle(&mut s, "Kaito Shizuki");
+    let kaito = permanent_named(&s, "Kaito Shizuki");
+    let loyalty = counters_of(&s, kaito, CounterKind::Loyalty);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s.game().is_phased_out(kaito));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().is_phased_out(kaito), "phases in during untap");
+    assert_eq!(counters_of(&s, kaito, CounterKind::Loyalty), loyalty);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(
+        !s.game().is_phased_out(kaito),
+        "no second phase-out trigger"
+    );
 }

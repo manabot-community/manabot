@@ -3201,6 +3201,8 @@ fn run(
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("taste-exile" | "jar-hands", "settled")
+                | ("courier-return", "priority")
+                | ("alpha-library", "result")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
@@ -3253,7 +3255,11 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
-            ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
+            ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
+            ),
+            ("field-wave", "last-land", "step:choice")
+            | ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
             (
@@ -3334,7 +3340,8 @@ fn run(
                 })
             }
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
-            ("otter-division", "choose-x", "step:choice") => actions(&mut probe)
+            ("squad-entries" | "chalice-count" | "infiltrator-count", "count", "step:choice")
+            | ("otter-division", "choose-x", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
             ("otter-division" | "clover-division", "finish-targets", "step:choice") => {
@@ -3358,6 +3365,23 @@ fn run(
         }
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve")
             .then(|| cube_wheels::resolution_path(&mut root.fork().unwrap(), |_| {}));
+        // The reset deck omits cards created during play. Supply the actual
+        // candidate deck to the sampler, outside the measured operation.
+        let decks = (layer == "hypothesize" && recipe.state == "alpha-library").then(|| {
+            let mut configs = root.player_configs().to_vec();
+            let state = &probe.fixture_game_mut().state;
+            for (seat, config) in configs.iter_mut().enumerate() {
+                let main = &mut config.deck.main;
+                main.clear();
+                for &id in state.players[seat].deck.iter() {
+                    let def = default_content_pack()
+                        .definition(state.cards[id].definition)
+                        .unwrap();
+                    *main.entry(def.name.clone()).or_default() += 1;
+                }
+            }
+            configs
+        });
         let mut times = Vec::new();
         let mut work = Value::Null;
         let mut clone_bytes = None;
@@ -3472,7 +3496,9 @@ fn run(
                         black_box(
                             env.hypothesize_decklist(
                                 &known,
-                                &env.player_configs()[1 - viewer].deck,
+                                &decks.as_deref().unwrap_or_else(|| env.player_configs())
+                                    [1 - viewer]
+                                    .deck,
                                 23,
                             )
                             .unwrap(),
@@ -3756,6 +3782,38 @@ mod tests {
     fn patchwork_crawler_can_inherit_every_donors_ability() {
         let recipe = recipe("crawler-exile", 16);
         assert!(!checkpoints(&build(&recipe), &recipe).is_empty());
+    }
+
+    #[test]
+    fn meathook_visits_only_the_departing_hero_for_each_move() {
+        for size in [4, 16] {
+            let recipe = recipe("meathook-deaths", size);
+            let (_, mut env) = checkpoints(&build(&recipe), &recipe)
+                .into_iter()
+                .find(|(label, _)| label == "resolution-entry")
+                .unwrap();
+            let resolve = first_action(&mut env, "resolve").unwrap();
+            benchmark_layers::reset();
+            env.step(resolve as i64).unwrap();
+            let counts = benchmark_layers::snapshot();
+            assert_eq!(counts.triggers_found, 2 * size as u64);
+            // Three visits per move, the full death batch and one batch observer.
+            assert_eq!(counts.trigger_sources, 4 * size as u64 + 2);
+            for (player, count) in [(PlayerId(0), size + size / 2), (PlayerId(1), size / 2)] {
+                let offered = actions(&mut env);
+                assert_eq!(offered.len(), count);
+                for chosen in 0..count - 1 {
+                    assert_eq!(
+                        env.action_space_kind(),
+                        Some(ActionSpaceKind::OrderTriggers)
+                    );
+                    let space = env.fixture_game_mut().action_space().unwrap();
+                    assert_eq!(space.player, Some(player));
+                    assert_eq!(space.actions, offered[chosen..]);
+                    env.step(0).unwrap();
+                }
+            }
+        }
     }
 
     #[test]

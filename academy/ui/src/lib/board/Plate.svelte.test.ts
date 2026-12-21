@@ -274,6 +274,10 @@ it('shows the monarch and city’s blessing independently', () => {
   };
   const { body } = render(Plate, { props });
   expect(body).toContain('aria-label="You, 20 life, monarch, city’s blessing"');
+  expect(body).not.toContain('player-ring');
+  const tempted = render(Plate, { props: { ...props, player: { ...player, ring_temptations: 5 } } }).body;
+  expect(tempted).toContain('data-testid="player-ring">Ring tempted 5</span>');
+  expect(tempted).toContain('aria-label="You, 20 life, Ring tempted 5, monarch, city’s blessing"');
   expect(body).toContain('data-testid="player-monarch">Monarch</span>');
   const former = render(Plate, { props: { ...props, player: { ...player, monarch: false } } }).body;
   expect(former).not.toContain('player-monarch');

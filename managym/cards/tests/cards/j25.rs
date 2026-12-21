@@ -363,3 +363,92 @@ mod ivora_insatiable_heir {
         assert_eq!(counters_of(&s, ivora, CounterKind::PlusOnePlusOne), 1);
     }
 }
+
+mod phantasmal_shieldback {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, hand, now, zone_of},
+        play::{bolt, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Targeting it sacrifices it first; the Bolt fizzles and it draws a card.
+    #[test]
+    fn sacrifices_when_targeted_and_draws() {
+        let mut s = five_color_setup(&["Phantasmal Shieldback", "Lightning Bolt"]);
+        let shieldback = s.force_permanent_on_battlefield(0, "Phantasmal Shieldback");
+        let card = card_of(&s, shieldback);
+        let before = hand(&s, 0).len();
+        bolt(&mut s, shieldback);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+        assert_eq!(hand(&s, 0).len(), before + 1);
+    }
+}
+
+mod anep {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{library, zone_of},
+        play::settle,
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+
+    const ANEP: &str = "Anep, Vizier of Hazoret";
+
+    fn exert_attack(
+        s: &mut crate::support::game::Scenario,
+        anep: managym::state::game_object::PermanentId,
+        exert: bool,
+    ) {
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let index = s.action_space().actions.iter().position(|action| {
+                matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), exert: e, .. }
+                    if *permanent == anep && *e == exert)
+            });
+            match index {
+                Some(index) => s.step_action(index),
+                None => s.decline_attack(),
+            }
+        }
+    }
+
+    #[test]
+    fn exerting_exiles_the_top_two_cards_and_a_plain_attack_does_not() {
+        for (exert, exiled) in [(true, 2), (false, 0)] {
+            let mut s = five_color_setup(&[ANEP]);
+            let anep = s.force_permanent_on_battlefield(0, ANEP);
+            clear_summoning_sickness(&mut s, anep);
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            let top_two: Vec<_> = library(&s, 0).iter().rev().take(2).copied().collect();
+            exert_attack(&mut s, anep, exert);
+            settle(&mut s);
+            let in_exile = top_two
+                .iter()
+                .filter(|o| zone_of(&s, **o) == Some(ZoneType::Exile))
+                .count();
+            assert_eq!(in_exile, exiled, "exert={exert}");
+        }
+    }
+    /// CR 305.1, 117.1: the exile permission does not change timing: an exiled
+    /// land is playable in a main phase with an empty stack, not during combat.
+    #[test]
+    fn an_exiled_land_can_be_played_only_in_a_main_phase() {
+        use crate::support::{game::pin_top, inspect::can_play_land};
+        let mut s = five_color_setup(&[ANEP, "Forest", "Hill Giant"]);
+        let anep = s.force_permanent_on_battlefield(0, ANEP);
+        clear_summoning_sickness(&mut s, anep);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        let top = pin_top(&mut s, &["Forest", "Hill Giant"]);
+        exert_attack(&mut s, anep, true);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        assert!(!can_play_land(&s, top[0]), "not during combat");
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert!(can_play_land(&s, top[0]), "in the second main phase");
+    }
+}

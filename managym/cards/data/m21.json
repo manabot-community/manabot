@@ -1,5 +1,38 @@
 [
   {
+    "key": "m21.conclave_mentor",
+    "scryfall_id": "a328a93a-e720-46d5-a190-cc65d1c90cea",
+    "name": "Conclave Mentor",
+    "mana_cost": "{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Centaur", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {"value": "Property", "of": "This", "property": "Power"}
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ModifyCounters",
+        "kind": "plus_one_plus_one",
+        "predicate": {"card_type": "Creature"},
+        "multiplier": 1,
+        "additional": 1
+      }
+    ],
+    "text_box": "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on that creature instead.\nWhen this creature dies, you gain life equal to its power."
+  },
+  {
     "key": "m21.fiery_emancipation",
     "scryfall_id": "0b12e4b7-2c45-4795-94d3-901f89b8f290",
     "name": "Fiery Emancipation",
@@ -174,6 +207,51 @@
       }
     ],
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{R}, Sacrifice this creature: It deals damage equal to its power to target creature or planeswalker."
+  },
+  {
+    "key": "m21.jolrael_mwonvuli_recluse",
+    "scryfall_id": "7dcdcfce-3f32-48f9-83f8-87b9ccbf92e3",
+    "name": "Jolrael, Mwonvuli Recluse",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You", "nth": 2},
+          "program": [{"effect": "CreateToken", "token": "token.cat_2_2_g", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{G}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {
+              "SetBasePt": {
+                "power": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                "toughness": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you draw your second card each turn, create a 2/2 green Cat creature token.\n{4}{G}{G}: Until end of turn, creatures you control have base power and toughness X/X, where X is the number of cards in your hand."
   },
   {
     "key": "m21.light_of_promise",

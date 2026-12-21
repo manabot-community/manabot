@@ -3,3 +3,4 @@ mid.eaten_alive
 mid.search_party_captain
 mid.infernal_grasp
 mid.ecstatic_awakener
+mid.briarbridge_tracker

@@ -362,5 +362,197 @@
       }
     ],
     "text_box": "Whenever you cast a spell that targets one or more permanents, gain control of those permanents."
+  },
+  {
+    "key": "emblem.the_ring",
+    "label": "The Ring",
+    "name": "The Ring",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "RingTemptations"},
+              "op": "Ge",
+              "right": 2
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"designation": "ring_bearer"}
+                }
+              },
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "RingTemptations"},
+              "op": "Ge",
+              "right": 3
+            },
+            "condition": {
+              "when": "BecomesBlocked",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"designation": "ring_bearer"}
+                }
+              },
+              "by": {"card_type": "Creature"}
+            }
+          },
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "EndOfCombat"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "Triggering",
+              "program": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Remembered"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "RingTemptations"},
+              "op": "Ge",
+              "right": 4
+            },
+            "condition": {
+              "when": "DealsCombatDamage",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"designation": "ring_bearer"}
+                }
+              },
+              "to": "AnyPlayer",
+              "per": "Object"
+            }
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 3}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"designation": "ring_bearer"}
+          }
+        },
+        "modifications": ["Legendary"]
+      },
+      {
+        "static": "ScopedBlockRestriction",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"designation": "ring_bearer"}
+          }
+        },
+        "restriction": {"CantBeBlockedBy": {"source_relation": "PowerGreaterThanSource"}}
+      }
+    ],
+    "text_box": "Your Ring-bearer is legendary and can't be blocked by creatures with greater power.\nWhenever your Ring-bearer attacks, draw a card, then discard a card.\nWhenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat.\nWhenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life."
+  },
+  {
+    "key": "emblem.tibalt_cosmic_impostor",
+    "label": "Emblem — Tibalt, Cosmic Impostor",
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": "ExiledWithChosen",
+        "who": "You",
+        "terms": {"play_lands": true, "spending": "AnyColor"}
+      }
+    ],
+    "text_box": "You may play cards exiled with Tibalt, Cosmic Impostor, and you may spend mana as though it were mana of any color to cast those spells."
+  },
+  {
+    "key": "emblem.elspeth_knight_errant",
+    "label": "Emblem — Elspeth, Knight-Errant",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_types_any": ["Artifact", "Creature", "Enchantment", "Land"]}
+          }
+        },
+        "modifications": [{"AddKeywords": ["indestructible"]}]
+      }
+    ],
+    "text_box": "Artifacts, creatures, enchantments, and lands you control have indestructible."
+  },
+  {
+    "key": "emblem.gideon_ally_of_zendikar",
+    "label": "Emblem — Gideon, Ally of Zendikar",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Creatures you control get +1/+1."
+  },
+  {
+    "key": "emblem.kaito_shizuki",
+    "label": "Emblem — Kaito Shizuki",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"colors_any": ["Blue", "Black"], "card_type": "Creature"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control deals combat damage to a player, search your library for a blue or black creature card, put it onto the battlefield, then shuffle."
   }
 ]
