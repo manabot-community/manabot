@@ -3,6 +3,7 @@
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
 use crate::state::ability::{GreatestProperty, Program, TriggerCarrier, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword};
+use crate::state::stack_object::AdditionalCostKind;
 
 use std::borrow::Cow;
 
@@ -1490,6 +1491,24 @@ pub(crate) fn condition_text(noun: &'static str, condition: &Condition) -> Strin
     condition_text_in(TriggerText::symbolic(noun), condition)
 }
 
+fn additional_cost_name(kind: AdditionalCostKind) -> &'static str {
+    use AdditionalCostKind::*;
+    match kind {
+        AnyNumber => "the additional cost",
+        Kicker => "its kicker cost",
+        Optional => "its optional cost",
+        Bargain => "its bargain cost",
+        Gift => "its gift cost",
+        FlashSurcharge => "its flash surcharge",
+        Replicate => "its replicate cost",
+        Entwine => "its entwine cost",
+        Offspring => "its offspring cost",
+        Buyback => "its buyback cost",
+        Squad => "its squad cost",
+        Casualty => "its casualty cost",
+    }
+}
+
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     let (condition, negative) = match condition {
         Condition::Not(inner)
@@ -1852,9 +1871,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         },
         Condition::Kicked => "it was kicked".into(),
         Condition::GiftPromised => "its gift was promised".into(),
-        Condition::Bargained => "it was bargained".into(),
+        Condition::AdditionalCostPaid(AdditionalCostKind::Bargain) => "it was bargained".into(),
         Condition::OffspringPaid => "its offspring cost was paid".into(),
-        Condition::SquadPaid => "its squad cost was paid".into(),
+        Condition::AdditionalCostPaid(kind) => format!("{} was paid", additional_cost_name(*kind)),
         Condition::PaidToward(Toward::Alternative) => {
             "it was cast using an alternative cost's payment".into()
         }
@@ -3174,11 +3193,13 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             "the number of {} you attacked with this turn",
             predicate_description(predicate, "creatures"),
         ),
-        EffectValue::TimesAdditionalCostPaid => {
-            "the number of times the additional cost was paid".into()
+        EffectValue::TimesAdditionalCostPaid(kind) => {
+            format!(
+                "the number of times {} was paid",
+                additional_cost_name(*kind)
+            )
         }
         EffectValue::TimesKicked => "the number of times it was kicked".into(),
-        EffectValue::TimesSquadPaid => "the number of times its squad cost was paid".into(),
         EffectValue::TimesPaid => "the number of times it was paid".into(),
         EffectValue::ChosenNumber => "the chosen number".into(),
         EffectValue::GraveyardsAtLeast { cards } => {

@@ -4,6 +4,7 @@
 
 use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
 use crate::state::permission::PlayKeyword;
+use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
@@ -1365,9 +1366,8 @@ impl ReadSet {
             | Condition::Monarch { .. }
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
-            | Condition::SquadPaid
             | Condition::GiftPromised
-            | Condition::Bargained
+            | Condition::AdditionalCostPaid(_)
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
             | Condition::CastFrom { .. }
@@ -4240,20 +4240,23 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .is_some_and(|paid| paid.paid_toward(*toward))
                 }
                 Condition::GiftPromised => {
-                    return spell
-                        .is_some_and(|spell| spell.announced_costs.gift_promised().is_some())
+                    return spell.is_some_and(|spell| {
+                        spell.announced_costs.paid_count(AdditionalCostKind::Gift) > 0
+                    })
                 }
-                Condition::Bargained => {
-                    return spell.is_some_and(|spell| spell.announced_costs.was_bargained())
+                Condition::AdditionalCostPaid(kind) => {
+                    return spell.is_some_and(|spell| spell.announced_costs.paid_count(*kind) > 0)
                 }
                 Condition::CastWithKeyword(keyword) => {
                     return spell.is_some_and(|spell| spell.was_cast_with(*keyword))
                 }
                 Condition::OffspringPaid => {
-                    return spell.is_some_and(|spell| spell.announced_costs.was_offspring_paid())
-                }
-                Condition::SquadPaid => {
-                    return spell.is_some_and(|spell| spell.announced_costs.squad_count() > 0)
+                    return spell.is_some_and(|spell| {
+                        spell
+                            .announced_costs
+                            .paid_count(AdditionalCostKind::Offspring)
+                            > 0
+                    })
                 }
                 Condition::Kicked => {
                     return spell

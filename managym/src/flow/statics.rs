@@ -1,6 +1,7 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
+use crate::state::stack_object::AdditionalCostKind;
 mod board_features;
 use super::effects::ActivationLock;
 pub(super) use board_features::{BoardFeature, BoardFeatures};
@@ -3524,12 +3525,11 @@ impl Game {
                 })
             }
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
-            Condition::GiftPromised => announced_costs().is_some_and(|costs| costs.gift_promised().is_some()),
-            Condition::Bargained => announced_costs().is_some_and(|costs| costs.was_bargained()),
+            Condition::GiftPromised => announced_costs().is_some_and(|costs| costs.paid_count(AdditionalCostKind::Gift) > 0),
+            Condition::AdditionalCostPaid(kind) => announced_costs().is_some_and(|costs| costs.paid_count(*kind) > 0),
             Condition::OffspringPaid => {
-                announced_costs().is_some_and(|costs| costs.was_offspring_paid())
+                announced_costs().is_some_and(|costs| costs.paid_count(AdditionalCostKind::Offspring) > 0)
             }
-            Condition::SquadPaid => announced_costs().is_some_and(|costs| costs.squad_count() > 0),
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source.is_some_and(|object| match self.spell_on_stack(object) {

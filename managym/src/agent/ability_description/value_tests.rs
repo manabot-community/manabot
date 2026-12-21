@@ -1,5 +1,6 @@
 use super::describe_value;
 use crate::state::ability::Actor;
+use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     cards::{
         content_pack::default_content_pack,
@@ -49,7 +50,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 35] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 34] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -69,9 +70,8 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
         CardTypesAmongExiledWithSource => CardTypesAmongExiledWithSource,
             "the number of card types among cards exiled with this";
         Fixed(..) => Fixed(7), "7";
-        TimesAdditionalCostPaid => TimesAdditionalCostPaid, "the number of times the additional cost was paid";
+        TimesAdditionalCostPaid(_) => TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber), "the number of times the additional cost was paid";
         TimesKicked => TimesKicked, "the number of times it was kicked";
-        TimesSquadPaid => TimesSquadPaid, "the number of times its squad cost was paid";
         TimesPaid => TimesPaid, "the number of times it was paid";
         X => X, "the announced value of X";
         TargetDivision => TargetDivision, "the divided amount";

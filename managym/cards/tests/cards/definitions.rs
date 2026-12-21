@@ -650,6 +650,53 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
         .chain(MELD_RESULTS.iter().map(|meld| &meld.printed))
 }
 
+#[test]
+fn additional_cost_queries_match_the_printed_face() {
+    use managym::state::stack_object::{AdditionalCostKind, AnnouncedCosts};
+
+    struct Queries<'a> {
+        name: &'a str,
+        available: AnnouncedCosts,
+    }
+
+    impl Visitor for Queries<'_> {
+        fn node(&mut self, node: &dyn Any) {
+            let kind = if let Some(Condition::AdditionalCostPaid(kind)) = node.downcast_ref() {
+                // compatibility: remove in 0.5.0 (additional-cost conditions)
+                assert!(
+                    !matches!(
+                        kind,
+                        AdditionalCostKind::Offspring | AdditionalCostKind::Gift
+                    ),
+                    "{} must use the published condition for {kind:?}",
+                    self.name
+                );
+                *kind
+            } else if let Some(EffectValue::TimesAdditionalCostPaid(kind)) = node.downcast_ref() {
+                *kind
+            } else {
+                return;
+            };
+            assert!(
+                self.available.paid_count(kind) > 0,
+                "{} reads missing {kind:?}",
+                self.name
+            );
+        }
+    }
+
+    for face in authored_definitions() {
+        let mut available = AnnouncedCosts::NONE;
+        for (slot, cost) in face.additional_costs.iter().enumerate() {
+            available.record_additional(slot, cost, 1);
+        }
+        face.walk(&mut Queries {
+            name: &face.name,
+            available,
+        });
+    }
+}
+
 /// `Target` reads one chosen target and `Targets` every one, so an
 /// instruction under a clause that takes several says `Targets` (CR 601.2c).
 #[test]

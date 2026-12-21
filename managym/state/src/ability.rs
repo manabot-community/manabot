@@ -1,4 +1,5 @@
 use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
+use crate::stack_object::AdditionalCostKind;
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -1360,17 +1361,14 @@ pub enum Condition {
     Kicked,
     /// The spell that became this permanent was cast with its offspring cost
     /// paid (CR 702.175a); never `Kicked`.
+    // compatibility: remove in 0.5.0 (additional-cost conditions)
     OffspringPaid,
-    /// The spell that became this permanent was cast with its squad cost
-    /// paid at least once (CR 702.157a).
-    SquadPaid,
     /// The gift was promised as the spell or the spell that became this
     /// permanent was cast (CR 702.174a).
+    // compatibility: remove in 0.5.0 (additional-cost conditions)
     GiftPromised,
-    /// The spell or the spell that became this permanent was bargained: an
-    /// artifact, enchantment, or token was sacrificed as it was cast (CR
-    /// 702.166b). A copy of a bargained spell is bargained (CR 707.10).
-    Bargained,
+    /// The source spell paid the specified printed additional cost at least once.
+    AdditionalCostPaid(AdditionalCostKind),
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -2015,9 +2013,8 @@ impl Condition {
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
             Self::Kicked
             | Self::OffspringPaid
-            | Self::SquadPaid
             | Self::GiftPromised
-            | Self::Bargained => read == ContextRead::SourceCastPayment,
+            | Self::AdditionalCostPaid(_) => read == ContextRead::SourceCastPayment,
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -2109,9 +2106,8 @@ impl Condition {
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
             Self::Kicked
             | Self::OffspringPaid
-            | Self::SquadPaid
             | Self::GiftPromised
-            | Self::Bargained
+            | Self::AdditionalCostPaid(_)
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }
@@ -3553,13 +3549,11 @@ pub enum EffectValue {
     AttackedThisTurn(Box<CardPredicate>),
     /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
     TimesKicked,
-    /// Number of times the spell's squad cost was paid (CR 702.157a).
-    TimesSquadPaid,
     /// How many times the resolving `OptionalPayment { repeat }` was paid
     /// (CR 118.12).
     TimesPaid,
-    /// The announced count of the spell’s AnyNumber additional cost (CR 601.2b).
-    TimesAdditionalCostPaid,
+    /// The announced count of the specified printed additional cost (CR 601.2b).
+    TimesAdditionalCostPaid(AdditionalCostKind),
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -10003,7 +9997,7 @@ impl EffectValue {
                 _ => of.reads(read),
             },
             Self::X => read == ContextRead::AnnouncedX,
-            Self::TimesAdditionalCostPaid | Self::TimesKicked | Self::TimesSquadPaid => {
+            Self::TimesAdditionalCostPaid(_) | Self::TimesKicked => {
                 read == ContextRead::SourceCastPayment
             }
             Self::TimesPaid => false,
@@ -10071,9 +10065,8 @@ impl EffectValue {
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
             Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
             Self::X => Needs::ANNOUNCED_X,
-            Self::TimesAdditionalCostPaid => Needs::ANNOUNCED_COSTS,
+            Self::TimesAdditionalCostPaid(_) => Needs::ANNOUNCED_COSTS,
             Self::TimesKicked
-            | Self::TimesSquadPaid
             | Self::TimesPaid
             | Self::ChosenNumber
             | Self::TargetDivision
@@ -11264,4 +11257,19 @@ fn is_one_attacker(count: &usize) -> bool {
 
 fn is_one_trigger(max: &u8) -> bool {
     *max == 1
+}
+
+#[test]
+fn additional_cost_reads_require_cast_context() {
+    for condition in [
+        Condition::AdditionalCostPaid(AdditionalCostKind::Bargain),
+        Condition::OffspringPaid,
+        Condition::GiftPromised,
+    ] {
+        assert!(condition.reads(ContextRead::SourceCastPayment));
+        assert_eq!(condition.needs(), ValueNeeds::SOURCE);
+    }
+    let count = EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad);
+    assert!(count.reads(ContextRead::SourceCastPayment));
+    assert_eq!(count.needs(), ValueNeeds::ANNOUNCED_COSTS);
 }

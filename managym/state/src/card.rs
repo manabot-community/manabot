@@ -4935,7 +4935,7 @@ pub enum AdditionalCost {
     Multikicker(PaymentCost),
     /// Squad (CR 702.157a): an optional cost paid any number of times as the
     /// spell is cast. The card's own enters trigger reads
-    /// `EffectValue::TimesSquadPaid`.
+    /// `EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad)`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Squad(PaymentCost),
     /// Printed casualty (CR 702.153a): an optional sacrifice of a creature

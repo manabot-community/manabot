@@ -1046,16 +1046,15 @@ impl ValueEnv for GameValueEnv<'_> {
         if matches!(value, EffectValue::X) {
             return self.triggering?.announced_x;
         }
-        if matches!(value, EffectValue::TimesAdditionalCostPaid) {
+        if let EffectValue::TimesAdditionalCostPaid(kind) = value {
             let costs = self
                 .announced_costs
                 .or_else(|| self.frame.map(|frame| &frame.announced_costs))?;
-            return Some(i32::from(costs.any_number_count()));
+            return Some(i32::from(costs.paid_count(*kind)));
         }
         let frame = self.frame?;
         Some(match value {
             EffectValue::TimesKicked => i32::from(frame.announced_costs.kicker_count()),
-            EffectValue::TimesSquadPaid => i32::from(frame.announced_costs.squad_count()),
             EffectValue::TimesPaid => frame.times_paid,
             EffectValue::ChosenNumber => match frame.chosen_value.as_deref().or(match self.asker {
                 Asker::Entering(_, chosen) => Some(chosen),

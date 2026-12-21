@@ -6,6 +6,7 @@
 use managym::state::card::SourceQuality;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay};
+use managym::state::stack_object::AdditionalCostKind;
 
 use crate::support::game::move_card;
 use crate::support::inspect::{current_object, observed, visible_permanent, zone_of};
@@ -2274,10 +2275,9 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
-        Condition::Bargained => "Condition::Bargained",
+        Condition::AdditionalCostPaid(_) => "Condition::AdditionalCostPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
         Condition::OffspringPaid => "Condition::OffspringPaid",
-        Condition::SquadPaid => "Condition::SquadPaid",
         Condition::PaidToward(_) => "Condition::PaidToward",
         Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
@@ -2391,10 +2391,9 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
-        Condition::Bargained,
+        Condition::AdditionalCostPaid(AdditionalCostKind::Bargain),
         Condition::GiftPromised,
         Condition::OffspringPaid,
-        Condition::SquadPaid,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
         Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,

@@ -1642,7 +1642,7 @@
                 "value": "Arithmetic",
                 "op": "Mul",
                 "left": 1,
-                "right": "TimesAdditionalCostPaid"
+                "right": {"TimesAdditionalCostPaid": "AnyNumber"}
               }
             }
           }
