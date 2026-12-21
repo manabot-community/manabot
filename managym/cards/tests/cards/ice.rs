@@ -591,8 +591,18 @@ fn jeweled_amulet_adds_the_last_noted_type_and_renotes() {
     for (spent, label) in [("{U}", "blue"), ("{C}", "colorless"), ("{R}", "red")] {
         assert!(offers_ability(&mut s, amulet, 0));
         activate(&mut s, amulet, 0);
+        let (noted_before, charged_before) = (
+            permanent(&s, amulet).noted_mana_types.names().count(),
+            counters_of(&s, amulet, CounterKind::Charge),
+        );
         spend_named(&mut s, |l| l.starts_with(&format!("Spend {spent}")));
         // On the stack the old note stands (CR 607.2).
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(
+            permanent(&s, amulet).noted_mana_types.names().count(),
+            noted_before
+        );
+        assert_eq!(counters_of(&s, amulet, CounterKind::Charge), charged_before);
         settle(&mut s);
         assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 1);
         assert_eq!(
@@ -781,37 +791,45 @@ fn jeweled_amulet_offers_each_type_of_a_mixed_pool_under_automatic_payment() {
     }
 }
 
-/// CR 106.1a: with an empty pool an untapped any-color source pays under
-/// automatic payment and exactly one type is noted. Automatic payment picks
-/// the color itself, so no `ManaChoice` is offered; the seat's choice
-/// (Forge #9167) is the ignored witness below.
+/// CR 106.1a, Forge #9167: with an empty pool, an untapped any-color source
+/// pays for the Amulet's noting ability and the seat chooses its color even
+/// under automatic payment; exactly the chosen type is noted.
 #[test]
-fn jeweled_amulet_notes_the_type_an_automatic_source_made() {
-    let (mut s, amulet) = automatic_birds_amulet();
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    settle(&mut s);
-    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 1);
-}
-
-/// CR 106.1a, Forge #9167: the seat chooses which color Birds of Paradise
-/// makes to pay for the Amulet even under automatic payment.
-#[test]
-#[ignore = "jeweled-amulet-auto-mana-choice: automatic payment picks an any-color source's color without a ManaChoice"]
-fn jeweled_amulet_offers_an_automatic_any_color_source_choice() {
+fn jeweled_amulet_notes_the_color_chosen_for_an_automatic_any_color_source() {
     use managym::flow::decision::Decision;
-    let (mut s, _amulet) = automatic_birds_amulet();
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
-    assert!(matches!(
-        s.game()
-            .state
-            .suspended_decision
-            .as_ref()
-            .map(|frame| &frame.decision),
-        Some(Decision::ManaChoice { choices, .. }) if choices.len() == 5
-    ));
+    for (label, noted) in [("{U}", "blue"), ("{R}", "red")] {
+        let (mut s, amulet, birds) = automatic_birds_amulet();
+        activate(&mut s, birds, 0);
+        assert!(matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|frame| &frame.decision),
+            Some(Decision::ManaChoice { choices, .. }) if choices.len() == 5
+        ));
+        let offers = s.game().semantic_decision_frame().unwrap().offers;
+        let index = offers
+            .iter()
+            .position(|offer| offer.label.contains(label))
+            .unwrap_or_else(|| panic!("no {label} offer in {offers:?}"));
+        choose_mode(&mut s, index);
+        settle(&mut s);
+        assert_eq!(
+            permanent(&s, amulet)
+                .noted_mana_types
+                .names()
+                .collect::<Vec<_>>(),
+            [noted]
+        );
+    }
 }
 
-fn automatic_birds_amulet() -> (Scenario, managym::state::game_object::PermanentId) {
+fn automatic_birds_amulet() -> (
+    Scenario,
+    managym::state::game_object::PermanentId,
+    managym::state::game_object::PermanentId,
+) {
     use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
     let mut s = five_color_unfunded_setup(&["Jeweled Amulet", "Birds of Paradise"]);
     let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
@@ -822,7 +840,7 @@ fn automatic_birds_amulet() -> (Scenario, managym::state::game_object::Permanent
     s.set_player_mana_pool(0, "");
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, amulet, 0);
-    (s, amulet)
+    (s, amulet, birds)
 }
 
 /// CR 607.2a: an ability that leaves the battlefield while the noting
