@@ -2556,9 +2556,12 @@ fn patchwork_automaton_grows_for_artifact_spells_only() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
         inspect::{counters_of, permanent_named},
-        play::{cast_card, resolve_top, settle},
+        play::{cast_card, settle},
     };
-    use managym::state::permanent::CounterKind;
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+    };
     let mut s = five_color_setup(&["Patchwork Automaton", "Lightning Bolt", "Ichor Wellspring"]);
     s.force_permanent_on_battlefield(0, "Patchwork Automaton");
     let a = permanent_named(&s, "Patchwork Automaton");
@@ -2567,7 +2570,17 @@ fn patchwork_automaton_grows_for_artifact_spells_only() {
     cast_card(&mut s, well);
     settle(&mut s);
     assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
-    let _ = resolve_top;
+
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(
+        counters_of(&s, a, CounterKind::PlusOnePlusOne),
+        1,
+        "nonartifact spells do not trigger Patchwork Automaton"
+    );
 }
 
 /// Oni-Cult Anvil: sacrificing an artifact pings and gains; the first

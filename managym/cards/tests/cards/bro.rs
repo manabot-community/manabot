@@ -1916,7 +1916,6 @@ fn unearthed_simian_simulacrum_is_exiled_at_the_next_end_step() {
 fn mishras_research_desk_exiles_two_and_can_be_unearthed() {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup},
-        inspect::permanent_named,
         play::{activate, settle},
     };
     let mut s = five_color_setup(&["Mishra's Research Desk"]);
@@ -1928,7 +1927,6 @@ fn mishras_research_desk_exiles_two_and_can_be_unearthed() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Library), lib - 2);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
-    let _ = permanent_named;
 }
 
 /// CR 702.84a: an unearthed Mishra's Research Desk gains haste and is exiled
