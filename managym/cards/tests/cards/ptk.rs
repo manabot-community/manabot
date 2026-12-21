@@ -262,17 +262,27 @@ mod imperial_seal {
         assert_eq!(library(&s, 0).len(), before.len());
     }
 
+    /// CR 701.19b: an unqualified search of a nonempty library must find a card.
     #[test]
-    fn declining_still_shuffles_and_loses_life() {
+    fn a_nonempty_library_cannot_be_declined() {
         let mut s = five_color_setup(&["Imperial Seal"]);
         cast_owned(&mut s, "Imperial Seal");
         spend_colorless(&mut s);
-        let before = library(&s, 0);
+        let cards = library(&s, 0).len();
         resolve_top(&mut s);
-        let last = s.action_space().actions.len() - 1;
-        s.step_action(last);
+        assert_eq!(s.action_space().actions.len(), cards);
+    }
+
+    #[test]
+    fn an_empty_library_still_shuffles_and_loses_two_life() {
+        let mut s = five_color_setup(&["Imperial Seal"]);
+        cast_owned(&mut s, "Imperial Seal");
+        spend_colorless(&mut s);
+        for object in library(&s, 0) {
+            s.game_mut().move_object(object, managym::state::zone::ZoneType::Graveyard);
+        }
+        resolve_top(&mut s);
         settle(&mut s);
-        assert_ne!(before, library(&s, 0));
         s.assert_life(0, 18);
     }
 }
