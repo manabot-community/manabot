@@ -651,6 +651,12 @@
           {
             "effect": "ApplyContinuous",
             "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
             "modification": {"Replacement": "ExileInstead"},
             "duration": "Indefinite"
           },

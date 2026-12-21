@@ -1931,6 +1931,24 @@ fn mishras_research_desk_exiles_two_and_can_be_unearthed() {
     let _ = permanent_named;
 }
 
+/// CR 702.84a: an unearthed Mishra's Research Desk gains haste and is exiled
+/// at the beginning of the next end step.
+#[test]
+fn unearthed_mishras_research_desk_has_haste_and_is_exiled_at_end_step() {
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&["Mishra's Research Desk"]);
+    let object = plant_in_graveyard(&mut s, 0, "Mishra's Research Desk");
+    s.set_player_mana_pool(0, "1R");
+    activate_card(&mut s, object, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let body = permanent_named(&s, "Mishra's Research Desk");
+    assert!(s.game().characteristics(body).keywords.has(Keyword::Haste));
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}
+
 /// Mishra's Research Desk ruling 2022-10-14: the exiled card is cast with its
 /// normal costs and timing.
 #[test]
