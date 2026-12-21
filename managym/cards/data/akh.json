@@ -196,7 +196,7 @@
     "keywords": ["haste", "indestructible"],
     "activated_abilities": [
       {
-        "costs": [{"cost": "DiscardMatching"}],
+        "costs": ["Discard"],
         "mana_cost": "{2}{R}",
         "effects": [{"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}]
       }

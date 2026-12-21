@@ -1,13 +1,16 @@
 //! Tests for cards filed in `src/m3c.rs`, in card order.
 
 use crate::support::{
-    game::{clear_summoning_sickness, five_color_setup, move_card, move_from_library},
+    game::{clear_summoning_sickness, five_color_setup, move_card, move_from_library, Scenario},
     inspect::{card_of, permanent_named, zone_of},
     play::{attack_with_group, settle},
 };
 use managym::{
     flow::turn::StepKind,
-    state::{game_object::ObjectKind, zone::ZoneType},
+    state::{
+        game_object::{ObjectKind, PermanentId, PlayerId},
+        zone::ZoneType,
+    },
 };
 
 #[test]
@@ -498,15 +501,13 @@ fn bloodbraid_challenger_escapes_by_exiling_three_other_cards() {
 
 const SATYA: &str = "Satya, Aetherflux Genius";
 
-fn energy_of(s: &crate::support::game::Scenario, player: usize) -> i32 {
+fn energy_of(s: &Scenario, player: usize) -> i32 {
     s.game().state.players[player]
         .counters
         .get(managym::state::permanent::CounterKind::Energy)
 }
 
-/// Satya attacks alone with `copied` as her target; returns at the next end
-/// step, with the copy's energy payment waiting.
-fn satya_attacks(copied: &str, energy: i32) -> (crate::support::game::Scenario, usize) {
+fn satya_attacks(copied: &str, energy: i32) -> (Scenario, PermanentId) {
     use crate::support::play::attack_with;
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&[SATYA, copied]);
@@ -520,78 +521,39 @@ fn satya_attacks(copied: &str, energy: i32) -> (crate::support::game::Scenario, 
     attack_with(&mut s, satya);
     assert!(s.choose_target(Target::Permanent(other)));
     settle(&mut s);
-    (s, 0)
+    let creatures = s.battlefield_permanents_named(0, copied);
+    assert_eq!(creatures.len(), 2);
+    let token = *creatures.iter().find(|&&id| id != other).unwrap();
+    (s, token)
 }
 
-/// CR 107.14, 608.2h: the copy's mana value is read when the end-step trigger
-/// resolves; paying that much energy keeps the token.
+/// CR 118.5, 608.2h. Even a zero-energy payment can be declined.
 #[test]
 fn satya_keeps_the_copy_only_when_its_mana_value_in_energy_is_paid() {
-    for (pay, kept, energy_left) in [(true, true, 0), (false, false, 3)] {
-        let (mut s, _) = satya_attacks("Gray Ogre", 1);
-        assert_eq!(energy_of(&s, 0), 3, "Satya gives {{E}}{{E}} on attack");
-        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    for (name, starting_energy, pay, remaining) in [
+        ("Gray Ogre", 1, true, 0),
+        ("Gray Ogre", 1, false, 3),
+        ("Dryad Arbor", 0, true, 2),
+        ("Dryad Arbor", 0, false, 2),
+    ] {
+        let (mut s, token) = satya_attacks(name, starting_energy);
+        assert_eq!(energy_of(&s, 0), starting_energy + 2);
         s.advance_to_active_step(0, StepKind::End);
         s.pass_priority();
         s.pass_priority();
+        let context = s.game().decision_context(PlayerId(0)).unwrap();
+        assert_eq!(context.life_cost, None, "an energy payment is not life");
         let labels = crate::support::inspect::offer_labels(&s);
         assert!(labels.len() >= 2, "pay or decline: {labels:?}");
         s.step_action(if pay { 0 } else { labels.len() - 1 });
         settle(&mut s);
-        assert_eq!(
-            s.battlefield_permanents_named(0, "Gray Ogre").len(),
-            if kept { 2 } else { 1 },
-            "pay={pay} labels={labels:?}"
-        );
-        assert_eq!(energy_of(&s, 0), energy_left);
+        let creatures = s.battlefield_permanents_named(0, name);
+        assert_eq!(creatures.contains(&token), pay, "{name} labels={labels:?}");
+        assert_eq!(creatures.len(), if pay { 2 } else { 1 });
+        assert_eq!(energy_of(&s, 0), remaining);
     }
 }
 
-/// CR 118.5: copying a mana-value-0 creature leaves a zero-energy payment, still an
-/// optional choice: paying nothing keeps the token, declining sacrifices it.
-#[test]
-fn satya_zero_mana_value_copy_pays_nothing_or_is_sacrificed() {
-    for (pay, kept) in [(true, true), (false, false)] {
-        let (mut s, _) = satya_attacks("Dryad Arbor", 0);
-        assert_eq!(s.battlefield_permanents_named(0, "Dryad Arbor").len(), 2);
-        s.advance_to_active_step(0, StepKind::End);
-        s.pass_priority();
-        s.pass_priority();
-        let context = s
-            .game()
-            .decision_context(managym::state::game_object::PlayerId(0))
-            .unwrap();
-        assert_eq!(context.life_cost, None, "an energy payment is not life");
-        let labels = crate::support::inspect::offer_labels(&s);
-        s.step_action(if pay { 0 } else { labels.len() - 1 });
-        settle(&mut s);
-        assert_eq!(
-            s.battlefield_permanents_named(0, "Dryad Arbor").len(),
-            if kept { 2 } else { 1 },
-            "pay={pay} labels={labels:?}"
-        );
-        assert_eq!(energy_of(&s, 0), 2, "no energy spent on a 0-value copy");
-    }
-}
-
-/// With no target, no token exists and no end-step trigger is created.
-#[test]
-fn satya_without_a_target_creates_no_end_step_trigger() {
-    use crate::support::play::attack_with;
-    let mut s = five_color_setup(&[SATYA]);
-    let satya = s.force_permanent_on_battlefield(0, SATYA);
-    clear_summoning_sickness(&mut s, satya);
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, satya);
-    settle(&mut s);
-    s.advance_to_active_step(0, StepKind::End);
-    s.pass_priority();
-    s.pass_priority();
-    assert_eq!(energy_of(&s, 0), 2);
-    assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
-}
-
-/// "Up to one" target: with none, Satya still gives {E}{E}.
 #[test]
 fn satya_without_a_target_still_gets_energy() {
     use crate::support::play::attack_with;
@@ -601,6 +563,11 @@ fn satya_without_a_target_still_gets_energy() {
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     attack_with(&mut s, satya);
     settle(&mut s);
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
     assert_eq!(energy_of(&s, 0), 2);
     assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
 }
@@ -697,18 +664,10 @@ fn satya_with_chatterfang_sacrifices_the_added_squirrel_with_the_copy() {
 /// is sacrificed.
 #[test]
 fn satya_copy_that_already_left_costs_no_energy_at_the_end_step() {
-    use crate::support::{
-        inspect::card_of,
-        play::{move_and_settle, resolve_everything},
-    };
+    use crate::support::play::{move_and_settle, resolve_everything};
     use managym::state::zone::ZoneType;
-    let (mut s, _) = satya_attacks("Gray Ogre", 0);
-    let ogre = *s
-        .battlefield_permanents_named(0, "Gray Ogre")
-        .iter()
-        .max()
-        .unwrap();
-    let object = card_of(&s, ogre);
+    let (mut s, token) = satya_attacks("Gray Ogre", 0);
+    let object = card_of(&s, token);
     move_and_settle(&mut s, object, ZoneType::Graveyard);
     s.advance_to_active_step(0, StepKind::End);
     s.pass_priority();
