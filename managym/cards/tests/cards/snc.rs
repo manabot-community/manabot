@@ -1288,11 +1288,11 @@ fn ob_nixilis_casualty_is_paid_at_most_once_with_two_creatures() {
     );
 }
 
-/// CR 707.9b, 707.2: the nonlegendary exception belongs to the casualty copy
-/// effect, not its copiable values, so a Clever Impersonator copying that
-/// copy is a legendary Ob Nixilis again and the legend rule applies.
+/// CR 707.9b, 707.2: the "except it's not legendary" exception becomes part of
+/// the casualty copy's copiable values, so a Clever Impersonator copying that
+/// copy is nonlegendary too and the legend rule leaves all three in play.
 #[test]
-fn clever_impersonator_copying_the_casualty_copy_is_legendary_again() {
+fn clever_impersonator_copying_the_casualty_copy_stays_nonlegendary() {
     use crate::support::play::{cast_owned, resolve_top, settle};
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm", "Clever Impersonator"]);
@@ -1317,8 +1317,24 @@ fn clever_impersonator_copying_the_casualty_copy_is_legendary_again() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::Permanent(copy)));
     settle(&mut s);
-    let names = s.battlefield_permanents_named(0, OB_NIXILIS);
-    assert!(!names.is_empty());
+    let walkers = s.battlefield_permanents_named(0, OB_NIXILIS);
+    let mut loyalty: Vec<_> = walkers
+        .iter()
+        .map(|id| {
+            crate::support::inspect::counters_of(
+                &s,
+                *id,
+                managym::state::permanent::CounterKind::Loyalty,
+            )
+        })
+        .collect();
+    loyalty.sort();
+    assert_eq!(loyalty, [3, 5, 5]);
+    let legendary = walkers
+        .iter()
+        .filter(|id| s.game().characteristics(**id).is_legendary)
+        .count();
+    assert_eq!(legendary, 1);
 }
 
 /// +1: the opponent loses 2 life unless they discard; a Devil or Demon you
