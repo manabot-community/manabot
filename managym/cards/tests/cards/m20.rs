@@ -2191,6 +2191,29 @@ mod aether_gust {
             .any(|o| s.game().state[*o].name == "Lightning Bolt"));
     }
 
+    /// An uncounterable spell is not countered by being put into a library,
+    /// so Aether Gust still removes it and its effect never happens.
+    #[test]
+    fn a_spell_that_cannot_be_countered_is_still_put_into_a_library() {
+        use crate::support::inspect::top_spell;
+        let mut s = five_color_setup(&["Aether Gust", "Abrupt Decay", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let decay = force_new_card_in_hand(&mut s, 0, "Abrupt Decay");
+        cast_card(&mut s, decay);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        let decay_spell = top_spell(&s).object;
+        let gust = force_new_card_in_hand(&mut s, 0, "Aether Gust");
+        cast_card(&mut s, gust);
+        assert!(s.choose_target(Target::StackSpell(decay_spell)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        s.step_action(0);
+        assert!(library_names(&s).iter().any(|n| n == "Abrupt Decay"));
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
     /// The owner picks the top or the bottom of their library.
     #[test]
     fn the_owner_chooses_top_or_bottom() {
