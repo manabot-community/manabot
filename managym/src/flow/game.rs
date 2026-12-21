@@ -1463,21 +1463,28 @@ impl TrackedState {
         timestamp: crate::state::game_object::Timestamp,
         moved: u32,
     ) {
-        let payment_profile = |state: &GameState| {
-            let mut profile = super::mana::BoardArithmeticProfile::default();
-            for effect in state.effects.as_slice() {
-                profile.add_effect(&effect.modification);
+        use super::mana::BoardArithmeticProfile;
+        let mut removed = BoardArithmeticProfile::default();
+        self.state
+            .effects
+            .deplete_redirection(timestamp, moved, |effect| removed.add_effect(effect));
+        // ModifyDamage contributes no BoardFeatures. Its payment reads are
+        // still covered as soon as the remaining profile subsumes them.
+        if removed != BoardArithmeticProfile::default() {
+            let mut remaining = BoardArithmeticProfile::default();
+            for effect in self.state.effects.as_slice() {
+                remaining.add_effect(&effect.modification);
+                let mut combined = remaining;
+                combined.merge(removed);
+                if combined == remaining {
+                    self.note_write();
+                    return;
+                }
             }
-            profile
-        };
-        let before = payment_profile(&self.state);
-        self.state.effects.deplete_redirection(timestamp, moved);
-        if payment_profile(&self.state) != before {
             self.invalidate_all();
-        } else {
-            self.board_features.take();
-            self.note_write();
+            return;
         }
+        self.note_write();
     }
 
     fn note_source_write(&mut self, id: PermanentId) {

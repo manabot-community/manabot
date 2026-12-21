@@ -248,7 +248,7 @@ fn audit_proposal(
             &batch.binding,
             None,
             &[],
-            |pending, raw| {
+            Some(&mut |pending, raw| {
                 rounds += 1;
                 checked.candidates += raw.len();
                 fault = if rounds > MAX_ROUNDS {
@@ -257,7 +257,7 @@ fn audit_proposal(
                     audit_round(pending, raw).err()
                 };
                 fault.is_none()
-            },
+            }),
         );
         let pending = &batch.events[0];
         if let Some(error) = fault {

@@ -1730,28 +1730,49 @@ impl EffectRecords {
 
     /// Spend `moved` of the redirection `timestamp` names (CR 615.7), dropping
     /// the record once nothing is left.
-    pub fn deplete_redirection(&mut self, timestamp: Timestamp, moved: u32) {
-        for record in &mut self.write().records {
-            if record.timestamp != timestamp {
-                continue;
+    pub fn deplete_redirection(
+        &mut self,
+        timestamp: Timestamp,
+        moved: u32,
+        mut removed: impl FnMut(&Modification),
+    ) {
+        // Filter before taking a writable fork. Exhausted shields never need
+        // a private copy, and several records can share one timestamp.
+        let mut partial = false;
+        self.retain(|record| {
+            if record.timestamp == timestamp {
+                if let Modification::Replacement(effect) = &record.modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } = &**effect
+                    {
+                        if *amount <= moved {
+                            removed(&record.modification);
+                            return false;
+                        }
+                        partial = true;
+                    }
+                }
             }
-            if let Modification::Replacement(effect) = &mut record.modification {
-                if let ReplacementEffect::ModifyDamage {
-                    transform: DamageTransform::RedirectNext { amount, .. },
-                    ..
-                } = &mut **effect
-                {
-                    *amount = amount.saturating_sub(moved);
+            true
+        });
+        if partial {
+            for record in &mut self.write().records {
+                if record.timestamp != timestamp {
+                    continue;
+                }
+                if let Modification::Replacement(effect) = &mut record.modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::RedirectNext { amount, .. },
+                        ..
+                    } = &mut **effect
+                    {
+                        *amount -= moved;
+                    }
                 }
             }
         }
-        self.retain(|record| {
-            !matches!(&record.modification, Modification::Replacement(effect)
-            if record.timestamp == timestamp
-                && matches!(&**effect, ReplacementEffect::ModifyDamage {
-                    transform: DamageTransform::RedirectNext { amount: 0, .. }, ..
-                }))
-        });
     }
 
     /// Keep the records `keep` accepts, in order. Edits a uniquely owned table
@@ -1765,7 +1786,7 @@ impl EffectRecords {
             return;
         };
         if let Some(inner) = self.inner.as_mut().and_then(Arc::get_mut) {
-            let mut remap = Vec::with_capacity(inner.records.len());
+            let mut remap = smallvec::SmallVec::<[usize; 16]>::with_capacity(inner.records.len());
             remap.extend(0..first_drop);
             remap.push(DROPPED);
             let mut next = first_drop;

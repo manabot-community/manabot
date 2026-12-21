@@ -2549,7 +2549,7 @@ impl Game {
                     &batch.binding,
                     effect_controller,
                     &taken,
-                    |_, _| true,
+                    None,
                 ) {
                     questions.push(question);
                 } else if let ProposedEvent::CreateTokens {
@@ -2630,7 +2630,7 @@ impl Game {
     }
 
     /// Inspect the unfiltered round before choosing or applying a replacement.
-    /// Normal play supplies a no-op observer. Conformance may stop a bad round.
+    /// Normal play omits the observer. Conformance may stop a bad round.
     pub(crate) fn member_question(
         &mut self,
         member: usize,
@@ -2638,7 +2638,7 @@ impl Game {
         binding: &EventBinding,
         effect_controller: Option<PlayerId>,
         taken: &[ObjectId],
-        mut inspect: impl FnMut(&PendingEvent, &[ReplacementCandidate]) -> bool,
+        mut inspect: Option<&mut dyn FnMut(&PendingEvent, &[ReplacementCandidate]) -> bool>,
     ) -> Option<MemberQuestion> {
         loop {
             // Nothing can replace a prevented event. A shielded or
@@ -2648,8 +2648,15 @@ impl Game {
             }
             // Rebuilt each round: an applied replacement changes the entry.
             let entering = ProspectiveEntry::of(self, &pending.event);
-            let mut candidates = self.collect_replacements(&pending.event, entering.as_ref());
-            if !inspect(pending, &candidates) {
+            let mut candidates = self.collect_replacements(
+                &pending.event,
+                entering.as_ref(),
+                inspect.is_none().then_some(&pending.applied[..]),
+            );
+            if inspect
+                .as_mut()
+                .is_some_and(|inspect| !inspect(pending, &candidates))
+            {
                 return None;
             }
             candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
@@ -5064,6 +5071,7 @@ impl Game {
         &self,
         event: &ProposedEvent,
         entering: Option<&ProspectiveEntry<'_>>,
+        applied: Option<&[ReplacementId]>,
     ) -> Vec<ReplacementCandidate> {
         match event {
             ProposedEvent::ZoneMove {
@@ -5134,7 +5142,7 @@ impl Game {
                 combat,
                 amount,
                 cant_be_prevented,
-            } if *amount > 0 => self.damage_replacements(*source, *target, *combat, *cant_be_prevented),
+            } if *amount > 0 => self.damage_replacements(*source, *target, *combat, *cant_be_prevented, applied),
             ProposedEvent::CounterChange {
                 target,
                 kind,
@@ -5312,8 +5320,10 @@ impl Game {
         target: ProposedDamageTarget,
         combat: bool,
         cant_be_prevented: bool,
+        applied: Option<&[ReplacementId]>,
     ) -> Vec<ReplacementCandidate> {
-        let mut candidates = self.damage_replacement_candidates(damage_source, target, combat);
+        let mut candidates =
+            self.damage_replacement_candidates(damage_source, target, combat, applied);
         if candidates.iter().any(|candidate| {
             candidate
                 .effect
@@ -5340,6 +5350,7 @@ impl Game {
         damage_source: Option<ObjectId>,
         target: ProposedDamageTarget,
         combat: bool,
+        applied: Option<&[ReplacementId]>,
     ) -> Vec<ReplacementCandidate> {
         let Some(affected_controller) = self.damage_target_controller(target) else {
             return Vec::new();
@@ -5437,8 +5448,32 @@ impl Game {
             ));
         }
         if has_records && damaged_object != damage_source {
+            // Preserve raw rounds for conformance and mixed pools for CR
+            // 616 ordering. With only exact shields, identical records have
+            // the same applicability. Keep the first unused identity before
+            // validating destinations or cloning the declared effects.
+            let mut records: smallvec::SmallVec<[_; 16]> = self.state.effects.on(object).collect();
+            let exact_shields = || {
+                out.is_empty() && records.len() > 1 && records.iter().all(|record| {
+                    matches!(&record.modification, Modification::Replacement(effect)
+                        if matches!(&**effect, ReplacementEffect::ModifyDamage {
+                            transform: DamageTransform::RedirectNext { to: RedirectTarget::Exact(_), .. }, ..
+                        }))
+                })
+            };
+            if let Some(applied) = applied.filter(|_| exact_shields()) {
+                // Distinct destinations need every offer. Only check an
+                // identity here when it would stand in for another shield.
+                records.dedup_by(|next, kept| {
+                    next.modification == kept.modification
+                        && !applied
+                            .iter()
+                            .any(|id| id.source == object && id.effect == Some(kept.timestamp))
+                });
+                out.reserve_exact(records.len());
+            }
             out.extend(matching_records(
-                self.state.effects.on(object),
+                records.into_iter(),
                 |_| Some((object, affected_controller)),
                 applies,
             ));
@@ -8134,7 +8169,7 @@ mod tests {
         amount: i32,
         applied: usize,
     ) {
-        let candidates = game.collect_replacements(&event, None);
+        let candidates = game.collect_replacements(&event, None, None);
         assert_eq!(candidates.len(), 2);
         assert!(candidates
             .iter()
@@ -8281,18 +8316,49 @@ mod tests {
     }
 
     fn damage_choices(game: &mut Game, batch: &mut EventBatch) -> Vec<ReplacementCandidate> {
-        game.member_question(
-            0,
-            &mut batch.events[0],
-            &batch.binding,
-            None,
-            &[],
-            |_, _| true,
-        )
-        .map_or_else(Vec::new, |q| match q.decision {
-            Decision::OrderReplacement { candidates, .. } => candidates,
-            other => panic!("unexpected damage question: {other:?}"),
-        })
+        game.member_question(0, &mut batch.events[0], &batch.binding, None, &[], None)
+            .map_or_else(Vec::new, |q| match q.decision {
+                Decision::OrderReplacement { candidates, .. } => candidates,
+                other => panic!("unexpected damage question: {other:?}"),
+            })
+    }
+
+    #[test]
+    fn duplicate_shields_keep_the_first_unused_identity() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let (mut game, mut batch) = damage_order_fixture([]);
+        let event = &mut batch.events[0].event;
+        let ProposedEvent::Damage { source, target, .. } = event else {
+            unreachable!()
+        };
+        let object = source.take().unwrap();
+        *target = ProposedDamageTarget::Object(object);
+        for amount in [1, 1, 2] {
+            game.apply_continuous(
+                Some(object),
+                PlayerId(0),
+                [Affected::Object(object)],
+                Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::This,
+                    kind: DamageKind::Any,
+                    transform: DamageTransform::RedirectNext {
+                        amount,
+                        to: super::RedirectTarget::Exact(object),
+                    },
+                }),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let raw = game.collect_replacements(event, None, None);
+        assert_eq!(raw.len(), 3);
+        assert_eq!(
+            damage_choices(&mut game, &mut batch),
+            [raw[0].clone(), raw[2].clone()]
+        );
+        batch.events[0].applied.push(raw[0].identity);
+        assert_eq!(damage_choices(&mut game, &mut batch), raw[1..]);
     }
 
     #[test]
@@ -8562,14 +8628,9 @@ mod tests {
     ) -> (BTreeSet<i32>, usize) {
         let mut game = game.clone();
         let mut batch = batch.clone();
-        let Some(question) = game.member_question(
-            0,
-            &mut batch.events[0],
-            &batch.binding,
-            None,
-            &[],
-            |_, _| true,
-        ) else {
+        let Some(question) =
+            game.member_question(0, &mut batch.events[0], &batch.binding, None, &[], None)
+        else {
             return (BTreeSet::from([read(&game, &batch.events[0].event)]), 0);
         };
         let Decision::OrderReplacement { candidates, .. } = question.decision else {
@@ -9466,7 +9527,7 @@ mod tests {
             ];
             let expected = usize::from(applies);
             assert_eq!(
-                branch.collect_replacements(&connive, None).len(),
+                branch.collect_replacements(&connive, None, None).len(),
                 expected,
                 "live conniver with {whose:?}"
             );
@@ -9486,7 +9547,7 @@ mod tests {
             );
 
             assert_eq!(
-                branch.collect_replacements(&connive, None).len(),
+                branch.collect_replacements(&connive, None, None).len(),
                 expected,
                 "departed conniver with {whose:?}"
             );
@@ -9860,15 +9921,23 @@ mod tests {
             counter: None,
         }];
         assert_eq!(
-            game.collect_replacements(&to_graveyard(ogre_object, ZoneType::Battlefield), None)
-                .len(),
+            game.collect_replacements(
+                &to_graveyard(ogre_object, ZoneType::Battlefield),
+                None,
+                None
+            )
+            .len(),
             1
         );
         assert!(game
-            .collect_replacements(&to_graveyard(token_object, ZoneType::Battlefield), None)
+            .collect_replacements(
+                &to_graveyard(token_object, ZoneType::Battlefield),
+                None,
+                None
+            )
             .is_empty());
         assert!(game
-            .collect_replacements(&to_graveyard(spell_copy, ZoneType::Stack), None)
+            .collect_replacements(&to_graveyard(spell_copy, ZoneType::Stack), None, None)
             .is_empty());
 
         // Card-or-token mover (`include_tokens: true`): matches cards and tokens, never spell copies.
@@ -9878,17 +9947,25 @@ mod tests {
             counter: None,
         }];
         assert_eq!(
-            game.collect_replacements(&to_graveyard(ogre_object, ZoneType::Battlefield), None)
-                .len(),
+            game.collect_replacements(
+                &to_graveyard(ogre_object, ZoneType::Battlefield),
+                None,
+                None
+            )
+            .len(),
             1
         );
         assert_eq!(
-            game.collect_replacements(&to_graveyard(token_object, ZoneType::Battlefield), None)
-                .len(),
+            game.collect_replacements(
+                &to_graveyard(token_object, ZoneType::Battlefield),
+                None,
+                None
+            )
+            .len(),
             1
         );
         assert!(game
-            .collect_replacements(&to_graveyard(spell_copy, ZoneType::Stack), None)
+            .collect_replacements(&to_graveyard(spell_copy, ZoneType::Stack), None, None)
             .is_empty());
     }
 }
