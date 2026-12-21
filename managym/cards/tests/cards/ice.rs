@@ -694,3 +694,60 @@ fn jeweled_amulet_offers_the_spent_type_under_automatic_payment() {
         ["blue"]
     );
 }
+
+/// Forge #8457: a charged Jeweled Amulet's mana ability pays for a spell in
+/// both payment modes, producing the noted type (CR 605.1a, 106.1a).
+#[test]
+fn jeweled_amulet_funds_a_spell_with_the_noted_type_in_both_payment_modes() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, castable, pay_rest},
+    };
+    use managym::state::player::ManaPayment;
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&["Jeweled Amulet", "Lightning Bolt"]);
+        let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+        s.game_mut().mana_payment = [payment; 2];
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, amulet, 0);
+        spend_named(&mut s, |l| l.starts_with("Spend {R}"));
+        settle(&mut s);
+        s.set_player_mana_pool(0, "");
+        s.game_mut().state.permanents[amulet]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        assert!(castable(&mut s, bolt), "{payment:?}: the Amulet pays {{R}}");
+        cast_card(&mut s, bolt);
+        pay_rest(&mut s);
+        assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0, "{payment:?}");
+    }
+}
+
+/// CR 400.7: a blinked Jeweled Amulet is a new object with no noted type
+/// and no counters.
+#[test]
+fn a_blinked_jeweled_amulet_forgets_its_noted_type() {
+    use crate::support::inspect::{now, permanent_of};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Jeweled Amulet", "Teleportation Circle"]);
+    s.force_permanent_on_battlefield(0, "Teleportation Circle");
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, amulet, 0);
+    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    settle(&mut s);
+    let before = s.game().state.permanents[amulet].as_ref().unwrap().object;
+    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 1);
+    s.advance_to_step(StepKind::End);
+    assert!(s.choose_target(Target::Permanent(amulet)));
+    settle(&mut s);
+    let returned = permanent_of(&s, now(&s, before)).unwrap();
+    assert_ne!(now(&s, before), before);
+    assert_eq!(permanent(&s, returned).noted_mana_types.names().count(), 0);
+    assert_eq!(counters_of(&s, returned, CounterKind::Charge), 0);
+}
