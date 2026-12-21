@@ -3302,6 +3302,7 @@ impl Game {
                     })
             }),
         };
+        let paid = |kind| announced_costs().is_some_and(|costs| costs.paid_count(kind) > 0);
         let asker = frame
             .filter(|frame| frame.source().is_some())
             .map_or_else(|| Asker::if_present(source), Asker::Frame);
@@ -3525,11 +3526,9 @@ impl Game {
                 })
             }
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
-            Condition::GiftPromised => announced_costs().is_some_and(|costs| costs.paid_count(AdditionalCostKind::Gift) > 0),
-            Condition::AdditionalCostPaid(kind) => announced_costs().is_some_and(|costs| costs.paid_count(*kind) > 0),
-            Condition::OffspringPaid => {
-                announced_costs().is_some_and(|costs| costs.paid_count(AdditionalCostKind::Offspring) > 0)
-            }
+            Condition::GiftPromised => paid(AdditionalCostKind::Gift),
+            Condition::OffspringPaid => paid(AdditionalCostKind::Offspring),
+            Condition::AdditionalCostPaid(kind) => paid(*kind),
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source.is_some_and(|object| match self.spell_on_stack(object) {

@@ -1423,14 +1423,13 @@ the engine reads the first functioning splice ability on that hand object
 and applies `CostComponent::for_cast` to its `PaymentCost` before payment can
 move the card. Plain spells allocate nothing here. Costs without `AnyOf`
 use a single branch.
-Card JSON `Condition::Kicked` and observation `kicked` fields use
-`AnnouncedCosts::has_optional_additional_cost()` for Kicker, Multikicker,
-Entwine, Optional, Bargain and Gift; Bargain and Squad read
-`Condition::AdditionalCostPaid(AdditionalCostKind::Bargain | Squad)` and
-`EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad)` through
-`AnnouncedCosts::paid_count(kind)`. Offspring and Squad leave `kicked` false,
-and Offspring and Gift keep their shipped `Condition::OffspringPaid` and
-`Condition::GiftPromised` spellings through `0.4.x`. Stack spells and triggers carrying a nonzero
+`Condition::Kicked` and the observed `kicked` bit group Kicker, Multikicker,
+Entwine, Optional, Bargain and Gift. Use `AdditionalCostPaid(Bargain)` or
+`AdditionalCostPaid(Squad)` to check a specific payment and
+`TimesAdditionalCostPaid(Squad)` to count it. Offspring and Gift keep
+`OffspringPaid` and `GiftPromised` through `0.4.x`. These conditions
+on individual costs read `AnnouncedCosts::paid_count(kind)`.
+Stack spells and triggers carrying a nonzero
 Multikicker or Squad count expose `StackObjectData.additional_cost_count`
 (omitted when zero). Keyword alternatives and marked `Pay` entries record
 `cast_with` on the payment receipt without setting `kicked`. Stack copies and

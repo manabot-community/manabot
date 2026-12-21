@@ -1280,11 +1280,11 @@ a strict JSON serialization of `managym-state`'s types:
     (omitted in canonical JSON, as on The Astonishing Ant-Man) or
     `from: {"Players": "You"}` (as on Chthonian Nightmare) with an explicit
     `CounterKind`; other `from` selectors are rejected by `--test catalog`.
-  - Every `Condition::AdditionalCostPaid(kind)` and
-    `EffectValue::TimesAdditionalCostPaid(kind)` on a card face requires a
-    matching `AdditionalCost` on that face (or generated token/trigger), and
-    `AdditionalCostPaid` rejects `Offspring` and `Gift` while those kinds keep
-    their `0.4.x` `OffspringPaid` / `GiftPromised` spellings.
+  - `AdditionalCostPaid(kind)` and `TimesAdditionalCostPaid(kind)` require a
+    matching printed cost on the same face. In `0.4.x`, use `Kicked` for
+    Kicker, Multikicker, Entwine and Optional, `TimesKicked` for kicker counts,
+    `OffspringPaid` for Offspring and `GiftPromised` for Gift. Bargain requires
+    `{"AdditionalCostPaid": "Bargain"}` even though it sets the kicked bit.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -3892,21 +3892,15 @@ still legal even though one would cover the generic cost.
   each independent of X (CR 702.33c, 702.56a, 702.157a).
   `AnyNumber(PaymentCost)` supports one `ExileFromHand` cost per face.
   It can reduce the spell price through a `StaticAbility::CostModification`
-  on the spell reading `{"TimesAdditionalCostPaid": "AnyNumber"}`
-  (`EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber)`). Its count is
-  announced after splice, with singleton counts folded directly. Card JSON
+  on the spell reading `{"TimesAdditionalCostPaid": "AnyNumber"}`. Its count is
+  announced after splice, with singleton counts folded directly.
   `Condition::Kicked` and wire `kicked` fields group Kicker, Multikicker,
-  Entwine, Optional, Bargain and Gift together; Offspring, Squad, Buyback, and AnyNumber never mark
-  the spell kicked. `Condition::AdditionalCostPaid(AdditionalCostKind)` and
-  `EffectValue::TimesAdditionalCostPaid(AdditionalCostKind)` query any printed
-  additional cost through `AnnouncedCosts::paid_count(kind)`: Bargain checks
-  `{"AdditionalCostPaid": "Bargain"}` (for example,
-  [Archon's Glory](../managym/cards/data/woe.json) grants flying and lifelink
-  only when bargained), and Squad checks `{"AdditionalCostPaid": "Squad"}` and
-  `{"TimesAdditionalCostPaid": "Squad"}`. Offspring and Gift keep their
-  `0.4.x` `Condition::OffspringPaid` and `Condition::GiftPromised` spellings
-  (evaluated through the same `paid_count` counter). Paying Entwine
-  selects every mode in printed order (CR 702.42a). Separate printed kicker
+  Entwine, Optional, Bargain and Gift together. For individual costs,
+  `AdditionalCostPaid(kind)` and `TimesAdditionalCostPaid(kind)` read
+  `AnnouncedCosts::paid_count(kind)`. For example,
+  [Archon's Glory](../managym/cards/data/woe.json) checks
+  `{"AdditionalCostPaid": "Bargain"}` before granting flying and lifelink.
+  Paying Entwine selects every mode in printed order (CR 702.42a). Separate printed kicker
   costs can each be paid once (CR 702.33a, 702.33b), and Multikicker may be
   paid any number of times (CR 702.33c). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that

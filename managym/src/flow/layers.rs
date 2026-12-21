@@ -4200,6 +4200,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
     fn condition(&self, condition: &Condition, source: NodeSource) -> bool {
         if let Some(entry) = source.permanent.and_then(|id| self.input.entry(id)) {
             let spell = entry.permanent.spell_entry.as_ref();
+            let paid = |kind| spell.is_some_and(|spell| spell.announced_costs.paid_count(kind) > 0);
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
                 Condition::SourceOnBattlefield => return true,
@@ -4229,24 +4230,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .and_then(|spell| spell.payment.as_ref())
                         .is_some_and(|paid| paid.paid_toward(*toward))
                 }
-                Condition::GiftPromised => {
-                    return spell.is_some_and(|spell| {
-                        spell.announced_costs.paid_count(AdditionalCostKind::Gift) > 0
-                    })
-                }
-                Condition::AdditionalCostPaid(kind) => {
-                    return spell.is_some_and(|spell| spell.announced_costs.paid_count(*kind) > 0)
-                }
+                Condition::GiftPromised => return paid(AdditionalCostKind::Gift),
+                Condition::OffspringPaid => return paid(AdditionalCostKind::Offspring),
+                Condition::AdditionalCostPaid(kind) => return paid(*kind),
                 Condition::CastWithKeyword(keyword) => {
                     return spell.is_some_and(|spell| spell.was_cast_with(*keyword))
-                }
-                Condition::OffspringPaid => {
-                    return spell.is_some_and(|spell| {
-                        spell
-                            .announced_costs
-                            .paid_count(AdditionalCostKind::Offspring)
-                            > 0
-                    })
                 }
                 Condition::Kicked => {
                     return spell
