@@ -2117,6 +2117,48 @@ mod guardian_of_new_benalia {
         assert!(enlist_offers(&s).is_empty());
     }
 
+    /// CR 702.154a: a tapped creature can't be tapped again, so one helper
+    /// can enlist for only one of two attacking Guardians.
+    #[test]
+    fn two_attackers_cannot_share_one_helper() {
+        let mut s = five_color_setup(&[
+            "Guardian of New Benalia",
+            "Guardian of New Benalia",
+            "Gray Ogre",
+        ]);
+        let first = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        let second = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for id in [first, second, ogre] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let index = s.action_space().actions.iter().position(|a| {
+                matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. }
+                    if *permanent == first || *permanent == second)
+            });
+            match index {
+                Some(index) => s.step_action(index),
+                None => s.decline_attack(),
+            }
+        }
+        let mut enlisted = 0;
+        for _ in 0..4 {
+            let offers = enlist_offers(&s);
+            let Some(pick) = offers
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. }))
+            else {
+                break;
+            };
+            s.step_action(pick);
+            enlisted += 1;
+        }
+        assert_eq!(enlisted, 1, "the lone helper taps once");
+        assert!(tapped(&s, ogre));
+    }
+
     /// A creature declared attacking alongside the Guardian isn't a legal
     /// helper (CR 702.154a), so no enlist offer appears.
     #[test]
