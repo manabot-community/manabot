@@ -1049,6 +1049,26 @@ mod tainted_pact_tests {
         assert!(!s.game().is_game_over());
     }
 
+    /// A fork taken between exiles replays the rest of the process exactly:
+    /// the remembered names ride in the frame, so the fork still stops on a
+    /// duplicate and the original still takes a fresh card.
+    #[test]
+    fn a_fork_between_exiles_keeps_the_exiled_names() {
+        let (mut s, hand) = start(
+            five_color_setup(&[PACT]),
+            &["Forest", "Island", "Forest", "Mountain"],
+        );
+        answer(&mut s, false);
+        let hash = s.game().state.deterministic_hash();
+        let fork = s.game().clone();
+        assert_eq!(fork.state.deterministic_hash(), hash);
+        answer(&mut s, false);
+        assert!(!prompted(&s));
+        assert_eq!(names(&s, ZoneType::Exile), ["Forest", "Island", "Forest"]);
+        assert_eq!(zone_len(&s, ZoneType::Hand), hand);
+        assert_eq!(fork.state.deterministic_hash(), hash);
+    }
+
     /// CR 709.4a: both halves of a split card are its names, and the whole
     /// card's name is shared by a second copy.
     #[test]
