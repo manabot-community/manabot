@@ -2517,7 +2517,10 @@ impl PaymentModel<'_> {
                     .filter(|cost| cost.kind == kind)
                 {
                     cost.available -= amount;
-                    if ability.facts.counter_tap && cost.available == i32::from(cost.amount) {
+                    if ability.facts.counter_tap
+                        && ability.facts.sacrifices
+                        && cost.available == i32::from(cost.amount)
+                    {
                         ability.source_departure = Some(How::Sacrificed);
                         return !source.owed;
                     }
@@ -5498,7 +5501,8 @@ impl Game {
                         && ability.mana_cost.x == 0
                         && ability.costs.len() == 2
                         && kind.keyword().is_none()
-                        && last_counter_sacrifice(suffix) == Some(kind)
+                        && (is_payment_inert_mana_suffix(suffix)
+                            || last_counter_sacrifice(suffix) == Some(kind))
                         && characteristics
                             .activated_abilities
                             .iter()
@@ -5506,7 +5510,9 @@ impl Game {
                 });
                 let source_departure = source_departure.or_else(|| {
                     let (kind, amount) = counter_tap?;
-                    (source.counter_count(kind) == i32::from(amount)).then_some(How::Sacrificed)
+                    (last_counter_sacrifice(suffix) == Some(kind)
+                        && source.counter_count(kind) == i32::from(amount))
+                    .then_some(How::Sacrificed)
                 });
                 // A departing permanent takes the rules it supplies.
                 let rule_source = self.supplies_payment_rules(source.object, raw)
