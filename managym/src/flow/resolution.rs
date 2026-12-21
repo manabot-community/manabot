@@ -236,6 +236,7 @@ pub(crate) fn matches_source_quality(
         }
         SourceQuality::ColoredSpells => source_is_spell && colors != 0,
         SourceQuality::Monocolored => colors.count_ones() == 1,
+        SourceQuality::Multicolored => colors.count_ones() >= 2,
         SourceQuality::NotColor(color) => colors & color.bit() == 0,
         SourceQuality::Color(Color::Colorless) => colors == 0,
         SourceQuality::Color(color) => colors & color.bit() != 0,
@@ -5096,6 +5097,8 @@ impl Game {
                             greatest: None,
                             card_types: Vec::new(),
                             card_type: None,
+                            subtypes: Vec::new(),
+                            subtype: None,
                             next_type: 0,
                             waiting: vec![player, other],
                             chosen: Vec::new(),
@@ -7036,6 +7039,7 @@ impl Game {
                 max_total_power,
                 greatest,
                 card_types,
+                subtypes,
                 effects,
             } => {
                 let waiting = self.choice_order(chooser, frame, *starting_with_you);
@@ -7058,8 +7062,10 @@ impl Game {
                         max: max.as_ref().map(bound),
                         max_total_power: *max_total_power,
                         greatest: *greatest,
-                        card_types: card_types.clone(),
+                        card_types: card_types.to_vec(),
                         card_type: None,
+                        subtypes: subtypes.as_deref().cloned().unwrap_or_default(),
+                        subtype: None,
                         next_type: 0,
                         waiting,
                         chosen: Vec::new(),

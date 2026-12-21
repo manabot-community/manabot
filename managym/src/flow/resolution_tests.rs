@@ -12455,12 +12455,13 @@ fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
             max: Some(1.into()),
             max_total_power: None,
             greatest: None,
-            card_types: vec![
+            card_types: Box::new([
                 CardType::Artifact,
                 CardType::Creature,
                 CardType::Enchantment,
                 CardType::Planeswalker,
-            ],
+            ]),
+            subtypes: None,
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachOpponent,
                 what: ObjectSelector::Unselected,

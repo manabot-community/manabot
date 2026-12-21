@@ -681,6 +681,13 @@ fn talisman_of_indulgence_pings_only_for_colored_mana() {
     );
 }
 
+#[test]
+fn red_green_and_green_white_talismans_ping_only_for_colored_mana() {
+    use crate::support::cards::talisman_pings_only_for_colored_mana;
+    talisman_pings_only_for_colored_mana("Talisman of Impulse", ["R", "G"]);
+    talisman_pings_only_for_colored_mana("Talisman of Unity", ["G", "W"]);
+}
+
 /// Bonesplitter: equip {1} gives +2/+0.
 #[test]
 fn bonesplitter_equips_for_one_and_gives_plus_two_power() {

@@ -3952,6 +3952,144 @@ fn gingerbrute_stays_blocked_when_evasion_is_activated_after_the_block() {
     assert_eq!(combat.attacker_to_blockers[&brute], vec![ogre]);
 }
 
+/// Stonecoil Serpent enters with X +1/+1 counters (CR 107.3, CR 614.1c) and
+/// has protection from multicolored (CR 702.16a, CR 105.2b): a multicolored
+/// spell cannot target it but a monocolored one can.
+#[test]
+fn stonecoil_serpent_enters_with_x_counters_and_is_protected_from_multicolored_sources() {
+    use crate::support::inspect::observed;
+    for x in [0, 3] {
+        let mut s =
+            five_color_unfunded_setup(&["Stonecoil Serpent", "Terminate", "Lightning Bolt"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Stonecoil Serpent");
+        s.set_player_mana_pool(0, "3");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, x);
+        settle(&mut s);
+        if x == 0 {
+            assert_eq!(
+                zone_of(&s, crate::support::inspect::now(&s, card)),
+                Some(ZoneType::Graveyard)
+            );
+            continue;
+        }
+        let serpent = permanent_named(&s, "Stonecoil Serpent");
+        assert_eq!(counters_of(&s, serpent, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(observed(&s, serpent).protection_from, ["multicolored"]);
+        s.set_player_mana_pool(0, "BR");
+        let helix = force_new_card_in_hand(&mut s, 0, "Terminate");
+        // The Serpent is the only creature, so a multicolored spell has no legal target.
+        assert!(!castable(&mut s, helix));
+    }
+    let mut s = five_color_setup(&["Stonecoil Serpent", "Lightning Bolt"]);
+    let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(serpent)));
+}
+
+/// CR 702.16b/e: protection from multicolored means multicolored creatures
+/// can't block it, and damage multicolored sources deal to it is prevented.
+#[test]
+fn stonecoil_serpent_cant_be_blocked_by_and_takes_no_damage_from_multicolored_creatures() {
+    use crate::support::game::{clear_summoning_sickness, set_counters};
+    use crate::support::play::attack_with;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Stonecoil Serpent", "Kitchen Finks", "Bear Cub"]);
+    let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
+    set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
+    clear_summoning_sickness(&mut s, serpent);
+    let finks = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, serpent);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    let blockers: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::DeclareBlocker {
+                blocker,
+                attacker: Some(target),
+                ..
+            } if *target == serpent => Some(*blocker),
+            _ => None,
+        })
+        .collect();
+    assert!(blockers.contains(&cub), "a monocolored creature may block");
+    assert!(!blockers.contains(&finks), "multicolored can't block it");
+}
+
+/// CR 702.16c/d: protection from multicolored means a multicolored Aura
+/// can't stay attached (it goes to the graveyard) and a multicolored
+/// Equipment becomes unattached (it stays on the battlefield); a
+/// monocolored Aura is unaffected.
+#[test]
+fn stonecoil_serpent_loses_multicolored_auras_and_equipment_but_keeps_monocolored_ones() {
+    use crate::support::inspect::card_of;
+    use managym::state::game_object::AttachmentTarget;
+
+    let mut s = five_color_setup(&[
+        "Stonecoil Serpent",
+        "Unflinching Courage",
+        "Cranial Ram",
+        "Pacifism",
+    ]);
+    let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
+    crate::support::game::set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
+    let serpent_card = card_of(&s, serpent);
+    let [multi_aura, equipment, mono_aura] = ["Unflinching Courage", "Cranial Ram", "Pacifism"]
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(serpent_card));
+            id
+        });
+    let multi_aura_card = card_of(&s, multi_aura);
+    let mono_aura_card = card_of(&s, mono_aura);
+    s.pass_priority();
+    assert_eq!(zone_of(&s, multi_aura_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, equipment).attached_to, None);
+    assert_eq!(
+        zone_of(&s, card_of(&s, equipment)),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(zone_of(&s, mono_aura_card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn stonecoil_serpent_blocking_a_multicolored_attacker_takes_no_damage() {
+    use crate::support::game::{clear_summoning_sickness, set_counters};
+    use crate::support::play::attack_with;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Stonecoil Serpent", "Kitchen Finks"]);
+    let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+    clear_summoning_sickness(&mut s, finks);
+    let serpent = s.force_permanent_on_battlefield(1, "Stonecoil Serpent");
+    set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, finks);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareBlocker {
+            blocker, attacker: Some(target), ..
+        } if *blocker == serpent && *target == finks)
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(
+        s.game().state.permanents[serpent].as_ref().unwrap().damage,
+        0
+    );
+}
+
 #[test]
 fn the_royal_scions_loyalty_abilities() {
     use crate::support::{

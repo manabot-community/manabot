@@ -5526,8 +5526,15 @@ pub enum Effect {
         greatest: Option<GreatestProperty>,
         /// CR 101.4: each chooser makes a separate choice for each listed type.
         /// The same object may satisfy multiple choices.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        card_types: Vec<CardType>,
+        #[serde(default, skip_serializing_if = "<[CardType]>::is_empty")]
+        card_types: Box<[CardType]>,
+        /// CR 101.4, 205.3i: the same, for each listed subtype (Sundering
+        /// Titan's basic land types). The same object may satisfy several.
+        #[author(default)]
+        /// Boxed cold field: keeps `Effect` under its size ceiling.
+        #[allow(clippy::box_collection)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        subtypes: Option<Box<Vec<String>>>,
         effects: Vec<Effect>,
     },
     /// Name a card, then search the target player's graveyard, hand and
@@ -9227,7 +9234,8 @@ impl Effect {
             max: Some(count),
             max_total_power: None,
             greatest: None,
-            card_types: Vec::new(),
+            card_types: Box::default(),
+            subtypes: None,
             effects,
         }
     }
@@ -10693,7 +10701,8 @@ mod tests {
                 max: None,
                 max_total_power: None,
                 greatest: None,
-                card_types: Vec::new(),
+                card_types: Box::default(),
+                subtypes: None,
                 effects: vec![],
             },
             Effect::EachPlayerChooses {
@@ -10707,7 +10716,8 @@ mod tests {
                 max: Some(x()),
                 max_total_power: None,
                 greatest: None,
-                card_types: Vec::new(),
+                card_types: Box::default(),
+                subtypes: None,
                 effects: vec![],
             },
             Effect::SelectObjects {
@@ -10872,7 +10882,8 @@ mod tests {
                 max: None,
                 max_total_power: None,
                 greatest: None,
-                card_types: Vec::new(),
+                card_types: Box::default(),
+                subtypes: None,
                 effects: vec![],
             },
         ] {

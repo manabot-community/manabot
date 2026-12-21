@@ -3728,6 +3728,8 @@ pub enum SourceQuality {
     OpponentsOf(PlayerId),
     /// Spells that are one or more colors (CR 702.16a).
     ColoredSpells,
+    /// "Protection from multicolored": a source of two or more colors (CR 105.2b).
+    Multicolored,
 }
 
 impl SourceQuality {
@@ -3735,6 +3737,7 @@ impl SourceQuality {
     pub const ALL: &'static [Self] = &[
         Self::Everything,
         Self::Monocolored,
+        Self::Multicolored,
         Self::Color(Color::White),
         Self::Color(Color::Blue),
         Self::Color(Color::Black),
@@ -3767,6 +3770,7 @@ impl SourceQuality {
             Self::OpponentsOf(_) => "your opponents",
             Self::Opponents => "your opponents",
             Self::Monocolored => "monocolored",
+            Self::Multicolored => "multicolored",
             Self::ColoredSpells => "colored spells",
             Self::NotColor(Color::White) => "nonwhite",
             Self::NotColor(Color::Blue) => "nonblue",
@@ -3842,6 +3846,7 @@ impl SourceQuality {
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
             Self::ColoredSpells => QualityLeaf::Variant("SourceQuality::ColoredSpells".into()),
             Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
+            Self::Multicolored => QualityLeaf::Variant("SourceQuality::Multicolored".into()),
             Self::NotColor(color) => QualityLeaf::Variant(format!("NotColor::{color:?}")),
             Self::ChosenPlayer => QualityLeaf::Variant("SourceQuality::ChosenPlayer".into()),
             Self::Player(_) => QualityLeaf::Variant("SourceQuality::Player".into()),
@@ -4353,6 +4358,18 @@ pub enum StaticAbility {
         scope: StaticScope,
         restriction: Box<BlockRestriction>,
     },
+    /// Toxic N (CR 702.164): combat damage this creature deals to a player
+    /// also gives that player N poison counters; a creature's total toxic
+    /// value sums every instance (CR 702.164b).
+    Toxic(u8),
+    /// "Players can't untap more than N [permanents matching `predicate`]
+    /// during their untap steps" (CR 502.3, 101.2), while `condition` holds.
+    UntapLimit {
+        predicate: CardPredicate,
+        max: u8,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4545,6 +4562,7 @@ impl StaticAbility {
             | Self::Splice { .. }
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
+            | Self::Toxic(_)
             | Self::Vanishing(_)
             | Self::Fading(_)
             | Self::Reconfigure
@@ -4588,6 +4606,7 @@ impl StaticAbility {
             | Self::TriggersAdditionalTime(_)
             | Self::UntapsDuringOtherUntapSteps
             | Self::MayNotUntap
+            | Self::UntapLimit { .. }
             | Self::MayExertAsAttacks { .. }
             | Self::SpellsHaveAssist { .. }
             | Self::CardsInHandHaveMiracle { .. }

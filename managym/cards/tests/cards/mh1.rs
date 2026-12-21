@@ -3255,3 +3255,10 @@ fn granted_convoke_hybrid_pips_mix_with_mana() {
         assert_eq!(spent.contributed(How::Tapped, Toward::Convoke).count(), 2);
     }
 }
+
+#[test]
+fn white_black_and_black_green_talismans_ping_only_for_colored_mana() {
+    use crate::support::cards::talisman_pings_only_for_colored_mana;
+    talisman_pings_only_for_colored_mana("Talisman of Hierarchy", ["W", "B"]);
+    talisman_pings_only_for_colored_mana("Talisman of Resilience", ["B", "G"]);
+}

@@ -361,6 +361,7 @@ coverage!(PERMANENT, PermanentData {
     loyalty_activated_this_turn => Term(TextTerm::LoyaltyActivatedThisTurn),
     further_loyalty_activations_this_turn => Term(TextTerm::FurtherLoyaltyActivations),
     granted_firebending => Term(TextTerm::GrantedFirebending),
+    toxic => Program,
     temp_subtypes => Term(TextTerm::EffectiveSubtypes),
     counters => Program,
     counters_put_this_turn => Term(TextTerm::CounterPutThisTurn),

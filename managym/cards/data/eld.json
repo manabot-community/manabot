@@ -1640,6 +1640,22 @@
     }
   },
   {
+    "key": "eld.stonecoil_serpent",
+    "scryfall_id": "b34bf7fd-9fe3-43e2-8cfe-7ce7cff08afe",
+    "name": "Stonecoil Serpent",
+    "mana_cost": "{X}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Snake"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["reach", "trample"],
+    "statics": [{"Protection": "Multicolored"}],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Reach, trample, protection from multicolored\nThis creature enters with X +1/+1 counters on it."
+  },
+  {
     "key": "eld.syr_alin_the_lions_claw",
     "scryfall_id": "4cddb2d2-d813-4b83-a592-380ba4edf54f",
     "name": "Syr Alin, the Lion's Claw",

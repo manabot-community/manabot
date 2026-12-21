@@ -2269,6 +2269,14 @@ impl PyPermanent {
         self.data.granted_firebending = value;
     }
     #[getter]
+    fn toxic(&self) -> u32 {
+        self.data.toxic
+    }
+    #[setter]
+    fn set_toxic(&mut self, value: u32) {
+        self.data.toxic = value;
+    }
+    #[getter]
     fn chosen(&self) -> Option<String> {
         self.data.chosen.as_ref().map(render_choice)
     }

@@ -321,7 +321,8 @@ fn each_player_chooses_over_no_players_does_nothing() {
             max: Some(1.into()),
             max_total_power: None,
             greatest: None,
-            card_types: Vec::new(),
+            card_types: Box::default(),
+            subtypes: None,
             effects: vec![Effect::gain_life(5)],
         }],
     );
@@ -364,7 +365,8 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
                 max: Some(2.into()),
                 max_total_power: None,
                 greatest: None,
-                card_types: Vec::new(),
+                card_types: Box::default(),
+                subtypes: None,
                 effects: vec![Effect::DiscardCards {
                     what: ObjectSelector::Selected,
                 }],

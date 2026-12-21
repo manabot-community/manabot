@@ -1415,6 +1415,13 @@ impl Game {
                     "as_enters_exile",
                     "Choose cards to exile as this enters, then finish selection.",
                 ),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::UntapLimit,
+                    ..
+                } => (
+                    "untap_limit",
+                    "Choose which permanents untap during your untap step, then finish selection.",
+                ),
                 Decision::SelectObjects { .. } => (
                     "select_cards",
                     "Choose from the eligible cards, then finish selection when offered.",
@@ -1521,6 +1528,9 @@ impl Game {
                 if let Some(card_type) = walk.card_type {
                     let kind = crate::agent::ability_description::card_type(card_type);
                     view.instruction = format!("Choose a permanent of type {kind}.");
+                }
+                if let Some(subtype) = &walk.subtype {
+                    view.instruction = format!("Choose a permanent of subtype {subtype}.");
                 }
                 // CR 101.4: choices from public zones are known to later choosers.
                 if *origin != crate::flow::decision::SelectionOrigin::Hand

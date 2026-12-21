@@ -2551,6 +2551,7 @@ impl Observation {
                     .count() as i32
             },
             granted_firebending: i32::from(characteristics.firebending),
+            toxic: characteristics.toxic_value() as u32,
             temp_subtypes: characteristics.added_subtypes.clone(),
             cant_be_blocked_this_turn,
             is_animated: characteristics.is_animated,

@@ -4456,3 +4456,50 @@ mod asmoranomardicadaistinaculdacar {
         s.assert_life(1, 20 + 6);
     }
 }
+
+#[test]
+fn the_underworld_cookbook_makes_food_by_discarding_and_returns_any_creature_card() {
+    use crate::support::game::{five_color_unfunded_setup, move_to_hand, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{activate, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["The Underworld Cookbook", "Gray Ogre"]);
+    let book = s.force_permanent_on_battlefield(0, "The Underworld Cookbook");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.allow_priority_floats();
+    activate(&mut s, book, 0);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+
+    let mut s = five_color_unfunded_setup(&["The Underworld Cookbook", "Gray Ogre"]);
+    let book = s.force_permanent_on_battlefield(0, "The Underworld Cookbook");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "4");
+    s.allow_priority_floats();
+    activate(&mut s, book, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+}
+
+#[test]
+fn thought_monitor_costs_one_less_per_artifact_and_draws_two() {
+    use crate::support::game::{five_color_unfunded_setup, move_to_hand};
+    use crate::support::play::{castable_with_pool, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Thought Monitor", "Voltaic Key"]);
+    s.allow_priority_floats();
+    let monitor = move_to_hand(&mut s, "Thought Monitor");
+    assert!(castable_with_pool(&mut s, "6U", monitor));
+    assert!(!castable_with_pool(&mut s, "5U", monitor));
+    s.force_permanent_on_battlefield(0, "Voltaic Key");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable_with_pool(&mut s, "5U", monitor));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::cast_card(&mut s, monitor);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
+}

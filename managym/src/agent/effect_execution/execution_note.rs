@@ -936,6 +936,7 @@ pub(super) fn lki_characteristics_description(lki: &PermanentLki) -> String {
         is_legendary,
         token,
         // Their own notes.
+        toxic: _,
         attacking: _,
         in_combat: _,
         tapped: _,

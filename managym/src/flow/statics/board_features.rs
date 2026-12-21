@@ -39,6 +39,7 @@ pub(in crate::flow) enum BoardFeature {
     IgnoreHexproof = 16384,
     SuppressWardTriggers = 32768,
     MayExertAsAttacks = 4096,
+    UntapLimit = 1 << 19,
 }
 
 impl BoardFeature {
@@ -49,6 +50,7 @@ impl BoardFeature {
             Self::Skip => board.arithmetic.skip_replacements,
             Self::Control => !board.control_changes.is_empty(),
             Self::MayNotUntap => board.static_kinds.may_not_untap,
+            Self::UntapLimit => board.static_kinds.untap_limit,
             Self::MayExertAsAttacks => board.static_kinds.may_exert_as_attacks,
             Self::SpellKeywordGrant => board.static_kinds.spell_keyword_grant,
             Self::AttackTax => board.static_kinds.attack_tax,
@@ -189,6 +191,7 @@ impl BoardFeatures {
             }
             StaticAbility::TriggeredGrant(grant) => self.include_trigger(&grant.ability),
             StaticAbility::MayNotUntap => self.mechanics |= BoardFeature::MayNotUntap as u32,
+            StaticAbility::UntapLimit { .. } => self.mechanics |= BoardFeature::UntapLimit as u32,
             StaticAbility::MayExertAsAttacks { .. } => {
                 self.mechanics |= BoardFeature::MayExertAsAttacks as u32
             }
@@ -354,6 +357,7 @@ fn board_feature_masks_are_disjoint() {
         BoardFeature::Restriction as u32,
         BoardFeature::GlobalColors as u32,
         BoardFeature::MayNotUntap as u32,
+        BoardFeature::UntapLimit as u32,
         BoardFeature::SpellKeywordGrant as u32,
         BoardFeature::SearchControl as u32,
         BoardFeature::IgnoreHexproof as u32,

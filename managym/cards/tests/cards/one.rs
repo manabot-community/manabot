@@ -1,5 +1,8 @@
 //! Phyrexia: All Will Be One.
 
+use crate::support::game::Scenario;
+use managym::state::game_object::PermanentId;
+
 #[test]
 fn foundations_5e_offer_immortality() {
     use managym::state::card::Keyword;
@@ -1325,6 +1328,282 @@ fn archfiend_of_the_dross_oil_checks_wait_for_the_upkeep_ability_and_use_lki() {
         resolve_everything(&mut s);
         assert_eq!(s.game().is_game_over(), loses, "oil {oil}");
     }
+}
+
+/// Toxic 1 (CR 702.164c, CR 120.3g): combat damage Skrelv deals to a player
+/// also gives that player a poison counter; damage to a creature, or an
+/// attack that is blocked, gives none. Skrelv cannot block (CR 509.1b).
+#[test]
+fn skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::has_action,
+        play::{attack_with, choose, settle},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+
+    for blocked in [false, true] {
+        let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+        let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+        clear_summoning_sickness(&mut s, skrelv);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, skrelv);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        if blocked {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == ogre),
+            );
+        }
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        assert_eq!(
+            s.game().state.players[1].counters.get(CounterKind::Poison),
+            if blocked { 0 } else { 1 },
+            "blocked {blocked}"
+        );
+        s.assert_life(1, if blocked { 20 } else { 19 });
+        assert_eq!(
+            s.game().state.players[0].counters.get(CounterKind::Poison),
+            0
+        );
+    }
+
+    // Skrelv cannot block.
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+    let skrelv = s.force_permanent_on_battlefield(1, "Skrelv, Defector Mite");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    assert!(!has_action(&s, |a| {
+        matches!(a, Action::DeclareBlocker { blocker, attacker: Some(_), .. } if *blocker == skrelv)
+    }));
+}
+
+/// Oracle ruling (2023-02-04): a replacement that modifies the damage does not
+/// change the poison counters toxic gives (CR 702.164c). Twinflame Tyrant
+/// doubles Skrelv's 1 combat damage, but toxic 1 still gives exactly one.
+#[test]
+fn skrelv_defector_mite_toxic_ignores_doubled_combat_damage() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Twinflame Tyrant"]);
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, skrelv);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        1
+    );
+}
+
+fn grant_toxic(s: &mut Scenario, skrelv: PermanentId, target: PermanentId, color: &str) {
+    use crate::support::play::{activate, choose_entry_value, pay_rest, settle};
+    use managym::state::game_object::Target;
+    activate(s, skrelv, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(s);
+    s.pass_priority();
+    s.pass_priority();
+    choose_entry_value(s, color);
+    settle(s);
+}
+
+/// Skrelv's ability grants toxic 1 to another creature you control each time
+/// it resolves (CR 702.164b: toxic instances stack), and the chosen color
+/// stops creatures of that color from blocking it (CR 509.1b).
+#[test]
+fn skrelv_defector_mite_ability_stacks_toxic_and_restricts_blockers_by_chosen_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::has_action,
+        play::attack_with,
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::permanent::CounterKind};
+
+    for (color, ogre_can_block) in [("Red", false), ("White", true)] {
+        let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+        let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+        clear_summoning_sickness(&mut s, skrelv);
+        let ally = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ally);
+        let blocker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        for _ in 0..2 {
+            grant_toxic(&mut s, skrelv, ally, color);
+            // Stand in for an untap effect (Voltaic Key) so Skrelv can activate again.
+            s.game_mut().state.permanents[skrelv]
+                .as_mut()
+                .unwrap()
+                .tapped = false;
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ally);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        assert_eq!(
+            has_action(&s, |a| matches!(
+                a,
+                Action::DeclareBlocker { blocker: b, attacker: Some(_), .. } if *b == blocker
+            )),
+            ogre_can_block,
+            "{color}"
+        );
+        if !ogre_can_block {
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            assert_eq!(
+                s.game().state.players[1].counters.get(CounterKind::Poison),
+                2
+            );
+            s.assert_life(1, 18);
+        }
+    }
+}
+
+/// Skrelv's ability gives hexproof from the chosen color (CR 702.11d): an
+/// opponent's spell of that color cannot target the creature, a spell of
+/// another color still can.
+#[test]
+fn skrelv_defector_mite_grants_hexproof_only_from_the_chosen_color() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::offered_targets,
+        play::cast,
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    for (spell, mana, targetable) in [
+        ("Lightning Bolt", "R", false),
+        ("Swords to Plowshares", "W", true),
+    ] {
+        let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre", spell]);
+        s.advance_to_active_step(1, StepKind::Main);
+        let skrelv = s.force_permanent_on_battlefield(1, "Skrelv, Defector Mite");
+        clear_summoning_sickness(&mut s, skrelv);
+        let ally = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        grant_toxic(&mut s, skrelv, ally, "Red");
+        s.pass_priority();
+        s.set_player_mana_pool(0, mana);
+        cast(&mut s, spell);
+        assert_eq!(
+            offered_targets(&s).contains(&Target::Permanent(ally)),
+            targetable,
+            "{spell}"
+        );
+    }
+}
+
+/// Skrelv's ability targets "another creature you control": Skrelv itself is
+/// never offered.
+#[test]
+fn skrelv_defector_mite_ability_cannot_target_itself() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::offered_targets,
+        play::activate,
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, skrelv, 0);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(ogre)));
+    assert!(!targets.contains(&Target::Permanent(skrelv)));
+}
+
+/// Toxic is an extra result of combat damage, not a replacement: a lifelinking
+/// creature given toxic by Skrelv still gains life from the same damage.
+#[test]
+fn skrelv_defector_mite_toxic_leaves_lifelink_life_gain_intact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Vampire Nighthawk"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    let hawk = s.force_permanent_on_battlefield(0, "Vampire Nighthawk");
+    clear_summoning_sickness(&mut s, hawk);
+    grant_toxic(&mut s, skrelv, hawk, "Red");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, hawk);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        1
+    );
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}
+
+/// CR 702.164c, 120.3g: toxic reads combat damage only. Fanatical Firebrand,
+/// given toxic 1 by Skrelv, sacrifices itself to deal 1 noncombat damage: the
+/// departed source still has toxic 1 in last-known information, yet gives 0
+/// poison counters.
+#[test]
+fn skrelv_defector_mite_noncombat_damage_gives_no_poison() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Skrelv, Defector Mite", "Fanatical Firebrand"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    let firebrand = s.force_permanent_on_battlefield(0, "Fanatical Firebrand");
+    clear_summoning_sickness(&mut s, firebrand);
+    let firebrand_obj = s.game().permanent_object(firebrand).unwrap();
+    grant_toxic(&mut s, skrelv, firebrand, "Red");
+
+    activate(&mut s, firebrand, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    assert_eq!(
+        s.game().state.players[1].counters.get(CounterKind::Poison),
+        0
+    );
+    let lki = s
+        .game()
+        .object_lki(firebrand_obj)
+        .expect("departed Firebrand");
+    assert_eq!(lki.battlefield.toxic, 1);
+}
+
+/// {W/P} is paid with 2 life when no white mana is available (CR 107.4f).
+#[test]
+fn skrelv_defector_mite_ability_can_be_paid_with_two_life() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        play::activate,
+    };
+
+    let mut s = five_color_unfunded_setup(&["Skrelv, Defector Mite", "Gray Ogre"]);
+    let skrelv = s.force_permanent_on_battlefield(0, "Skrelv, Defector Mite");
+    clear_summoning_sickness(&mut s, skrelv);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, skrelv, 0);
+    s.choose_target_named("Gray Ogre");
+    s.step_action(0);
+    s.assert_life(0, 18);
 }
 
 #[test]

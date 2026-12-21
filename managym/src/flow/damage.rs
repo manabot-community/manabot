@@ -71,6 +71,18 @@ impl Game {
                 }
                 _ => None,
             };
+            // CR 120.3g / 702.164c: combat damage to a player also gives
+            // poison counters equal to the source's total toxic value.
+            if combat && matches!(target, ProposedDamageTarget::Player(_)) {
+                let toxic = self.source_toxic_value(source);
+                if toxic > 0 {
+                    if let Some(placement) = self.source_controller(source).and_then(|by| {
+                        ProposedEvent::damage_counters(target, CounterKind::Poison, toxic, by, true)
+                    }) {
+                        counters.push(placement);
+                    }
+                }
+            }
             if let Some(kind) = placed {
                 // CR 120.3: the source's controller places them.
                 if let Some(placement) = self
@@ -406,6 +418,17 @@ impl Game {
                 continue;
             }
             self.state.clear_damage(permanent_id);
+        }
+    }
+
+    /// Effective total toxic value (CR 702.164b), falling back to LKI if the
+    /// source left the battlefield.
+    fn source_toxic_value(&self, source: ObjectId) -> i32 {
+        match self.lookup_current_permanent(source) {
+            Ok(id) => self.with_layer_view(id, |v| v.toxic_value()),
+            Err(_) => self
+                .object_lki(source)
+                .map_or(0, |lki| i32::from(lki.battlefield.toxic)),
         }
     }
 

@@ -177,6 +177,8 @@ pub enum CounterKind {
     Mining,
     /// CR 122.1: a player counter; cards count it (Katara, Waterbending Master).
     Experience,
+    /// No rules meaning of its own; Twitching Doll counts it.
+    Nest,
 }
 
 impl CounterKind {
@@ -260,6 +262,7 @@ impl CounterKind {
             CounterKind::Burden => "burden",
             CounterKind::Mining => "mining",
             CounterKind::Experience => "experience",
+            CounterKind::Nest => "nest",
         }
     }
 
@@ -298,7 +301,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 77] = [
+    pub const ALL: [CounterKind; 78] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -376,6 +379,7 @@ impl CounterKind {
         CounterKind::Burden,
         CounterKind::Mining,
         CounterKind::Experience,
+        CounterKind::Nest,
     ];
 }
 

@@ -1652,7 +1652,8 @@ fn effect_witnesses() -> Vec<Effect> {
             max: Some(1.into()),
             max_total_power: Some(4),
             greatest: None,
-            card_types: Vec::new(),
+            card_types: Box::default(),
+            subtypes: None,
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,
                 what: ObjectSelector::Unselected,
@@ -2862,6 +2863,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Zhao, the Moon Slayer",
             "tla",
             "zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers",
+        ),
+        StaticAbility::Toxic(_) => witnessed(
+            "StaticAbility::Toxic",
+            Seen::Via("the permanent's ability text and the damaged player's poison counters"),
+            "Skrelv, Defector Mite",
+            "one",
+            "skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player",
+        ),
+        StaticAbility::UntapLimit { .. } => witnessed(
+            "StaticAbility::UntapLimit",
+            Seen::Actions("the active player picks which tapped land untaps as their untap step begins"),
+            "Winter Orb",
+            "lea",
+            "winter_orb_untaps_one_chosen_land_and_everything_else",
         ),
         StaticAbility::TriggeredGrant(_) => witnessed(
             "StaticAbility::TriggeredGrant",

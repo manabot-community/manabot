@@ -1351,3 +1351,31 @@ fn gamble_search_is_mandatory_and_private_and_an_empty_library_finds_nothing() {
 fn pass_until_search(s: &mut crate::support::game::Scenario) {
     crate::support::play::pass_until(s, managym::agent::action::ActionSpaceKind::LookAndSelect);
 }
+
+/// Voltaic Key untaps any artifact, itself included; its cost is separate.
+#[test]
+fn voltaic_key_untaps_any_artifact_including_itself() {
+    use crate::support::inspect::tapped;
+    use crate::support::play::{activate, settle, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Voltaic Key", "Sol Ring", "Gray Ogre"]);
+    let key = s.force_permanent_on_battlefield(0, "Voltaic Key");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+    activate(&mut s, key, 0);
+    assert!(s.choose_target(Target::Permanent(key)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(
+        !tapped(&s, key),
+        "it untapped itself, tapped as a cost first"
+    );
+
+    activate(&mut s, key, 0);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, key), "the tap cost stays paid");
+    assert!(!tapped(&s, ring));
+}

@@ -208,6 +208,8 @@ export interface PermanentState {
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */
   granted_firebending?: number;
+  /** Total toxic value; omitted at zero. */
+  toxic?: number;
   text_box?: string;
   id: number;
   name: string | null;

@@ -338,6 +338,29 @@ fn securitron_squadron_must_enter_but_can_leave_before_squad_resolves() {
     }
 }
 
+#[test]
+fn synth_eradicator_pays_three_energy_to_deal_three_damage() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::play::{activate, settle, settle_targeting_opponent};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Synth Eradicator"]);
+    let synth = s.force_permanent_on_battlefield(0, "Synth Eradicator");
+    clear_summoning_sickness(&mut s, synth);
+    let life = s.game().state.players[1].life;
+    assert!(s.game().state.players[0].counters.get(CounterKind::Energy) == 0);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Energy, 3);
+    activate(&mut s, synth, 0);
+    settle_targeting_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[1].life, life - 3);
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Energy),
+        0
+    );
+}
+
 mod pre_war_formalwear {
     use crate::support::{
         game::{five_color_setup, plant_in_graveyard},
@@ -394,4 +417,59 @@ mod pre_war_formalwear {
         assert!(permanent(&s, gear).attached_to.is_none());
         assert_eq!(observed(&s, ogre).power, 2);
     }
+}
+
+/// A land exiled with Synth Eradicator's attack trigger is played under the
+/// normal timing rules: not during combat, only in a main phase with an empty
+/// stack.
+#[test]
+fn synth_eradicator_land_played_from_exile_follows_normal_timing() {
+    use crate::support::game::{clear_summoning_sickness, pin_top};
+    use crate::support::inspect::{can_play_land, now, zone_of};
+    use crate::support::play::{attack_with, choose_mode};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = five_color_setup(&["Synth Eradicator", "Mountain"]);
+    let synth = s.force_permanent_on_battlefield(0, "Synth Eradicator");
+    clear_summoning_sickness(&mut s, synth);
+    let top = pin_top(&mut s, &["Mountain"])[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, synth);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    assert!(!can_play_land(&s, now(&s, top)), "not during combat");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(can_play_land(&s, now(&s, top)), "in a main phase");
+}
+
+/// Choosing the first mode of the attack trigger gets {E}{E} and leaves the
+/// exiled card unplayable.
+#[test]
+fn synth_eradicator_attack_trigger_energy_branch_gets_two_energy_and_no_play() {
+    use crate::support::game::{clear_summoning_sickness, pin_top};
+    use crate::support::inspect::{can_play_land, now, zone_of};
+    use crate::support::play::{attack_with, choose_mode};
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::permanent::CounterKind,
+        state::zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Synth Eradicator", "Mountain"]);
+    let synth = s.force_permanent_on_battlefield(0, "Synth Eradicator");
+    clear_summoning_sickness(&mut s, synth);
+    let top = pin_top(&mut s, &["Mountain"])[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, synth);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game().state.players[0].counters.get(CounterKind::Energy),
+        2
+    );
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert!(!can_play_land(&s, now(&s, top)), "no permission to play it");
 }
