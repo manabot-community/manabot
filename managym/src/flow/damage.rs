@@ -421,9 +421,8 @@ impl Game {
         }
     }
 
-    /// Damage-source keywords include until-EOT grants while the source is
-    /// on the battlefield (Enter the Avatar State's lifelink), and static
-    /// grants to a resolving spell (Lo and Li's Lesson spells).
+    /// Effective total toxic value (CR 702.164b), falling back to LKI if the
+    /// source left the battlefield.
     fn source_toxic_value(&self, source: ObjectId) -> i32 {
         match self.lookup_current_permanent(source) {
             Ok(id) => self.with_layer_view(id, |v| v.toxic_value()),
@@ -433,6 +432,9 @@ impl Game {
         }
     }
 
+    /// Damage-source keywords include until-EOT grants while the source is
+    /// on the battlefield (Enter the Avatar State's lifelink), and static
+    /// grants to a resolving spell (Lo and Li's Lesson spells).
     fn source_keywords(&self, source: ObjectId) -> Keywords {
         if let Ok(permanent_id) = self.lookup_current_permanent(source) {
             return self.with_layer_view(permanent_id, |v| v.keywords);
