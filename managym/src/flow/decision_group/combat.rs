@@ -612,11 +612,9 @@ impl Game {
             // The declaration waits on its attack tax (CR 508.1h): the
             // creatures are declared and the payment is the next decision.
             DeclarationKind::Attackers
-                if position
-                    .state
-                    .combat
-                    .as_ref()
-                    .is_some_and(|combat| combat.attack_tax_charged || !combat.enlist_asked.is_empty()) =>
+                if position.state.combat.as_ref().is_some_and(|combat| {
+                    combat.attack_tax_charged || !combat.enlist_asked.is_empty()
+                }) =>
             {
                 DecisionOutcome::DeclareAttackers {
                     attackers: position.declared_attackers(),

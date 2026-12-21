@@ -719,8 +719,7 @@ impl Game {
                     op: crate::state::ability::ArithmeticOp::Max,
                     left: Box::new(crate::state::ability::EffectValue::Fixed(0)),
                     right: Box::new(
-                        ObjectSelector::Triggering
-                            .property(ObjectProperty::Power, Aggregate::Sum),
+                        ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
                     ),
                 },
                 toughness: crate::state::ability::EffectValue::Fixed(0),

@@ -2677,12 +2677,31 @@ impl Game {
         // CR 702.154a: an enlisted creature is untapped, not attacking, and
         // able to pay a {T} cost.
         let enlisting = matches!(effect.as_ref(), Effect::Enlist);
+        // CR 508.1g–h: enlist is paid before attack costs, so tapping the
+        // enlisted creature must leave the declared attack tax payable.
+        let owed = if enlisting {
+            self.declared_attack_tax()
+        } else {
+            None
+        };
         candidates.retain(|&host| {
             (!enlisting
                 || (self.permanent_can_tap(host)
                     && self.state.permanents[host]
                         .as_ref()
-                        .is_some_and(|permanent| !permanent.attacking)))
+                        .is_some_and(|permanent| !permanent.attacking)
+                    && owed.as_ref().is_none_or(|owed| {
+                        let permissions = crate::flow::payment::CostPermissionContext::from_help(
+                            Default::default(),
+                        )
+                        .with_reserved_tap(Some(host));
+                        self.payable_with_help(
+                            *player,
+                            &self.pooled_mana(*player),
+                            owed,
+                            permissions,
+                        )
+                    })))
                 && !excluded.contains(&host)
                 && (!sacrificing || self.can_be_sacrificed(host))
                 && attachments.as_ref().is_none_or(|ids| {
