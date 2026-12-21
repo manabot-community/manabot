@@ -1938,10 +1938,10 @@ impl<'a> ProspectiveEntry<'a> {
     }
 
     fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
-        if predicate.is_default() {
-            return self.permanent().is_some();
-        }
         if predicate.only_card_types() {
+            if predicate.card_type.is_none() && predicate.card_types_any.is_empty() {
+                return self.permanent().is_some();
+            }
             if let Some(types) = self
                 .permanent()
                 .and_then(|p| p.unmodified_types(self.game, EntryMoment::Replacement))

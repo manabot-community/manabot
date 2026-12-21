@@ -5221,3 +5221,72 @@ fn power_at_most_source_tracks_live_candidate_power_and_source_lki() {
         [true, false]
     );
 }
+
+#[test]
+fn casualty_x_menu_matches_scan_at_power_and_announcement_limits() {
+    use crate::flow::{game::CastChoices, play::XAnnouncements};
+    use crate::state::{
+        card::{AdditionalCost, SacrificeCost},
+        permanent::CounterKind,
+    };
+
+    let (mut game, bolt, ..) = fixture();
+    let spell = game.move_object(bolt, ZoneType::Hand);
+    let player = game.state[spell].owner;
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let sacrifice = SacrificeCost {
+        count: 1,
+        predicate: CardPredicate::creature(),
+        another: false,
+        attached_to_source: false,
+    };
+    let casualty = AdditionalCost::Casualty {
+        cost: PaymentCost::SacrificePowerX(sacrifice.clone()),
+        exceptions: vec![],
+    };
+    let mut cast = CastChoices::default();
+    cast.announced_costs.record_additional(0, &casualty, 1);
+    game.state[spell].additional_costs = vec![casualty];
+    let check = |game: &Game, expected: Vec<u8>| {
+        let values = |request| {
+            game.legal_x_values(player, spell, &cast, request)
+                .collect::<Vec<_>>()
+        };
+        let menu = values(XAnnouncements::Menu);
+        assert_eq!(menu, values(XAnnouncements::Scan(0..=u8::MAX)));
+        assert_eq!(menu, expected);
+    };
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::MinusOneMinusOne, 3);
+    check(&game, vec![]);
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::MinusOneMinusOne, -3);
+    let mut power = 2;
+    for (min, next) in [(3, 2), (0, 2), (0, 4), (1, 24), (0, 255)] {
+        game.state[spell].x_min = min;
+        game.state.permanents[ogre]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::PlusOnePlusOne, next - power);
+        power = next;
+        check(&game, (min..=power as u8).collect());
+    }
+
+    // The only creature big enough for high X must pay the other sacrifice.
+    game.scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let mut large = sacrifice;
+    large.predicate.min_power = Some(5);
+    game.state[spell]
+        .additional_costs
+        .push(AdditionalCost::Pay(PaymentCost::Sacrifice(large)));
+    check(&game, vec![0, 1, 2]);
+}
