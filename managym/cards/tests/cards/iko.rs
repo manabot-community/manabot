@@ -2800,3 +2800,37 @@ fn kogla_the_titan_ape_abilities_need_their_targets_on_resolution() {
     settle(&mut s);
     assert!(!keywords(&s, kogla).has(Keyword::Indestructible));
 }
+
+/// Kogla's attack trigger destroys an opponent's artifact or enchantment; its activated
+/// ability returns a Human you control to hand and grants indestructible until end of turn.
+#[test]
+fn kogla_the_titan_ape_attack_destroys_and_bounce_grants_indestructible() {
+    use crate::support::{
+        inspect::keywords,
+        play::{attack_with, settle},
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+    const KOGLA: &str = "Kogla, the Titan Ape";
+
+    let mut s = five_color_setup(&[KOGLA, "Sol Ring"]);
+    let kogla = s.force_permanent_on_battlefield(0, KOGLA);
+    clear_summoning_sickness(&mut s, kogla);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kogla);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+
+    let mut s = five_color_setup(&[KOGLA, "Basim Ibn Ishaq"]);
+    let kogla = s.force_permanent_on_battlefield(0, KOGLA);
+    let human = s.force_permanent_on_battlefield(0, "Basim Ibn Ishaq");
+    let human_card = card_of(&s, human);
+    activate(&mut s, kogla, 0);
+    assert!(s.choose_target(Target::Permanent(human)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, human_card), Some(ZoneType::Hand));
+    assert!(keywords(&s, kogla).has(Keyword::Indestructible));
+}
