@@ -617,6 +617,31 @@ fn necropotence_skips_the_controllers_draw_step() {
     assert_eq!(draw_gain(true), 0);
 }
 
+/// Ruling 2017-11-17: the delayed trigger still returns the exiled card when
+/// Necropotence leaves the battlefield before the end step.
+#[test]
+fn necropotence_delayed_trigger_survives_necropotence_leaving() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::activate_named,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Necropotence", "Gray Ogre", "Disenchant"]);
+    let necro = s.force_permanent_on_battlefield(0, "Necropotence");
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    activate_named(&mut s, "Necropotence", 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(necro)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[necro].is_none());
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+}
+
 /// CR 406.3, 400.2 hidden information: the opponent never sees the identity
 /// of a card exiled face down by Necropotence.
 #[test]
