@@ -737,6 +737,62 @@ mod nomads_en_kor {
         );
     }
 
+    /// CR 614.5/616.1: Gratuitous Violence doubles the blocker's 3 combat
+    /// damage and the shield moves 1. Doubler first: 5 stays + 1 moved (the
+    /// doubler is not applied again to the moved portion). Shield first: the
+    /// doubler applies to both portions, 4 + 2.
+    #[test]
+    fn a_damage_doubler_applies_once_to_each_portion_in_either_order() {
+        use crate::support::play::fork_stepping;
+        let mut s = five_color_setup(&[
+            "Nomads en-Kor",
+            "Wall of Tears",
+            "Hill Giant",
+            "Gratuitous Violence",
+        ]);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let wall = permanent_named(&s, "Wall of Tears");
+        crate::support::game::clear_summoning_sickness(&mut s, nomads);
+        activate(&mut s, nomads, 0);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_permanent_on_battlefield(1, "Gratuitous Violence");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with(&mut s, nomads);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::DeclareBlocker {
+                    attacker: Some(_),
+                    ..
+                }
+            )
+        });
+        while !matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(managym::flow::decision::Decision::OrderReplacement { .. })
+        ) {
+            s.advance_default_action();
+        }
+        let mut walls = Vec::new();
+        for pick in 0..2 {
+            let mut branch = fork_stepping(&s, pick);
+            branch.advance_to_step(StepKind::EndOfCombat);
+            walls.push(permanent(&branch, wall).damage);
+        }
+        walls.sort();
+        assert_eq!(walls, [1, 2]);
+    }
+
     /// CR 615.12: redirection is not prevention, so Stomp's "damage can't be
     /// prevented" does not stop the shield: 1 of 2 lands on the Wall.
     #[test]
