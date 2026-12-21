@@ -1802,10 +1802,12 @@ impl Game {
         rebinding: &Rebinding<'_>,
     ) {
         match completion {
+            FrameCompletion::Pass(parent) => {
+                self.rebind_frame_selection(std::sync::Arc::make_mut(parent), rebinding)
+            }
             FrameCompletion::Frame(parent)
             | FrameCompletion::Manifested(parent)
             | FrameCompletion::Selection(parent)
-            | FrameCompletion::Pass(parent)
             | FrameCompletion::ResolutionPayment(parent)
             | FrameCompletion::Connive { frame: parent, .. }
             | FrameCompletion::Event { frame: parent, .. } => {

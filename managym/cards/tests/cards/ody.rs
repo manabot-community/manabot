@@ -1049,24 +1049,42 @@ mod tainted_pact_tests {
         assert!(!s.game().is_game_over());
     }
 
-    /// A fork taken between exiles replays the rest of the process exactly:
-    /// the remembered names ride in the frame, so the fork still stops on a
-    /// duplicate and the original still takes a fresh card.
     #[test]
     fn a_fork_between_exiles_keeps_the_exiled_names() {
+        use managym::agent::observation::Observation;
+
         let (mut s, hand) = start(
             five_color_setup(&[PACT]),
-            &["Forest", "Island", "Forest", "Mountain"],
+            &["Forest", "Island", "Swamp", "Forest", "Mountain"],
         );
         answer(&mut s, false);
-        let hash = s.game().state.deterministic_hash();
-        let fork = s.game().clone();
-        assert_eq!(fork.state.deterministic_hash(), hash);
         answer(&mut s, false);
-        assert!(!prompted(&s));
-        assert_eq!(names(&s, ZoneType::Exile), ["Forest", "Island", "Forest"]);
-        assert_eq!(zone_len(&s, ZoneType::Hand), hand);
-        assert_eq!(fork.state.deterministic_hash(), hash);
+        let snapshot = s.snapshot();
+        let mut take = s.clone();
+        let views = |s: &Scenario| {
+            [PlayerId(0), PlayerId(1)].map(|player| Observation::for_player(s.game(), player))
+        };
+        let before = views(&s);
+        answer(&mut take, true);
+        assert!(!prompted(&take));
+        assert_eq!(names(&take, ZoneType::Exile), ["Forest", "Island"]);
+        assert_eq!(zone_len(&take, ZoneType::Hand), hand + 1);
+        assert!(names(&take, ZoneType::Hand).contains(&"Swamp".to_string()));
+
+        let decline = |s: &mut Scenario| {
+            assert_eq!(s.snapshot().state_digest(), snapshot.state_digest());
+            assert_eq!(views(s), before);
+            answer(s, false);
+            assert!(!prompted(s));
+            assert_eq!(
+                names(s, ZoneType::Exile),
+                ["Forest", "Island", "Swamp", "Forest"]
+            );
+            assert_eq!(zone_len(s, ZoneType::Hand), hand);
+        };
+        decline(&mut s);
+        s.restore(&snapshot);
+        decline(&mut s);
     }
 
     /// CR 709.4a: both halves of a split card are its names, and the whole

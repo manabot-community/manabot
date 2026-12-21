@@ -238,7 +238,8 @@ pub enum FrameCompletion {
     Selection(Box<EffectFrame>),
     /// One pass of a repeated process (`Effect::RepeatWhile`) returns to
     /// its caller.
-    Pass(Box<EffectFrame>),
+    /// Forks share the suspended prefix until a branch resumes or rebinds it.
+    Pass(Arc<EffectFrame>),
     /// Publish the resolution payment after its sacrifice batch and any followups.
     ResolutionPayment(Box<EffectFrame>),
     /// Announce a completed rules operation before resuming its caller.
@@ -271,9 +272,9 @@ impl FrameCompletion {
             Self::Frame(parent)
             | Self::Manifested(parent)
             | Self::Selection(parent)
-            | Self::Pass(parent)
             | Self::Connive { frame: parent, .. }
             | Self::Event { frame: parent, .. } => parent.completion.root(),
+            Self::Pass(parent) => parent.completion.root(),
             root => root,
         }
     }
@@ -286,9 +287,9 @@ impl FrameCompletion {
             Self::Frame(parent)
             | Self::Manifested(parent)
             | Self::Selection(parent)
-            | Self::Pass(parent)
             | Self::Connive { frame: parent, .. }
             | Self::Event { frame: parent, .. } => parent.completion.resolving_ability(),
+            Self::Pass(parent) => parent.completion.resolving_ability(),
             _ => None,
         }
     }
@@ -828,7 +829,7 @@ impl EffectFrame {
     pub(crate) fn repeat_pass(&mut self, effects: Vec<Effect>) {
         let child = self.child_scope(effects);
         let parent = std::mem::replace(self, child);
-        self.completion = FrameCompletion::Pass(Box::new(parent));
+        self.completion = FrameCompletion::Pass(Arc::new(parent));
     }
 
     pub(crate) fn choose_value_scope(&mut self, effects: Vec<Effect>) {
@@ -2191,10 +2192,10 @@ impl SuspendedResolution {
                 FrameCompletion::Frame(parent)
                 | FrameCompletion::Manifested(parent)
                 | FrameCompletion::Selection(parent)
-                | FrameCompletion::Pass(parent)
                 | FrameCompletion::ResolutionPayment(parent)
                 | FrameCompletion::Connive { frame: parent, .. }
                 | FrameCompletion::Event { frame: parent, .. } => frame_chain(parent, out),
+                FrameCompletion::Pass(parent) => frame_chain(parent, out),
                 FrameCompletion::Decision(caller)
                 | FrameCompletion::DiscardDuringResolution(caller) => {
                     frame_chain(&caller.frame, out);
@@ -2258,10 +2259,10 @@ impl SuspendedResolution {
                 FrameCompletion::Frame(parent)
                 | FrameCompletion::Manifested(parent)
                 | FrameCompletion::Selection(parent)
-                | FrameCompletion::Pass(parent)
                 | FrameCompletion::ResolutionPayment(parent)
                 | FrameCompletion::Connive { frame: parent, .. }
                 | FrameCompletion::Event { frame: parent, .. } => walk_frame(parent, visit),
+                FrameCompletion::Pass(parent) => walk_frame(parent, visit),
                 FrameCompletion::Decision(caller)
                 | FrameCompletion::DiscardDuringResolution(caller) => {
                     walk_frame(&caller.frame, visit);
@@ -3045,7 +3046,22 @@ impl Game {
                         frame = *parent;
                         continue;
                     }
-                    FrameCompletion::Frame(parent) | FrameCompletion::Pass(parent) => {
+                    FrameCompletion::Pass(parent) => {
+                        // An exhausted pass returning to another pass only needs
+                        // its continuation. Keep the event boundary on each return
+                        // without copying remembered objects held by a sibling.
+                        if parent.queue.is_empty()
+                            && parent.batch.is_none()
+                            && parent.iteration.is_none()
+                            && matches!(parent.completion, FrameCompletion::Pass(_))
+                        {
+                            frame.completion = parent.completion.clone();
+                        } else {
+                            frame = Arc::unwrap_or_clone(parent);
+                        }
+                        continue;
+                    }
+                    FrameCompletion::Frame(parent) => {
                         frame = *parent;
                         continue;
                     }
