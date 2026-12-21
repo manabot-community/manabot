@@ -1110,6 +1110,102 @@ mod approach_of_the_second_sun {
         s.assert_life(0, 27);
     }
 
+    /// Cast Approach, counter it with a Counterspell the caster also holds:
+    /// the cast is recorded even though the spell never resolves.
+    fn cast_and_counter_approach(s: &mut crate::support::game::Scenario) {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::play::cast_card;
+        use managym::state::game_object::Target;
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(s, APPROACH);
+        spend_colorless(s);
+        let approach = crate::support::inspect::top_spell(s).object;
+        let counter = force_new_card_in_hand(s, 0, "Counterspell");
+        cast_card(s, counter);
+        assert!(s.choose_target(Target::StackSpell(approach)));
+        spend_colorless(s);
+        resolve_top(s);
+        assert!(s.game().winner_index().is_none());
+    }
+
+    /// The second Approach checks that the first was cast, not that it
+    /// resolved: a countered first cast still counts.
+    #[test]
+    fn a_countered_first_cast_still_counts() {
+        let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
+        cast_and_counter_approach(&mut s);
+        assert_eq!(
+            s.game().state.turn.casts.times_cast_named(PlayerId(0), APPROACH),
+            1
+        );
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    /// A countered second Approach never resolves, so it wins nothing.
+    #[test]
+    fn a_countered_second_cast_does_not_win() {
+        let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        cast_and_counter_approach(&mut s);
+        assert_eq!(
+            s.game().state.turn.casts.times_cast_named(PlayerId(0), APPROACH),
+            2
+        );
+        assert!(s.game().winner_index().is_none());
+    }
+
+    /// The first Approach may have been cast from anywhere, so a first cast
+    /// from the graveyard (recorded by name) makes a hand cast the winner.
+    #[test]
+    fn a_first_cast_from_anywhere_lets_the_hand_cast_win() {
+        let mut s = five_color_setup(&[APPROACH]);
+        std::sync::Arc::make_mut(&mut s.game_mut().state.turn.casts)
+            .record_name(PlayerId(0), APPROACH);
+        plant_in_graveyard(&mut s, 0, APPROACH);
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    /// A copy of a spell is not cast, so it adds nothing to the history.
+    #[test]
+    fn a_copy_is_not_cast_and_does_not_count() {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::play::cast_card;
+        use managym::state::ability::{CopyTargets, Effect, ObjectSelector, TargetSpec};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        let original = crate::support::inspect::top_spell(&s).object;
+        let copier = force_new_card_in_hand(&mut s, 0, "Counterspell");
+        s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
+            what: ObjectSelector::target(TargetSpec::spell()),
+            exceptions: vec![],
+            targets: CopyTargets::MayChooseNew,
+        }]
+        .into();
+        cast_card(&mut s, copier);
+        assert!(s.choose_target(Target::StackSpell(original)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_ne!(crate::support::inspect::top_spell(&s).object, original);
+        assert_eq!(
+            s.game().state.turn.casts.times_cast_named(PlayerId(0), APPROACH),
+            1,
+            "only the original was cast"
+        );
+    }
+
     /// A card in the graveyard that was never cast does not count either.
     #[test]
     fn an_uncast_copy_in_the_graveyard_does_not_count() {
