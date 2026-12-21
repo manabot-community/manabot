@@ -198,4 +198,22 @@ mod otharri {
         assert!(tapped(&s, otharri));
         assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
     }
+
+    /// Tapping the Rebel is a cost: it is already tapped while the ability waits on the stack,
+    /// so no response can remove the Rebel to stop the payment.
+    #[test]
+    fn taps_the_rebel_as_a_cost_before_the_ability_resolves() {
+        let mut s = five_color_setup(&["Otharri, Suns' Glory"]);
+        let card = plant_in_graveyard(&mut s, 0, "Otharri, Suns' Glory");
+        let rebel = s
+            .game_mut()
+            .create_token("token.rebel_2_2_r", PlayerId(0))
+            .unwrap();
+        s.set_player_mana_pool(0, "2WR");
+        activate_card(&mut s, card, 0);
+        choose_mode(&mut s, 1);
+        s.step_action(0);
+        assert!(tapped(&s, rebel));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+    }
 }

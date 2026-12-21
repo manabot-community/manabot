@@ -4577,3 +4577,28 @@ fn chatterfang_sacrifices_other_squirrels_for_plus_x_minus_x() {
     assert_eq!(s.game().characteristics(fang).pt(), (5, 1));
     assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
 }
+
+/// Chatterfang's Squirrels are plain 1/1s: they have none of the abilities the other tokens
+/// were created with, and the replacement applies to Treasure tokens as well.
+#[test]
+fn chatterfang_squirrels_copy_no_abilities_and_accompany_treasure_tokens() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&[CHATTERFANG, "Strike It Rich"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    cast(&mut s, "Strike It Rich");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
+    assert_eq!((treasures.len(), squirrels.len()), (1, 1));
+    let treasure = &s.game().state[card_of(&s, treasures[0])];
+    assert!(!treasure.mana_abilities.is_empty() || !treasure.activated_abilities.is_empty());
+    let squirrel = &s.game().state[card_of(&s, squirrels[0])];
+    assert!(squirrel.mana_abilities.is_empty());
+    assert!(squirrel.activated_abilities.is_empty());
+    assert!(squirrel.abilities.is_empty());
+    assert_eq!(s.game().characteristics(squirrels[0]).pt(), (1, 1));
+}

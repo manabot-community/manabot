@@ -2162,3 +2162,32 @@ fn glissa_sunslayer_combat_damage_draws_and_loses_one_life() {
         hand + 1
     );
 }
+
+/// Glissa's third mode removes up to three counters from the target permanent, taken from
+/// any kinds it carries.
+#[test]
+fn glissa_sunslayer_removes_three_counters_across_kinds() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::counters_of,
+        play::{attack_with, choose_mode, resolve_everything},
+    };
+    use managym::{
+        flow::turn::StepKind, state::game_object::Target, state::permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Glissa Sunslayer", "Gray Ogre"]);
+    let glissa = s.force_permanent_on_battlefield(0, "Glissa Sunslayer");
+    clear_summoning_sickness(&mut s, glissa);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Oil, 2);
+    set_counters(&mut s, ogre, CounterKind::Charge, 2);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, glissa);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    let left = counters_of(&s, ogre, CounterKind::Oil) + counters_of(&s, ogre, CounterKind::Charge);
+    assert_eq!(left, 1, "three of the four counters were removed");
+}

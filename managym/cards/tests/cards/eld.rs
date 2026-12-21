@@ -4394,3 +4394,113 @@ fn korvold_fae_cursed_king_triggers_on_every_sacrifice_but_forces_none() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
     assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 0);
 }
+
+const EMRY: &str = "Emry, Lurker of the Loch";
+
+/// Affinity reduces only the generic part of Emry's cost, after cost increases are added
+/// (CR 601.2f), and never changes the spell's mana value.
+#[test]
+fn emry_lurker_of_the_loch_cost_reduction_applies_after_increases_and_only_to_generic() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, castable_with_pool, choose_entry_value, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&[EMRY, "Colossus Hammer", "Disruptor Flute"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    }
+    let emry = force_new_card_in_hand(&mut s, 0, EMRY);
+    assert!(
+        castable_with_pool(&mut s, "U", emry),
+        "four artifacts leave only {{U}}"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "2", emry),
+        "colored mana is still required"
+    );
+
+    let flute = force_new_card_in_hand(&mut s, 0, "Disruptor Flute");
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, flute);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, EMRY);
+    // {2}{U} + {3} = {5}{U}; five artifacts then reduce the generic part to nothing.
+    assert!(castable_with_pool(&mut s, "U", emry));
+    assert!(!castable_with_pool(&mut s, "", emry));
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, emry);
+    assert_eq!(
+        s.game().state[crate::support::inspect::now(&s, emry)].mana_value_with_x(0),
+        3,
+        "mana value ignores the reduction"
+    );
+}
+
+/// Emry grants permission to cast, not play: an artifact land in the graveyard cannot be
+/// played, and a cast artifact leaves the graveyard as a new object so it cannot be cast
+/// again from there this turn.
+#[test]
+fn emry_lurker_of_the_loch_casts_artifacts_not_lands_and_each_permission_is_used_once() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::can_play_land,
+        play::{activate, castable, resolve_everything},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[EMRY, "Power Depot", "Sol Ring"]);
+    let emry = s.force_permanent_on_battlefield(0, EMRY);
+    clear_summoning_sickness(&mut s, emry);
+    let land = plant_in_graveyard(&mut s, 0, "Power Depot");
+    activate(&mut s, emry, 0);
+    assert!(s.choose_target(Target::GraveyardCard(land)));
+    resolve_everything(&mut s);
+    assert!(!can_play_land(&s, land), "granted permission is to cast");
+    assert!(!castable(&mut s, land));
+
+    // An artifact that was cast leaves the graveyard as a new object; once it returns,
+    // Emry's permission no longer covers it this turn.
+    let mut s = five_color_setup(&[EMRY, "Sol Ring"]);
+    let emry = s.force_permanent_on_battlefield(0, EMRY);
+    clear_summoning_sickness(&mut s, emry);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    activate(&mut s, emry, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ring)));
+    resolve_everything(&mut s);
+    s.set_player_mana_pool(0, "1");
+    crate::support::play::cast_card(&mut s, ring);
+    crate::support::play::spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let permanent = s.battlefield_permanents_named(0, "Sol Ring")[0];
+    let object = crate::support::inspect::card_of(&s, permanent);
+    let returned = crate::support::play::move_and_settle(
+        &mut s,
+        object,
+        managym::state::zone::ZoneType::Graveyard,
+    );
+    assert!(!castable(&mut s, returned));
+}
+
+/// Emry's permission is only to cast: the artifact keeps its normal timing, so a sorcery-speed
+/// artifact is not castable before the main phase even after the permission is granted.
+#[test]
+fn emry_lurker_of_the_loch_keeps_the_casting_timing_of_the_artifact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        play::{activate, castable, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+    let mut s = five_color_setup(&[EMRY, "Sol Ring"]);
+    let emry = s.force_permanent_on_battlefield(0, EMRY);
+    clear_summoning_sickness(&mut s, emry);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, emry, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ring)));
+    resolve_everything(&mut s);
+    assert!(!castable(&mut s, ring), "upkeep is not sorcery timing");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1");
+    assert!(castable(&mut s, ring), "the main phase is");
+}

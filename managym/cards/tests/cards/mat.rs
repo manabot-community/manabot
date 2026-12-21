@@ -158,3 +158,101 @@ fn nissa_resurgent_animist_landfall_adds_one_chosen_mana() {
     settle(&mut s);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
+
+const NISSA_RESURGENT: &str = "Nissa, Resurgent Animist";
+
+/// Nissa's landfall ability uses the stack (it is not a mana ability), reveals only on its
+/// second resolution each turn, and from the third resolution on just adds mana.
+#[test]
+fn nissa_resurgent_animist_landfall_uses_the_stack_and_reveals_only_on_the_second_resolution() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, move_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[NISSA_RESURGENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, NISSA_RESURGENT);
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+
+    let land = crate::support::inspect::library_card(&s, 0, "Forest");
+    crate::support::game::move_card(&mut s, land, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "the ability waits on the stack and can be responded to"
+    );
+    assert!(
+        !s.game().state.pending_triggers.is_empty() || !s.game().state.stack_objects.is_empty()
+    );
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "second resolution reveals"
+    );
+
+    let (hand, library) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(0, ZoneType::Library),
+    );
+    let third = crate::support::inspect::library_card(&s, 0, "Forest");
+    move_and_settle(&mut s, third, ZoneType::Battlefield);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "third resolution only adds mana"
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        library - 1,
+        "only the land left"
+    );
+}
+
+/// With no Elf or Elemental in the library, the second resolution reveals the whole library
+/// and puts every card back: no card reaches the hand and none is lost.
+#[test]
+fn nissa_resurgent_animist_without_an_elf_or_elemental_returns_the_whole_library() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[NISSA_RESURGENT, "Forest"]);
+    s.force_permanent_on_battlefield(0, NISSA_RESURGENT);
+    for _ in 0..3 {
+        plant_in_graveyard(&mut s, 0, NISSA_RESURGENT);
+    }
+    s.set_player_mana_pool(0, "");
+    s.allow_priority_floats();
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    let (hand, library) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(0, ZoneType::Library),
+    );
+    enter_and_settle(&mut s, "Forest");
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand,
+        "no Elf or Elemental to take"
+    );
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        library - 1,
+        "library intact but the land"
+    );
+}

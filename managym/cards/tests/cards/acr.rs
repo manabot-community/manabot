@@ -14,3 +14,20 @@ fn basim_ibn_ishaq_draws_on_historic_cast() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
+
+/// Lands are never cast: playing a legendary land does not trigger Basim's historic-cast draw.
+#[test]
+fn basim_ibn_ishaq_does_not_draw_when_a_legendary_land_is_played() {
+    use crate::support::play::{play_land, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Basim Ibn Ishaq", "Karakas"]);
+    s.force_permanent_on_battlefield(0, "Basim Ibn Ishaq");
+    let library = s.zone_size(0, ZoneType::Library);
+    play_land(&mut s, "Karakas");
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Library),
+        library - 1,
+        "only the land left the library; nothing was drawn"
+    );
+}

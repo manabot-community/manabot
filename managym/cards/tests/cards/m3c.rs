@@ -560,3 +560,61 @@ fn satya_without_a_target_still_gets_energy() {
     assert_eq!(energy_of(&s, 0), 2);
     assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
 }
+
+/// The token copies only what was printed: its enters-the-battlefield ability triggers, and
+/// the original's counters are not copied (CR 707.2).
+#[test]
+fn satya_token_triggers_enters_abilities_and_copies_no_counters() {
+    use crate::support::{game::set_counters, play::attack_with};
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&[SATYA, "Wall of Omens"]);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    set_counters(&mut s, wall, CounterKind::PlusOnePlusOne, 3);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    attack_with(&mut s, satya);
+    assert!(s.choose_target(Target::Permanent(wall)));
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "the token's ETB drew a card"
+    );
+    let walls = s.battlefield_permanents_named(0, "Wall of Omens");
+    assert_eq!(walls.len(), 2);
+    let token = *walls.iter().find(|&&w| w != wall).unwrap();
+    assert_eq!(s.game().characteristics(token).pt(), (0, 4));
+    assert_eq!(s.game().characteristics(wall).pt(), (3, 7));
+}
+
+/// The controller chooses what the token attacks as it is created; it need not be what
+/// Satya attacks.
+#[test]
+fn satya_token_may_attack_a_planeswalker_while_satya_attacks_the_player() {
+    use crate::support::{game::set_counters, inspect::counters_of, play::attack_with};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[SATYA, "Gray Ogre", "Nissa, Who Shakes the World"]);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Nissa, Who Shakes the World");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 5);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, satya);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::resolve_top(&mut s);
+    assert!(crate::support::inspect::offer_labels(&s)
+        .iter()
+        .any(|label| label.starts_with("Attack Seat 2")));
+    s.step_action(1);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(
+        counters_of(&s, walker, CounterKind::Loyalty),
+        3,
+        "the token hit the planeswalker"
+    );
+    assert!(s.life(1) < 20, "Satya hit the player");
+}
