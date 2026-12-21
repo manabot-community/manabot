@@ -45,7 +45,7 @@
     "spell_effects": [
       {
         "effect": "If",
-        "condition": "EvidenceCollected",
+        "condition": {"AdditionalCostPaid": "CollectEvidence"},
         "then": [
           {
             "effect": "SelectCards",

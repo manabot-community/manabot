@@ -4956,7 +4956,7 @@ pub enum AdditionalCost {
     /// Collect evidence N (CR 701.59a): "As an additional cost to cast this
     /// spell, you may collect evidence N." Never marks the cast kicked; the
     /// spell's own "if evidence was collected" reads
-    /// `Condition::EvidenceCollected` (CR 701.59c).
+    /// `Condition::AdditionalCostPaid` (CR 701.59c).
     CollectEvidence(u16),
     /// Gift (CR 702.174): the caster may promise an opponent a gift as the
     /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
