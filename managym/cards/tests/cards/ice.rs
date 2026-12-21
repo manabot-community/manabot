@@ -597,3 +597,52 @@ fn necropotence_pays_life_for_a_hidden_card_returned_at_end_step() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
 }
+
+/// CR 504.1, 614.10: With Necropotence the controller draws nothing in the
+/// draw step, while the same turn without it draws a card.
+#[test]
+fn necropotence_skips_the_controllers_draw_step() {
+    use crate::support::inspect::hand;
+    let draw_gain = |with_necropotence: bool| {
+        let mut s = five_color_setup(&["Necropotence", "Gray Ogre"]);
+        if with_necropotence {
+            s.force_permanent_on_battlefield(1, "Necropotence");
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        let before = hand(&s, 1).len();
+        s.advance_to_active_step(1, StepKind::Main);
+        hand(&s, 1).len() - before
+    };
+    assert_eq!(draw_gain(false), 1);
+    assert_eq!(draw_gain(true), 0);
+}
+
+/// CR 406.3, 400.2 hidden information: the opponent never sees the identity
+/// of a card exiled face down by Necropotence.
+#[test]
+fn necropotence_hides_the_exiled_card_from_the_opponent() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::activate_named,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Necropotence", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Necropotence");
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    activate_named(&mut s, "Necropotence", 0);
+    settle(&mut s);
+    let card = now(&s, top[0]);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let opponent = format!(
+        "{:?}",
+        managym::agent::observation::Observation::for_player(
+            s.game(),
+            managym::state::game_object::PlayerId(1)
+        )
+    );
+    assert!(
+        !opponent.contains("Gray Ogre"),
+        "the face-down exiled card's name must not reach the opponent"
+    );
+}

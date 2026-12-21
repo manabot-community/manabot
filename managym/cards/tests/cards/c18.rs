@@ -586,3 +586,24 @@ fn estrids_invocation_copies_an_enchantment_and_flickers_each_upkeep() {
     assert_ne!(again, copy, "a new object after the flicker");
     assert_eq!(s.game().characteristics(again).name, "Dream Halls");
 }
+
+/// CR 707.9: declining the optional copy leaves Estrid's Invocation itself,
+/// and it keeps flickering nothing.
+#[test]
+fn estrids_invocation_declined_stays_an_invocation() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::permanent_of,
+        play::{cast_card, resolve_top},
+    };
+    let mut s = five_color_unfunded_setup(&["Estrid's Invocation", "Dream Halls"]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    let invocation = force_new_card_in_hand(&mut s, 0, "Estrid's Invocation");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, invocation);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let perm = permanent_of(&s, invocation).expect("entered");
+    assert_eq!(s.game().characteristics(perm).name, "Estrid's Invocation");
+}
