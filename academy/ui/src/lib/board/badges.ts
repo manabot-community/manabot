@@ -210,6 +210,9 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
       detail: chosenSeat && playerName ? undefined : `chosen ${p.chosen}`,
     });
   }
+  if (p.noted_mana_types?.length) {
+    badges.push({ kind: 'status', label: `Noted: ${p.noted_mana_types.join('/')}`, detail: `noted mana ${p.noted_mana_types.join(', ')}` });
+  }
   if (p.colors != null) {
     const colors = p.colors;
     const sources = new Set(p.color_sources);
