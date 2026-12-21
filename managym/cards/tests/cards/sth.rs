@@ -571,6 +571,49 @@ fn bandage_expires_at_end_of_turn() {
     assert!(!s.game().state.effects.has_replacement());
 }
 
+/// Preventing damage can't happen while damage can't be prevented (CR
+/// 615.12): the shield is not spent and the damage is dealt.
+#[test]
+fn bandage_does_not_prevent_unpreventable_damage() {
+    use managym::state::{
+        ability::DamageKind,
+        effect::{Affected, EffectDuration, Modification},
+    };
+
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt"]);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(0))],
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 17);
+}
+
+/// A damage doubler and a Bandage shield both replace the same event
+/// (CR 616.1); whichever order is applied, the shield is spent on it.
+#[test]
+fn bandage_and_a_damage_multiplier_both_apply_to_one_event() {
+    let mut s = five_color_setup(&["Bandage", "Fiery Emancipation", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let life = s.life(1);
+    assert!(life == 20 - 8 || life == 20 - 6, "life {life}");
+    assert!(!s.game().state.effects.has_replacement());
+}
+
 /// Hermit Druid reveals to the first *basic* land: a nonbasic land with
 /// basic land types is milled with the rest, and with no basic in the
 /// library the whole library is revealed and milled.
