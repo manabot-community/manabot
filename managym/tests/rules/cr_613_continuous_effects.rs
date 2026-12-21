@@ -2923,6 +2923,38 @@ fn cr_613_pt_only_level_symbol_never_starts_if_removed_in_layer_six() {
     assert_eq!(s.game().characteristics(id).pt(), (4, 4));
 }
 
+#[test]
+fn cr_613_8a_animation_enables_only_its_own_creature_subtypes() {
+    use managym::state::card::CardType;
+
+    let (mut s, _) = ogre_scenario();
+    let lands = ["Mountain"; 3].map(|name| s.force_permanent_on_battlefield(0, name));
+    let mut grant = |id, modification| {
+        let affected = s.game().affected_permanent(id).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            modification,
+            EffectDuration::Indefinite,
+        );
+    };
+    for id in lands {
+        grant(
+            id,
+            Modification::AddSubtypes(vec!["Robot".into(), "Villain".into()]),
+        );
+    }
+    for id in [lands[1], lands[0]] {
+        grant(id, Modification::AddTypes(vec![CardType::Creature]));
+    }
+    for id in lands {
+        let view = s.game().characteristics(id);
+        assert_eq!(view.has_subtype("Robot"), id != lands[2]);
+        assert_eq!(view.has_subtype("Villain"), id != lands[2]);
+    }
+}
+
 /// CR 205.3d, 613.8a: an indefinite subtype grant goes with the card type
 /// whose list it is on. A land is not a Phyrexian until a later Layer 4 effect
 /// makes it a creature, and stops being one when that effect ends; a creature
