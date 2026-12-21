@@ -19,7 +19,7 @@ use managym::{
             Ability, Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
         },
         effect::Modification,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         player::ManaPayment,
         zone::ZoneType,
@@ -1356,7 +1356,7 @@ fn case_of_the_gateway_express_has_each_creature_deal_one_damage_to_the_target()
     }
 }
 
-fn solved(s: &Scenario, case: managym::state::game_object::PermanentId) -> bool {
+fn solved(s: &Scenario, case: PermanentId) -> bool {
     use managym::state::permanent::Designation;
     s.game().state.permanents[case]
         .as_ref()
@@ -1364,24 +1364,25 @@ fn solved(s: &Scenario, case: managym::state::game_object::PermanentId) -> bool 
         .has_designation(Designation::Solved)
 }
 
-fn attack_then_end_step(
-    attackers: usize,
-    solve_on: usize,
-) -> (Scenario, managym::state::game_object::PermanentId) {
+fn attack_with_ogres(s: &mut Scenario, attackers: usize) {
     use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
-    let mut s = five_color_setup(&[CASE, "Gray Ogre"]);
-    let case = s.force_permanent_on_battlefield(0, CASE);
     let ogres: Vec<_> = (0..attackers)
         .map(|_| {
             let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
-            clear_summoning_sickness(&mut s, id);
+            clear_summoning_sickness(s, id);
             id
         })
         .collect();
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with_group(&mut s, &ogres);
-    settle(&mut s);
-    s.advance_to_active_step(solve_on, StepKind::End);
+    attack_with_group(s, &ogres);
+    settle(s);
+}
+
+fn attack_then_end_step(attackers: usize) -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[CASE, "Gray Ogre", "Clever Impersonator"]);
+    let case = s.force_permanent_on_battlefield(0, CASE);
+    attack_with_ogres(&mut s, attackers);
+    s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     (s, case)
 }
@@ -1391,9 +1392,9 @@ fn attack_then_end_step(
 /// static ability reads it.
 #[test]
 fn case_of_the_gateway_express_solves_with_three_attackers_and_pumps_the_team() {
-    let (s, case) = attack_then_end_step(2, 0);
+    let (s, case) = attack_then_end_step(2);
     assert!(!solved(&s, case), "two attackers do not solve it");
-    let (s, case) = attack_then_end_step(3, 0);
+    let (s, case) = attack_then_end_step(3);
     assert!(solved(&s, case));
     let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
@@ -1402,40 +1403,24 @@ fn case_of_the_gateway_express_solves_with_three_attackers_and_pumps_the_team() 
 /// Attackers that died in combat were still declared as attackers.
 #[test]
 fn case_of_the_gateway_express_counts_attackers_that_have_since_left() {
-    use crate::support::game::clear_summoning_sickness;
-    use crate::support::play::attack_with_group;
     let mut s = five_color_setup(&[CASE, "Gray Ogre"]);
     let case = s.force_permanent_on_battlefield(0, CASE);
-    let ogres: Vec<_> = (0..3)
-        .map(|_| {
-            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
-            clear_summoning_sickness(&mut s, id);
-            id
-        })
-        .collect();
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with_group(&mut s, &ogres);
-    settle(&mut s);
-    let object = permanent_of_card(&s, ogres[0]);
-    crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+    attack_with_ogres(&mut s, 3);
+    let object = card_of(&s, s.battlefield_permanents_named(0, "Gray Ogre")[0]);
+    move_card(&mut s, object, ZoneType::Graveyard);
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
     assert!(solved(&s, case));
 }
 
-fn permanent_of_card(s: &Scenario, id: managym::state::game_object::PermanentId) -> ObjectId {
-    crate::support::inspect::card_of(s, id)
-}
-
-/// The designation is not copiable and ends with the object (CR 720.3b,
-/// 400.7); an opponent's end step never solves it.
+/// Solved ends when the Case changes zones (CR 720.3b, 400.7).
 #[test]
 fn case_of_the_gateway_express_is_unsolved_after_leaving_the_battlefield() {
-    let (mut s, case) = attack_then_end_step(3, 0);
+    let (mut s, case) = attack_then_end_step(3);
     assert!(solved(&s, case));
-    let object = permanent_of_card(&s, case);
-    crate::support::game::move_card(&mut s, object, ZoneType::Hand);
-    crate::support::game::move_card(&mut s, object, ZoneType::Battlefield);
+    let object = card_of(&s, case);
+    move_card(&mut s, object, ZoneType::Hand);
+    move_card(&mut s, object, ZoneType::Battlefield);
     let again = permanent_of(&s, object).expect("it re-entered");
     assert!(!solved(&s, again));
 }
@@ -1444,34 +1429,17 @@ fn case_of_the_gateway_express_is_unsolved_after_leaving_the_battlefield() {
 /// has its solved static pump active.
 #[test]
 fn case_of_the_gateway_express_keeps_its_abilities_when_solved() {
-    let (s, case) = attack_then_end_step(3, 0);
+    let (s, case) = attack_then_end_step(3);
     assert!(solved(&s, case));
     assert!(!s.game().characteristics(case).abilities_lost);
     let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
     assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
 }
 
-/// CR 707.2 / 720.3b: solved is a designation, not a copiable value. A copy of
-/// an already solved Case enters unsolved, and its own intervening-if "to
-/// solve" trigger is checked afresh at the end step (three creatures attacked
-/// this turn).
+/// Solved is a designation, not a copiable value (CR 707.2, 720.3b).
 #[test]
 fn case_of_the_gateway_express_copied_enters_unsolved_and_solves_on_its_own() {
-    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
-    let mut s = five_color_setup(&[CASE, "Gray Ogre", "Clever Impersonator"]);
-    let case = s.force_permanent_on_battlefield(0, CASE);
-    let ogres: Vec<_> = (0..3)
-        .map(|_| {
-            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
-            clear_summoning_sickness(&mut s, id);
-            id
-        })
-        .collect();
-    s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with_group(&mut s, &ogres);
-    settle(&mut s);
-    s.advance_to_active_step(0, StepKind::End);
-    settle(&mut s);
+    let (mut s, case) = attack_then_end_step(3);
     assert!(solved(&s, case), "the original solves first");
 
     s.advance_to_active_step(0, StepKind::PostcombatMain);

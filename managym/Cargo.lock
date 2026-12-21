@@ -213,8 +213,6 @@ dependencies = [
  "managym",
  "managym-state",
  "managym-test-support",
- "rand",
- "rand_chacha",
  "serde",
  "serde_json",
  "strum",

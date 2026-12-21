@@ -1210,7 +1210,7 @@ fn ob_nixilis_declined_casualty_makes_one_legendary_walker() {
 #[test]
 fn ob_nixilis_casualty_triggers_only_when_paid_and_never_kicks() {
     for paid in [false, true] {
-        let mut s = five_color_setup(&["Ob Nixilis, the Adversary", "Craw Wurm"]);
+        let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
         s.force_permanent_on_battlefield(0, "Craw Wurm");
         cast_ob_nixilis(&mut s, paid.then_some(6));
         let stack = &s.game().state.stack_objects;
@@ -1318,18 +1318,7 @@ fn clever_impersonator_copying_the_casualty_copy_stays_nonlegendary() {
     assert!(s.choose_target(Target::Permanent(copy)));
     settle(&mut s);
     let walkers = s.battlefield_permanents_named(0, OB_NIXILIS);
-    let mut loyalty: Vec<_> = walkers
-        .iter()
-        .map(|id| {
-            crate::support::inspect::counters_of(
-                &s,
-                *id,
-                managym::state::permanent::CounterKind::Loyalty,
-            )
-        })
-        .collect();
-    loyalty.sort();
-    assert_eq!(loyalty, [3, 5, 5]);
+    assert_eq!(loyalties(&s), [3, 5, 5]);
     let legendary = walkers
         .iter()
         .filter(|id| s.game().characteristics(**id).is_legendary)
@@ -1366,8 +1355,7 @@ fn ob_nixilis_loyalty_abilities_compose_with_the_devil_it_makes() {
     activate(&mut s, walker, 1);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Devil Token").len(), 1);
-    // Next turn's +1 with the Devil out gains 2 life even when the
-    // opponent pays the discard.
+    // With the Devil out, +1 also gains 2 life.
     s.game_mut().state.permanents[walker]
         .as_mut()
         .unwrap()

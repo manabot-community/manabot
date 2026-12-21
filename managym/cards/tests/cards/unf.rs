@@ -91,10 +91,11 @@ mod comet {
         card::Keyword, effect::Modification, game_object::PermanentId, permanent::CounterKind,
         zone::ZoneType,
     };
-    use rand::{Rng, SeedableRng};
-    use rand_chacha::ChaCha8Rng;
 
     const COMET: &str = "Comet, Stellar Pup";
+
+    // First d6 roll for each seed, indexed by face minus one.
+    const D6_SEEDS: [u64; 6] = [3, 2, 10, 0, 14, 4];
 
     /// A table with Comet at 5 loyalty whose next die roll is `face`.
     fn rolling(face: u8, cards: &[&str]) -> (Scenario, PermanentId) {
@@ -102,10 +103,7 @@ mod comet {
         names.extend_from_slice(cards);
         let mut s = five_color_setup(&names);
         let walker = planeswalker_with_loyalty(&mut s, COMET, 5);
-        let seed = (0..10_000u64)
-            .find(|&seed| ChaCha8Rng::seed_from_u64(seed).gen_range(1..=6u8) == face)
-            .unwrap();
-        s.game_mut().reseed(seed);
+        s.game_mut().reseed(D6_SEEDS[usize::from(face - 1)]);
         (s, walker)
     }
 
@@ -286,10 +284,7 @@ mod comet {
         let mut s = five_color_setup(&[COMET, "Clever Impersonator"]);
         let original = s.force_permanent_on_battlefield(1, COMET);
         crate::support::game::set_counters(&mut s, original, CounterKind::Loyalty, 5);
-        let seed = (0..10_000u64)
-            .find(|&seed| ChaCha8Rng::seed_from_u64(seed).gen_range(1..=6u8) == 6)
-            .unwrap();
-        s.game_mut().reseed(seed);
+        s.game_mut().reseed(D6_SEEDS[5]);
         cast(&mut s, "Clever Impersonator");
         spend_colorless(&mut s);
         resolve_top(&mut s);
@@ -308,12 +303,15 @@ mod comet {
 
     #[test]
     fn chained_sixes_stack_extra_activations() {
-        use crate::support::game::until_end_of_turn;
         let (mut s, walker) = rolling(6, &[]);
-        activate(&mut s, walker, 0);
-        settle(&mut s);
-        until_end_of_turn(&mut s, walker, Modification::ExtraLoyaltyActivations(2));
-        for _ in 0..4 {
+        for _ in 0..2 {
+            s.game_mut().reseed(D6_SEEDS[5]);
+            activate(&mut s, walker, 0);
+            settle(&mut s);
+        }
+        assert_eq!(loyalty(&s, walker), 7);
+        for _ in 0..3 {
+            s.game_mut().reseed(D6_SEEDS[0]);
             assert!(can_activate(&s, walker));
             activate(&mut s, walker, 0);
             settle(&mut s);
