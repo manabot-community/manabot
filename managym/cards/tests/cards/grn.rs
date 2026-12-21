@@ -861,3 +861,19 @@ fn pelt_collector_counts_dying_power_and_gains_trample_at_three_counters() {
     crate::support::game::set_counters(&mut s, pelt, CounterKind::PlusOnePlusOne, 3);
     assert!(keywords(&s, pelt).has(Keyword::Trample));
 }
+
+/// Ruling 2018-10-05: lethal damage to Pelt Collector and a larger creature you
+/// control destroys them at the same time, so Pelt Collector never sees the
+/// Ogre die (CR 704.3) and gains no counter.
+#[test]
+fn pelt_collector_and_a_larger_creature_die_to_lethal_damage_together() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Pelt Collector", "Gray Ogre", "Pyroclasm"]);
+    s.force_permanent_on_battlefield(0, "Pelt Collector");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Pyroclasm");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Pelt Collector").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
