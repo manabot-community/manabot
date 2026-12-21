@@ -4142,3 +4142,24 @@ fn silent_hallcreeper_omits_the_copy_mode_without_another_creature() {
         2
     );
 }
+
+/// CR 707.2, 707.9: choosing the copy mode makes Silent Hallcreeper a copy of
+/// another creature you control, replacing its own abilities and counters.
+#[test]
+fn silent_hallcreeper_copy_mode_becomes_the_chosen_creature() {
+    use crate::support::inspect::mode_labels;
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Silent Hallcreeper", "Gray Ogre"]);
+    let creeper = s.force_permanent_on_battlefield(0, "Silent Hallcreeper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, creeper);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[creeper]);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(mode_labels(&s).len(), 3);
+    crate::support::play::choose_mode(&mut s, 2);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+}
