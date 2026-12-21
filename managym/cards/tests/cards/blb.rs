@@ -4852,6 +4852,68 @@ mod fecund_greenshell {
             .any(|&o| s.game().state[o].name == "Forest"));
     }
 
+    /// Ruling 2024-07-26: the enters check sees power and toughness as the
+    /// creature enters, effects and counters included.
+    #[test]
+    fn the_enters_check_sees_the_creature_as_it_enters() {
+        use crate::support::game::creature_static;
+        use managym::state::effect::Modification;
+        let mut s = five_color_setup(&["Fecund Greenshell", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Fecund Greenshell");
+        pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert!(
+            !hand(&s, 0)
+                .iter()
+                .any(|&o| s.game().state[o].name == "Lightning Bolt"),
+            "a 2/2 has toughness equal to power"
+        );
+        creature_static(
+            &mut s,
+            Modification::ModifyPt {
+                power: managym::state::ability::EffectValue::Fixed(0),
+                toughness: managym::state::ability::EffectValue::Fixed(1),
+            },
+        );
+        pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+        let before = hand(&s, 0).len();
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(hand(&s, 0).len(), before + 1, "a 2/3 enters");
+    }
+
+    /// Ruling 2024-07-26: damage marked while the +2/+2 applied stays until
+    /// end of turn after it stops applying.
+    #[test]
+    fn marked_damage_stays_after_the_bonus_ends() {
+        use crate::support::{
+            inspect::permanent,
+            play::{bolt, cast},
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[
+            "Fecund Greenshell",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Unsummon",
+        ]);
+        let shell = s.force_permanent_on_battlefield(0, "Fecund Greenshell");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        force_lands(&mut s, 0, "Forest", 10);
+        assert_eq!(observed(&s, ogre).toughness, 4);
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogre).damage, 3);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Unsummon");
+        assert!(s.choose_target(Target::Permanent(shell)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            0,
+            "the 2/2 Ogre carries lethal damage once the bonus ends"
+        );
+    }
+
     #[test]
     fn ten_lands_give_creatures_plus_two() {
         let mut s = five_color_setup(&["Fecund Greenshell"]);

@@ -954,6 +954,30 @@ mod hydroid_krasis {
         play::{cast, choose_mode, settle, spend_colorless},
     };
 
+    /// Ruling 2019-01-25: the cast trigger resolves before the spell, even
+    /// if the spell is countered.
+    #[test]
+    fn cast_trigger_resolves_when_the_spell_is_countered() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            inspect::{stack_spell_card, zone_of},
+            play::pay_rest,
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Hydroid Krasis", "Counterspell"]);
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        let krasis = cast(&mut s, "Hydroid Krasis");
+        choose_mode(&mut s, 4);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        crate::support::play::cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(stack_spell_card(&s, "Hydroid Krasis"))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, krasis), Some(ZoneType::Graveyard));
+        s.assert_life(0, 22);
+    }
+
     /// The cast trigger gains and draws half X rounded down, and the creature
     /// enters with X counters.
     #[test]

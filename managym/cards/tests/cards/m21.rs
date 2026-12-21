@@ -1403,6 +1403,24 @@ mod elder_gargaroth {
         assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
     }
 
+    /// Ruling 2020-06-23: players get priority after the trigger resolves,
+    /// before blockers are declared.
+    #[test]
+    fn players_get_priority_after_the_trigger_resolves() {
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+        let mut s = attacking();
+        choose_mode(&mut s, 1);
+        for _ in 0..4 {
+            if s.life(0) == 23 {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_eq!(s.life(0), 23);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+    }
+
     #[test]
     fn attacking_can_gain_three_life() {
         let mut s = attacking();

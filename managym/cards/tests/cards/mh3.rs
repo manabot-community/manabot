@@ -6552,4 +6552,32 @@ mod glaring_fleshraker {
         );
         assert_eq!(s.life(1), 19);
     }
+
+    /// Ruling 2024-06-07: the cast trigger resolves before the spell, even
+    /// if the spell is countered.
+    #[test]
+    fn the_trigger_resolves_even_when_the_spell_is_countered() {
+        use crate::support::{
+            inspect::{stack_spell_card, zone_of},
+            play::{pay_rest, settle},
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Glaring Fleshraker", "Sol Ring", "Counterspell"]);
+        s.force_permanent_on_battlefield(0, "Glaring Fleshraker");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        cast_card(&mut s, ring);
+        pay_rest(&mut s);
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(stack_spell_card(&s, "Sol Ring"))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+                .len(),
+            1
+        );
+    }
 }

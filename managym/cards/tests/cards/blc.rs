@@ -125,6 +125,26 @@ mod hazels_brewmaster {
         );
     }
 
+    /// Ruling 2024-07-26: Foods gain activated abilities only, not keywords
+    /// or triggered abilities.
+    #[test]
+    fn the_grant_covers_activated_abilities_only() {
+        use crate::support::inspect::keywords;
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&["Hazel's Brewmaster", "Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 1, "Shivan Dragon");
+        enter_until_target(&mut s, "Hazel's Brewmaster");
+        assert!(s.choose_target(Target::GraveyardCard(dragon)));
+        settle(&mut s);
+        let food = s.battlefield_permanents_named(0, "Food Token")[0];
+        assert!(!keywords(&s, food).has(Keyword::Flying));
+        assert!(s
+            .game()
+            .characteristics(food)
+            .triggered_abilities
+            .is_empty());
+    }
+
     /// Ruling 2024-11-08: an illegal chosen target means the ability does
     /// not resolve and no Food is created.
     #[test]
