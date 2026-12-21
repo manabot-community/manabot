@@ -608,6 +608,79 @@ fn estrids_invocation_declined_stays_an_invocation() {
     assert_eq!(s.game().characteristics(perm).name, "Estrid's Invocation");
 }
 
+/// 2018-07-13 ruling: an enchantment entering at the same time cannot be
+/// copied. Yorion returns Estrid's Invocation and Dream Halls together at the
+/// end step, so Dream Halls is not yet on the battlefield for the copy choice.
+#[test]
+fn estrids_invocation_cannot_copy_an_enchantment_entering_with_it() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, now, permanent_of},
+        play::{cast, resolve_top, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s =
+        five_color_unfunded_setup(&["Yorion, Sky Nomad", "Estrid's Invocation", "Dream Halls"]);
+    let halls = s.force_permanent_on_battlefield(0, "Dream Halls");
+    let invocation = s.force_permanent_on_battlefield(0, "Estrid's Invocation");
+    let (halls_card, invocation_card) = (card_of(&s, halls), card_of(&s, invocation));
+    s.set_player_mana_pool(0, "3WW");
+    cast(&mut s, "Yorion, Sky Nomad");
+    for _ in 0..12 {
+        let space = s.action_space();
+        if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        if matches!(space.kind, ActionSpaceKind::OrderTriggers) {
+            s.step_action(0);
+        } else {
+            s.pass_priority();
+        }
+    }
+    let object = now(&s, halls_card);
+    select_card(&mut s, object);
+    let object = now(&s, invocation_card);
+    select_card(&mut s, object);
+    assert_eq!(zone_of(&s, halls_card), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, invocation_card), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    for _ in 0..20 {
+        let space = s.action_space();
+        assert!(
+            !space
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::ChooseTarget { .. })),
+            "the co-entering Dream Halls is not offered to copy"
+        );
+        if space.kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+            && zone_of(&s, halls_card) == Some(ZoneType::Battlefield)
+        {
+            break;
+        }
+        if space
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        } else if matches!(space.kind, ActionSpaceKind::OrderTriggers) {
+            s.step_action(0);
+        } else {
+            s.pass_priority();
+        }
+    }
+    assert_eq!(zone_of(&s, halls_card), Some(ZoneType::Battlefield));
+    let back = permanent_of(&s, invocation_card).expect("returned");
+    assert_eq!(s.game().characteristics(back).name, "Estrid's Invocation");
+    let _ = resolve_top;
+}
+
 mod estrids_invocation_rulings {
     use super::*;
     use crate::support::{

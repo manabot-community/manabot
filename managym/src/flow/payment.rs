@@ -3206,24 +3206,38 @@ impl Game {
                     .owed
                     .iter()
                     .skip(1)
-                    .filter_map(|part| match part {
-                        CostComponent::Discard => Some(None),
-                        CostComponent::DiscardMatching(predicate) => Some(Some(predicate)),
-                        _ => None,
-                    })
-                    .map(|predicate| {
-                        self.discard_candidates(player, Some(*object))
+                    .flat_map(|part| {
+                        let (cards, count): (Vec<ObjectId>, usize) = match part {
+                            CostComponent::Discard => {
+                                (self.discard_candidates(player, Some(*object)).collect(), 1)
+                            }
+                            CostComponent::DiscardMatching(predicate) => (
+                                self.discard_candidates(player, Some(*object))
+                                    .filter(|card| {
+                                        self.object_matches_predicate(
+                                            *card,
+                                            predicate,
+                                            Asker::PendingSpell(face),
+                                        )
+                                    })
+                                    .collect(),
+                                1,
+                            ),
+                            CostComponent::ExileFromHand {
+                                predicate,
+                                remaining,
+                                ..
+                            } => (
+                                self.hand_exile_objects(player, Some(*object), predicate),
+                                usize::from(*remaining),
+                            ),
+                            _ => return Vec::new(),
+                        };
+                        let slot: Vec<ObjectId> = cards
+                            .into_iter()
                             .filter(|card| !chosen.contains(card))
-                            .filter(|card| {
-                                predicate.is_none_or(|predicate| {
-                                    self.object_matches_predicate(
-                                        *card,
-                                        predicate,
-                                        Asker::PendingSpell(face),
-                                    )
-                                })
-                            })
-                            .collect()
+                            .collect();
+                        vec![slot; count]
                     })
                     .collect();
                 self.discard_candidates(player, Some(*object))
