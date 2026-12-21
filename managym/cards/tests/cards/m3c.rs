@@ -657,3 +657,56 @@ fn satya_token_may_attack_a_planeswalker_while_satya_attacks_the_player() {
     );
     assert!(s.life(1) < 20, "Satya hit the player");
 }
+
+/// Chatterfang ruling: the added Squirrel is affected by what applies to the original token,
+/// so Satya's delayed sacrifice takes it too when the energy payment is declined.
+#[test]
+fn satya_with_chatterfang_sacrifices_the_added_squirrel_with_the_copy() {
+    use crate::support::play::attack_with;
+    use managym::state::game_object::Target;
+    const CHATTERFANG: &str = "Chatterfang, Squirrel General";
+    let mut s = five_color_setup(&[SATYA, CHATTERFANG, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, satya);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
+    let labels = crate::support::inspect::offer_labels(&s);
+    s.step_action(labels.len() - 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Squirrel Token").is_empty());
+}
+
+/// If the copy has left the battlefield before the end step, nothing is paid and nothing
+/// is sacrificed.
+#[test]
+fn satya_copy_that_already_left_costs_no_energy_at_the_end_step() {
+    use crate::support::{
+        inspect::card_of,
+        play::{move_and_settle, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+    let (mut s, _) = satya_attacks("Gray Ogre", 0);
+    let ogre = *s
+        .battlefield_permanents_named(0, "Gray Ogre")
+        .iter()
+        .max()
+        .unwrap();
+    let object = card_of(&s, ogre);
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert_eq!(energy_of(&s, 0), 2, "no payment was offered or made");
+    assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
+}

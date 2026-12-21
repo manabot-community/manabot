@@ -1820,3 +1820,41 @@ fn lazav_wearer_of_faces_copies_only_a_creature_card_it_exiled() {
     resolve_everything(&mut s);
     assert_eq!(s.game().characteristics(lazav).pt(), (2, 2), "Gray Ogre copy");
 }
+
+/// Lazav's "you may" copy can be declined; it stays a 1/4.
+#[test]
+fn lazav_wearer_of_faces_may_decline_to_become_a_copy() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        inspect::offer_labels,
+        play::{activate_first, attack_with, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+    const LAZAV: &str = "Lazav, Wearer of Faces";
+    let mut s = five_color_setup(&[LAZAV, "Gray Ogre"]);
+    let lazav = s.force_permanent_on_battlefield(0, LAZAV);
+    clear_summoning_sickness(&mut s, lazav);
+    let before = s.game().characteristics(lazav).pt();
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, lazav);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    resolve_everything(&mut s);
+    let clue = crate::support::inspect::permanent_named(&s, "Clue Token");
+    s.set_player_mana_pool(0, "2");
+    activate_first(&mut s, clue);
+    for _ in 0..6 {
+        if offer_labels(&s).len() > 1 {
+            break;
+        }
+        s.pass_priority();
+    }
+    let labels = offer_labels(&s);
+    let decline = labels
+        .iter()
+        .position(|l| l.to_lowercase().contains("no") || l.to_lowercase().contains("decline"))
+        .unwrap_or_else(|| panic!("no decline offer: {labels:?}"));
+    s.step_action(decline);
+    resolve_everything(&mut s);
+    assert_eq!(s.game().characteristics(lazav).pt(), before);
+}

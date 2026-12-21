@@ -4618,3 +4618,38 @@ fn chatterfang_squirrels_copy_no_abilities_and_accompany_treasure_tokens() {
     assert!(squirrel.abilities.is_empty());
     assert_eq!(s.game().characteristics(squirrels[0]).pt(), (1, 1));
 }
+
+/// CR 702.14c: Forestwalk makes Chatterfang unblockable while the defender controls a Forest.
+#[test]
+fn chatterfang_forestwalk_is_unblockable_only_against_a_forest() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+    };
+    for (land, unblockable) in [("Forest", true), ("Mountain", false)] {
+        let mut s = five_color_setup(&[CHATTERFANG, "Bear Cub", "Forest", "Mountain"]);
+        let fang = s.force_permanent_on_battlefield(0, CHATTERFANG);
+        clear_summoning_sickness(&mut s, fang);
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        clear_summoning_sickness(&mut s, cub);
+        s.force_permanent_on_battlefield(1, land);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, fang);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let offered = s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            });
+        assert_eq!(!offered, unblockable, "defender land {land}");
+    }
+}
