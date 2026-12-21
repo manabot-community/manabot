@@ -2211,6 +2211,59 @@ mod guardian_of_new_benalia {
         assert_eq!(observed(&s, guardian).power, 2);
     }
 
+    /// Ruling 2022-09-09: tapping another creature for enlist triggers
+    /// "whenever this creature enlists a creature" (scry 2).
+    #[test]
+    fn enlisting_triggers_the_scry() {
+        let (mut s, guardian) = setup(&["Gray Ogre"]);
+        attack_with(&mut s, guardian);
+        let pick = enlist_offers(&s)
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap();
+        s.step_action(pick);
+        let mut scried = false;
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::Scry => {
+                    scried = true;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        assert!(scried, "enlisting scries");
+    }
+
+    /// Ruling 2022-09-09: the discard ability may be activated while the
+    /// Guardian is tapped, and more than once.
+    #[test]
+    fn the_discard_ability_works_while_tapped_and_repeatedly() {
+        use crate::support::inspect::{hand, keywords};
+        use crate::support::play::{activate, select_cost_cards};
+        let mut s = five_color_setup(&["Guardian of New Benalia", "Lightning Bolt"]);
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        s.advance_to_step(StepKind::Main);
+        s.game_mut().state.permanents[guardian]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        for _ in 0..2 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        }
+        let before = hand(&s, 0).len();
+        for round in 1..=2 {
+            activate(&mut s, guardian, 0);
+            select_cost_cards(&mut s);
+            settle(&mut s);
+            assert_eq!(hand(&s, 0).len(), before - round);
+        }
+        assert!(tapped(&s, guardian));
+        let _ = keywords(&s, guardian);
+    }
+
     /// A creature declared attacking alongside the Guardian isn't a legal
     /// helper (CR 702.154a), so no enlist offer appears.
     #[test]
