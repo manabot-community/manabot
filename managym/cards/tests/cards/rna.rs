@@ -926,3 +926,23 @@ mod judith {
         assert_eq!(s.life(1), 20, "Judith's ping never happened");
     }
 }
+
+/// Frilled Mystic has flash and may counter a spell when it enters.
+mod frilled_mystic {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything},
+    };
+
+    #[test]
+    fn flashed_in_response_it_counters_the_spell() {
+        let mut s = five_color_setup(&["Frilled Mystic", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        crate::support::play::target_opponent(&mut s);
+        let mystic = force_new_card_in_hand(&mut s, 0, "Frilled Mystic");
+        cast_card(&mut s, mystic);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 20, "Lightning Bolt was countered");
+    }
+}

@@ -33,6 +33,39 @@
     "text_box": "If one or more +1/+1 counters would be put on a creature you control, that many plus one +1/+1 counters are put on that creature instead.\nWhen this creature dies, you gain life equal to its power."
   },
   {
+    "key": "m21.elder_gargaroth",
+    "scryfall_id": "00694044-99c9-49f1-9e93-274d702a59f8",
+    "name": "Elder Gargaroth",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Beast"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["reach", "vigilance", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+              {"when": "Blocks", "subject": "This"}
+            ]
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "CreateToken", "token": "token.beast_3_3_g", "count": 1}],
+                [{"effect": "GainLife", "amount": 3}],
+                [{"effect": "DrawCards", "count": 1}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Reach, vigilance, trample\nWhenever this creature attacks or blocks, choose one —\n• Create a 3/3 green Beast creature token.\n• You gain 3 life.\n• Draw a card."
+  },
+  {
     "key": "m21.fiery_emancipation",
     "scryfall_id": "0b12e4b7-2c45-4795-94d3-901f89b8f290",
     "name": "Fiery Emancipation",

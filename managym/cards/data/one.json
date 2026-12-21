@@ -367,6 +367,64 @@
     "text_box": "If a creature dying causes a triggered ability of a permanent you control to trigger, that ability triggers an additional time.\n{B/P}{B/P}, Exile three creature cards from your graveyard: Put an indestructible counter on Drivnod. ({B/P} can be paid with either {B} or 2 life.)"
   },
   {
+    "key": "one.evolved_spinoderm",
+    "scryfall_id": "6eec0936-fddd-4d74-a034-bfa2e6a37e5c",
+    "name": "Evolved Spinoderm",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Beast"],
+    "power": 5,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "oil"},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": {"Counters": "oil"}},
+                "op": "Eq",
+                "right": 0
+              },
+              "then": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "oil"}},
+          "op": "Le",
+          "right": 2
+        },
+        "modifications": [{"AddKeywords": ["trample"]}]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "oil"}},
+          "op": "Ge",
+          "right": 3
+        },
+        "modifications": [{"AddKeywords": ["hexproof"]}]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "oil", "count": 4}
+    ],
+    "text_box": "This creature enters with four oil counters on it.\nThis creature has trample as long as it has two or fewer oil counters on it. Otherwise, it has hexproof.\nAt the beginning of your upkeep, remove an oil counter from this creature. Then if it has no oil counters on it, sacrifice it."
+  },
+  {
     "key": "one.gleeful_demolition",
     "scryfall_id": "a3e4efa6-5783-4a51-99c6-116d1a8f01cf",
     "name": "Gleeful Demolition",

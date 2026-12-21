@@ -630,6 +630,103 @@
     "text_box": "Haste\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nValiant — Whenever this creature becomes the target of a spell or ability you control for the first time each turn, exile the top card of your library. Until end of turn, you may play that card."
   },
   {
+    "key": "blb.fecund_greenshell",
+    "scryfall_id": "56301392-3496-48d0-8d91-6b82e1164c98",
+    "name": "Fecund Greenshell",
+    "mana_cost": "{3}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Turtle"],
+    "power": 4,
+    "toughness": 6,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"toughness_greater_than_power": true, "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 1},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Matching",
+                        "of": "Selected",
+                        "predicate": {"card_type": "Land"}
+                      }
+                    },
+                    "op": "Gt",
+                    "right": 0
+                  },
+                  "then": [
+                    {
+                      "effect": "ChooseOne",
+                      "options": [
+                        [
+                          {
+                            "effect": "Move",
+                            "what": "Selected",
+                            "to": "Battlefield",
+                            "tapped": true
+                          }
+                        ],
+                        [{"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"}]
+                      ]
+                    }
+                  ],
+                  "otherwise": [
+                    {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Land"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 10
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Reach\nAs long as you control ten or more lands, creatures you control get +2/+2.\nWhenever this creature or another creature you control with toughness greater than its power enters, look at the top card of your library. If it's a land card, you may put it onto the battlefield tapped. Otherwise, put it into your hand."
+  },
+  {
     "key": "blb.feed_the_cycle",
     "scryfall_id": "7e017ff8-2936-4a1b-bece-00004cfbad06",
     "name": "Feed the Cycle",

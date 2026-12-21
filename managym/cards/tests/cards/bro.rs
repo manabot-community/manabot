@@ -1909,3 +1909,48 @@ fn unearthed_simian_simulacrum_is_exiled_at_the_next_end_step() {
     settle(&mut s);
     assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
 }
+
+/// Fallaji Archaeologist mills three and may take a noncreature, nonland card.
+mod fallaji_archaeologist {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{counters_of, hand},
+        play::{enter_and_settle, select_card},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn taking_the_instant_skips_the_counter() {
+        let mut s = five_color_setup(&[
+            "Fallaji Archaeologist",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let top = pin_library_top(&mut s, 0, &["Lightning Bolt", "Gray Ogre", "Forest"]);
+        let id = crate::support::inspect::library_card(&s, 0, "Fallaji Archaeologist");
+        crate::support::game::move_card(&mut s, id, managym::state::zone::ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        select_card(&mut s, top[0]);
+        crate::support::play::settle(&mut s);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Lightning Bolt"));
+        let a = s.battlefield_permanents_named(0, "Fallaji Archaeologist")[0];
+        assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn no_eligible_card_grows_it() {
+        let mut s = five_color_setup(&["Fallaji Archaeologist", "Gray Ogre", "Forest"]);
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Forest", "Forest"]);
+        enter_and_settle(&mut s, "Fallaji Archaeologist");
+        crate::support::play::settle(&mut s);
+        let a = s.battlefield_permanents_named(0, "Fallaji Archaeologist")[0];
+        assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
+    }
+}

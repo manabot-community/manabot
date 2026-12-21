@@ -734,3 +734,44 @@ mod hellrider {
         );
     }
 }
+
+/// Falkenrath Aristocrat: sacrifice a creature for indestructible; a Human adds a counter.
+mod falkenrath_aristocrat {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters_of, keywords},
+        play::{activate, select_card, settle},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    fn sacrificing(
+        victim: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Falkenrath Aristocrat", victim]);
+        let a = s.force_permanent_on_battlefield(0, "Falkenrath Aristocrat");
+        let v = s.force_permanent_on_battlefield(0, victim);
+        clear_summoning_sickness(&mut s, a);
+        activate(&mut s, a, 0);
+        let victim = crate::support::inspect::card_of(&s, v);
+        select_card(&mut s, victim);
+        settle(&mut s);
+        (s, a)
+    }
+
+    #[test]
+    fn a_non_human_sacrifice_only_grants_indestructible() {
+        let (s, a) = sacrificing("Gray Ogre");
+        assert!(keywords(&s, a).has(Keyword::Indestructible));
+        assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    #[test]
+    fn a_human_sacrifice_also_adds_a_counter() {
+        let (s, a) = sacrificing("Fallaji Archaeologist");
+        assert!(keywords(&s, a).has(Keyword::Indestructible));
+        assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
+    }
+}

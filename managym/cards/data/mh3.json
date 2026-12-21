@@ -1232,6 +1232,47 @@
     "text_box": "Devoid (This card has no color.)\nThis spell costs {2} less to cast if an opponent controls a multicolored permanent.\nGhostfire Slice deals 4 damage to any target."
   },
   {
+    "key": "mh3.glaring_fleshraker",
+    "scryfall_id": "80c2a3c7-1486-4ff9-88ec-79ec67a437f8",
+    "name": "Glaring Fleshraker",
+    "mana_cost": "{2}{C}",
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi", "Drone"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}]}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.eldrazi_spawn", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {
+                  "none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}],
+                  "card_type": "Creature"
+                },
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a colorless spell, create a 0/1 colorless Eldrazi Spawn creature token with \"Sacrifice this token: Add {C}.\"\nWhenever another colorless creature you control enters, this creature deals 1 damage to each opponent."
+  },
+  {
     "key": "mh3.guide_of_souls",
     "scryfall_id": "76c3cad2-1e25-4abe-878d-9194de6fcc27",
     "name": "Guide of Souls",

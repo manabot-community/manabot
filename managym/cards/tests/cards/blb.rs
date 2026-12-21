@@ -4797,3 +4797,67 @@ mod dragonhawk_fates_tempest {
         s.assert_life(1, 20 - 2 - 2);
     }
 }
+
+/// Fecund Greenshell's ten-land anthem and its look-at-the-top entry trigger.
+mod fecund_greenshell {
+    use crate::support::{
+        game::{five_color_setup, force_lands, move_card, pin_library_top},
+        inspect::{hand, library_card, observed, tapped},
+        play::{choose_mode, enter_and_settle, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn a_nonland_top_card_goes_to_hand() {
+        let mut s = five_color_setup(&["Fecund Greenshell", "Lightning Bolt"]);
+        pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+        enter_and_settle(&mut s, "Fecund Greenshell");
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Lightning Bolt"));
+    }
+
+    fn land_choice(mode: usize) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Fecund Greenshell", "Forest"]);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        let id = library_card(&s, 0, "Fecund Greenshell");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.step_action(0);
+        }
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn a_land_may_enter_tapped() {
+        let s = land_choice(0);
+        let forests = s.battlefield_permanents_named(0, "Forest");
+        assert!(forests.iter().any(|&f| tapped(&s, f)));
+    }
+
+    #[test]
+    fn a_land_may_go_to_hand_instead() {
+        let s = land_choice(1);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Forest"));
+    }
+
+    #[test]
+    fn ten_lands_give_creatures_plus_two() {
+        let mut s = five_color_setup(&["Fecund Greenshell"]);
+        let g = s.force_permanent_on_battlefield(0, "Fecund Greenshell");
+        let before = observed(&s, g).power;
+        force_lands(&mut s, 0, "Forest", 10);
+        assert_eq!(observed(&s, g).power, before + 2);
+    }
+}

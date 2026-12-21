@@ -68,6 +68,53 @@
     "text_box": "Destroy target creature if it has mana value 2 or less.\nRevolt — Destroy that creature if it has mana value 4 or less instead if a permanent left the battlefield under your control this turn."
   },
   {
+    "key": "aer.glint_sleeve_siphoner",
+    "scryfall_id": "315976db-4cab-4393-8386-ce3b0ae3f490",
+    "name": "Glint-Sleeve Siphoner",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "cost": "RemoveCounters",
+                "from": {"Players": "You"},
+                "kind": "energy",
+                "count": 2
+              },
+              "if_paid": [
+                {"effect": "DrawCards", "count": 1},
+                {"effect": "LoseLife", "player": "You", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever this creature enters or attacks, you get {E} (an energy counter).\nAt the beginning of your upkeep, you may pay {E}{E}. If you do, you draw a card and you lose 1 life."
+  },
+  {
     "key": "aer.herald_of_anguish",
     "scryfall_id": "31a69ebe-4229-4067-8414-381b123fe63c",
     "name": "Herald of Anguish",

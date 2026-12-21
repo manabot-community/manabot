@@ -1377,3 +1377,37 @@ mod conclave_mentor {
         assert_eq!(s.life(0), before + 5);
     }
 }
+
+/// Elder Gargaroth's modal trigger fires on attack and on block (CR 508.1, 509.1).
+mod elder_gargaroth {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, choose_mode, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    fn attacking() -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Elder Gargaroth"]);
+        let g = s.force_permanent_on_battlefield(0, "Elder Gargaroth");
+        clear_summoning_sickness(&mut s, g);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, g);
+        s
+    }
+
+    #[test]
+    fn attacking_can_create_a_beast() {
+        let mut s = attacking();
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+    }
+
+    #[test]
+    fn attacking_can_gain_three_life() {
+        let mut s = attacking();
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.life(0), 23);
+    }
+}

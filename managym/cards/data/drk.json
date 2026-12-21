@@ -20,6 +20,27 @@
     "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nHaste (This creature can attack and {T} as soon as it comes under your control.)\nAt the beginning of the end step, sacrifice this creature."
   },
   {
+    "key": "drk.elves_of_deep_shadow",
+    "scryfall_id": "6040ba5e-7042-4095-9000-89bcb8ce1ea6",
+    "name": "Elves of Deep Shadow",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "AddMana", "mana": "{B}"},
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {B}. This creature deals 1 damage to you."
+  },
+  {
     "key": "drk.tormods_crypt",
     "scryfall_id": "0f9668ba-d26d-4484-b4b8-6fb91fbfb617",
     "name": "Tormod's Crypt",

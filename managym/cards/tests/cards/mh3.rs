@@ -6529,3 +6529,27 @@ fn reckless_pyrosurfer_battle_cry_and_boost_end_with_the_turn() {
     assert_eq!(s.game().characteristics(ogre).power, 2);
     assert_eq!(s.game().characteristics(surfer).power, 2);
 }
+
+/// Glaring Fleshraker makes a Spawn for colorless spells; the colorless Spawn then pings.
+mod glaring_fleshraker {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+
+    #[test]
+    fn a_colorless_spell_makes_a_spawn_that_pings_the_opponent() {
+        let mut s = five_color_setup(&["Glaring Fleshraker", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, "Glaring Fleshraker");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        cast_card(&mut s, ring);
+        let _ = spend_colorless;
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+                .len(),
+            1
+        );
+        assert_eq!(s.life(1), 19);
+    }
+}

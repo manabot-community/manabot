@@ -121,6 +121,32 @@
     "text_box": "Distribute three +1/+1 counters among one, two, or three target creatures, then double the number of +1/+1 counters on each of those creatures."
   },
   {
+    "key": "rna.frilled_mystic",
+    "scryfall_id": "50595d02-edad-48a6-b10c-6fa859cc88bb",
+    "name": "Frilled Mystic",
+    "mana_cost": "{U}{U}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Lizard", "Wizard"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "May", "effects": [{"effect": "Counter", "what": "Target"}]}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nWhen this creature enters, you may counter target spell."
+  },
+  {
     "key": "rna.gate_colossus",
     "scryfall_id": "99767e2f-a558-4d63-b9b6-923d15b433e1",
     "name": "Gate Colossus",

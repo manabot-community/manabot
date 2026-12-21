@@ -2076,3 +2076,44 @@ fn the_eternal_wanderer_is_offered_to_only_one_attacker() {
         assert_eq!(remaining, 0, "second attacker cannot also attack her");
     }
 }
+
+/// Evolved Spinoderm: hexproof with three or more oil counters, trample with two or fewer.
+mod evolved_spinoderm {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{counters_of, keywords},
+        play::{enter_and_settle, resolve_everything},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind},
+    };
+
+    #[test]
+    fn it_enters_with_four_oil_and_hexproof_then_gains_trample_at_two() {
+        let mut s = five_color_setup(&["Evolved Spinoderm"]);
+        enter_and_settle(&mut s, "Evolved Spinoderm");
+        let d = s.battlefield_permanents_named(0, "Evolved Spinoderm")[0];
+        assert_eq!(counters_of(&s, d, CounterKind::Oil), 4);
+        assert!(keywords(&s, d).has(Keyword::Hexproof));
+        assert!(!keywords(&s, d).has(Keyword::Trample));
+        set_counters(&mut s, d, CounterKind::Oil, 2);
+        resolve_everything(&mut s);
+        assert!(keywords(&s, d).has(Keyword::Trample));
+        assert!(!keywords(&s, d).has(Keyword::Hexproof));
+    }
+
+    #[test]
+    fn removing_the_last_oil_at_upkeep_sacrifices_it() {
+        let mut s = five_color_setup(&["Evolved Spinoderm"]);
+        enter_and_settle(&mut s, "Evolved Spinoderm");
+        let d = s.battlefield_permanents_named(0, "Evolved Spinoderm")[0];
+        set_counters(&mut s, d, CounterKind::Oil, 1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Evolved Spinoderm")
+            .is_empty());
+    }
+}

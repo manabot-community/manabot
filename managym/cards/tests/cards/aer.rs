@@ -1598,3 +1598,35 @@ mod renegade_rallier {
         assert_eq!(zone_of(&s, now(&s, strix)), Some(ZoneType::Graveyard));
     }
 }
+
+/// Glint-Sleeve Siphoner earns energy on entering and attacking and may spend two at upkeep.
+mod glint_sleeve_siphoner {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, pay_or_decline, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    fn energy(s: &crate::support::game::Scenario) -> i32 {
+        s.game().state.players[0].counters.get(CounterKind::Energy)
+    }
+
+    #[test]
+    fn entering_gives_energy_and_upkeep_pays_two_to_draw() {
+        let mut s = five_color_setup(&["Glint-Sleeve Siphoner"]);
+        enter_and_settle(&mut s, "Glint-Sleeve Siphoner");
+        assert_eq!(energy(&s), 1);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Energy, 1);
+        let hand = crate::support::inspect::hand(&s, 0).len();
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::PayOrNot);
+        pay_or_decline(&mut s, true);
+        resolve_everything(&mut s);
+        assert_eq!(energy(&s), 0);
+        assert_eq!(s.life(0), 19);
+        assert!(crate::support::inspect::hand(&s, 0).len() > hand);
+    }
+}
