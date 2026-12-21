@@ -284,3 +284,17 @@ fn block_restriction_preserves_bare_self_wire_and_walk() {
         }
     }
 }
+
+#[test]
+fn runtime_choices_and_copy_projections_cannot_be_authored() {
+    for text in [
+        r#"{"effect":"EnterRoom","dungeon":"LostMineOfPhandelver","room":0}"#,
+        r#"{"effect":"ChooseRingBearer","what":"This"}"#,
+    ] {
+        assert!(rejects::<Effect>(text).contains("unknown or misshapen Effect variant"));
+    }
+    assert!(
+        rejects::<crate::effect::Modification>(r#"{"SetLoyalty":3}"#)
+            .contains("unknown or misshapen Modification variant")
+    );
+}

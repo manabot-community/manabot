@@ -2286,7 +2286,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceHarnessed => "Condition::SourceHarnessed",
-        Condition::SourceSolved => "Condition::SourceSolved",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceAttacking => "Condition::SourceAttacking",
@@ -2399,7 +2398,6 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::AllTargetsLegal,
         Condition::target_matches(CardPredicate::creature()),
         Condition::SourceHarnessed,
-        Condition::SourceSolved,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },

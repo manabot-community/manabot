@@ -1178,8 +1178,7 @@ impl ReadSet {
                     self.zone(*zone);
                 }
             }
-            EffectValue::SharedCardTypesWithExiledWithSource
-            | EffectValue::CardTypesAmongExiledWithSource => {
+            EffectValue::SharedCardTypesWithExiledWithSource => {
                 self.zone(ZoneType::Exile);
             }
             EffectValue::GraveyardsAtLeast { .. } => {
@@ -1377,7 +1376,6 @@ impl ReadSet {
             | Condition::SourceSuspended
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
-            | Condition::SourceSolved
             | Condition::SourceSaddled { .. }
             | Condition::SourceClassLevel { .. }
             | Condition::SourceClassLevelAtLeast { .. }
@@ -3516,11 +3514,6 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => {
                 Some(self.game().source_spent_to_cast(self.source?.object, value))
             }
-            EffectValue::CardTypesAmongExiledWithSource => {
-                let game = self.game();
-                let linked = game.linked_to_printed(self.source?.object);
-                Some(game.linked_exiled_card_types(linked).types.len() as i32)
-            }
             _ => None,
         }
     }
@@ -4213,9 +4206,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::SourceUnprepared => return !entry.prepared,
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);
-                }
-                Condition::SourceSolved => {
-                    return self.input.game().is_solved(source.object);
                 }
                 Condition::CastFrom { zone, owner } => {
                     return spell

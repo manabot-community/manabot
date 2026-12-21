@@ -3613,9 +3613,6 @@ impl Game {
             Condition::SourceHarnessed => {
                 source_permanent().is_some_and(|p| self.is_harnessed(p.object))
             }
-            Condition::SourceSolved => {
-                source_permanent().is_some_and(|p| self.is_solved(p.object))
-            }
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))
             }

@@ -1421,8 +1421,6 @@ pub enum Condition {
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
-    /// The source Case is solved (CR 720.3b).
-    SourceSolved,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// "This Class is level N" exactly (CR 717.2d); a Class with no level
@@ -2031,9 +2029,12 @@ impl Condition {
             Self::PaidToward(_) | Self::CastWithKeyword(_) => {
                 read == ContextRead::SourceCastPayment
             }
-            Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
+            Self::Monarch { who } => who.reads(read),
+            Self::SourceMatches(predicate) => {
                 read == ContextRead::SourceLki
+                    || (predicate.designation.is_some() && read == ContextRead::SourceRecordedState)
             }
+            Self::SourceTapped | Self::SourceOnBattlefield => read == ContextRead::SourceLki,
             Self::SourceSuspended
             | Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
@@ -2043,7 +2044,6 @@ impl Condition {
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
             | Self::SourceHarnessed
-            | Self::SourceSolved
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -2064,7 +2064,6 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
-            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat { .. }
             | Self::AttackingYou(_)
@@ -2113,7 +2112,6 @@ impl Condition {
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
-            | Self::SourceSolved
             | Self::SourceTapped
             | Self::SourceOnBattlefield
             | Self::SourceSuspended
@@ -2126,9 +2124,13 @@ impl Condition {
             | Self::SourceDealtCombatDamage
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
-            | Self::PutCounterOnSourceThisTurn { .. }
-            | Self::SourceMatches(_) => Needs::SOURCE,
-            Self::CastAnotherThisTurn(predicate) => {
+            | Self::PutCounterOnSourceThisTurn { .. } => Needs::SOURCE,
+            // Static monarch checks read the attachment directly from the source.
+            Self::Monarch {
+                who: PlayerSelector::AttachedController,
+            } => Needs::SOURCE,
+            Self::Monarch { who } => who.needs(),
+            Self::SourceMatches(predicate) | Self::CastAnotherThisTurn(predicate) => {
                 Needs::SOURCE.union(Needs::predicate(predicate))
             }
             Self::CastFrom { .. } => Needs::SOURCE,
@@ -2170,7 +2172,6 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
-            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
@@ -3453,9 +3454,6 @@ pub enum EffectValue {
     /// The number of card types the spell being cast shares with cards
     /// exiled with the cost reduction's source (CR 607.2a, 205.2a).
     SharedCardTypesWithExiledWithSource,
-    /// The number of distinct card types among cards still exiled with the
-    /// source's linked ability (CR 607.2a, 205.2a).
-    CardTypesAmongExiledWithSource,
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
@@ -6077,6 +6075,7 @@ pub enum Effect {
     /// CR 701.49b-c: put the venture marker on `room` of `dungeon`, then the
     /// room's ability triggers (CR 309.4). Produced by venturing as the option
     /// the player picks.
+    #[author(runtime)]
     EnterRoom {
         dungeon: crate::dungeon::DungeonId,
         room: u8,
@@ -6362,6 +6361,7 @@ pub enum Effect {
     },
     /// CR 701.54. Advance the emblem, then choose a bearer if possible.
     RingTemptsYou,
+    #[author(runtime)]
     ChooseRingBearer {
         what: ObjectSelector,
     },
@@ -10001,9 +10001,7 @@ impl EffectValue {
                 read == ContextRead::SourceCastPayment
             }
             Self::TimesPaid => false,
-            Self::SharedCardTypesWithExiledWithSource | Self::CardTypesAmongExiledWithSource => {
-                read == ContextRead::SourceRecordedState
-            }
+            Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
             Self::StationAmount => read == ContextRead::PaidCost,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 read == ContextRead::SourceCastPayment
@@ -10063,7 +10061,6 @@ impl EffectValue {
                 Needs::FRAME.union(Needs::TRIGGERING)
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
-            Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
             Self::X => Needs::ANNOUNCED_X,
             Self::TimesAdditionalCostPaid(_) => Needs::ANNOUNCED_COSTS,
             Self::TimesKicked
@@ -11272,4 +11269,21 @@ fn additional_cost_reads_require_cast_context() {
     let count = EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad);
     assert!(count.reads(ContextRead::SourceCastPayment));
     assert_eq!(count.needs(), ValueNeeds::ANNOUNCED_COSTS);
+}
+
+#[test]
+fn conditions_propagate_source_context() {
+    let monarch = Condition::Monarch {
+        who: PlayerSelector::AttachedController,
+    };
+    assert!(monarch.reads(ContextRead::SourceAttachment));
+    assert_eq!(monarch.needs(), ValueNeeds::SOURCE);
+
+    let solved = Condition::SourceMatches(CardPredicate {
+        designation: Some(crate::permanent::Designation::Solved),
+        ..Default::default()
+    });
+    assert!(solved.reads(ContextRead::SourceLki));
+    assert!(solved.reads(ContextRead::SourceRecordedState));
+    assert_eq!(solved.needs(), ValueNeeds::SOURCE);
 }

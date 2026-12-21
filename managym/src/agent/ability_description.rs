@@ -1509,6 +1509,14 @@ fn additional_cost_name(kind: AdditionalCostKind) -> &'static str {
     }
 }
 
+fn solved_source(predicate: &CardPredicate) -> bool {
+    *predicate
+        == (CardPredicate {
+            designation: Some(crate::state::permanent::Designation::Solved),
+            ..Default::default()
+        })
+}
+
 fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
     let (condition, negative) = match condition {
         Condition::Not(inner)
@@ -1815,6 +1823,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             Condition::SourceDealtDamage => "this permanent hasn't dealt damage".into(),
             Condition::SourceAttackingAlone => "it isn't attacking alone".into(),
             Condition::Moved => "you don't".into(),
+            Condition::SourceMatches(predicate) if solved_source(predicate) => {
+                "this isn't solved".into()
+            }
             Condition::SourceMatches(predicate) => {
                 if let Some(keyword) = predicate
                     .keyword
@@ -1911,12 +1922,12 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::OwnsMeldPair { partner } => {
             format!("you own and control this and a creature named {partner}")
         }
+        Condition::SourceMatches(predicate) if solved_source(predicate) => "this is solved".into(),
         Condition::SourceMatches(predicate) => {
             format!("this is {}", predicate_description(predicate, "permanent"))
         }
         Condition::SourceUnprepared => "this is unprepared".into(),
         Condition::SourceHarnessed => "this is harnessed".into(),
-        Condition::SourceSolved => "this is solved".into(),
         Condition::SourceTapped => "this is tapped".into(),
         Condition::SourceSuspended => "this card is suspended".into(),
         Condition::SourceOnBattlefield => "this is on the battlefield".into(),
@@ -3172,9 +3183,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
     match value {
         EffectValue::SharedCardTypesWithExiledWithSource => {
             "the number of card types it shares with cards exiled with this".into()
-        }
-        EffectValue::CardTypesAmongExiledWithSource => {
-            "the number of card types among cards exiled with this".into()
         }
         EffectValue::MostPermanentsSharingName(predicate) => format!(
             "the greatest number of {} you control with the same name",

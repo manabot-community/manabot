@@ -522,14 +522,16 @@ impl<'a> GameValueEnv<'a> {
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
-            ObjectSelector::ExiledWithSource if frame.is_none() => {
-                if let Some(source) = self.source {
-                    let linked = game.linked_to_printed(source);
+            ObjectSelector::ExiledWithSource => {
+                let linked = match frame {
+                    Some(frame) => game.linked_ability_source(frame),
+                    None if self.affected_printing.is_some() && self.source.is_none() => None,
+                    None => Some(game.linked_to_printed(self.source?)),
+                };
+                if let Some(linked) = linked {
                     game.state
                         .exiled_with(linked)
                         .for_each(|object| visit(object, None));
-                } else if self.affected_printing.is_none() {
-                    return None;
                 }
             }
             ObjectSelector::Triggering if frame.is_none() => {
@@ -1023,19 +1025,6 @@ impl ValueEnv for GameValueEnv<'_> {
             let linked = self.game.linked_to_printed(self.source?);
             let exiled = self.game.linked_exiled_card_types(linked);
             return Some(spell.types.types.intersection(&exiled.types).count() as i32);
-        }
-        if matches!(value, EffectValue::CardTypesAmongExiledWithSource) {
-            let linked = match self.frame {
-                Some(frame) => self.game.linked_ability_source(frame),
-                None => match self.source {
-                    Some(source) => Some(self.game.linked_to_printed(source)),
-                    None if self.affected_printing.is_some() => None,
-                    None => return None,
-                },
-            };
-            return Some(linked.map_or(0, |linked| {
-                self.game.linked_exiled_card_types(linked).types.len() as i32
-            }));
         }
         if let EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast = value {
             return Some(match self.frame {
