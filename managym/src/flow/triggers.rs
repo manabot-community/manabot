@@ -715,6 +715,7 @@ struct TriggerSourceEntry {
     kinds: EventKinds,
     location: TriggerLocation,
     watches_other_taps: bool,
+    watches_other_door_unlocks: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -4409,6 +4410,7 @@ impl Game {
             location,
             kinds: EventKinds::NONE,
             watches_other_taps: false,
+            watches_other_door_unlocks: false,
         };
         for Ability::Triggered { condition, .. } in abilities {
             if !self.trigger_condition_functions(object, condition) {
@@ -4416,6 +4418,10 @@ impl Game {
             }
             let events = indexed_condition_kinds(condition);
             entry.kinds = entry.kinds | events;
+            if events.contains(EventKind::DoorUnlocked) {
+                entry.watches_other_door_unlocks |=
+                    !matches!(condition.leaf(), TriggerCondition::UnlocksDoor { .. });
+            }
             if events.contains(EventKind::PermanentTapped) {
                 entry.watches_other_taps |= !matches!(
                     condition.leaf(),
@@ -4493,6 +4499,18 @@ impl Game {
                     match entry.location {
                         TriggerLocation::Battlefield(id) => {
                             id == *permanent || entry.watches_other_taps
+                        }
+                        TriggerLocation::Command(_) => true,
+                    }
+                })
+            }
+            // CR 709.5d–e, 603.2: a door's own unlock trigger sees only
+            // this Room. Other sources can observe a Room fully unlocking.
+            GameEvent::DoorUnlocked { permanent, .. } => {
+                self.indexed_sources_matching(EventKinds::for_event(event.kind()), |entry| {
+                    match entry.location {
+                        TriggerLocation::Battlefield(id) => {
+                            id == *permanent || entry.watches_other_door_unlocks
                         }
                         TriggerLocation::Command(_) => true,
                     }

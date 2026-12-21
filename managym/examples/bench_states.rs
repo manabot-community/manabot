@@ -4028,6 +4028,24 @@ mod tests {
     }
 
     #[test]
+    fn room_unlock_visits_only_the_chosen_room() {
+        let recipe = recipe("room-sieges", 16);
+        let (_, mut env) = checkpoints(&build(&recipe), &recipe)
+            .into_iter()
+            .find(|(label, _)| label == "priority")
+            .unwrap();
+        let index = first_action(&mut env, "choice").unwrap();
+        assert!(matches!(
+            actions(&mut env)[index],
+            Action::UnlockDoor { .. }
+        ));
+        benchmark_layers::reset();
+        env.step(index as i64).unwrap();
+        let counts = benchmark_layers::snapshot();
+        assert_eq!((counts.trigger_sources, counts.triggers_found), (1, 1));
+    }
+
+    #[test]
     fn cube_staple_choices() {
         for state in cube::STATES {
             assert_choices_at_every_size(state.name);

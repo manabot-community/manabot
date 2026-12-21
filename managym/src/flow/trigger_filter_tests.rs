@@ -20,6 +20,56 @@ use crate::{
 use GameEvent as E;
 
 #[test]
+fn door_unlocks_keep_granted_triggers_local_and_observers_in_order() {
+    use crate::state::{effect::Modification, permanent::RoomDoor};
+
+    let (mut game, ..) = target_authority_tests::fixture();
+    let [first, observer, last] = std::array::from_fn(|_| {
+        game.scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+            .unwrap()
+    });
+    let [printed, watcher, granted] =
+        [first, observer, last].map(|id| game.permanent_object(id).unwrap());
+    let trigger = |condition| Ability::Triggered {
+        condition,
+        intervening_if: None,
+        program: vec![].into(),
+    };
+    let door = RoomDoor::Left;
+    let own = trigger(C::UnlocksDoor { door });
+    game.state[printed].abilities = vec![own.clone()];
+    game.state[watcher].abilities = vec![
+        trigger(C::FullyUnlocksRoom { who: Actor::You }),
+        own.clone(),
+    ];
+    game.state[granted].statics = vec![StaticAbility::continuous(
+        StaticScope::This,
+        None,
+        vec![Modification::GrantTriggered(Box::new(own))],
+    )];
+
+    for (permanent, mut expected) in [(first, [printed, watcher]), (last, [watcher, granted])] {
+        expected.sort();
+        for fully_unlocked in [false, true] {
+            let event = E::DoorUnlocked {
+                permanent,
+                door,
+                fully_unlocked,
+            };
+            let sources = game.trigger_ability_sources(&event);
+            assert_eq!(
+                sources.iter().map(|s| s.object).collect::<Vec<_>>(),
+                expected
+            );
+            let fired = game.firing_triggers(&event, &sources, |_| true, &mut None);
+            assert!(fired.iter().map(|t| t.source.object).eq(expected
+                .into_iter()
+                .filter(|&id| fully_unlocked || id != watcher)));
+        }
+    }
+}
+
+#[test]
 fn trigger_placement_keeps_pending_crime_until_dispatch() {
     let (mut game, source, ..) = target_authority_tests::fixture();
     let mut trigger =

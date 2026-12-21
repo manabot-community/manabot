@@ -250,7 +250,9 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             rows.push(("ring-discard".into(), e.fork().unwrap()));
             let offered = actions(&mut e);
             let g = e.fixture_game_mut();
-            let i=offered.iter().position(|a|matches!(a, Action::SelectCard {object,..} if g.state[*object].name == "Plains")).unwrap();
+            let i = offered.iter().position(|a| {
+                matches!(a, Action::SelectCard { object, .. } if g.state[*object].name == "Plains")
+            }).unwrap();
             e.step(i as i64).unwrap();
             e = settle(e);
             e = until(e, "monarch trigger", |env| {
