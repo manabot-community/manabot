@@ -874,7 +874,9 @@ fn pelt_collector_and_a_larger_creature_die_to_lethal_damage_together() {
     s.set_player_mana_pool(0, "1R");
     cast(&mut s, "Pyroclasm");
     settle(&mut s);
-    assert!(s.battlefield_permanents_named(0, "Pelt Collector").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Pelt Collector")
+        .is_empty());
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
 
@@ -901,14 +903,16 @@ fn pelt_collector_reads_entering_power_after_static_abilities() {
         inspect::counters_of,
         play::enter_and_settle,
     };
-    use managym::state::{
-        effect::Modification, permanent::CounterKind, predicate::CardPredicate,
-    };
+    use managym::state::{effect::Modification, permanent::CounterKind, predicate::CardPredicate};
     let (mut s, pelt) = pelt_collector_with("Gray Ogre");
     set_counters(&mut s, pelt, CounterKind::PlusOnePlusOne, 1);
     enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
-    static_over(&mut s, CardPredicate::subtype("Ogre"), Modification::pump(1, 0));
+    static_over(
+        &mut s,
+        CardPredicate::subtype("Ogre"),
+        Modification::pump(1, 0),
+    );
     enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 2);
 }
@@ -918,11 +922,7 @@ fn pelt_collector_reads_entering_power_after_static_abilities() {
 /// counter.
 #[test]
 fn pelt_collector_rechecks_power_on_resolution() {
-    use crate::support::{
-        game::until_end_of_turn,
-        inspect::counters_of,
-        play::settle,
-    };
+    use crate::support::{game::until_end_of_turn, inspect::counters_of, play::settle};
     use managym::state::{effect::Modification, permanent::CounterKind};
     let (mut s, pelt) = pelt_collector_with("Gray Ogre");
     ogre_enters_with_pelt_trigger_on_stack(&mut s);
@@ -953,12 +953,14 @@ fn pelt_collector_with_negative_power_grows_for_a_zero_power_creature() {
         inspect::counters_of,
         play::enter_and_settle,
     };
-    use managym::state::{
-        effect::Modification, permanent::CounterKind, predicate::CardPredicate,
-    };
+    use managym::state::{effect::Modification, permanent::CounterKind, predicate::CardPredicate};
     let (mut s, pelt) = pelt_collector_with("Gray Ogre");
     until_end_of_turn(&mut s, pelt, Modification::pump(-2, 5));
-    static_over(&mut s, CardPredicate::subtype("Ogre"), Modification::pump(-2, 0));
+    static_over(
+        &mut s,
+        CardPredicate::subtype("Ogre"),
+        Modification::pump(-2, 0),
+    );
     enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
 }
