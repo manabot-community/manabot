@@ -2442,6 +2442,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "designations": "harnessed, suspected, prepared, monstrous, ring-bearer",
         "class_level": "class level",
         "chosen_modes": "modes already chosen",
+        "once_triggers_used": "once-only triggers used",
         "once_each_turn_used": "once-each-turn abilities used this turn",
         "granted_firebending": "firebending",
         "toxic": "toxic",

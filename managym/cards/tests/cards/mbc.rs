@@ -2,7 +2,7 @@
 
 use crate::support::{
     game::{five_color_setup, move_card, Scenario},
-    inspect::{hand, library_card},
+    inspect::{hand, library_card, observed},
     play::settle,
 };
 use managym::{flow::turn::StepKind, state::zone::ZoneType};
@@ -52,10 +52,12 @@ mod jet_collector {
     #[test]
     fn it_triggers_only_once_for_the_incarnation() {
         let mut s = five_color_setup(&["Jet Collector", "Forest"]);
-        s.force_permanent_on_battlefield(0, "Jet Collector");
+        let collector = s.force_permanent_on_battlefield(0, "Jet Collector");
         fill_graveyard(&mut s, 4);
+        assert_eq!(observed(&s, collector).once_triggers_used, 0);
         to_second_main(&mut s);
         assert_eq!(mox_jets(&s), 1);
+        assert_eq!(observed(&s, collector).once_triggers_used, 1);
         to_next_second_main(&mut s);
         assert_eq!(mox_jets(&s), 1, "never triggers a second time");
     }

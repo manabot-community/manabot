@@ -1223,6 +1223,13 @@ impl Permanent {
             .map_or(&[], |h| &h.spent_abilities)
     }
 
+    /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2h).
+    pub fn spent_triggers(&self) -> &[(AbilitySet, AbilitySlot)] {
+        self.ability_history
+            .as_ref()
+            .map_or(&[], |h| &h.spent_triggers)
+    }
+
     pub fn has_spent_trigger(&self, identity: (AbilitySet, AbilitySlot)) -> bool {
         self.ability_history
             .as_ref()

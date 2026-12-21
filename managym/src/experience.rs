@@ -509,6 +509,9 @@ pub struct LegacyPermanentView {
     /// Modes a modal trigger already chose on this permanent.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub chosen_modes: Vec<usize>,
+    /// "Triggers only once" abilities already put on the stack (CR 603.2h).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub once_triggers_used: u32,
     /// "Once each turn" abilities this object has used this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub once_each_turn_used: u32,

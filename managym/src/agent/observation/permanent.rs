@@ -89,6 +89,9 @@ pub struct PermanentData {
     /// Indices of the modes a modal trigger already chose on this permanent
     /// and may not choose again.
     pub chosen_modes: Vec<usize>,
+    /// "Triggers only once" abilities of this object already put on the
+    /// stack (CR 603.2h).
+    pub once_triggers_used: i32,
     /// "Once each turn" abilities this object has used this turn: activated
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.

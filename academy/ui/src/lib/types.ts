@@ -204,6 +204,8 @@ export interface PermanentState {
   class_level?: number;
   /** Modes a modal trigger already chose on this permanent. */
   chosen_modes?: number[];
+  /** "Triggers only once" abilities already put on the stack (CR 603.2h). */
+  once_triggers_used?: number;
   /** "Once each turn" abilities this object has used this turn. */
   once_each_turn_used?: number;
   /** Firebending granted until end of turn. */

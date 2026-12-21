@@ -1464,6 +1464,12 @@
         "name": {
           "$ref": "#/$defs/RequiredNullable3"
         },
+        "once_triggers_used": {
+          "description": "\"Triggers only once\" abilities already put on the stack (CR 603.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "once_each_turn_used": {
           "description": "\"Once each turn\" abilities this object has used this turn.",
           "type": "integer",

@@ -2253,6 +2253,14 @@ impl PyPermanent {
         self.data.further_loyalty_activations_this_turn
     }
     #[getter]
+    fn once_triggers_used(&self) -> i32 {
+        self.data.once_triggers_used
+    }
+    #[setter]
+    fn set_once_triggers_used(&mut self, value: i32) {
+        self.data.once_triggers_used = value;
+    }
+    #[getter]
     fn once_each_turn_used(&self) -> i32 {
         self.data.once_each_turn_used
     }

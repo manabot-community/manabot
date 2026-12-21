@@ -1237,6 +1237,7 @@ class Permanent:
     opponent_counters_put_this_turn: list[str]
     targeted_this_turn: bool
     opponent_targeted_this_turn: bool
+    once_triggers_used: int
     once_each_turn_used: int
     granted_firebending: int
     toxic: int

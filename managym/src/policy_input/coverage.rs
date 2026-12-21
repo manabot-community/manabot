@@ -357,6 +357,7 @@ coverage!(PERMANENT, PermanentData {
     designations => Derived("one flag word per Designation"),
     class_level => Term(TextTerm::ClassLevel),
     chosen_modes => Term(TextTerm::ChosenMode),
+    once_triggers_used => Derived("SpentTrigger programs"),
     once_each_turn_used => Derived("UsedAbility and AbilityTriggered programs"),
     loyalty_activated_this_turn => Term(TextTerm::LoyaltyActivatedThisTurn),
     further_loyalty_activations_this_turn => Term(TextTerm::FurtherLoyaltyActivations),

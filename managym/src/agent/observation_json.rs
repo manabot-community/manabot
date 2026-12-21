@@ -1149,6 +1149,8 @@ pub(super) struct WirePermanentData {
     /// abilities, once-each-turn triggers that fired and "do this only once
     /// each turn" options taken.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub once_triggers_used: i32,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub once_each_turn_used: i32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
@@ -1431,6 +1433,7 @@ impl From<WirePermanentData> for PermanentData {
             designations: w.designations,
             class_level: w.class_level,
             chosen_modes: w.chosen_modes,
+            once_triggers_used: w.once_triggers_used,
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
             further_loyalty_activations_this_turn: w.further_loyalty_activations_this_turn,
@@ -1554,6 +1557,7 @@ impl Serialize for PermanentData {
             designations: self.designations.clone(),
             class_level: self.class_level,
             chosen_modes: self.chosen_modes.clone(),
+            once_triggers_used: self.once_triggers_used,
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
             further_loyalty_activations_this_turn: self.further_loyalty_activations_this_turn,

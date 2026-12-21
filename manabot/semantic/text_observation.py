@@ -1619,6 +1619,10 @@ class _Renderer:
                 further = permanent.further_loyalty_activations_this_turn
                 noun = "ability" if further == 1 else "abilities"
                 optional += f"; activated {further} further loyalty {noun} this turn"
+            if permanent.once_triggers_used:
+                optional += (
+                    f"; once-only triggers used {permanent.once_triggers_used}"
+                )
             if permanent.once_each_turn_used:
                 optional += (
                     "; once-each-turn abilities used this turn "

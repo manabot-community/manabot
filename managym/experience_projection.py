@@ -236,6 +236,7 @@ def _serialize_permanent(
                 "transforms",
                 "exhausted_abilities",
                 "power_up_activations",
+                "once_triggers_used",
                 "once_each_turn_used",
                 "granted_firebending",
                 "toxic",
