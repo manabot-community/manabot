@@ -846,6 +846,25 @@ mod go_for_the_throat {
         resolve_top(&mut s);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
     }
+
+    /// A target that becomes an artifact creature before resolution is
+    /// illegal, so the spell fizzles (CR 608.2b).
+    #[test]
+    fn fizzles_when_the_target_becomes_an_artifact_in_response() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::{card::CardType, effect::Modification};
+        let mut s = five_color_setup(&["Go for the Throat", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Go for the Throat");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        until_end_of_turn(&mut s, ogre, Modification::AddTypes(vec![CardType::Artifact]));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
 }
 
 /// Sword of Feast and Famine ruling: mana floating around the combat damage
