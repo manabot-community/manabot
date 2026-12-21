@@ -640,8 +640,7 @@ mod estrids_invocation_rulings {
         let copy = permanent_of(&s, invocation).expect("entered");
         assert_eq!(s.game().characteristics(copy).name, "The Meathook Massacre");
         assert!(
-            !s.game().state.pending_triggers.is_empty()
-                || !s.game().state.stack_objects.is_empty(),
+            !s.game().state.pending_triggers.is_empty() || !s.game().state.stack_objects.is_empty(),
             "the copied enters-the-battlefield ability triggers"
         );
         settle(&mut s);
@@ -686,10 +685,7 @@ mod estrids_invocation_rulings {
         s.force_permanent_on_battlefield(1, "Dream Halls");
         let invocation = cast_to_copy_choice(&mut s);
         assert!(
-            !crate::support::inspect::has_action(&s, |a| matches!(
-                a,
-                Action::ChooseTarget { .. }
-            )),
+            !crate::support::inspect::has_action(&s, |a| matches!(a, Action::ChooseTarget { .. })),
             "an opponent's enchantment is not a choice"
         );
         settle(&mut s);

@@ -4531,6 +4531,8 @@ mod sanctum_weaver {
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(castable(&mut s, ogre));
         cast_card(&mut s, ogre);
+        // Only the Ogre spell is on the stack: the mana ability never used it.
+        assert_eq!(s.game().state.stack_objects.len(), 1);
         settle(&mut s);
         assert!(crate::support::inspect::tapped(&s, weaver));
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);

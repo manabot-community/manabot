@@ -1679,6 +1679,27 @@ mod heliod_sun_crowned {
         assert!(!tapped(&s, god));
         let _ = CounterKind::PlusOnePlusOne;
     }
+
+    /// A +1/+1 counter on noncreature Heliod changes nothing until devotion
+    /// makes it a creature, when the counter applies (CR 613.4c).
+    #[test]
+    fn a_counter_on_noncreature_heliod_applies_once_it_is_a_creature() {
+        let mut s = five_color_setup(&[HELIOD, "Gray Ogre", "Swords to Plowshares", "Serra Angel"]);
+        let god = s.force_permanent_on_battlefield(0, HELIOD);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        let _ = s.choose_target(Target::Permanent(god));
+        settle(&mut s);
+        assert_eq!(counters(&s, god), 1);
+        assert!(!is_creature(&s, god));
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        assert!(is_creature(&s, god));
+        assert_eq!(s.game().characteristics(god).pt(), (6, 6));
+    }
 }
 
 mod klothys_god_of_destiny {
@@ -1778,5 +1799,40 @@ mod klothys_god_of_destiny {
             assert_eq!(s.life(1), 20);
             assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
         }
+    }
+
+    /// A land card that is also another type still only adds mana; it never
+    /// drains.
+    #[test]
+    fn exiling_an_artifact_land_adds_mana_without_draining() {
+        let mut s = five_color_setup(&[KLOTHYS, "Silverbluff Bridge"]);
+        s.force_permanent_on_battlefield(0, KLOTHYS);
+        let land = plant_in_graveyard(&mut s, 1, "Silverbluff Bridge");
+        reach_klothys_trigger(&mut s);
+        s.set_player_mana_pool(0, "");
+        let _ = s.choose_target(Target::GraveyardCard(land));
+        crate::support::play::resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.life(0), 20);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+    }
+
+    /// If the targeted card leaves the graveyard first, the ability does
+    /// nothing: no mana, life, or damage (CR 608.2b).
+    #[test]
+    fn an_illegal_target_does_nothing() {
+        let mut s = five_color_setup(&[KLOTHYS, "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, KLOTHYS);
+        let dead = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        reach_klothys_trigger(&mut s);
+        s.set_player_mana_pool(0, "");
+        let _ = s.choose_target(Target::GraveyardCard(dead));
+        crate::support::game::move_card(&mut s, dead, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(s.life(0), 20);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     }
 }

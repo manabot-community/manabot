@@ -4324,7 +4324,11 @@ mod silent_hallcreeper_rulings {
         settle(&mut s);
         let chars = s.game().characteristics(creeper);
         assert_eq!(chars.name, "Wall of Omens");
-        assert_eq!((chars.power, chars.toughness), (0, 4), "printed, no counters");
+        assert_eq!(
+            (chars.power, chars.toughness),
+            (0, 4),
+            "printed, no counters"
+        );
         assert_eq!(
             s.zone_size(0, ZoneType::Hand),
             hand_before,
