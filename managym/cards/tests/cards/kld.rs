@@ -2321,6 +2321,22 @@ mod attune_with_aether {
     }
 
     #[test]
+    fn energy_persists_across_steps_and_turns() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Attune with Aether"]);
+        cast_owned(&mut s, "Attune with Aether");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let last = s.action_space().actions.len() - 1;
+        s.step_action(last);
+        settle(&mut s);
+        assert_eq!(energy(&s), 2);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(energy(&s), 2, "energy is not mana and does not empty");
+    }
+
+    #[test]
     fn failing_to_find_still_gets_energy() {
         let mut s = five_color_setup(&["Attune with Aether"]);
         cast_owned(&mut s, "Attune with Aether");
