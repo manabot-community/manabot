@@ -2150,3 +2150,44 @@ fn anim_pakal_gnomes_each_choose_a_different_defender() {
         .iter()
         .any(|d| matches!(d, Some(AttackTarget::Player(_)))));
 }
+
+/// Kitesail Larcenist: chosen permanents become Treasures only while it stays.
+mod kitesail_larcenist {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::now,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn one_per_player_becomes_a_treasure_until_it_leaves() {
+        let mut s = five_color_setup(&["Kitesail Larcenist", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let larcenist = enter_until_target(&mut s, "Kitesail Larcenist");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        for p in [mine, theirs] {
+            let v = s.game().characteristics(p);
+            assert!(!v.is_creature() && v.has_subtype("Treasure"));
+            assert_eq!(v.activated_abilities.len(), 1);
+        }
+        let card = now(&s, larcenist);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        for p in [mine, theirs] {
+            assert!(s.game().characteristics(p).is_creature());
+        }
+    }
+
+    #[test]
+    fn the_opponent_clause_is_optional() {
+        let mut s = five_color_setup(&["Kitesail Larcenist", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Kitesail Larcenist");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        settle(&mut s);
+        assert!(!s.game().characteristics(mine).is_creature());
+    }
+}

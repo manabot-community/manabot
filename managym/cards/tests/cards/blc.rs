@@ -99,3 +99,41 @@ fn jacked_rabbit_attack_uses_current_or_last_known_power() {
         );
     }
 }
+
+/// Hazel's Brewmaster: exiled creature cards lend their activated abilities
+/// to Foods, and a lone illegal target fizzles the Food too.
+mod hazels_brewmaster {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{enter_and_settle, enter_until_target, settle},
+    };
+    use managym::state::game_object::Target;
+
+    #[test]
+    fn foods_gain_activated_abilities_of_creatures_exiled_with_it() {
+        let mut s = five_color_setup(&["Hazel's Brewmaster", "Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 1, "Shivan Dragon");
+        enter_until_target(&mut s, "Hazel's Brewmaster");
+        assert!(s.choose_target(Target::GraveyardCard(dragon)));
+        settle(&mut s);
+        let food = s.battlefield_permanents_named(0, "Food Token");
+        assert_eq!(food.len(), 1);
+        // Food's own sacrifice ability plus Shivan Dragon's firebreathing.
+        assert_eq!(
+            s.game().characteristics(food[0]).activated_abilities.len(),
+            2
+        );
+    }
+
+    #[test]
+    fn no_target_still_makes_a_plain_food() {
+        let mut s = five_color_setup(&["Hazel's Brewmaster"]);
+        enter_and_settle(&mut s, "Hazel's Brewmaster");
+        let food = s.battlefield_permanents_named(0, "Food Token");
+        assert_eq!(food.len(), 1);
+        assert_eq!(
+            s.game().characteristics(food[0]).activated_abilities.len(),
+            1
+        );
+    }
+}

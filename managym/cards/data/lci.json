@@ -338,6 +338,132 @@
     "text_box": "Whenever you attack, you may discard a card. When you do, put a +1/+1 counter on target attacking creature. It gains trample until end of turn.\nWhenever you discard one or more cards, exile the top card of your library. You may play that card until your next end step."
   },
   {
+    "key": "lci.kitesail_larcenist",
+    "scryfall_id": "03207457-70d8-4462-8c8b-ed39791d56a1",
+    "name": "Kitesail Larcenist",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Artifact", "Creature"]
+                },
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": "LoseAllAbilities",
+                  "duration": "WhileSourceOnBattlefield"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"SetTypes": {"types": ["Artifact"], "subtypes": ["Treasure"]}},
+                  "duration": "WhileSourceOnBattlefield"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "GrantActivated": {
+                      "costs": [
+                        {"cost": "Object", "what": "This", "how": "Tapped"},
+                        {"cost": "Object", "what": "This", "how": "Sacrificed"}
+                      ],
+                      "mana_cost": "{0}",
+                      "effects": [
+                        {
+                          "effect": "ChooseOne",
+                          "options": [
+                            [{"effect": "AddMana", "mana": "{W}"}],
+                            [{"effect": "AddMana", "mana": "{U}"}],
+                            [{"effect": "AddMana", "mana": "{B}"}],
+                            [{"effect": "AddMana", "mana": "{R}"}],
+                            [{"effect": "AddMana", "mana": "{G}"}]
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "duration": "WhileSourceOnBattlefield"
+                }
+              ]
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Creature"]
+                },
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": "LoseAllAbilities",
+                  "duration": "WhileSourceOnBattlefield"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"SetTypes": {"types": ["Artifact"], "subtypes": ["Treasure"]}},
+                  "duration": "WhileSourceOnBattlefield"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "GrantActivated": {
+                      "costs": [
+                        {"cost": "Object", "what": "This", "how": "Tapped"},
+                        {"cost": "Object", "what": "This", "how": "Sacrificed"}
+                      ],
+                      "mana_cost": "{0}",
+                      "effects": [
+                        {
+                          "effect": "ChooseOne",
+                          "options": [
+                            [{"effect": "AddMana", "mana": "{W}"}],
+                            [{"effect": "AddMana", "mana": "{U}"}],
+                            [{"effect": "AddMana", "mana": "{B}"}],
+                            [{"effect": "AddMana", "mana": "{R}"}],
+                            [{"effect": "AddMana", "mana": "{G}"}]
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "duration": "WhileSourceOnBattlefield"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{1}"}}],
+    "text_box": "Flying, ward {1}\nWhen this creature enters, for each player, choose up to one other target artifact or creature that player controls. For as long as this creature remains on the battlefield, the chosen permanents become Treasure artifacts with \"{T}, Sacrifice this artifact: Add one mana of any color\" and lose all other abilities."
+  },
+  {
     "key": "lci.kutzil_malamet_exemplar",
     "scryfall_id": "12fede45-8c95-45eb-915c-c3ee5101dfcc",
     "name": "Kutzil, Malamet Exemplar",
