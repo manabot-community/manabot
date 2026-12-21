@@ -1997,3 +1997,35 @@ fn hangarback_walker_grows_then_dies_into_a_thopter_per_counter() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 2);
 }
+
+/// Hangarback Walker rulings 2015-06-22: both X values are equal, and a
+/// simultaneous lethal -1/-1 batch still counts its +1/+1 counters.
+#[test]
+fn hangarback_walker_pays_both_x_and_counts_counters_before_a_lethal_batch() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
+        inspect::{counters_of, permanent_named},
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Hangarback Walker"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Hangarback Walker");
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    let walker = permanent_named(&s, "Hangarback Walker");
+    assert_eq!(counters_of(&s, walker, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "X paid twice"
+    );
+
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 3);
+    set_counters(&mut s, walker, CounterKind::MinusOneMinusOne, 4);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 3);
+}

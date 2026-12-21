@@ -887,3 +887,30 @@ fn ichor_wellspring_draws_on_entering() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 1);
 }
+
+/// Ichor Wellspring ruling 2011-06-01: its leaves trigger fires even while
+/// its enters trigger is still on the stack.
+#[test]
+fn ichor_wellspring_dies_before_its_enters_trigger_resolves() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, hand},
+        play::spend_colorless,
+    };
+    let mut s = five_color_setup(&["Ichor Wellspring"]);
+    cast(&mut s, "Ichor Wellspring");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "enters trigger waits"
+    );
+    let before = hand(&s, 0).len();
+    let wellspring = s.battlefield_permanents_named(0, "Ichor Wellspring")[0];
+    let card = card_of(&s, wellspring);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2, "both triggers draw");
+}

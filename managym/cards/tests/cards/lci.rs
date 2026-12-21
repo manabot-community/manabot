@@ -2184,3 +2184,33 @@ fn dusk_rose_reliquary_exiles_until_it_leaves_the_battlefield() {
     move_and_settle(&mut s, object, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
+
+/// Dusk Rose Reliquary ruling 2023-11-10: if it leaves the battlefield before
+/// its last ability resolves, the target is not exiled.
+#[test]
+fn dusk_rose_reliquary_exiles_nothing_if_it_leaves_before_its_ability_resolves() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::card_of,
+        play::{cast_card, pay_rest, select_cost_cards, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dusk Rose Reliquary", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Dusk Rose Reliquary");
+    cast_card(&mut s, card);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(giant)));
+    let reliquary = s.battlefield_permanents_named(0, "Dusk Rose Reliquary")[0];
+    let object = card_of(&s, reliquary);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}

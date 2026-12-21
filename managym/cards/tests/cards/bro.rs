@@ -1930,3 +1930,36 @@ fn mishras_research_desk_exiles_two_and_can_be_unearthed() {
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
     let _ = permanent_named;
 }
+
+/// Mishra's Research Desk ruling 2022-10-14: the exiled card is cast with its
+/// normal costs and timing.
+#[test]
+fn mishras_research_desk_exiled_card_keeps_its_cost_and_timing() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::{can_cast, now},
+        play::{activate, resolve_top, select_card},
+    };
+    let mut s = five_color_setup(&["Mishra's Research Desk", "Gray Ogre", "Forest"]);
+    let desk = s.force_permanent_on_battlefield(0, "Mishra's Research Desk");
+    clear_summoning_sickness(&mut s, desk);
+    let [ogre, _] = pin_top(&mut s, &["Gray Ogre", "Forest"])
+        .try_into()
+        .unwrap();
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, desk, 0);
+    resolve_top(&mut s);
+    select_card(&mut s, ogre);
+    let ogre = now(&s, ogre);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, ogre), "its mana cost is still owed");
+    s.set_player_mana_pool(0, "2R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, ogre));
+    let mut later = s.clone();
+    later.advance_to_active_step(1, StepKind::Main);
+    later.set_player_mana_pool(0, "2R");
+    assert!(!can_cast(&later, ogre), "creature timing still applies");
+}

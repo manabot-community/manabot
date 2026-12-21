@@ -637,3 +637,30 @@ fn jeweled_amulet_with_no_noted_type_adds_no_mana() {
     assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
 }
+
+/// Jeweled Amulet ruling 2008-10-01: a charge counter put on by another
+/// effect is spent by the second ability, which still reads the type noted
+/// by the first.
+#[test]
+fn jeweled_amulet_spends_an_externally_added_charge_counter_with_the_noted_type() {
+    let mut s = five_color_setup(&["Jeweled Amulet"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, amulet, 0);
+    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    settle(&mut s);
+    for _ in 0..2 {
+        s.game_mut().state.permanents[amulet]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, amulet, 1);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+        set_counters(&mut s, amulet, CounterKind::Charge, 1);
+    }
+}

@@ -1438,3 +1438,30 @@ fn lodestone_golem_taxes_nonartifact_spells_of_both_players() {
         assert!(castable(&mut s, artifact), "artifact spells are untaxed");
     }
 }
+
+/// Lodestone Golem rulings 2010-03-01: the tax adds to the total cost without
+/// changing X, and increases apply before reductions.
+#[test]
+fn lodestone_golem_tax_keeps_x_and_applies_before_reductions() {
+    use crate::support::{
+        inspect::hand,
+        play::{cast_card, choose_mode},
+    };
+    let mut s = five_color_setup(&["Lodestone Golem", "Prosperity"]);
+    s.force_permanent_on_battlefield(0, "Lodestone Golem");
+    let card = force_new_card_in_hand(&mut s, 0, "Prosperity");
+    let before = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "3U");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 2, "X stays 2 with the tax paid");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+
+    let mut s = five_color_setup(&["Lodestone Golem", "Mocking Sprite", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Lodestone Golem");
+    s.force_permanent_on_battlefield(0, "Mocking Sprite");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, bolt), "{{R}} + {{1}} - {{1}}");
+}

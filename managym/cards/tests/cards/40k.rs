@@ -440,7 +440,11 @@ fn night_scythe_creates_a_necron_warrior() {
     use crate::support::{game::five_color_setup, play::enter_and_settle};
     let mut s = five_color_setup(&["Night Scythe"]);
     enter_and_settle(&mut s, "Night Scythe");
-    assert_eq!(s.battlefield_permanents_named(0, "Necron Warrior Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Necron Warrior Token")
+            .len(),
+        1
+    );
 }
 
 /// Necron Deathmark's enter trigger destroys up to one creature and mills

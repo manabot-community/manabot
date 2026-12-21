@@ -2589,5 +2589,8 @@ fn oni_cult_anvil_sacrifices_artifacts_for_drain_and_a_single_construct() {
     settle(&mut s);
     assert_eq!(s.life(1), 19);
     assert_eq!(s.life(0), 21);
-    assert_eq!(s.battlefield_permanents_named(0, "Construct Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Construct Token").len(),
+        1
+    );
 }

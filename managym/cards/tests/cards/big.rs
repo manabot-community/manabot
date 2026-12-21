@@ -1018,7 +1018,12 @@ fn ancient_cornucopia_counts_colors_and_gains_even_if_the_spell_is_countered() {
     };
     use managym::state::game_object::Target;
 
-    let mut s = five_color_setup(&["Ancient Cornucopia", "Terminate", "Gray Ogre", "Counterspell"]);
+    let mut s = five_color_setup(&[
+        "Ancient Cornucopia",
+        "Terminate",
+        "Gray Ogre",
+        "Counterspell",
+    ]);
     s.force_permanent_on_battlefield(0, "Ancient Cornucopia");
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let helix = force_new_card_in_hand(&mut s, 0, "Terminate");

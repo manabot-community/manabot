@@ -2342,3 +2342,84 @@ fn mystic_forge_casts_artifacts_and_colorless_from_the_top() {
     s.assert_life(0, 19);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
+
+/// Mystic Forge rulings 2019-07-12: the top card is visible to its controller
+/// even without priority, cast spells keep normal timing and additional costs,
+/// a face-down morph is colorless, and an artifact land is never cast.
+#[test]
+fn mystic_forge_keeps_timing_costs_and_land_plays_from_the_top() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::can_cast,
+        play::{cast_card, cast_profiles, pay_rest, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::{card::SpellProfile, game_object::PlayerId, zone::ZoneType},
+    };
+
+    let sees = |s: &crate::support::game::Scenario,
+                player: usize,
+                object: managym::state::game_object::ObjectId| {
+        let id = s.game().state[object].id.0 as i32;
+        let observation = Observation::for_player(s.game(), PlayerId(player));
+        observation
+            .agent_cards
+            .iter()
+            .chain(&observation.opponent_cards)
+            .any(|c| c.id == id && c.zone == ZoneType::Library)
+    };
+
+    // Looking needs no priority; casting keeps sorcery timing for a creature.
+    let mut s = five_color_setup(&["Mystic Forge", "Hangarback Walker"]);
+    s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let [walker] = pin_top(&mut s, &["Hangarback Walker"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, walker));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(sees(&s, 0, walker), "visible without priority");
+    assert!(!sees(&s, 1, walker), "private to its controller");
+    assert!(!can_cast(&s, walker), "creature spells keep their timing");
+
+    // An artifact land is played, not cast, so the top card stays put.
+    let mut s = five_color_setup(&["Mystic Forge", "Treasure Vault"]);
+    s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let [vault] = pin_top(&mut s, &["Treasure Vault"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, vault));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == vault)));
+
+    // Additional costs are still paid.
+    let mut s = five_color_setup(&["Mystic Forge", "Dusk Rose Reliquary", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let [reliquary] = pin_top(&mut s, &["Dusk Rose Reliquary"])
+        .try_into()
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, reliquary);
+    select_card(&mut s, ogre_card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Dusk Rose Reliquary")
+            .len(),
+        1
+    );
+
+    // A colored morph is castable face down, since it is colorless then.
+    let mut s = five_color_setup(&["Mystic Forge", "Grim Haruspex"]);
+    s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let [haruspex] = pin_top(&mut s, &["Grim Haruspex"]).try_into().unwrap();
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(cast_profiles(&mut s, haruspex), [SpellProfile::FaceDown]);
+}

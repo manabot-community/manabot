@@ -1332,3 +1332,23 @@ fn mox_amber_adds_one_mana_of_a_legendary_creatures_color() {
         );
     }
 }
+
+/// Mox Amber ruling 2018-04-27: it adds one mana of one chosen color among
+/// its controller's legendary creatures, never one of each.
+#[test]
+fn mox_amber_adds_a_single_mana_of_one_of_several_legendary_colors() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+
+    let mut s = five_color_setup(&["Mox Amber", "Jhoira, Weatherlight Captain"]);
+    s.set_player_mana_pool(0, "");
+    let mox = s.force_permanent_on_battlefield(0, "Mox Amber");
+    s.force_permanent_on_battlefield(0, "Jhoira, Weatherlight Captain");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, mox, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}

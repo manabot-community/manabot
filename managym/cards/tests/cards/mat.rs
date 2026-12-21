@@ -171,3 +171,43 @@ fn karn_legacy_reforged_upkeep_mana_persists_through_the_turn() {
     s.advance_to_step(StepKind::Main);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
 }
+
+/// Karn, Legacy Reforged rulings 2023-05-12: the upkeep ability uses the
+/// stack and counts artifacts as it resolves, and its mana pays for
+/// artifact spells but not nonartifact spells.
+#[test]
+fn karn_legacy_reforged_counts_on_resolution_and_only_pays_for_artifacts() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{castable, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&[
+        "Karn, Legacy Reforged",
+        "Ichor Wellspring",
+        "Mox Amber",
+        "Changeling Wayfinder",
+    ]);
+    s.force_permanent_on_battlefield(0, "Karn, Legacy Reforged");
+    s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "an ability, not a mana ability"
+    );
+    s.force_permanent_on_battlefield(0, "Mox Amber");
+    settle(&mut s);
+    s.advance_to_step(StepKind::Main);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        3,
+        "counted on resolution"
+    );
+    let wayfinder = force_new_card_in_hand(&mut s, 0, "Changeling Wayfinder");
+    let artifact = force_new_card_in_hand(&mut s, 0, "Ichor Wellspring");
+    assert!(!castable(&mut s, wayfinder), "no nonartifact spells");
+    assert!(castable(&mut s, artifact));
+}

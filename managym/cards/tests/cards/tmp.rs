@@ -1211,6 +1211,13 @@ fn altar_of_dementia_uses_last_known_power_and_a_short_library_survives() {
     target_opponent(&mut s);
     select_card(&mut s, giant_card);
     settle(&mut s);
-    assert_eq!(library(&s, 1).len(), 0, "power 5 empties a four-card library");
-    assert!(!s.game().is_game_over(), "no draw from an empty library yet");
+    assert_eq!(
+        library(&s, 1).len(),
+        0,
+        "power 5 empties a four-card library"
+    );
+    assert!(
+        !s.game().is_game_over(),
+        "no draw from an empty library yet"
+    );
 }

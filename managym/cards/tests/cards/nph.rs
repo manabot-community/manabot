@@ -949,7 +949,8 @@ fn birthing_pod_reads_token_x_and_copy_mana_values() {
         s.force_permanent_on_battlefield(0, fodder);
         let offered = pod_offers(&mut s, fodder);
         assert!(
-            offered.iter().all(|n| n == expected || n == "Clone") && offered.contains(&expected.to_string()),
+            offered.iter().all(|n| n == expected || n == "Clone")
+                && offered.contains(&expected.to_string()),
             "{fodder}: {offered:?}"
         );
     }
