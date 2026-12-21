@@ -395,15 +395,16 @@ impl Game {
                 .any(|target| self.attack_permitted(attacker, target))
     }
 
-    /// The mana that must be paid for one creature to attack `target`: the
-    /// sum of the attack taxes the defending player's permanents impose
-    /// (CR 508.1d), `None` when attacking it is free. Planeswalkers and
-    /// battles are never taxed by "can't attack you" (CR 506.2).
     /// Whether a permanent's static or a player effect may tax attacks.
     fn may_have_attack_tax(&self) -> bool {
         self.may_have_board_feature(BoardFeature::AttackTax) || self.state.effects.has_attack_tax()
     }
 
+    /// The mana that must be paid for one creature to attack `target`: the
+    /// sum of the attack taxes the defending player's permanents and player
+    /// effects impose (CR 508.1d), `None` when attacking it is free.
+    /// Planeswalkers and battles are never taxed by "can't attack you"
+    /// (CR 506.2).
     pub(crate) fn attack_tax(&self, target: AttackTarget) -> Option<ManaCost> {
         let AttackTarget::Player(defender) = target else {
             return None;
