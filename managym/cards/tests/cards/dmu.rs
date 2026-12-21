@@ -2159,6 +2159,37 @@ mod guardian_of_new_benalia {
         assert!(tapped(&s, ogre));
     }
 
+    /// CR 508.1g–h: enlist is paid before the attack tax, so a creature
+    /// whose tap would leave the tax unpayable (the lone mana source) is not
+    /// offered, while a creature that doesn't produce mana still is.
+    #[test]
+    fn enlist_candidates_must_leave_the_attack_tax_payable() {
+        use crate::support::game::five_color_unfunded_setup;
+        let dain = "Dáin, Lord of the Iron Hills";
+        let mut s = five_color_unfunded_setup(&[
+            "Guardian of New Benalia",
+            "Gray Ogre",
+            "Llanowar Elves",
+            dain,
+        ]);
+        s.force_permanent_on_battlefield(1, dain);
+        s.game_mut().state.players[1].enduring_story = true;
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        for id in [guardian, ogre, elves] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, guardian);
+        let offered = enlist_offers(&s)
+            .iter()
+            .filter(|a| matches!(a, Action::SelectCard { .. }))
+            .count();
+        assert_eq!(offered, 1, "only the Ogre may enlist");
+        let _ = (ogre, elves);
+    }
+
     /// A creature declared attacking alongside the Guardian isn't a legal
     /// helper (CR 702.154a), so no enlist offer appears.
     #[test]
