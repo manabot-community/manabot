@@ -607,3 +607,122 @@ fn estrids_invocation_declined_stays_an_invocation() {
     let perm = permanent_of(&s, invocation).expect("entered");
     assert_eq!(s.game().characteristics(perm).name, "Estrid's Invocation");
 }
+
+mod estrids_invocation_rulings {
+    use super::*;
+    use crate::support::{
+        game::{five_color_unfunded_setup, Scenario},
+        inspect::{counters_of, offered_targets, permanent_of},
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::game_object::ObjectId;
+
+    const INVOCATION: &str = "Estrid's Invocation";
+
+    /// Casts a fresh Invocation and resolves it up to the optional copy choice.
+    fn cast_to_copy_choice(s: &mut Scenario) -> ObjectId {
+        let invocation = force_new_card_in_hand(s, 0, INVOCATION);
+        s.set_player_mana_pool(0, "2U");
+        cast_card(s, invocation);
+        resolve_top(s);
+        invocation
+    }
+
+    /// An enchantment with {X} in its mana cost is copied with X = 0, and the
+    /// copied enters-the-battlefield trigger goes on the stack.
+    #[test]
+    fn copying_an_x_enchantment_uses_zero_and_triggers_its_enter_ability() {
+        let mut s = five_color_unfunded_setup(&[INVOCATION, "The Meathook Massacre", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "The Meathook Massacre");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let invocation = cast_to_copy_choice(&mut s);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        let copy = permanent_of(&s, invocation).expect("entered");
+        assert_eq!(s.game().characteristics(copy).name, "The Meathook Massacre");
+        assert!(
+            !s.game().state.pending_triggers.is_empty()
+                || !s.game().state.stack_objects.is_empty(),
+            "the copied enters-the-battlefield ability triggers"
+        );
+        settle(&mut s);
+        assert!(
+            s.game().state.permanents[ogre].is_some(),
+            "X is 0, so nothing shrinks"
+        );
+    }
+
+    /// The copy takes the copied enchantment's printed values, not its
+    /// counters, and a copy of a copy becomes whatever that copy copied.
+    #[test]
+    fn copies_printed_values_without_counters_and_a_copy_of_a_copy_copies_the_original() {
+        let mut s = five_color_unfunded_setup(&[INVOCATION, "Dream Halls"]);
+        let halls = s.force_permanent_on_battlefield(0, "Dream Halls");
+        set_counters(&mut s, halls, CounterKind::PlusOnePlusOne, 2);
+        let first = cast_to_copy_choice(&mut s);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        settle(&mut s);
+        let first_copy = permanent_of(&s, first).expect("entered");
+        assert_eq!(s.game().characteristics(first_copy).name, "Dream Halls");
+        assert_eq!(counters_of(&s, first_copy, CounterKind::PlusOnePlusOne), 0);
+
+        let second = cast_to_copy_choice(&mut s);
+        let targets = offered_targets(&s);
+        assert!(!targets.is_empty());
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        settle(&mut s);
+        let second_copy = permanent_of(&s, second).expect("entered");
+        assert_eq!(
+            s.game().characteristics(second_copy).name,
+            "Dream Halls",
+            "a copy of a copy becomes what that copy copied"
+        );
+    }
+
+    /// Only an enchantment the player controls is offered; with none, the
+    /// Invocation simply enters as itself and never gains the upkeep ability.
+    #[test]
+    fn without_a_copied_enchantment_it_has_no_upkeep_return() {
+        let mut s = five_color_unfunded_setup(&[INVOCATION, "Dream Halls"]);
+        s.force_permanent_on_battlefield(1, "Dream Halls");
+        let invocation = cast_to_copy_choice(&mut s);
+        assert!(
+            !crate::support::inspect::has_action(&s, |a| matches!(
+                a,
+                Action::ChooseTarget { .. }
+            )),
+            "an opponent's enchantment is not a choice"
+        );
+        settle(&mut s);
+        let perm = permanent_of(&s, invocation).expect("entered as itself");
+        assert_eq!(s.game().characteristics(perm).name, INVOCATION);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(permanent_of(&s, invocation), Some(perm), "never flickers");
+    }
+
+    /// An Aura copy is attached to a legal host chosen as it enters, with no
+    /// targeting.
+    #[test]
+    fn copying_an_aura_picks_a_host_as_it_enters() {
+        let mut s = crate::support::game::five_color_setup(&[INVOCATION, "Pacifism", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        crate::support::play::cast(&mut s, "Pacifism");
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+        settle(&mut s);
+        let invocation = cast_to_copy_choice(&mut s);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        if crate::support::inspect::has_action(&s, |a| matches!(a, Action::ChooseTarget { .. })) {
+            choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        }
+        settle(&mut s);
+        let copy = permanent_of(&s, invocation).expect("entered");
+        assert_eq!(s.game().characteristics(copy).name, "Pacifism");
+        assert!(
+            crate::support::inspect::permanent(&s, copy)
+                .attached_to
+                .is_some(),
+            "the copied Aura is attached to a host"
+        );
+    }
+}
