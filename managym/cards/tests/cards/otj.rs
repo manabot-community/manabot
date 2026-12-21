@@ -2117,6 +2117,23 @@ mod this_town_ain_t_big_enough {
         assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Hand));
         assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Hand));
     }
+
+    fn pool_total(s: &crate::support::game::Scenario) -> u16 {
+        s.game().state.players[0].mana_pool.mana().total()
+    }
+
+    /// Targeting only the opponent's permanent pays the full {4}{U}.
+    #[test]
+    fn costs_full_price_when_targeting_only_their_permanent() {
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUUUU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        pay_rest(&mut s);
+        assert_eq!(pool_total(&s), 1, "paid {{4}}{{U}} out of six mana");
+    }
 }
 
 /// Assimilation Aegis (XMage flow): the entry trigger exiles a creature; each
