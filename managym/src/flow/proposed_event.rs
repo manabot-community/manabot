@@ -1938,6 +1938,9 @@ impl<'a> ProspectiveEntry<'a> {
     }
 
     fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
+        if predicate.is_default() {
+            return self.permanent().is_some();
+        }
         if predicate.only_card_types() {
             if let Some(types) = self
                 .permanent()
@@ -7622,6 +7625,30 @@ mod tests {
         let results = game.complete_immediate_batch(batch);
         assert_eq!(game.state.players[0].life, i32::MAX);
         assert_eq!(results[0].life_delta, 1);
+    }
+
+    #[test]
+    fn unfiltered_entry_requires_a_permanent_without_evaluating_layers() {
+        let game = Game::new(
+            vec![
+                PlayerConfig::new("p0", BTreeMap::from([("Mountain".to_string(), 40)])),
+                PlayerConfig::new("p1", BTreeMap::from([("Lightning Bolt".to_string(), 40)])),
+            ],
+            614_900,
+            false,
+        );
+        let source = game.library_from_top(PlayerId(0)).next().unwrap();
+        for (owner, applies) in [(PlayerId(0), true), (PlayerId(1), false)] {
+            let object = game.library_from_top(owner).next().unwrap();
+            let event =
+                game.zone_move_proposal(object, ZoneType::Battlefield, ZoneEntry::default());
+            let entry = super::ProspectiveEntry::of(&game, &event).unwrap();
+            assert_eq!(
+                entry.matches(&super::CardPredicate::default(), source),
+                applies
+            );
+            assert!(entry.replacement_view.get().is_none());
+        }
     }
 
     #[test]
