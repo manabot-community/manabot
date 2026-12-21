@@ -5516,6 +5516,10 @@ mod label_tests {
             CardPredicate::default().with_source(SourceRelation::SharesColorWithSource),
         ));
         assert_ne!(matching.label(), CostComponent::Discard.label());
-        assert!(matching.label().contains("shares a color"), "{}", matching.label());
+        assert!(
+            matching.label().contains("shares a color"),
+            "{}",
+            matching.label()
+        );
     }
 }

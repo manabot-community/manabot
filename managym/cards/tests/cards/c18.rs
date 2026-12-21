@@ -701,11 +701,8 @@ mod estrids_invocation_rulings {
     /// Invocation stays the card it is, so the copy is not a token.
     #[test]
     fn copying_a_token_enchantment_copies_its_characteristics_but_is_not_a_token() {
-        let mut s = crate::support::game::five_color_setup(&[
-            INVOCATION,
-            "Monstrous Rage",
-            "Gray Ogre",
-        ]);
+        let mut s =
+            crate::support::game::five_color_setup(&[INVOCATION, "Monstrous Rage", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let rage = force_new_card_in_hand(&mut s, 0, "Monstrous Rage");
         crate::support::play::cast_card(&mut s, rage);

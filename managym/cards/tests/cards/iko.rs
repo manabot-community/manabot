@@ -2843,7 +2843,11 @@ mod shark_typhoon {
         choose_mode(&mut s, 2);
         crate::support::play::resolve_top(&mut s);
         assert_eq!(sharks(&s).len(), 1, "the trigger resolved first");
-        assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "the draw is still pending");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            0,
+            "the draw is still pending"
+        );
         settle(&mut s);
         assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
     }
