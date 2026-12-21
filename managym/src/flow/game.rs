@@ -1626,17 +1626,24 @@ impl TrackedState {
         &mut self,
         object: ObjectId,
         card: crate::state::game_object::Card,
-    ) {
+    ) -> CardId {
         let owner = card.owner;
         let definition = card.definition;
         let id = self.state.cards.insert_created(object, card);
-        let deck = &mut self.state.players[owner.0].deck;
-        *deck = deck.iter().copied().chain([id]).collect();
         self.state
             .conjured_cards
             .get_or_insert_with(Default::default)[owner.0]
             .push(definition);
         self.note_write();
+        id
+    }
+
+    pub(super) fn extend_deck(&mut self, owner: PlayerId, cards: &[CardId]) {
+        if !cards.is_empty() {
+            let deck = &mut self.state.players[owner.0].deck;
+            *deck = deck.iter().chain(cards).copied().collect();
+            self.note_write();
+        }
     }
 
     fn record_pack_pick(&mut self, object: ObjectId) {
@@ -1649,8 +1656,7 @@ impl TrackedState {
         };
         let pick = &self.state.cards[card];
         packs.picks[pick.owner.0].push(pick.definition);
-        let deck = &mut self.state.players[pick.owner.0].deck;
-        *deck = deck.iter().copied().chain([card]).collect();
+        self.extend_deck(pick.owner, &[card]);
     }
 
     pub(super) fn finish_pack(&mut self) {

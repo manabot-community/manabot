@@ -1290,6 +1290,7 @@ impl Game {
     fn conjure_into_library(&mut self, player: PlayerId, names: &[String]) {
         use crate::state::game_object::Card;
         self.remember_decklist(player, &[]);
+        let mut created = smallvec::SmallVec::<[_; 9]>::new();
         for name in names {
             let id = self.state.id_gen_mut().next_id();
             let Some(object) = default_content_pack().instantiate(name, player, id) else {
@@ -1298,7 +1299,7 @@ impl Game {
             let card = Card::of(&object);
             let definition = card.definition;
             let object = self.add_object(object);
-            self.state.register_conjured_card(object, card);
+            created.push(self.state.register_conjured_card(object, card));
             self.remember_conjured_card(player, definition);
             self.state.place_object(object, player, ZoneType::Library);
             self.capture_object_move(object, None, Some(ZoneType::Library), player);
@@ -1307,6 +1308,7 @@ impl Game {
                 definition,
             });
         }
+        self.state.extend_deck(player, &created);
     }
 
     fn open_sealed_pack(&mut self, player: PlayerId) -> Option<Decision> {
