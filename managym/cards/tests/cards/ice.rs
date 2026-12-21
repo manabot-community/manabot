@@ -872,6 +872,33 @@ fn jeweled_amulet_notes_every_type_spent_on_a_taxed_activation() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
 
+#[test]
+fn jeweled_amulet_round_trips_public_mana_notes_in_type_order() {
+    use managym::{agent::observation::Observation, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Jeweled Amulet"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    let observe = |s: &Scenario| Observation::for_player(s.game(), PlayerId(1)).to_json();
+    let empty = observe(&s);
+    assert!(!empty.contains("\"noted_mana_types\""));
+    let restored: Observation = serde_json::from_str(&empty).unwrap();
+    assert_eq!(restored.to_json(), empty);
+
+    let mut notes = ManaTypeSet::of(Color::Colorless);
+    notes.insert(ManaTypeSet::of(Color::White));
+    s.game_mut().state.permanents[amulet]
+        .as_mut()
+        .unwrap()
+        .noted_mana_types = notes;
+    let restored: Observation = serde_json::from_str(&observe(&s)).unwrap();
+    let row = restored
+        .opponent_permanents
+        .iter()
+        .find(|p| p.id == permanent(&s, amulet).id.0 as i32)
+        .unwrap();
+    assert_eq!(row.noted_mana_types, ["white", "colorless"]);
+}
+
 /// The noted type survives snapshot restore and an in-memory fork.
 #[test]
 fn jeweled_amulet_keeps_its_noted_type_across_cold_restore_and_fork() {
