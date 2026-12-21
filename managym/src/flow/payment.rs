@@ -362,7 +362,11 @@ impl CostComponent {
             Self::Blight(count) => format!("Blight {count}"),
             Self::Choose(clause) => crate::agent::ability_description::choose_description(clause),
             Self::Reveal(_) => "Reveal a card".into(),
-            Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
+            Self::Discard => "Discard a card".into(),
+            Self::DiscardMatching(predicate) => format!(
+                "Discard {}",
+                crate::agent::ability_description::predicate_description(predicate, "a card")
+            ),
             Self::DiscardAtRandom => "Discard a card at random".into(),
             Self::DiscardHand => "Discard your hand".into(),
             Self::Life(life) => format!("Pay {life} life"),
@@ -3198,6 +3202,30 @@ impl Game {
                     Some(CostComponent::DiscardMatching(predicate)) => Some(predicate.as_ref()),
                     _ => None,
                 };
+                let later: Vec<Vec<ObjectId>> = payment
+                    .owed
+                    .iter()
+                    .skip(1)
+                    .filter_map(|part| match part {
+                        CostComponent::Discard => Some(None),
+                        CostComponent::DiscardMatching(predicate) => Some(Some(predicate)),
+                        _ => None,
+                    })
+                    .map(|predicate| {
+                        self.discard_candidates(player, Some(*object))
+                            .filter(|card| !chosen.contains(card))
+                            .filter(|card| {
+                                predicate.is_none_or(|predicate| {
+                                    self.object_matches_predicate(
+                                        *card,
+                                        predicate,
+                                        Asker::PendingSpell(face),
+                                    )
+                                })
+                            })
+                            .collect()
+                    })
+                    .collect();
                 self.discard_candidates(player, Some(*object))
                     .filter(|candidate| !chosen.contains(candidate))
                     .filter(|candidate| {
@@ -3208,6 +3236,17 @@ impl Game {
                                 Asker::PendingSpell(face),
                             )
                         })
+                    })
+                    .filter(|candidate| {
+                        later.is_empty() || {
+                            let rest: Vec<Vec<ObjectId>> = later
+                                .iter()
+                                .map(|slot| {
+                                    slot.iter().copied().filter(|c| c != candidate).collect()
+                                })
+                                .collect();
+                            every_slot_fills(&rest)
+                        }
                     })
                     .collect()
             }

@@ -2708,13 +2708,16 @@ impl Game {
                 )) {
             self.discard_candidates(player, Some(object))
                 .filter(|card| {
-                    extra.iter().all(|part| match part {
+                    // Each discard slot takes its own card, so a card counts
+                    // when some slot accepts it.
+                    extra.iter().any(|part| match part {
+                        CostComponent::Discard => true,
                         CostComponent::DiscardMatching(predicate) => self.object_matches_predicate(
                             *card,
                             predicate,
                             Asker::PendingSpell(cast.spell(&self.state[object])),
                         ),
-                        _ => true,
+                        _ => false,
                     })
                 })
                 .filter(|card| self.joins_graveyard_unreplaced(player, *card, ZoneType::Hand))

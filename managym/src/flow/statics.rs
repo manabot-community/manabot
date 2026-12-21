@@ -2162,12 +2162,23 @@ impl Game {
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
             object: Some(object),
-            colors: if predicate.source_relation
-                == Some(crate::state::predicate::SourceRelation::SharesColorWithSource)
-            {
+            colors: if predicate.reads_colors() {
                 match view {
                     Some(view) => crate::state::mana::Color::bits(&view.colors),
-                    None => self.state[object].color_bits() | self.global_added_colors(),
+                    None => {
+                        let printed = match self.spell_on_stack(object) {
+                            Some(spell) => crate::cards::content_pack::spell_face(
+                                &self.state[object],
+                                spell.profile,
+                            )
+                            .map_or_else(
+                                || self.state[object].color_bits(),
+                                |face| face.color_bits(),
+                            ),
+                            None => self.state[object].color_bits(),
+                        };
+                        printed | self.global_added_colors()
+                    }
                 }
             } else {
                 0
