@@ -3688,6 +3688,28 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let independent = !grants_static
             && (batch_reads & batch_writes == 0
                 || !(0..n).any(|a| (0..n).any(|b| plausible(a, b))));
+        // CR 205.3d, 613.8a: if the only writers add Creature, the first
+        // animation on each target enables all its dormant creature grants.
+        // Further animations are idempotent. Grants on different targets
+        // commute, so rebuild their instructions once after all animations.
+        let animations = !independent
+            && layer == Layer::Type
+            && pending.iter().enumerate().all(|(slot, &index)| {
+                match nodes[index].resolved_modification() {
+                    Some(Modification::AddTypes(types)) => types.as_slice() == [CardType::Creature],
+                    Some(Modification::AddSubtypes(types)) => {
+                        ranges[slot].is_empty() && types.iter().all(|s| is_creature_type(s))
+                    }
+                    _ => false,
+                }
+            });
+        if animations {
+            selected.extend((0..n).filter(|&slot| !ranges[slot].is_empty()));
+            selected.sort_by_key(timestamp_order);
+            if !cfg!(debug_assertions) {
+                return;
+            }
+        }
         if independent && !cfg!(debug_assertions) {
             selected.extend(0..n);
             selected.sort_by_key(timestamp_order);
@@ -3753,6 +3775,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             }
             *probe_objects = after.objects;
             *probe_views = after.owned_views;
+        }
+        if animations {
+            debug_assert!(!selected.is_empty());
+            debug_assert!(selected
+                .iter()
+                .all(|&a| !dependencies[a * n..(a + 1) * n].contains(&true)));
+            return;
         }
         if independent {
             // Keep the complete pairwise oracle in debug, once per independent
