@@ -127,7 +127,10 @@ impl CastCostPrompt<'_> {
         pay: bool,
     ) -> Result<(CastChoices, CastChoiceStep), AgentError> {
         let (answered, next) = match *self {
-            Self::Alternative(index, _) => return cast.clone().answer_alternative(index, pay),
+            Self::Alternative(index, ref cost) => {
+                let (answered, next) = cast.clone().answer_alternative(index, pay)?;
+                return Ok((answered.replacing_x(pay, cost), next));
+            }
             Self::Additional(index, slot, cost) => (
                 if pay {
                     cast.with_additional((slot, cost))
@@ -276,6 +279,16 @@ impl CastChoices {
             alternative: Some(alternative),
             ..self
         })
+    }
+
+    /// CR 107.3b: an alternative cost without {X} replaces the printed X, so
+    /// X is zero once it is taken.
+    fn replacing_x(self, taken: bool, cost: &AlternativeCost) -> Self {
+        if taken && !cost.announces_x() {
+            Self { x: 0, ..self }
+        } else {
+            self
+        }
     }
 
     /// Replacing the printed mana cost fixes its X at zero (CR 107.3b).
@@ -1897,7 +1910,9 @@ impl Game {
         object: ObjectId,
         cast: CastChoices,
     ) -> Result<(), AgentError> {
-        if self.cast_needs_x_before_costs(object, &cast) {
+        if self.cast_needs_x_before_costs(object, &cast)
+            && !self.alternatives_before_x(object, &cast)
+        {
             self.pending_choice = Some(PendingChoice::AnnounceX {
                 player,
                 object,
@@ -1968,6 +1983,17 @@ impl Game {
                         .any(PaymentCost::announces_x)
                 });
         selected_x || (!printed_x && additional_x) || card.replicate().is_some()
+    }
+
+    /// Whether the alternative costs open to this cast are settled before X:
+    /// none of them announces X, so choosing one fixes X at zero.
+    fn alternatives_before_x(&self, object: ObjectId, cast: &CastChoices) -> bool {
+        cast.alternative.is_none()
+            && self.cast_needs_x_before_costs(object, cast)
+            && self
+                .alternative_costs(object, cast)
+                .iter()
+                .all(|cost| !cost.announces_x())
     }
 
     fn cast_needs_x_after_costs(&self, object: ObjectId, cast: &CastChoices) -> bool {
@@ -3024,9 +3050,12 @@ impl Game {
         }
         let cast = cast.clone();
         self.pending_choice = None;
+        let settled = self.alternatives_before_x(object, &cast);
         let cast = self.announced(object, cast, x);
         if self.cast_needs_x_after_costs(object, &cast) {
             self.offer_splice(player, object, cast)
+        } else if settled {
+            self.begin_cast_cost_choice(player, object, cast, CastChoiceStep::Additional(0))
         } else {
             self.begin_cast_cost_choice(player, object, cast, CastChoiceStep::Alternative(0))
         }
@@ -3041,6 +3070,37 @@ impl Game {
         cast: CastChoices,
         step: CastChoiceStep,
     ) -> Result<(), AgentError> {
+        if let CastChoiceStep::Alternative(start) = step {
+            if self.alternatives_before_x(object, &cast) {
+                // CR 601.2b: the alternative cost is settled before X, so a
+                // cost without {X} never announces one (CR 107.3b).
+                return match self.settle_alternative_costs(player, object, cast, start) {
+                    SettledChoice::Ask { cast, step } => {
+                        self.pending_choice = Some(PendingChoice::CastCostChoice {
+                            player,
+                            object,
+                            cast,
+                            step,
+                        });
+                        Ok(())
+                    }
+                    SettledChoice::Fixed(cast) if self.cast_needs_x_before_costs(object, &cast) => {
+                        self.pending_choice = Some(PendingChoice::AnnounceX {
+                            player,
+                            object,
+                            cast,
+                        });
+                        Ok(())
+                    }
+                    SettledChoice::Fixed(cast) => self.begin_cast_cost_choice(
+                        player,
+                        object,
+                        cast,
+                        CastChoiceStep::Additional(0),
+                    ),
+                };
+            }
+        }
         match self.settle_cast_cost_choice(player, object, cast, step) {
             SettledChoice::Fixed(cast) if self.cast_needs_x_after_costs(object, &cast) => {
                 self.pending_choice = Some(PendingChoice::AnnounceX {
@@ -3744,7 +3804,8 @@ impl Game {
             }
             let accepted = cast
                 .clone()
-                .choose_alternative(CastAlternative::Cost(index))?;
+                .choose_alternative(CastAlternative::Cost(index))?
+                .replacing_x(true, &costs[index]);
             self.cast_tail_cost_from(player, object, &accepted, 0)
                 .map(|cost| (accepted, index, cost))
         })

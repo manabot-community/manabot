@@ -5111,6 +5111,12 @@ impl AlternativeCost {
         }
     }
 
+    /// Whether paying this alternative announces X (CR 107.3b): an {X} in
+    /// its mana or a non-mana cost that counts X.
+    pub fn announces_x(&self) -> bool {
+        self.mana().x > 0 || self.nonmana().is_some_and(|cost| cost.announces_x())
+    }
+
     /// The non-mana cost paid with this alternative's mana: web-slinging's
     /// return of a tapped creature (CR 702.188a), sneak's return of an
     /// unblocked attacker (CR 702.190a), or a `Pay` cost that spends no mana.

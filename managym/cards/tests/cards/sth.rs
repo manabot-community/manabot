@@ -970,7 +970,6 @@ fn dream_halls_still_owes_cost_increases() {
 /// CR 107.3b: an {X} spell cast for Dream Halls' alternative cost has X = 0,
 /// even when no mana could pay its normal cost.
 #[test]
-#[ignore = "cube-staples-34: announcing X before the alternative-cost choice leaves an empty Modal space when only the alternative is payable"]
 fn dream_halls_fixes_x_at_zero_when_only_the_alternative_is_payable() {
     use crate::support::{
         game::{five_color_unfunded_setup, force_new_card_in_hand},
@@ -987,6 +986,42 @@ fn dream_halls_fixes_x_at_zero_when_only_the_alternative_is_payable() {
     let spell = top_spell(&s);
     assert_eq!(spell.x, 0);
     assert_eq!(spell.spent.total(), 0);
+}
+
+/// CR 601.2b/107.3b: the alternative cost is settled before X. Taking Dream
+/// Halls never announces X, and declining it still announces X afterward.
+#[test]
+fn dream_halls_is_offered_before_x_is_announced() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{has_action, top_spell},
+        play::{cast_card, choose, select_cost_cards},
+    };
+    use managym::agent::action::Action;
+    let setup = || {
+        let mut s = five_color_setup(&["Dream Halls", "Subterranean Tremors", "Shock"]);
+        s.force_permanent_on_battlefield(0, "Dream Halls");
+        let tremors = force_new_card_in_hand(&mut s, 0, "Subterranean Tremors");
+        force_new_card_in_hand(&mut s, 0, "Shock");
+        cast_card(&mut s, tremors);
+        s
+    };
+    let mut taken = setup();
+    assert!(has_action(&taken, |a| matches!(a, Action::PayCost { .. })));
+    assert!(!has_action(&taken, |a| matches!(
+        a,
+        Action::ChooseMode { .. }
+    )));
+    choose(&mut taken, |a| matches!(a, Action::PayCost { .. }));
+    select_cost_cards(&mut taken);
+    assert_eq!(top_spell(&taken).x, 0);
+
+    let mut declined = setup();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert!(has_action(&declined, |a| matches!(
+        a,
+        Action::ChooseMode { .. }
+    )));
 }
 
 /// Two Dream Halls grant the same alternative cost, which is offered once.
