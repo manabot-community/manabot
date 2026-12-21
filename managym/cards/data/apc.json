@@ -1,5 +1,51 @@
 [
   {
+    "key": "apc.fire_ice",
+    "scryfall_id": "f98f4538-5b5b-475d-b98f-49d01dae6f04",
+    "name": "Fire // Ice",
+    "types": ["Instant"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Fire",
+          "mana_cost": "{1}{R}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer",
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                },
+                "min": 1,
+                "max": 2,
+                "division": 2
+              },
+              "effects": [{"effect": "DealDamage", "amount": "TargetDivision", "what": "Targets"}]
+            }
+          ],
+          "text_box": "Fire deals 2 damage divided as you choose among one or two targets."
+        },
+        "right": {
+          "name": "Ice",
+          "mana_cost": "{1}{U}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Tap", "what": "Target"}]
+            },
+            {"effect": "DrawCards", "count": 1}
+          ],
+          "text_box": "Tap target permanent.\nDraw a card."
+        }
+      }
+    }
+  },
+  {
     "key": "apc.life_death",
     "scryfall_id": "7ab75cdb-93a1-4f78-b404-37566295c321",
     "name": "Life // Death",

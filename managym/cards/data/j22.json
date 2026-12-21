@@ -191,5 +191,47 @@
       }
     ],
     "text_box": "{3}{G}: This creature becomes a Werewolf. Put two +1/+1 counters on it and you draw a card. Activate only once."
+  },
+  {
+    "key": "j22.primeval_herald",
+    "scryfall_id": "fbb0a91b-246b-4c1f-9b98-2ad6ff1ba124",
+    "name": "Primeval Herald",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Scout"],
+    "power": 3,
+    "toughness": 1,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"supertype": "basic", "card_type": "Land"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nWhenever this creature enters or attacks, you may search your library for a basic land card, put it onto the battlefield tapped, then shuffle."
   }
 ]

@@ -193,6 +193,66 @@
     "text_box": "Vigilance\nWhen this creature enters, destroy up to one target nonland permanent. Its controller creates a 3/3 colorless Golem artifact creature token.\nWhen this creature dies, return target artifact or enchantment card from your graveyard to your hand."
   },
   {
+    "key": "m20.cavalier_of_thorns",
+    "scryfall_id": "e4662a9c-3cbd-41f7-8c15-d048a3826a42",
+    "name": "Cavalier of Thorns",
+    "mana_cost": "{2}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Knight"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Reveal", "what": {"LibraryTop": 5}},
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "predicate": {"card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ],
+              "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "May", "effects": [{"effect": "Move", "what": "This", "to": "Exile"}]},
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [
+                    {"effect": "Move", "library_end": "Top", "what": "Target", "to": "Library"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, reveal the top five cards of your library. Put a land card from among them onto the battlefield and the rest into your graveyard.\nWhen this creature dies, you may exile it. If you do, put another target card from your graveyard on top of your library."
+  },
+  {
     "key": "m20.colossus_hammer",
     "scryfall_id": "fa35b2b5-3e91-4a6c-90b1-8581b4ecaf8b",
     "name": "Colossus Hammer",
@@ -418,6 +478,33 @@
       }
     ],
     "text_box": "Flying\nOther creatures you control with flying get +1/+1."
+  },
+  {
+    "key": "m20.field_of_the_dead",
+    "scryfall_id": "470ca3f4-29aa-4c4c-8ff2-8cdd70c69943",
+    "name": "Field of the Dead",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "intervening_if": {
+            "if": "ControlsDistinctNamesAtLeast",
+            "count": 7,
+            "predicate": {"card_type": "Land"}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 1}]
+        }
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {C}.\nWhenever this land or another land you control enters, if you control seven or more lands with different names, create a 2/2 black Zombie creature token."
   },
   {
     "key": "m20.gnarlback_rhino",

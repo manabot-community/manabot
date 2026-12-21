@@ -128,6 +128,10 @@ impl BoardArithmeticProfile {
         match ability {
             Continuous(effect) => {
                 reads.scope(&effect.scope, effect.condition.as_ref());
+                if effect.in_zone == Some(ZoneType::Graveyard) {
+                    // CR 113.6m: the static functions only while its source sits in a graveyard.
+                    reads.state.graveyard.any = true;
+                }
                 inert_keywords = !effect.modifications.is_empty();
                 for modification in &effect.modifications {
                     reads.modification(modification);
@@ -139,7 +143,9 @@ impl BoardArithmeticProfile {
                     );
                 }
                 if profile.writes_non_pt
-                    && (effect.condition.is_some() || !static_scope_reads_only_types(&effect.scope))
+                    && (effect.condition.is_some()
+                        || effect.in_zone.is_some()
+                        || !static_scope_reads_only_types(&effect.scope))
                 {
                     profile.dynamic_writes_non_pt = true;
                 }
@@ -269,6 +275,7 @@ impl BoardArithmeticProfile {
             | Morph(_)
             | Suspend { .. }
             | Ward(_)
+            | Toxic(_)
             | Vanishing(_)
             | Fading(_)
             | Reconfigure
@@ -286,6 +293,7 @@ impl BoardArithmeticProfile {
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | MayNotUntap
+            | UntapLimit { .. }
             | MayExertAsAttacks { .. }
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
@@ -357,6 +365,8 @@ impl BoardArithmeticProfile {
             FirstCoinFlipWins
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
+            | ExtraLoyaltyActivations(_)
+            | ExtraBoastActivation
             | PayLifeForMana(_)
             | CantCastOrActivate => self.writes_non_pt = true,
             CantActivatePowerUp
@@ -404,6 +414,7 @@ impl BoardArithmeticProfile {
             | GrantEmbalm
             | TriggersAdditionalTime
             | NoManaCost
+            | SetLoyalty(_)
             | GrantActivated(_)
             | AddSubtypes(_)
             | LoseLandTypes
@@ -425,6 +436,8 @@ impl BoardArithmeticProfile {
             | NothingCanBeCountered
             | AttackRequirement(_)
             | EachCreatureAttacksAndAvoidsController
+            | CreaturesAttackEachCombat
+            | AttackTax(_)
             | AdditionalLandPlay
             | UnlimitedLandPlays
             | LoyaltyAtInstantSpeed(_)
@@ -524,6 +537,7 @@ impl BoardArithmeticProfile {
             ReplacementEffect::AsEntersChoose { .. }
             | ReplacementEffect::AsEntersMove { .. }
             | ReplacementEffect::AsEntersPutCounter { .. }
+            | ReplacementEffect::AsEntersCreateEmblem { .. }
             | ReplacementEffect::EnterOrZone { .. }
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
@@ -600,6 +614,7 @@ impl BoardArithmeticProfile {
             || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
+            || facts.counter_tap && (reads.counters || self.counter_or_zone_replacements)
             || facts.discards_hand
             || facts.unverified_suffix
             || facts.life
@@ -626,6 +641,7 @@ pub(super) struct ActivationFacts {
     /// This payment step can make previously used exhaust abilities unavailable.
     pub(super) exhaust_closes_reuse: bool,
     pub(super) counters: bool,
+    pub(super) counter_tap: bool,
     pub(super) life: bool,
     pub(super) sacrifices: bool,
     pub(super) announces_x: bool,
@@ -646,6 +662,7 @@ impl ActivationFacts {
             funded_tap_cost: self.funded_tap_cost || other.funded_tap_cost,
             exhaust_closes_reuse: self.exhaust_closes_reuse || other.exhaust_closes_reuse,
             counters: self.counters || other.counters,
+            counter_tap: self.counter_tap || other.counter_tap,
             life: self.life || other.life,
             sacrifices: self.sacrifices || other.sacrifices,
             announces_x: self.announces_x || other.announces_x,
@@ -832,7 +849,18 @@ impl Game {
     pub(super) fn supplies_payment_rules(&self, object: ObjectId, view: &Characteristics) -> bool {
         !view.static_abilities.is_empty()
             || !view.triggered_mana_abilities.is_empty()
-            || !self.state[object].replacement_effects.is_empty()
+            || self.state[object]
+                .replacement_effects
+                .iter()
+                .any(|replacement| {
+                    !matches!(
+                        replacement,
+                        ReplacementEffect::EntersWithCounters {
+                            on: crate::state::card::EntryScope::This,
+                            ..
+                        }
+                    )
+                })
             || self
                 .state
                 .exile_links
@@ -1053,6 +1081,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
         }),
         condition: None,
         characteristic_defining: false,
+        in_zone: None,
         modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
     });
     let unconditional = BoardArithmeticProfile::for_static(&unconditional_land_types).unwrap();
@@ -1073,6 +1102,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
             },
         }),
         characteristic_defining: false,
+        in_zone: None,
         modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
     });
     let conditional = BoardArithmeticProfile::for_static(&conditional_land_types).unwrap();

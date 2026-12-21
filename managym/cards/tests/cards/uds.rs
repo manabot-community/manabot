@@ -380,3 +380,96 @@ fn treachery_steals_the_creature_untaps_up_to_five_lands_and_returns_it_when_it_
         assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
     }
 }
+
+mod academy_rector {
+    use crate::support::{
+        game::{five_color_setup, move_card, Scenario},
+        inspect::{card_of, offered_cards, zone_of},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    fn rector_dies() -> (Scenario, ObjectId) {
+        let mut s = five_color_setup(&["Academy Rector", "Fastbond"]);
+        let rector = s.force_permanent_on_battlefield(0, "Academy Rector");
+        let card = card_of(&s, rector);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        (s, card)
+    }
+
+    /// Exiling it is optional; if you do, an enchantment card from the
+    /// library enters the battlefield and the library is shuffled.
+    #[test]
+    fn exile_then_search_puts_an_enchantment_onto_the_battlefield() {
+        let (mut s, card) = rector_dies();
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let found = offered_cards(&s);
+        assert!(found.iter().all(|c| s.game().state[*c].name == "Fastbond"));
+        select_card(&mut s, found[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Fastbond").len(), 1);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// Declining the exile means no search ("if you do").
+    #[test]
+    fn declining_the_exile_does_not_search() {
+        let (mut s, card) = rector_dies();
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Fastbond").is_empty());
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    /// 2004-10-04: the search may find nothing even with an enchantment in the
+    /// library.
+    #[test]
+    fn the_search_may_be_declined() {
+        let (mut s, card) = rector_dies();
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Fastbond").is_empty());
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// 2005-08-01: an Aura card is an enchantment card the search may find.
+    #[test]
+    fn an_aura_is_an_enchantment_card() {
+        let mut s = five_color_setup(&["Academy Rector", "Pacifism"]);
+        let rector = s.force_permanent_on_battlefield(0, "Academy Rector");
+        let card = card_of(&s, rector);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let found = offered_cards(&s);
+        assert!(!found.is_empty());
+        assert!(found.iter().all(|c| s.game().state[*c].name == "Pacifism"));
+    }
+
+    /// CR 608.2b: if the Rector left the graveyard before the trigger
+    /// resolves, the exile fails and no search happens.
+    #[test]
+    fn leaving_the_graveyard_first_means_no_search() {
+        let mut s = five_color_setup(&["Academy Rector", "Fastbond"]);
+        let rector = s.force_permanent_on_battlefield(0, "Academy Rector");
+        let card = card_of(&s, rector);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        move_card(&mut s, card, ZoneType::Exile);
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Fastbond").is_empty());
+    }
+}

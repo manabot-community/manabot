@@ -535,6 +535,19 @@ pub enum GameEvent {
     PermanentTurnedFaceUp {
         permanent: PermanentId,
     },
+    /// CR 709.5, 116.2k: a Room's door became unlocked.
+    DoorUnlocked {
+        permanent: PermanentId,
+        door: crate::state::permanent::RoomDoor,
+        /// CR 709.5e: both doors are unlocked once this one is.
+        fully_unlocked: bool,
+    },
+    /// An Aura, Equipment or Fortification became attached to a permanent
+    /// (CR 701.3a); not emitted when it was already attached to that host (CR 701.3b).
+    PermanentAttached {
+        attachment: PermanentId,
+        host: PermanentId,
+    },
     Investigated {
         player: PlayerId,
     },
@@ -610,6 +623,8 @@ pub enum EventKind {
     CardsExiled,
     CardsPutIntoLibrary,
     PermanentTurnedFaceUp,
+    PermanentAttached,
+    DoorUnlocked,
     Investigated,
     AttackersUnblocked,
     BecameMonstrous,
@@ -676,6 +691,8 @@ impl GameEvent {
             GameEvent::PermanentTapped { .. } => EventKind::PermanentTapped,
             GameEvent::PermanentUntapped { .. } => EventKind::PermanentUntapped,
             GameEvent::PermanentTurnedFaceUp { .. } => EventKind::PermanentTurnedFaceUp,
+            GameEvent::DoorUnlocked { .. } => EventKind::DoorUnlocked,
+            GameEvent::PermanentAttached { .. } => EventKind::PermanentAttached,
             GameEvent::PermanentTransformed { .. } => EventKind::PermanentTransformed,
             GameEvent::ControlChanged { .. } => EventKind::ControlChanged,
             GameEvent::MonarchChanged { .. } => EventKind::MonarchChanged,

@@ -1,5 +1,43 @@
 [
   {
+    "key": "dmu.anointed_peacekeeper",
+    "scryfall_id": "5b8127b5-3a65-411a-84bc-54e5c1be1477",
+    "name": "Anointed Peacekeeper",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"source_relation": "ChosenName"},
+          "origin": "Any"
+        },
+        "who": "Opponent",
+        "change": {"Increase": {"Generic": 2}}
+      },
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Activated",
+          "source": {"source_relation": "ChosenName"},
+          "non_mana": true,
+          "any_zone": true
+        },
+        "who": "AnyPlayer",
+        "change": {"Increase": {"Generic": 2}}
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {}}, "look_at_opponent_hand": true}
+    ],
+    "text_box": "Vigilance\nAs this creature enters, look at an opponent's hand, then choose any card name.\nSpells your opponents cast with the chosen name cost {2} more to cast.\nActivated abilities of sources with the chosen name cost {2} more to activate unless they're mana abilities."
+  },
+  {
     "key": "dmu.balmor_battlemage_captain",
     "scryfall_id": "959ba62e-bb3a-49ad-8b1b-e787e413e5d4",
     "name": "Balmor, Battlemage Captain",
@@ -716,6 +754,58 @@
     "text_box": "Flash\nWhen this enchantment enters, exile up to one target nonland permanent an opponent controls until this enchantment leaves the battlefield. You gain 2 life."
   },
   {
+    "key": "dmu.quirion_beastcaller",
+    "scryfall_id": "2a501319-59a7-45d4-a6ca-666276095f87",
+    "name": "Quirion Beastcaller",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dryad", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 2147483647,
+                "division": {
+                  "value": "Property",
+                  "of": "This",
+                  "property": {"Counters": "plus_one_plus_one"}
+                }
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": "TargetDivision"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell, put a +1/+1 counter on this creature.\nWhen this creature dies, distribute X +1/+1 counters among any number of target creatures you control, where X is the number of +1/+1 counters on this creature."
+  },
+  {
     "key": "dmu.resolute_reinforcements",
     "scryfall_id": "3e11ad33-b9d7-43ef-840a-61955683b599",
     "name": "Resolute Reinforcements",
@@ -869,6 +959,73 @@
       }
     },
     "text_box": "Kicker {1}{B} (You may pay an additional {1}{B} as you cast this spell.)\nExile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead."
+  },
+  {
+    "key": "dmu.the_cruelty_of_gix",
+    "scryfall_id": "3d6e5eb3-25ab-4e9e-96e8-655e0ce74675",
+    "name": "The Cruelty of Gix",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "keywords": ["read_ahead"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "RevealHandDiscardChosen",
+                  "player": {"TargetClause": 0},
+                  "predicate": {
+                    "any_of": [{"card_type": "Creature"}, {"card_type": "Planeswalker"}]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            },
+            {"effect": "LoseLife", "player": "You", "amount": 3}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Read ahead (Choose a chapter and start with that many lore counters. Add one after your draw step. Skipped chapters don't trigger. Sacrifice after III.)\nI — Target opponent reveals their hand. You choose a creature or planeswalker card from it. That player discards that card.\nII — Search your library for a card, put that card into your hand, then shuffle. You lose 3 life.\nIII — Put target creature card from a graveyard onto the battlefield under your control."
   },
   {
     "key": "dmu.the_elder_dragon_war",

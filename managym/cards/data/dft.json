@@ -3147,8 +3147,8 @@
           },
           "intervening_if": {
             "AllOf": [
-              {"if": "AttackedThisCombat", "subtype": "Pirate"},
-              {"if": "AttackedThisCombat", "subtype": "Vehicle"}
+              {"if": "AttackedThisCombat", "predicate": {"subtype": "Pirate"}},
+              {"if": "AttackedThisCombat", "predicate": {"subtype": "Vehicle"}}
             ]
           },
           "program": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard", "count": 2}]

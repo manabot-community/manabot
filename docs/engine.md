@@ -1300,12 +1300,14 @@ a strict JSON serialization of `managym-state`'s types:
 Authored renames avoid key collisions with a parent tag or flattened struct,
 or keep the card JSON name of a Rust field that was renamed:
 
-| JSON key | Rust field | Why |
+| JSON key | Rust field or variant | Why |
 | --- | --- | --- |
 | `then` | `Effect::Repeat.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `then` | `Effect::OnNthResolutionThisTurn.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
-| `SelectCards` | `Effect::SelectObjects.from` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
+| `SelectCards` | `Effect::SelectObjects` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
+| `left_door_unlocked` | `RoomDoor::Left` | Matches the `Designation` wire name for the left Room door. |
+| `right_door_unlocked` | `RoomDoor::Right` | Matches the `Designation` wire name for the right Room door. |
 
 `PrintedCharacteristics` is what a card and a token share: name, cost, types,
 colors, keywords, abilities, text and power/toughness as printed. It is the

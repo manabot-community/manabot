@@ -1,5 +1,32 @@
 [
   {
+    "key": "j25.anep_vizier_of_hazoret",
+    "scryfall_id": "295658c4-7ab8-473d-abe1-0b6303b6850f",
+    "name": "Anep, Vizier of Hazoret",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Jackal", "Warrior"],
+    "power": 4,
+    "toughness": 2,
+    "keywords": ["trample"],
+    "statics": [
+      {
+        "static": "MayExertAsAttacks",
+        "when_you_do": [
+          {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+          {
+            "effect": "GrantPlay",
+            "what": "Moved",
+            "until": "ThroughYourNextTurn",
+            "terms": {"play_lands": true}
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nYou may exert Anep as it attacks. When you do, exile the top two cards of your library. Until the end of your next turn, you may play those cards. (An exerted creature won't untap during your next untap step.)"
+  },
+  {
     "key": "j25.frontline_heroism",
     "scryfall_id": "e78eda51-255a-4421-9b6f-025a432e9df9",
     "name": "Frontline Heroism",
@@ -82,6 +109,31 @@
       }
     ],
     "text_box": "Trample\nWhen Ivora enters and whenever it deals combat damage to a player, create a Blood token. (It's an artifact with \"{1}, {T}, Discard a card, Sacrifice this token: Draw a card.\")\nWhenever you discard a card, put a +1/+1 counter on Ivora."
+  },
+  {
+    "key": "j25.phantasmal_shieldback",
+    "scryfall_id": "3c28ae5c-e773-43bd-a328-c3d6046d24be",
+    "name": "Phantasmal Shieldback",
+    "mana_cost": "{U}",
+    "types": ["Creature"],
+    "subtypes": ["Turtle", "Illusion"],
+    "power": 1,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTargeted", "subject": "This"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this creature becomes the target of a spell or ability, sacrifice it.\nWhen this creature dies, draw a card."
   },
   {
     "key": "j25.plagon_lord_of_the_beach",

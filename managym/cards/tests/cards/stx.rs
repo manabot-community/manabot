@@ -2513,3 +2513,474 @@ mod baleful_mastery {
         assert_eq!(hand(&s, 1).len(), 1);
     }
 }
+
+mod sedgemoor_witch {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    #[test]
+    fn magecraft_makes_a_pest_for_each_instant_or_sorcery_cast_only() {
+        let mut s = five_color_setup(&["Sedgemoor Witch", "Lightning Bolt", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Sedgemoor Witch");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Pest Token").is_empty());
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Pest Token").len(), 1);
+    }
+
+    #[test]
+    fn a_pest_gains_one_life_when_it_dies() {
+        let mut s = five_color_setup(&["Sedgemoor Witch", "Lightning Bolt"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Sedgemoor Witch");
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        let pest = s.battlefield_permanents_named(0, "Pest Token")[0];
+        crate::support::play::bolt(&mut s, pest);
+        settle(&mut s);
+        s.assert_life(0, 21);
+    }
+}
+
+mod leonin_lightscribe {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{cast, pay_rest, resolve_top, settle},
+    };
+    use managym::state::game_object::PermanentId;
+
+    fn pt(s: &crate::support::game::Scenario, id: PermanentId) -> (i32, i32) {
+        s.game().characteristics(id).pt()
+    }
+
+    /// Casting a sorcery pumps every creature the controller has, and only
+    /// until end of turn; the opponent's creatures are untouched.
+    #[test]
+    fn instant_or_sorcery_pumps_only_my_creatures() {
+        let mut s = five_color_setup(&["Leonin Lightscribe", "Hill Giant", "Divination"]);
+        let lightscribe = s.force_permanent_on_battlefield(0, "Leonin Lightscribe");
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Divination");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, lightscribe), (3, 3));
+        assert_eq!(pt(&s, mine), (4, 4));
+        assert_eq!(pt(&s, theirs), (3, 3));
+    }
+
+    /// A creature spell is neither an instant nor a sorcery.
+    #[test]
+    fn creature_spells_do_not_trigger_magecraft() {
+        let mut s = five_color_setup(&["Leonin Lightscribe", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Leonin Lightscribe");
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(pt(&s, permanent_named(&s, "Leonin Lightscribe")), (2, 2));
+    }
+}
+
+mod quandrix_apprentice {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{hand, zone_of},
+        play::{cast, pay_rest, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Take the land from among the top three; the rest go to the bottom.
+    #[test]
+    fn takes_the_land_and_bottoms_the_rest() {
+        let mut s = five_color_setup(&[
+            "Quandrix Apprentice",
+            "Divination",
+            "Gray Ogre",
+            "Forest",
+            "Sol Ring",
+        ]);
+        s.force_permanent_on_battlefield(0, "Quandrix Apprentice");
+        let top = pin_top(&mut s, &["Gray Ogre", "Forest", "Sol Ring"]);
+        cast(&mut s, "Divination");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert!(hand(&s, 0).contains(&crate::support::inspect::now(&s, top[1])));
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[0])),
+            Some(ZoneType::Library)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, top[2])),
+            Some(ZoneType::Library)
+        );
+    }
+}
+
+mod quandrix_cultivator {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::{library_card, offered_cards, permanent_of, tapped},
+        play::{choose_mode, pass_until, select_card, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    /// The search offers basic Forests and Islands only, and the land enters untapped.
+    #[test]
+    fn fetches_a_basic_forest_or_island_untapped() {
+        let mut s = five_color_setup(&["Quandrix Cultivator", "Forest", "Island", "Plains"]);
+        enter_battlefield(&mut s, "Quandrix Cultivator");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        let (forest, island, plains) = (
+            library_card(&s, 0, "Forest"),
+            library_card(&s, 0, "Island"),
+            library_card(&s, 0, "Plains"),
+        );
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&forest) && offered.contains(&island));
+        assert!(!offered.contains(&plains));
+        select_card(&mut s, island);
+        settle(&mut s);
+        let land = permanent_of(&s, crate::support::inspect::now(&s, island)).expect("fetched");
+        assert!(!tapped(&s, land));
+    }
+}
+
+mod killian_ink_duelist {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::castable_with_pool,
+    };
+    use managym::state::game_object::Target;
+
+    const KILLIAN: &str = "Killian, Ink Duelist";
+
+    #[test]
+    fn spells_that_target_a_creature_cost_two_less() {
+        for (killian, pacifism_with_w, divination_with_u) in
+            [(false, false, false), (true, true, false)]
+        {
+            let mut s = five_color_setup(&[KILLIAN, "Pacifism", "Divination", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if killian {
+                s.force_permanent_on_battlefield(0, KILLIAN);
+            }
+            let pacifism = move_to_hand(&mut s, "Pacifism");
+            let divination = move_to_hand(&mut s, "Divination");
+            assert_eq!(
+                castable_with_pool(&mut s, "W", pacifism),
+                pacifism_with_w,
+                "killian={killian}"
+            );
+            assert_eq!(
+                castable_with_pool(&mut s, "U", divination),
+                divination_with_u,
+                "killian={killian}: a spell without a creature target is not reduced"
+            );
+        }
+    }
+
+    #[test]
+    fn the_reduction_never_removes_a_colored_requirement() {
+        let mut s = five_color_setup(&[KILLIAN, "Pacifism", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, KILLIAN);
+        let pacifism = move_to_hand(&mut s, "Pacifism");
+        assert!(!castable_with_pool(&mut s, "2", pacifism));
+    }
+
+    #[test]
+    fn the_reduction_applies_to_the_alternative_cost() {
+        for (killian, castable) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[KILLIAN, "Baleful Mastery", "Gray Ogre"]);
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if killian {
+                s.force_permanent_on_battlefield(0, KILLIAN);
+            }
+            let mastery = move_to_hand(&mut s, "Baleful Mastery");
+            assert_eq!(
+                castable_with_pool(&mut s, "B", mastery),
+                castable,
+                "killian={killian}"
+            );
+        }
+    }
+
+    #[test]
+    fn cost_increases_apply_before_the_reduction() {
+        let mut s = five_color_setup(&[
+            KILLIAN,
+            "Pacifism",
+            "Gray Ogre",
+            "Thalia, Guardian of Thraben",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, KILLIAN);
+        s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+        let pacifism = move_to_hand(&mut s, "Pacifism");
+        // {1}{W} + {1} (Thalia) - {2} (Killian) = {W}; reducing first would leave {1}{W}.
+        assert!(castable_with_pool(&mut s, "W", pacifism));
+    }
+
+    /// An any-target spell is reduced by a creature target only: `{R}` pays
+    /// for Lightning Strike under Killian, `{1}{R}` is needed without, and
+    /// the reduced cast offers creature targets while a player target would
+    /// not have been reduced.
+    #[test]
+    fn an_any_target_spell_is_reduced_when_it_can_target_a_creature() {
+        use crate::support::{inspect::offered_targets, play::cast_card};
+        for (killian, with_r) in [(false, false), (true, true)] {
+            let mut s = five_color_setup(&[KILLIAN, "Lightning Strike", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            if killian {
+                s.force_permanent_on_battlefield(0, KILLIAN);
+            }
+            let strike = move_to_hand(&mut s, "Lightning Strike");
+            assert_eq!(castable_with_pool(&mut s, "R", strike), with_r);
+            assert!(castable_with_pool(&mut s, "RR", strike));
+            if killian {
+                s.set_player_mana_pool(0, "R");
+                cast_card(&mut s, strike);
+                let targets = offered_targets(&s);
+                assert!(targets.contains(&Target::Permanent(ogre)));
+                assert!(
+                    targets.iter().all(|t| matches!(t, Target::Permanent(_))),
+                    "only creature targets are offered at the reduced price: {targets:?}"
+                );
+            }
+        }
+    }
+
+    /// Two creature targets reduce the cost by {2} once (the multi-target
+    /// spell has {3} generic, so a doubled reduction would leave {W}).
+    #[test]
+    fn two_creature_targets_reduce_the_cost_by_only_two() {
+        use crate::support::play::{cast_card, settle};
+        let mut s = five_color_setup(&[KILLIAN, "Morningtide's Light", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, KILLIAN);
+        let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let light = move_to_hand(&mut s, "Morningtide's Light");
+        assert!(castable_with_pool(&mut s, "1W", light));
+        assert!(!castable_with_pool(&mut s, "W", light));
+        s.set_player_mana_pool(0, "1W");
+        cast_card(&mut s, light);
+        assert!(s.choose_target(Target::Permanent(first)));
+        assert!(s.choose_target(Target::Permanent(second)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            0,
+            "both targets together cost {{1}}{{W}}, not {{W}}"
+        );
+    }
+}
+
+mod blade_historian {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, keywords},
+        play::attack_with,
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, zone::ZoneType},
+    };
+
+    /// Only attacking creatures you control have double strike; it ends
+    /// with the Historian.
+    #[test]
+    fn attacking_creatures_you_control_have_double_strike() {
+        let mut s = five_color_setup(&["Blade Historian", "Hill Giant", "Gray Ogre"]);
+        let historian = s.force_permanent_on_battlefield(0, "Blade Historian");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for p in [historian, giant, ogre] {
+            clear_summoning_sickness(&mut s, p);
+        }
+        assert!(!keywords(&s, giant).has(Keyword::DoubleStrike));
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        assert!(keywords(&s, giant).has(Keyword::DoubleStrike));
+        assert!(
+            !keywords(&s, ogre).has(Keyword::DoubleStrike),
+            "not attacking"
+        );
+        assert!(!keywords(&s, historian).has(Keyword::DoubleStrike));
+        let card = card_of(&s, historian);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        assert!(!keywords(&s, giant).has(Keyword::DoubleStrike));
+    }
+
+    /// CR 506.4: a blocking creature is "in combat" but not "attacking", so
+    /// it does not gain double strike.
+    #[test]
+    fn blocking_creatures_you_control_do_not_have_double_strike() {
+        let mut s = five_color_setup(&["Blade Historian", "Gray Ogre", "Hill Giant"]);
+        let historian = s.force_permanent_on_battlefield(0, "Blade Historian");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        for p in [historian, ogre, giant] {
+            clear_summoning_sickness(&mut s, p);
+        }
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        s.advance_to_active_step(1, StepKind::DeclareBlockers);
+        s.declare_block();
+        assert!(
+            !keywords(&s, ogre).has(Keyword::DoubleStrike),
+            "blocking is not attacking"
+        );
+        assert!(!keywords(&s, giant).has(Keyword::DoubleStrike));
+    }
+
+    /// CR 510.4: an attacker that already dealt first-strike damage and then
+    /// loses double strike deals no regular combat damage.
+    #[test]
+    fn leaving_after_first_strike_damage_means_no_regular_damage() {
+        let mut s = five_color_setup(&["Blade Historian", "Hill Giant"]);
+        let historian = s.force_permanent_on_battlefield(0, "Blade Historian");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        for p in [historian, giant] {
+            clear_summoning_sickness(&mut s, p);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, giant);
+        s.advance_to_active_step(0, StepKind::CombatDamage);
+        assert_eq!(s.life(1), 17, "first-strike damage dealt");
+        let card = card_of(&s, historian);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert_eq!(
+            s.life(1),
+            17,
+            "no regular damage after losing double strike"
+        );
+    }
+}
+
+mod bookwurm {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, shorten_library},
+        inspect::{library, now, zone_of},
+        play::{activate_card, enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// Entering gains 3 life and draws a card.
+    #[test]
+    fn entering_gains_three_and_draws_one() {
+        let mut s = five_color_setup(&["Bookwurm"]);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        enter_and_settle(&mut s, "Bookwurm");
+        assert_eq!(s.life(0), 23);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// From the graveyard it goes third from the top of the library.
+    #[test]
+    fn graveyard_ability_puts_it_third_from_the_top() {
+        let mut s = five_color_setup(&["Bookwurm"]);
+        let wurm = plant_in_graveyard(&mut s, 0, "Bookwurm");
+        s.set_player_mana_pool(0, "2G");
+        activate_card(&mut s, wurm, 0);
+        settle(&mut s);
+        let wurm = now(&s, wurm);
+        let lib = library(&s, 0);
+        assert_eq!(lib.iter().position(|o| *o == wurm), Some(lib.len() - 3));
+    }
+
+    /// 2021-04-16: if it is removed from the graveyard in response, it is
+    /// not put into the library.
+    #[test]
+    fn removed_in_response_is_not_put_into_the_library() {
+        let mut s = five_color_setup(&["Bookwurm"]);
+        let wurm = plant_in_graveyard(&mut s, 0, "Bookwurm");
+        s.set_player_mana_pool(0, "2G");
+        activate_card(&mut s, wurm, 0);
+        let exiled = crate::support::game::move_card(&mut s, wurm, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert!(!library(&s, 0).contains(&now(&s, exiled)));
+    }
+
+    /// With fewer than two cards in the library it goes on the bottom.
+    #[test]
+    fn a_short_library_takes_it_on_the_bottom() {
+        let mut s = five_color_setup(&["Bookwurm"]);
+        let wurm = plant_in_graveyard(&mut s, 0, "Bookwurm");
+        shorten_library(&mut s, 0, 1);
+        s.set_player_mana_pool(0, "2G");
+        activate_card(&mut s, wurm, 0);
+        settle(&mut s);
+        let wurm = now(&s, wurm);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Library));
+        assert_eq!(library(&s, 0).first(), Some(&wurm), "bottom of the library");
+    }
+}
+
+mod dragonsguard_elite {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::{counters_of, permanent_named},
+        play::{activate, bolt, enter_and_settle, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    /// Magecraft: casting an instant puts a +1/+1 counter on it.
+    #[test]
+    fn casting_an_instant_adds_a_counter() {
+        let mut s = five_color_setup(&["Dragonsguard Elite", "Hill Giant", "Lightning Bolt"]);
+        let elite = s.force_permanent_on_battlefield(0, "Dragonsguard Elite");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        bolt(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Casting a creature spell is not an instant or sorcery.
+    #[test]
+    fn a_creature_spell_adds_nothing() {
+        let mut s = five_color_setup(&["Dragonsguard Elite", "Hill Giant"]);
+        let elite = s.force_permanent_on_battlefield(0, "Dragonsguard Elite");
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 0);
+        let _ = permanent_named(&s, "Hill Giant");
+    }
+
+    /// {4}{G}{G} doubles the +1/+1 counters; with none it adds none.
+    #[test]
+    fn doubling_doubles_the_counters() {
+        let mut s = five_color_setup(&["Dragonsguard Elite"]);
+        let elite = s.force_permanent_on_battlefield(0, "Dragonsguard Elite");
+        clear_summoning_sickness(&mut s, elite);
+        s.set_player_mana_pool(0, "4GG");
+        activate(&mut s, elite, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 0);
+        set_counters(&mut s, elite, CounterKind::PlusOnePlusOne, 3);
+        s.set_player_mana_pool(0, "4GG");
+        activate(&mut s, elite, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 6);
+    }
+}

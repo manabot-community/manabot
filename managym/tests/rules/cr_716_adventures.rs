@@ -165,6 +165,7 @@ mod battlefield_adventurer {
                 }),
                 condition: None,
                 characteristic_defining: false,
+                in_zone: None,
                 modifications: vec![Modification::ModifyPt {
                     power: EffectValue::Fixed(10),
                     toughness: EffectValue::Fixed(10),
@@ -210,6 +211,7 @@ mod battlefield_adventurer {
                 scope: StaticScope::all(CardPredicate::creature()),
                 condition: None,
                 characteristic_defining: false,
+                in_zone: None,
                 modifications: vec![Modification::LoseAllAbilities],
             })],
             ..Default::default()
@@ -268,6 +270,7 @@ mod battlefield_adventurer {
                 scope: StaticScope::all(CardPredicate::creature()),
                 condition: None,
                 characteristic_defining: false,
+                in_zone: None,
                 modifications: vec![Modification::LoseAllAbilities],
             })],
             ..Default::default()

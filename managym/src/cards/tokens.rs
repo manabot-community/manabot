@@ -167,7 +167,6 @@ pub(crate) fn public_activation(
 pub(crate) fn public_modification(value: &Modification) -> Cow<'_, Modification> {
     use crate::state::{
         ability::{ObjectSelector, PlayerSelector},
-        card::{DamageSource, ReplacementEffect},
         effect::{EnchantCreature, RequiredDefender},
     };
 
@@ -178,24 +177,59 @@ pub(crate) fn public_modification(value: &Modification) -> Cow<'_, Modification>
         Modification::SetEnchant(_) => Cow::Owned(Modification::SetEnchant(Box::new(
             EnchantCreature::Selected(ObjectSelector::Moved),
         ))),
-        Modification::Replacement(effect) => match effect.as_ref() {
-            ReplacementEffect::ModifyDamage {
-                source: DamageSource::Exact(_),
-                recipient,
-                kind,
-                transform,
-            } => Cow::Owned(Modification::Replacement(Box::new(
-                ReplacementEffect::ModifyDamage {
-                    source: DamageSource::Selected,
-                    recipient: recipient.clone(),
-                    kind: *kind,
-                    transform: transform.clone(),
-                },
-            ))),
-            _ => Cow::Borrowed(value),
+        Modification::Replacement(effect) => match public_replacement(effect) {
+            Cow::Borrowed(_) => Cow::Borrowed(value),
+            Cow::Owned(public) => Cow::Owned(Modification::Replacement(Box::new(public))),
         },
         _ => Cow::Borrowed(value),
     }
+}
+
+/// Resolved damage replacements name their pinned source (CR 609.7a) and
+/// redirection destination (CR 614.9) as `Selected`, so runtime object ids
+/// never reach the program.
+pub(crate) fn public_replacement(
+    value: &crate::state::card::ReplacementEffect,
+) -> Cow<'_, crate::state::card::ReplacementEffect> {
+    use crate::state::card::{DamageSource, DamageTransform, RedirectTarget, ReplacementEffect};
+
+    let ReplacementEffect::ModifyDamage {
+        source,
+        recipient,
+        kind,
+        transform,
+    } = value
+    else {
+        return Cow::Borrowed(value);
+    };
+    let pinned_source = matches!(source, DamageSource::Exact(_));
+    let pinned_dest = matches!(
+        transform,
+        DamageTransform::RedirectNext {
+            to: RedirectTarget::Exact(_),
+            ..
+        }
+    );
+    if !pinned_source && !pinned_dest {
+        return Cow::Borrowed(value);
+    }
+    let transform = match transform {
+        DamageTransform::RedirectNext { amount, .. } => DamageTransform::RedirectNext {
+            amount: *amount,
+            to: RedirectTarget::Selected,
+        },
+        other => other.clone(),
+    };
+    Cow::Owned(ReplacementEffect::ModifyDamage {
+        source: if pinned_source {
+            DamageSource::Selected
+        } else {
+            source.clone()
+        },
+        recipient: recipient.clone(),
+        kind: *kind,
+        transform,
+    })
 }
 
 /// Serialize a resolved rules value with the same vocabulary as card programs.
@@ -342,7 +376,7 @@ fn definition_programs_of(
 /// Fields whose strings name a card or face (a back face, a meld partner, the
 /// meld pair and its result). They are written as definition references, so a
 /// printed name never reaches the policy as text.
-const CARD_NAME_FIELDS: [&str; 4] = ["back_face", "partner", "fronts", "result"];
+const CARD_NAME_FIELDS: [&str; 5] = ["back_face", "partner", "fronts", "result", "cards"];
 
 enum StringField {
     Named(&'static str),

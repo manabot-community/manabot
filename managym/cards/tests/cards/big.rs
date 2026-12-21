@@ -741,3 +741,231 @@ fn collectors_cage_counts_powers_after_its_counter_and_bottoms_the_rest() {
         .iter()
         .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == exiled)));
 }
+
+mod hostile_investigator {
+    //! Discarding by either player investigates once, at most once each turn.
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, enter_until_target, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    fn enter_with_opponent_holding(cards: &[&str]) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Hostile Investigator", "Duress", "Gray Ogre", "Shock"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        for name in cards {
+            force_new_card_in_hand(&mut s, 1, name);
+        }
+        enter_until_target(&mut s, "Hostile Investigator");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn its_own_enters_discard_investigates() {
+        let s = enter_with_opponent_holding(&["Gray Ogre"]);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn a_second_discard_the_same_turn_makes_no_second_clue() {
+        let mut s = enter_with_opponent_holding(&["Gray Ogre", "Shock"]);
+        s.set_player_mana_pool(0, "B");
+        cast(&mut s, "Duress");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            0,
+            "both cards were discarded"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+}
+
+mod oltec_matterweaver {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pay_rest, resolve_top, settle},
+    };
+
+    fn cast_creature(s: &mut crate::support::game::Scenario, mode: usize) {
+        cast(s, "Gray Ogre");
+        pay_rest(s);
+        choose_mode(s, mode);
+        settle(s);
+    }
+
+    /// Mode one makes a Gnome; mode two copies an artifact token, so the second
+    /// creature spell doubles the Gnome.
+    #[test]
+    fn makes_a_gnome_then_copies_it() {
+        let mut s = five_color_setup(&["Oltec Matterweaver", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        cast_creature(&mut s, 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        choose_mode(&mut s, 1);
+        let gnome = s.battlefield_permanents_named(0, "Gnome Token")[0];
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(gnome)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 2);
+    }
+
+    /// The copy has the token's original characteristics, not its counters.
+    #[test]
+    fn the_copy_does_not_inherit_counters() {
+        use crate::support::{game::set_counters, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Oltec Matterweaver", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        cast_creature(&mut s, 0);
+        let gnome = s.battlefield_permanents_named(0, "Gnome Token")[0];
+        set_counters(&mut s, gnome, CounterKind::PlusOnePlusOne, 2);
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(gnome)));
+        settle(&mut s);
+        let gnomes = s.battlefield_permanents_named(0, "Gnome Token");
+        assert_eq!(gnomes.len(), 2);
+        let copy = *gnomes.iter().find(|id| **id != gnome).unwrap();
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(s.game().characteristics(copy).pt(), (1, 1));
+        assert_eq!(counters_of(&s, gnome, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Make a Nexus of Becoming token copy of `name` for player 0, then move to
+    /// the second main phase with Oltec Matterweaver ready to copy it.
+    fn nexus_token(
+        names: &[&str],
+        name: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        use crate::support::play::{resolve_everything, resolve_top};
+        use crate::support::{game::force_new_card_in_hand, play::select_card};
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+        let mut s = five_color_setup(names);
+        s.force_permanent_on_battlefield(0, "Nexus of Becoming");
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty()
+                {
+                    break;
+                }
+                resolve_top(&mut s);
+            } else {
+                select_card(&mut s, card);
+            }
+        }
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        let token = s.battlefield_permanents_named(0, name)[0];
+        (s, token)
+    }
+
+    fn copy_with_ogre(
+        s: &mut crate::support::game::Scenario,
+        token: managym::state::game_object::PermanentId,
+    ) {
+        s.force_card_in_hand(0, "Gray Ogre");
+        cast(s, "Gray Ogre");
+        pay_rest(s);
+        choose_mode(s, 1);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(token)));
+        settle(s);
+    }
+
+    /// Ruling: the copied token's enters-the-battlefield abilities trigger for
+    /// the new token (Vaultborn Tyrant gains 3 life when the copy enters).
+    #[test]
+    fn copy_of_token_triggers_its_enters_abilities() {
+        let (mut s, token) = nexus_token(
+            &[
+                "Nexus of Becoming",
+                "Oltec Matterweaver",
+                "Vaultborn Tyrant",
+                "Gray Ogre",
+            ],
+            "Vaultborn Tyrant",
+        );
+        let life = s.game().state.players[0].life;
+        copy_with_ogre(&mut s, token);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Vaultborn Tyrant").len(),
+            2
+        );
+        s.assert_life(0, life + 3);
+    }
+
+    /// Ruling: copying a token that is itself a copy yields whatever that
+    /// token copied, so a copy of the Nexus Tyrant token is a Tyrant again.
+    #[test]
+    fn copy_of_a_copy_token_is_what_it_copied() {
+        let (mut s, token) = nexus_token(
+            &[
+                "Nexus of Becoming",
+                "Oltec Matterweaver",
+                "Vaultborn Tyrant",
+                "Gray Ogre",
+            ],
+            "Vaultborn Tyrant",
+        );
+        copy_with_ogre(&mut s, token);
+        let tokens = s.battlefield_permanents_named(0, "Vaultborn Tyrant");
+        assert_eq!(tokens.len(), 2);
+        for id in tokens {
+            assert_eq!(s.game().characteristics(id).pt(), (3, 3));
+        }
+    }
+
+    /// Ruling: a copied token with {X} in its cost has X = 0, so the Walking
+    /// Ballista copy enters with no counters.
+    #[test]
+    fn copy_of_x_cost_token_has_x_zero() {
+        use crate::support::inspect::counters;
+        let (mut s, token) = nexus_token(
+            &[
+                "Nexus of Becoming",
+                "Oltec Matterweaver",
+                "Walking Ballista",
+                "Gray Ogre",
+            ],
+            "Walking Ballista",
+        );
+        copy_with_ogre(&mut s, token);
+        let tokens = s.battlefield_permanents_named(0, "Walking Ballista");
+        assert_eq!(tokens.len(), 2);
+        for id in tokens {
+            assert_eq!(counters(&s, id), 0);
+        }
+    }
+
+    /// The trigger resolves before the cast creature spell does.
+    #[test]
+    fn trigger_resolves_before_the_spell() {
+        let mut s = five_color_setup(&["Oltec Matterweaver", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        choose_mode(&mut s, 0);
+        resolve_top(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+}

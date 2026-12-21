@@ -1870,3 +1870,186 @@ fn fire_nation_occupation_makes_soldiers_when_entering_and_on_opponents_turn_cas
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
 }
+
+mod katara_waterbending_master {
+    use super::*;
+    use managym::state::permanent::CounterKind;
+
+    const KATARA: &str = "Katara, Waterbending Master";
+
+    fn experience(s: &Scenario) -> i32 {
+        s.game().state.players[0]
+            .counters
+            .get(CounterKind::Experience)
+    }
+
+    fn cast_bolt_at_opponent(s: &mut Scenario) {
+        crate::support::play::cast(s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(s);
+    }
+
+    #[test]
+    fn experience_comes_only_from_spells_cast_on_an_opponents_turn() {
+        let mut s = five_color_setup(&[KATARA, "Lightning Bolt", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, KATARA);
+        cast_bolt_at_opponent(&mut s);
+        assert_eq!(experience(&s), 0);
+
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        while s.action_space().player != Some(PlayerId(0))
+            || s.action_space().kind != ActionSpaceKind::Priority
+        {
+            s.advance_default_action();
+        }
+        s.set_player_mana_pool(0, "R");
+        cast_bolt_at_opponent(&mut s);
+        assert_eq!(experience(&s), 1);
+    }
+
+    #[test]
+    fn experience_stays_on_the_player_after_katara_dies() {
+        let mut s = five_color_setup(&[KATARA, "Lightning Bolt"]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        while s.action_space().player != Some(PlayerId(0))
+            || s.action_space().kind != ActionSpaceKind::Priority
+        {
+            s.advance_default_action();
+        }
+        s.set_player_mana_pool(0, "R");
+        cast_bolt_at_opponent(&mut s);
+        assert_eq!(experience(&s), 1);
+        let katara_object = s.game().state.permanents[katara].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, katara_object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, KATARA).is_empty());
+        assert_eq!(experience(&s), 1, "the counter belongs to the player");
+    }
+
+    fn attack_and_answer(s: &mut Scenario, katara: PermanentId, accept: bool) {
+        clear_summoning_sickness(s, katara);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(s, katara);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                s.pass_priority();
+            }
+        }
+        choose_mode(s, if accept { 0 } else { 1 });
+        settle(s);
+    }
+
+    fn hand_len(s: &Scenario) -> usize {
+        crate::support::inspect::hand(s, 0).len()
+    }
+
+    #[test]
+    fn attacking_draws_per_experience_counter_then_discards_one() {
+        let mut s = five_color_setup(&[KATARA]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Experience, 2);
+        let before = hand_len(&s);
+        attack_and_answer(&mut s, katara, true);
+        if s.action_space().kind == ActionSpaceKind::Discard {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            settle(&mut s);
+        }
+        assert_eq!(hand_len(&s), before + 1);
+        assert_eq!(experience(&s), 2);
+    }
+
+    #[test]
+    fn accepting_with_no_experience_draws_nothing_but_still_discards() {
+        let mut s = five_color_setup(&[KATARA]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        let before = hand_len(&s);
+        attack_and_answer(&mut s, katara, true);
+        if s.action_space().kind == ActionSpaceKind::Discard {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            settle(&mut s);
+        }
+        assert_eq!(hand_len(&s), before.saturating_sub(1));
+    }
+
+    #[test]
+    fn declining_draws_and_discards_nothing() {
+        let mut s = five_color_setup(&[KATARA]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Experience, 2);
+        let before = hand_len(&s);
+        attack_and_answer(&mut s, katara, false);
+        assert_eq!(hand_len(&s), before);
+    }
+}
+
+mod appa_and_kyoshi {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, keywords},
+        play::{attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+
+    #[test]
+    fn appa_gives_another_attacker_without_flying_flying() {
+        let mut s = five_color_setup(&["Appa, Aang's Companion", "Gray Ogre"]);
+        let appa = s.force_permanent_on_battlefield(0, "Appa, Aang's Companion");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, appa);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[appa, ogre]);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Flying));
+    }
+
+    #[test]
+    fn kyoshi_earthbends_eight_and_untaps_the_land_at_beginning_of_combat() {
+        let mut s = five_color_setup(&["Avatar Kyoshi, Earthbender", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Avatar Kyoshi, Earthbender");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(counters(&s, forest), 8);
+        assert!(!crate::support::inspect::tapped(&s, forest));
+    }
+
+    #[test]
+    fn kyoshi_has_hexproof_only_during_its_controllers_turn() {
+        let mut s = five_color_setup(&["Avatar Kyoshi, Earthbender"]);
+        let kyoshi = s.force_permanent_on_battlefield(0, "Avatar Kyoshi, Earthbender");
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(keywords(&s, kyoshi).has(Keyword::Hexproof));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!keywords(&s, kyoshi).has(Keyword::Hexproof));
+    }
+}
+
+/// Experience counters are public player state (CR 122.1): both viewers see
+/// them in `Observation` under the counter's name.
+#[test]
+fn experience_counters_project_to_both_viewers() {
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Experience, 2);
+    for (viewer, seen_agent, seen_opponent) in
+        [(PlayerId(0), Some(2), None), (PlayerId(1), None, Some(2))]
+    {
+        let o = Observation::for_player(s.game(), viewer);
+        assert_eq!(o.agent.counters.get("experience").copied(), seen_agent);
+        assert_eq!(
+            o.opponent.counters.get("experience").copied(),
+            seen_opponent
+        );
+    }
+}

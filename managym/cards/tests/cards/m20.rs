@@ -2109,3 +2109,207 @@ fn elvish_reclaimer_grows_with_graveyard_lands_and_fetches_tapped() {
     assert_eq!(fetched.len(), 1);
     assert!(tapped(&s, fetched[0]));
 }
+
+/// Field of the Dead needs seven differently named lands; the entering
+/// land counts (CR 603.4 intervening if).
+#[test]
+fn field_of_the_dead_makes_a_zombie_only_with_seven_distinct_land_names() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let names = [
+        "Field of the Dead",
+        "Plains",
+        "Island",
+        "Swamp",
+        "Mountain",
+        "Forest",
+        "Wastes",
+    ];
+    let mut s = five_color_setup(&names);
+    for name in &names[1..6] {
+        s.force_permanent_on_battlefield(0, name);
+    }
+    enter_and_settle(&mut s, "Field of the Dead");
+    assert!(
+        s.battlefield_permanents_named(0, "Zombie Token").is_empty(),
+        "six names"
+    );
+    enter_and_settle(&mut s, "Wastes");
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+}
+
+/// Ruling 2019-07-12: lands sharing a name count once toward the seven.
+#[test]
+fn field_of_the_dead_counts_lands_with_the_same_name_once() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Field of the Dead", "Plains", "Island", "Swamp", "Mountain"]);
+    for name in ["Plains", "Island", "Swamp", "Mountain"] {
+        s.force_permanent_on_battlefield(0, name);
+        s.force_permanent_on_battlefield(0, name);
+    }
+    enter_and_settle(&mut s, "Field of the Dead");
+    assert!(
+        s.battlefield_permanents_named(0, "Zombie Token").is_empty(),
+        "nine lands but only five names"
+    );
+}
+
+/// CR 603.4: Field of the Dead's intervening "if" is checked again on
+/// resolution. Losing a differently named land in response removes the Zombie.
+#[test]
+fn field_of_the_dead_rechecks_seven_names_on_resolution() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::library_card,
+        play::{cast_only, settle},
+    };
+    use managym::flow::turn::StepKind;
+    for (respond, zombies) in [(true, 0), (false, 1)] {
+        let names = [
+            "Field of the Dead",
+            "Plains",
+            "Island",
+            "Swamp",
+            "Mountain",
+            "Forest",
+            "Beast Within",
+            "Wastes",
+        ];
+        let mut s = five_color_setup(&names);
+        for name in &names[..6] {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        crate::support::game::clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Beast Within");
+        s.advance_to_active_step(0, StepKind::Main);
+        let wastes = library_card(&s, 0, "Wastes");
+        move_card(&mut s, wastes, managym::state::zone::ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.allow_priority_floats();
+        s.pass_priority();
+        if respond {
+            cast_only(&mut s);
+            s.choose_target_named("Plains");
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Zombie Token").len(),
+            zombies,
+            "responded: {respond}"
+        );
+    }
+}
+
+/// Ruling 2019-07-12: lands entering together with Field of the Dead all
+/// count, and each Field triggers once for each of them. Genesis Wave for
+/// X=8 puts five basics, Wastes and two Fields onto the battlefield at once.
+#[test]
+fn field_of_the_dead_counts_and_triggers_for_lands_entering_simultaneously() {
+    use crate::support::{cards::resolve_genesis_wave_into, game::five_color_setup};
+    let lands = [
+        "Field of the Dead",
+        "Field of the Dead",
+        "Plains",
+        "Island",
+        "Swamp",
+        "Mountain",
+        "Forest",
+        "Wastes",
+    ];
+    let mut deck = lands.to_vec();
+    deck.push("Genesis Wave");
+    let mut s = five_color_setup(&deck);
+    s.set_player_mana_pool(0, "8GGG");
+    resolve_genesis_wave_into(&mut s, &lands, lands.len());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Zombie Token").len(),
+        16,
+        "two Fields each trigger for all eight lands"
+    );
+}
+
+/// Cavalier of Thorns puts one land from the revealed top five onto the
+/// battlefield and the other four into the graveyard.
+#[test]
+fn cavalier_of_thorns_puts_a_revealed_land_onto_the_battlefield_and_mills_the_rest() {
+    use crate::support::{game::pin_library_top, play::enter_and_settle};
+    let mut s = five_color_setup(&[
+        "Cavalier of Thorns",
+        "Gray Ogre",
+        "Hill Giant",
+        "Forest",
+        "Sol Ring",
+        "Serra Angel",
+    ]);
+    let top = pin_library_top(
+        &mut s,
+        0,
+        &[
+            "Gray Ogre",
+            "Hill Giant",
+            "Forest",
+            "Sol Ring",
+            "Serra Angel",
+        ],
+    );
+    enter_and_settle(&mut s, "Cavalier of Thorns");
+    let zones: Vec<_> = top.iter().map(|&o| zone_of(&s, now(&s, o))).collect();
+    assert_eq!(
+        zones,
+        [
+            Some(ZoneType::Graveyard),
+            Some(ZoneType::Graveyard),
+            Some(ZoneType::Battlefield),
+            Some(ZoneType::Graveyard),
+            Some(ZoneType::Graveyard)
+        ]
+    );
+}
+
+/// When Cavalier dies, exiling it puts another graveyard card on top of the
+/// library; the dying Cavalier is not a legal target for its own trigger.
+#[test]
+fn cavalier_of_thorns_dies_exiles_itself_to_stack_another_card_on_the_library() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{move_and_settle, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Cavalier of Thorns", "Gray Ogre"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let ogre = move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    let id = s.force_permanent_on_battlefield(0, "Cavalier of Thorns");
+    let card = crate::support::inspect::card_of(&s, id);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+}
+
+/// "You may exile it": declining leaves Cavalier in the graveyard and puts
+/// nothing on the library.
+#[test]
+fn cavalier_of_thorns_may_decline_to_exile_itself() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{move_and_settle, pass_until},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Cavalier of Thorns", "Gray Ogre"]);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let ogre = move_and_settle(&mut s, ogre, ZoneType::Graveyard);
+    let id = s.force_permanent_on_battlefield(0, "Cavalier of Thorns");
+    let card = crate::support::inspect::card_of(&s, id);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    s.pass_priority();
+    s.pass_priority();
+    crate::support::play::choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}

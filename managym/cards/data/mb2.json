@@ -1,0 +1,44 @@
+[
+  {
+    "key": "mb2.oracle_of_the_alpha",
+    "scryfall_id": "a6975357-5d6c-41c8-8fd5-c1bfb34a1e84",
+    "name": "Oracle of the Alpha",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Wizard"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Conjure",
+              "cards": [
+                "Black Lotus",
+                "Mox Pearl",
+                "Mox Sapphire",
+                "Mox Jet",
+                "Mox Ruby",
+                "Mox Emerald",
+                "Ancestral Recall",
+                "Time Walk",
+                "Timetwister"
+              ]
+            },
+            "ShuffleLibrary"
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, conjure the Power Nine into your library, then shuffle.\nWhenever this creature attacks, scry 1."
+  }
+]

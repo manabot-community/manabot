@@ -1,5 +1,44 @@
 [
   {
+    "key": "40k.chaos_defiler",
+    "scryfall_id": "1c0f2873-5849-4cab-855a-2fbbc41dbb6c",
+    "name": "Chaos Defiler",
+    "mana_cost": "{3}{B}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Demon", "Construct"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Dies", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]}
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "by_you": true,
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Destroy", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nBattle Cannon — When this creature enters or dies, for each opponent, choose a nonland permanent that player controls. Destroy one of them chosen at random."
+  },
+  {
     "key": "40k.ghyrson_starn_kelermorph",
     "scryfall_id": "fa7349d9-c82f-4cf8-a852-92168d1f4966",
     "name": "Ghyrson Starn, Kelermorph",
@@ -25,6 +64,62 @@
     ],
     "statics": [{"Ward": {"Mana": "{2}"}}],
     "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nThree Autostubs — Whenever another source you control deals exactly 1 damage to a permanent or player, Ghyrson Starn deals 2 damage to that permanent or player."
+  },
+  {
+    "key": "40k.mawloc",
+    "scryfall_id": "bbec97ff-bb84-4496-9e09-d4fc1570c516",
+    "name": "Mawloc",
+    "mana_cost": "{X}{R}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Tyranid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"if": "Compare", "left": "X", "op": "Ge", "right": 5},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {"ClauseTarget": 0},
+                  "modification": {
+                    "Replacement": {
+                      "replace": "GraveyardInstead",
+                      "what": "ThisPermanent",
+                      "to": "Exile"
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "Fight", "first": "This", "second": {"ClauseTarget": 0}}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Ravenous (This creature enters with X +1/+1 counters on it. If X is 5 or more, draw a card when it enters.)\nTerror from the Deep — When this creature enters, it fights up to one target creature an opponent controls. If that creature would die this turn, exile it instead."
   },
   {
     "key": "40k.old_one_eye",

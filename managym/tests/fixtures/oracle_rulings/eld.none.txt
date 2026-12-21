@@ -1,3 +1,4 @@
 eld.raging_redcap
 eld.return_of_the_wildspeaker
+eld.stonecoil_serpent
 eld.syr_alin_the_lions_claw

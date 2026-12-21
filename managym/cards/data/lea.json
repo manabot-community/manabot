@@ -427,6 +427,23 @@
     "text_box": "You may have this creature enter as a copy of any creature on the battlefield."
   },
   {
+    "key": "lea.control_magic",
+    "scryfall_id": "7b52f459-c703-4a0b-9114-ff69eec61287",
+    "name": "Control Magic",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "statics": [{"static": "Continuous", "scope": "Attached", "modifications": ["Control"]}],
+    "text_box": "Enchant creature\nYou control enchanted creature."
+  },
+  {
     "key": "lea.copy_artifact",
     "scryfall_id": "fd5ed955-1193-4e6a-a3e2-f54c1f9bf063",
     "name": "Copy Artifact",
@@ -1269,6 +1286,22 @@
       {"effect": "DrawCards", "who": "EachPlayer", "count": 7}
     ],
     "text_box": "Each player discards their hand, then draws seven cards."
+  },
+  {
+    "key": "lea.winter_orb",
+    "scryfall_id": "9359f60c-9a27-4e53-b35b-964a121a6fba",
+    "name": "Winter Orb",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "statics": [
+      {
+        "static": "UntapLimit",
+        "predicate": {"card_type": "Land"},
+        "max": 1,
+        "condition": {"Not": "SourceTapped"}
+      }
+    ],
+    "text_box": "As long as this artifact is untapped, players can't untap more than one land during their untap steps."
   },
   {
     "key": "lea.wrath_of_god",

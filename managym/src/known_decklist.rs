@@ -403,18 +403,21 @@ impl KnownDecklist {
 
     fn admit(&self, source: &Game, deck: &Deck) -> Result<(), HypothesisError> {
         // Setup limits and companion conditions apply to the starting deck.
-        // Hidden slots and the viewer's evidence include every later pick.
         let content = default_content_pack();
         let mut starting = std::borrow::Cow::Borrowed(deck);
-        if let Some(packs) = &source.state.sealed_packs {
-            for &id in &packs.picks[self.opponent.0] {
+        let state = &source.state;
+        let seat = self.opponent.0;
+        let picks = state.sealed_packs().map(|packs| &packs.picks[seat]);
+        let conjured = state.conjured_cards().map(|cards| &cards[seat]);
+        for (kind, additions) in [("booster pick", picks), ("conjured card", conjured)] {
+            for &id in additions.into_iter().flatten() {
                 let name = &content
                     .definition(id)
-                    .ok_or_else(|| AgentError("unknown booster pick definition".into()))?
+                    .ok_or_else(|| AgentError(format!("unknown {kind} definition")))?
                     .name;
                 let main = &mut starting.to_mut().main;
                 let count = main.get_mut(name).filter(|n| **n > 0).ok_or_else(|| {
-                    HypothesisError::InvalidDeck(format!("main missing booster pick {name}"))
+                    HypothesisError::InvalidDeck(format!("main missing {kind} {name}"))
                 })?;
                 *count -= 1;
                 if *count == 0 {
@@ -561,6 +564,21 @@ impl Game {
         let seen = self.seen.get_or_insert_with(Default::default);
         *Arc::make_mut(seen)[viewer.0]
             .sideboard
+            .entry(definition)
+            .or_default() += 1;
+    }
+
+    /// CR 108.2: conjuring is public, so the opponent learns each conjured
+    /// card exists before it surfaces. Snapshot the starting evidence first so
+    /// the bump is added on top of it.
+    pub(crate) fn remember_conjured_card(&mut self, owner: PlayerId, definition: CardDefId) {
+        if !self.record_viewer_history {
+            return;
+        }
+        let viewer = PlayerId(1 - owner.0);
+        let seen = self.seen.get_or_insert_with(Default::default);
+        *Arc::make_mut(seen)[viewer.0]
+            .main
             .entry(definition)
             .or_default() += 1;
     }

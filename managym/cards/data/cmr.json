@@ -183,6 +183,89 @@
     "text_box": "When this enchantment enters, you become the monarch.\nAt the beginning of your upkeep, create a 1/1 white Spirit creature token with flying. If you're the monarch, create a 4/4 white Angel creature token with flying instead."
   },
   {
+    "key": "cmr.emberwilde_captain",
+    "scryfall_id": "362850cd-d33c-4f61-9b3a-5de748adee7c",
+    "name": "Emberwilde Captain",
+    "mana_cost": "{3}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Djinn", "Pirate"],
+    "power": 4,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "BecomeMonarch"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {"if": "Monarch", "who": "You"},
+            "condition": {
+              "when": "Attacks",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "Opponent"},
+                  "predicate": {"card_type": "Creature"}
+                }
+              },
+              "per": "Batch",
+              "attackers": "Any",
+              "attacked": "You",
+              "attacked_kind": "Player"
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Player",
+                "who": "TriggeringController",
+                "quantity": "CardsInHand"
+              },
+              "what": {"Players": "TriggeringController"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you become the monarch.\nWhenever an opponent attacks you while you're the monarch, this creature deals damage to that player equal to the number of cards in their hand."
+  },
+  {
+    "key": "cmr.fall_from_favor",
+    "scryfall_id": "e709a18f-b99d-4fa1-ae5c-7f22abd02c0a",
+    "name": "Fall from Favor",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}, {"effect": "BecomeMonarch"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "Attached",
+        "kind": "DoesntUntap",
+        "unless": {"if": "Monarch", "who": "AttachedController"}
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature and you become the monarch.\nEnchanted creature doesn't untap during its controller's untap step unless that player is the monarch."
+  },
+  {
     "key": "cmr.hullbreacher",
     "scryfall_id": "4df8aabc-7fcb-4b7b-980b-18f499e6c170",
     "name": "Hullbreacher",

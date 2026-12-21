@@ -85,6 +85,57 @@
     "text_box": "Changeling (This card is every creature type.)\nProtection from black\n{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power."
   },
   {
+    "key": "mor.cloak_and_dagger",
+    "scryfall_id": "38bb3e3c-1a7d-4bc4-b69d-6a8e9f1b3fe7",
+    "name": "Cloak and Dagger",
+    "mana_cost": "{2}",
+    "types": ["Artifact", "Kindred"],
+    "subtypes": ["Rogue", "Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature", "subtype": "Rogue"}}}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Triggering"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}, {"AddKeywords": ["shroud"]}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0 and has shroud. (It can't be the target of spells or abilities.)\nWhenever a Rogue creature enters, you may attach this Equipment to it.\nEquip {3}"
+  },
+  {
     "key": "mor.idyllic_tutor",
     "scryfall_id": "0a5e7a59-7322-46eb-9903-00131234b310",
     "name": "Idyllic Tutor",

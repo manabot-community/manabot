@@ -897,3 +897,96 @@ fn hornswoggle_cannot_counter_shifting_ceratops() {
     resolve_everything(&mut s);
     assert_eq!(zone_of(&s, ceratops), Some(ZoneType::Battlefield));
 }
+
+/// Reckless Rage needs a creature you don't control and one you do control as
+/// targets, and deals its 4 and 2 damage together.
+#[test]
+fn reckless_rage_deals_damage_to_both_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Reckless Rage", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Reckless Rage");
+    assert!(
+        !s.choose_target(Target::Permanent(mine)),
+        "first target must be an opponent's"
+    );
+    assert!(s.choose_target(Target::Permanent(foe)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().state.permanents[foe].is_none());
+    let hurt = s.game().state.permanents[mine].as_ref().unwrap();
+    assert_eq!(hurt.damage, 2);
+}
+
+/// Reckless Rage cannot be cast without both a creature you control and a
+/// creature you don't control, and if one target becomes illegal the other
+/// is still dealt damage.
+#[test]
+fn reckless_rage_needs_both_targets_and_resolves_for_the_legal_one() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{can_cast, card_of, find_owned_card},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    for side in [0usize, 1] {
+        let mut s = five_color_setup(&["Reckless Rage", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(side, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let rage = find_owned_card(&s, 0, "Reckless Rage");
+        assert!(!can_cast(&s, rage), "one side alone is not enough");
+    }
+
+    let mut s = five_color_setup(&["Reckless Rage", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Reckless Rage");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    let my_card = card_of(&s, mine);
+    move_card(&mut s, my_card, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(
+        s.game().state.permanents[foe].is_none(),
+        "the legal target still takes 4"
+    );
+}
+
+mod ravenous_chupacabra {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, offered_targets, zone_of},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Only creatures an opponent controls are offered; the pick is destroyed.
+    #[test]
+    fn destroys_only_an_opponents_creature() {
+        let mut s = five_color_setup(&["Ravenous Chupacabra", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let theirs_card = card_of(&s, theirs);
+        enter_until_target(&mut s, "Ravenous Chupacabra");
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(theirs)));
+        assert!(!offered.contains(&Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, theirs_card)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+}

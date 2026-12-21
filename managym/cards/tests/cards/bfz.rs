@@ -793,3 +793,140 @@ fn bring_to_light_spell_loses_its_only_target() {
     line.resolve();
     line.finish(ZoneType::Graveyard);
 }
+
+#[test]
+fn gideon_ally_of_zendikar_loyalty_abilities() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::keywords,
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind},
+    };
+
+    let mut s = five_color_setup(&["Gideon, Ally of Zendikar", "Gray Ogre"]);
+    let gideon = enter_battlefield(&mut s, "Gideon, Ally of Zendikar");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+
+    // 0: 2/2 Knight Ally token.
+    activate(&mut s, gideon, 1);
+    settle(&mut s);
+    let knights = s.battlefield_permanents_named(0, "Knight Ally Token");
+    assert_eq!(knights.len(), 1);
+    assert_eq!(s.game().characteristics(knights[0]).pt(), (2, 2));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // +1: becomes a 5/5 indestructible creature that is still a planeswalker.
+    assert!(!s.game().characteristics(gideon).types.is_creature());
+    activate(&mut s, gideon, 0);
+    settle(&mut s);
+    let c = s.game().characteristics(gideon);
+    assert!(c.types.is_creature() && c.types.is_planeswalker());
+    assert_eq!(c.pt(), (5, 5));
+    assert!(keywords(&s, gideon).has(Keyword::Indestructible));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // -4: emblem gives creatures you control +1/+1 (Gideon is a planeswalker again).
+    set_counters(&mut s, gideon, CounterKind::Loyalty, 4);
+    activate(&mut s, gideon, 2);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    assert_eq!(s.game().characteristics(knights[0]).pt(), (3, 3));
+}
+
+#[test]
+fn gideon_ally_of_zendikar_becomes_human_soldier_ally_planeswalker_gideon() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{activate, settle},
+    };
+
+    let mut s = five_color_setup(&["Gideon, Ally of Zendikar"]);
+    let gideon = enter_battlefield(&mut s, "Gideon, Ally of Zendikar");
+    activate(&mut s, gideon, 0);
+    settle(&mut s);
+    let c = s.game().characteristics(gideon);
+    assert!(c.types.is_creature() && c.types.is_planeswalker());
+    for subtype in ["Gideon", "Human", "Soldier", "Ally"] {
+        assert!(
+            c.subtypes.iter().any(|t| t == subtype),
+            "missing {subtype}: {:?}",
+            c.subtypes
+        );
+    }
+}
+
+#[test]
+fn gideon_ally_of_zendikar_becoming_a_creature_is_not_a_creature_entering() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{activate, settle},
+    };
+
+    let mut s = five_color_setup(&["Gideon, Ally of Zendikar", "Impact Tremors"]);
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let gideon = enter_battlefield(&mut s, "Gideon, Ally of Zendikar");
+    let life = s.life(1);
+    activate(&mut s, gideon, 0);
+    settle(&mut s);
+    assert!(s.game().characteristics(gideon).types.is_creature());
+    assert_eq!(s.life(1), life, "no enters trigger for a type change");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    activate(&mut s, gideon, 1);
+    settle(&mut s);
+    assert_eq!(s.life(1), life - 1, "the Knight Ally token does enter");
+}
+
+#[test]
+fn gideon_ally_of_zendikar_cannot_attack_the_turn_it_entered() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        play::{activate, offers_attack, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Gideon, Ally of Zendikar"]);
+    let gideon = enter_battlefield(&mut s, "Gideon, Ally of Zendikar");
+    activate(&mut s, gideon, 0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    assert!(!offers_attack(&mut s, gideon));
+}
+
+/// CR 120.3: damage to an animated Gideon is marked as a creature and removes
+/// loyalty as a planeswalker, even when it can't be prevented.
+#[test]
+fn gideon_ally_of_zendikar_takes_unpreventable_damage_as_creature_and_planeswalker() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::counters_of,
+        play::{activate, cast, choose, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{permanent::CounterKind, player::ManaPayment},
+    };
+
+    let mut s = five_color_setup(&["Gideon, Ally of Zendikar", "Urza's Rage"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let gideon = enter_battlefield(&mut s, "Gideon, Ally of Zendikar");
+    activate(&mut s, gideon, 0);
+    settle(&mut s);
+    let loyalty = counters_of(&s, gideon, CounterKind::Loyalty);
+    s.set_player_mana_pool(0, "10RR");
+    cast(&mut s, "Urza's Rage");
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    s.choose_target_named("Gideon, Ally of Zendikar");
+    settle(&mut s);
+    // Ten damage removes all loyalty; indestructible does not save a
+    // planeswalker with no loyalty counters (CR 704.5i).
+    assert!(loyalty < 10);
+    assert!(s
+        .battlefield_permanents_named(0, "Gideon, Ally of Zendikar")
+        .is_empty());
+}

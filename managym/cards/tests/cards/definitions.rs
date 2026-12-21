@@ -236,7 +236,10 @@ fn walk_values(
                     (_, "terms") => Needs::default(),
                     ("Restriction", "unless")
                     | (
-                        "PlayerHas" | "CastSpellsAsThoughFlash" | "TriggersAdditionalTime",
+                        "PlayerHas"
+                        | "CastSpellsAsThoughFlash"
+                        | "TriggersAdditionalTime"
+                        | "UntapLimit",
                         "condition",
                     ) => Needs::SOURCE,
                     (
@@ -1265,6 +1268,7 @@ impl TargetAudit {
                 | Effect::SetClassLevel(_)
                 | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
+                | Effect::Solve { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
@@ -1331,6 +1335,7 @@ impl TargetAudit {
                 | Effect::ChangeSpeed { .. }
                 | Effect::Scry { .. }
                 | Effect::ManifestDread
+                | Effect::Cloak
                 | Effect::SeparatePiles { .. }
                 | Effect::Surveil { .. }
                 | Effect::Proliferate
@@ -1345,6 +1350,7 @@ impl TargetAudit {
                 | Effect::Paradigm
                 | Effect::ChangeTarget { .. }
                 | Effect::OpenSealedPack
+                | Effect::Conjure { .. }
                 | Effect::Learn
                 | Effect::LookAt { .. }
                 | Effect::CounterUnlessPays { .. }
@@ -2411,6 +2417,7 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
                 (false, false, false, None) if plot => generic,
                 (true, _, _, None) | (false, false, true, None) => generic || !floor,
                 (false, true, _, None) => !floor,
+                (false, true, _, Some(_)) => matching && !floor,
                 (true, _, _, Some(_)) => matching && if own_ability { generic } else { !floor },
                 (false, false, true, Some(target)) => equip && target == "This" && generic,
                 _ => false,
@@ -2718,6 +2725,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                     matches!(
                         **effect,
                         ReplacementEffect::ModifyDamage { .. }
+                            | ReplacementEffect::ModifyCounters { .. }
                             | ReplacementEffect::Skip { .. }
                             | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
@@ -3008,6 +3016,7 @@ fn rejects_modification_without_a_layer_and_a_conditional_cda() {
         scope: StaticScope::This,
         condition: Some(Condition::YourTurn),
         characteristic_defining: true,
+        in_zone: None,
         modifications: vec![Modification::CantGainLife],
     })];
     assert_eq!(
@@ -3117,6 +3126,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
     (
         4,
         &[
+            "Avacyn, Angel of Horror",
             "Avenger of the Fallen",
             "Berserk",
             "Biolume Egg",
@@ -3163,6 +3173,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Old Hob, Alleycat Blues",
             "Otherworldly Journey",
             "Phelia, Exuberant Shepherd",
+            "Phyrexian Dragon Engine",
+            "Priest of Fell Rites",
             "Push the Limit",
             "Random Encounter",
             "Reflection of Kiki-Jiki",
@@ -3177,6 +3189,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Scrapwork Mutt",
             "Shallow Grave",
             "Shock Brigade",
+            "Simian Simulacrum",
             "Sneak Attack",
             "Splinter Twin",
             "Stadium Headliner",
@@ -3184,6 +3197,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Tasha Yar, Out of Time",
             "Teferi, Hero of Dominaria",
             "Test of Priorities",
+            "The Eternal Wanderer",
             "The Fire Crystal",
             "Through the Breach",
             "Touch the Spirit Realm",
@@ -3220,6 +3234,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Summon: Fenrir",
             "Summon: G.F. Cerberus",
             "Summon: G.F. Cerberus",
+            "Summon: Good King Mog XII",
+            "Summon: Good King Mog XII",
             "Teach by Example",
             "The Clone Saga",
             "The Mirari Conjecture",
@@ -3243,11 +3259,13 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
         &[
             "Alchemist's Gambit",
             "Coalstoke Gearhulk",
+            "Dragonhawk, Fate's Tempest",
             "Esper Terra",
             "Esper Terra",
             "Esper Terra",
             "Foggy Swamp Visions",
             "Mardu Siegebreaker",
+            "The Eternal Wanderer",
             "Will Riker, First in the Field",
         ],
     ),
@@ -3468,7 +3486,11 @@ fn any_number_costs_have_one_supported_payment_per_face() {
         for cost in &face.additional_costs {
             if let AdditionalCost::AnyNumber(payment) = cost {
                 assert!(
-                    !seen && matches!(payment, PaymentCost::ExileFromHand(_)),
+                    !seen
+                        && matches!(
+                            payment,
+                            PaymentCost::ExileFromHand(_) | PaymentCost::Sacrifice(_)
+                        ),
                     "unsupported repeated cost on {}",
                     face.name
                 );

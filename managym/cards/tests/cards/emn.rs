@@ -1406,3 +1406,86 @@ fn lupine_prototype_attacks_only_when_a_player_has_no_cards_in_hand() {
     s.force_card_in_hand(1, "Gray Ogre");
     assert!(crate::support::inspect::tapped(&s, wolf), "still attacking");
 }
+
+mod selfless_spirit {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{keywords, now, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+
+    /// Sacrificing it makes the creatures you control at resolution indestructible
+    /// until end of turn; one entering later does not get it.
+    #[test]
+    fn locks_in_creatures_that_exist_at_resolution() {
+        let mut s = five_color_setup(&[
+            "Selfless Spirit",
+            "Gray Ogre",
+            "Hill Giant",
+            "Day of Judgment",
+        ]);
+        let spirit = s.force_permanent_on_battlefield(0, "Selfless Spirit");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::clear_summoning_sickness(&mut s, spirit);
+        activate(&mut s, spirit, 0);
+        resolve_top(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+        let late = s.force_permanent_on_battlefield(0, "Hill Giant");
+        assert!(!keywords(&s, late).has(Keyword::Indestructible));
+        settle(&mut s);
+        let _ = (now, zone_of, ZoneType::Graveyard);
+    }
+}
+
+mod cryptbreaker {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::tapped,
+        play::{activate, offers_ability, select_cost_cards, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    /// {1}{B}, {T}, discard a card: a 2/2 black Zombie token.
+    #[test]
+    fn discarding_makes_a_zombie_token() {
+        let mut s = five_color_setup(&["Cryptbreaker", "Hill Giant"]);
+        let breaker = s.force_permanent_on_battlefield(0, "Cryptbreaker");
+        clear_summoning_sickness(&mut s, breaker);
+        force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "1B");
+        activate(&mut s, breaker, 0);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 1);
+        assert!(tapped(&s, breaker));
+    }
+
+    /// 2016-07-13: tapping three Zombies, even summoning-sick ones
+    /// including Cryptbreaker itself, draws a card and loses 1 life.
+    #[test]
+    fn tapping_three_summoning_sick_zombies_draws_and_loses_life() {
+        let mut s = five_color_setup(&["Cryptbreaker", "Carrion Feeder"]);
+        let breaker = s.force_permanent_on_battlefield(0, "Cryptbreaker");
+        s.force_permanent_on_battlefield(0, "Carrion Feeder");
+        let third = s.force_permanent_on_battlefield(0, "Carrion Feeder");
+        let _ = third;
+        let hand = s.zone_size(0, ZoneType::Hand);
+        activate(&mut s, breaker, 1);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+        assert_eq!(s.life(0), 19);
+        assert_eq!(s.untapped_permanents_named(0, "Carrion Feeder"), 0);
+    }
+
+    /// Two Zombies are not enough.
+    #[test]
+    fn two_zombies_cannot_pay() {
+        let mut s = five_color_setup(&["Cryptbreaker", "Carrion Feeder"]);
+        let breaker = s.force_permanent_on_battlefield(0, "Cryptbreaker");
+        s.force_permanent_on_battlefield(0, "Carrion Feeder");
+        assert!(!offers_ability(&mut s, breaker, 1));
+    }
+}

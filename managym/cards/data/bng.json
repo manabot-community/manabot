@@ -43,6 +43,47 @@
     "text_box": "Flying\nInspired — Whenever this creature becomes untapped, reveal the top card of your library. If it's an artifact, creature, or land card, you may put it onto the battlefield with a manifestation counter on it. That permanent is an enchantment in addition to its other types."
   },
   {
+    "key": "bng.brimaz_king_of_oreskos",
+    "scryfall_id": "f54eb705-6326-4bac-bf0e-68d42db7a270",
+    "name": "Brimaz, King of Oreskos",
+    "mana_cost": "{1}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Soldier"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.cat_soldier_1_1_w_vigilance",
+              "count": 1,
+              "attacking": true
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Blocks", "subject": "This", "attacker": {}},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.cat_soldier_1_1_w_vigilance",
+              "count": 1,
+              "blocking": "Triggering"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance\nWhenever Brimaz attacks, create a 1/1 white Cat Soldier creature token with vigilance that's attacking.\nWhenever Brimaz blocks a creature, create a 1/1 white Cat Soldier creature token with vigilance that's blocking that creature."
+  },
+  {
     "key": "bng.courser_of_kruphix",
     "scryfall_id": "da5a807f-58e8-4d92-a61c-47bb9b28977f",
     "name": "Courser of Kruphix",

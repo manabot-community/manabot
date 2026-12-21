@@ -330,3 +330,194 @@ fn courser_of_kruphix_top_land_waits_for_the_main_phase() {
     s.game_mut().scenario_refresh_priority().unwrap();
     assert!(can_play_land(&s, top));
 }
+
+mod brimaz {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::PermanentId,
+    };
+
+    const BRIMAZ: &str = "Brimaz, King of Oreskos";
+    const CAT: &str = "Cat Soldier Token";
+
+    fn attacking(s: &crate::support::game::Scenario, id: PermanentId) -> bool {
+        s.game().state.permanents[id].as_ref().unwrap().attacking
+    }
+
+    #[test]
+    fn brimaz_attacking_makes_an_untapped_attacking_cat_soldier() {
+        let mut s = five_color_setup(&[BRIMAZ]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        clear_summoning_sickness(&mut s, brimaz);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, brimaz);
+        settle(&mut s);
+        let cats = s.battlefield_permanents_named(0, CAT);
+        assert_eq!(cats.len(), 1);
+        assert!(attacking(&s, cats[0]));
+        assert!(!crate::support::inspect::tapped(&s, cats[0]));
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 20 - 3 - 1);
+    }
+
+    fn block_with(
+        s: &mut crate::support::game::Scenario,
+        blocker: PermanentId,
+        attacker: PermanentId,
+    ) {
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareBlocker,
+            "blockers".into(),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+            choose(s, |a| match a {
+                Action::DeclareBlocker {
+                    blocker: b,
+                    attacker: chosen,
+                    ..
+                } if *b == blocker => *chosen == Some(attacker),
+                Action::DeclareBlocker { attacker: None, .. } => true,
+                _ => false,
+            });
+        }
+    }
+
+    #[test]
+    fn brimaz_blocking_makes_a_cat_soldier_blocking_the_same_attacker() {
+        let mut s = five_color_setup(&[BRIMAZ, "Gray Ogre"]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        block_with(&mut s, brimaz, ogre);
+        settle(&mut s);
+        let cats = s.battlefield_permanents_named(0, CAT);
+        assert_eq!(cats.len(), 1);
+        let combat = s.game().state.combat.as_ref().unwrap();
+        let blockers = &combat.attacker_to_blockers[&ogre];
+        assert!(blockers.contains(&brimaz) && blockers.contains(&cats[0]));
+    }
+    /// CR 509.3g: the Cat Soldier enters blocking the flyer Brimaz blocks even
+    /// though it has neither flying nor reach (entering blocking ignores
+    /// blocking restrictions).
+    #[test]
+    fn the_blocking_cat_soldier_ignores_blocking_restrictions() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::{
+            card::{Keyword, Keywords},
+            effect::Modification,
+        };
+        let mut s = five_color_setup(&[BRIMAZ, "Wind Drake"]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+        clear_summoning_sickness(&mut s, drake);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, drake);
+        until_end_of_turn(
+            &mut s,
+            brimaz,
+            Modification::AddKeywords(Keywords::of(&[Keyword::Reach])),
+        );
+        block_with(&mut s, brimaz, drake);
+        settle(&mut s);
+        let cat = s.battlefield_permanents_named(0, CAT)[0];
+        let combat = s.game().state.combat.as_ref().unwrap();
+        assert!(combat.attacker_to_blockers[&drake].contains(&cat));
+    }
+
+    /// CR 509.3g: if the blocked attacker has left combat before the trigger
+    /// resolves, the Cat Soldier is still created but blocks nothing.
+    #[test]
+    fn the_cat_soldier_still_enters_when_the_blocked_attacker_left_combat() {
+        let mut s = five_color_setup(&[BRIMAZ, "Gray Ogre"]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        block_with(&mut s, brimaz, ogre);
+        let ogre_object = s.game().permanent_object(ogre).unwrap();
+        crate::support::game::move_card(
+            &mut s,
+            ogre_object,
+            managym::state::zone::ZoneType::Graveyard,
+        );
+        settle(&mut s);
+        let cats = s.battlefield_permanents_named(0, CAT);
+        assert_eq!(cats.len(), 1);
+        let combat = s.game().state.combat.as_ref().unwrap();
+        assert!(!combat
+            .attacker_to_blockers
+            .values()
+            .any(|blockers| blockers.contains(&cats[0])));
+    }
+
+    /// The Cat Soldier enters attacking but was never declared as an
+    /// attacker (CR 508.4), so "whenever a creature attacks" abilities skip it.
+    #[test]
+    fn the_attacking_cat_soldier_does_not_trigger_attack_abilities() {
+        let mut s = five_color_setup(&[BRIMAZ, "Sabotage Strategist"]);
+        let brimaz = s.force_permanent_on_battlefield(0, BRIMAZ);
+        s.force_permanent_on_battlefield(1, "Sabotage Strategist");
+        clear_summoning_sickness(&mut s, brimaz);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, brimaz);
+        settle(&mut s);
+        let cat = s.battlefield_permanents_named(0, CAT)[0];
+        assert!(attacking(&s, cat));
+        assert_eq!(
+            s.game().characteristics(brimaz).power,
+            2,
+            "Brimaz was shrunk"
+        );
+        assert_eq!(s.game().characteristics(cat).power, 1, "the Cat was not");
+    }
+}
+
+/// Ruling aef171: the Cat Soldier's controller picks its defender as it
+/// enters, independent of the player or planeswalker Brimaz attacks.
+#[test]
+fn brimaz_cat_soldier_chooses_its_own_defender() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, set_counters},
+        inspect::offered_targets,
+        play::{attack_with, settle},
+    };
+    use managym::{
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+    let mut s = combat_priority_setup(&["Brimaz, King of Oreskos", "Ajani Resolute"]);
+    let brimaz = s.force_permanent_on_battlefield(0, "Brimaz, King of Oreskos");
+    clear_summoning_sickness(&mut s, brimaz);
+    let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 4);
+    let walker_object = s.game().permanent_object(walker).unwrap();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, brimaz);
+    s.pass_priority();
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Player(PlayerId(1))));
+    assert!(offered.contains(&Target::Permanent(walker)));
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Cat Soldier Token")[0];
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert!(matches!(
+        combat.defender(brimaz),
+        Some(AttackTarget::Player(_))
+    ));
+    assert_eq!(
+        combat.defender(token),
+        Some(AttackTarget::Permanent(walker_object))
+    );
+}

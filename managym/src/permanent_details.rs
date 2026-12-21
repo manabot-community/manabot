@@ -235,6 +235,10 @@ impl Game {
                     ),
                 ]
                 .into_iter()
+                .chain(self.state[permanent.object].is_face_down().then_some((
+                    PermanentRestriction::CantTurnFaceUp,
+                    Restriction::CantTurnFaceUp,
+                )))
                 .flat_map(|(kind, rule)| {
                     self.displayed_restriction_sources(id, rule)
                         .into_iter()

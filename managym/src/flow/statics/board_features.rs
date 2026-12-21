@@ -10,7 +10,7 @@ use crate::{
         triggers::{indexed_condition_kinds, EventKinds},
     },
     state::{
-        ability::Ability,
+        ability::{Ability, PlayerSelector},
         card::{
             CardType, Keyword, Keywords, PrintedCharacteristics, ReplacementEffect, StaticAbility,
             StaticScope,
@@ -39,6 +39,7 @@ pub(in crate::flow) enum BoardFeature {
     IgnoreHexproof = 16384,
     SuppressWardTriggers = 32768,
     MayExertAsAttacks = 4096,
+    UntapLimit = 1 << 19,
 }
 
 impl BoardFeature {
@@ -49,6 +50,7 @@ impl BoardFeature {
             Self::Skip => board.arithmetic.skip_replacements,
             Self::Control => !board.control_changes.is_empty(),
             Self::MayNotUntap => board.static_kinds.may_not_untap,
+            Self::UntapLimit => board.static_kinds.untap_limit,
             Self::MayExertAsAttacks => board.static_kinds.may_exert_as_attacks,
             Self::SpellKeywordGrant => board.static_kinds.spell_keyword_grant,
             Self::AttackTax => board.static_kinds.attack_tax,
@@ -189,6 +191,7 @@ impl BoardFeatures {
             }
             StaticAbility::TriggeredGrant(grant) => self.include_trigger(&grant.ability),
             StaticAbility::MayNotUntap => self.mechanics |= BoardFeature::MayNotUntap as u32,
+            StaticAbility::UntapLimit { .. } => self.mechanics |= BoardFeature::UntapLimit as u32,
             StaticAbility::MayExertAsAttacks { .. } => {
                 self.mechanics |= BoardFeature::MayExertAsAttacks as u32
             }
@@ -228,6 +231,10 @@ fn printed_features(face: &PrintedCharacteristics) -> BoardFeatures {
     };
     for ability in &face.abilities {
         features.include_trigger(ability);
+    }
+    // CR 702.174b: the permanent-spell gift trigger is seeded from the face.
+    if let Some(gift) = face.gift().filter(|_| face.types.is_permanent()) {
+        features.include_trigger(&Ability::gift_enters(gift, PlayerSelector::You));
     }
     for ability in &face.statics {
         features.include_static(ability);
@@ -350,6 +357,7 @@ fn board_feature_masks_are_disjoint() {
         BoardFeature::Restriction as u32,
         BoardFeature::GlobalColors as u32,
         BoardFeature::MayNotUntap as u32,
+        BoardFeature::UntapLimit as u32,
         BoardFeature::SpellKeywordGrant as u32,
         BoardFeature::SearchControl as u32,
         BoardFeature::IgnoreHexproof as u32,

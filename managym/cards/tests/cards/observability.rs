@@ -129,6 +129,7 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         attached_to: _,
         ability_history: _,
         loyalty_activated_this_turn: _,
+        further_loyalty_activations_this_turn: _,
         keyword_counter_timestamps: _,
     } = permanent;
     vec![
@@ -192,6 +193,10 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         (
             "loyalty_activated_this_turn",
             Seen::Via("PermanentData.loyalty_activated_this_turn"),
+        ),
+        (
+            "further_loyalty_activations_this_turn",
+            Seen::Via("PermanentData.further_loyalty_activations_this_turn"),
         ),
     ]
 }
@@ -320,6 +325,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::Legendary),
         permanent(Modification::LoseAllAbilities),
         permanent(Modification::Firebending(2)),
+        permanent(Modification::SetLoyalty(3.into())),
         permanent(Modification::base_pt(Some(4), None)),
         permanent(Modification::pump(2, 1)),
         permanent(Modification::Saddled),
@@ -340,7 +346,9 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::replacement(ReplacementEffect::ExileInstead)),
         permanent(Modification::replacement(
             ReplacementEffect::ExileOnResolve {
-                counter: CounterKind::Dream,
+                counter: Some(CounterKind::Dream),
+                yours: false,
+                returns: false,
             },
         )),
         (true, Modification::KeepUnspentMana(Color::Red)),
@@ -397,6 +405,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::FirstCoinFlipWins),
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
+        permanent(Modification::ExtraLoyaltyActivations(2)),
+        (true, Modification::ExtraBoastActivation),
         (true, Modification::SeesOpponentsHands),
         (true, Modification::ControlledWhileSearchingLibrary),
         (true, Modification::SearchedCardsExiled),
@@ -439,6 +449,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 multiplier: 1,
                 additional: 1,
                 who: Actor::AnyPlayer,
+                players: false,
             }),
         ),
         (true, Modification::DamageCantBePrevented(DamageKind::Any)),
@@ -456,6 +467,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::OpponentEffectsCantCauseDiscard),
         (true, Modification::OpponentEffectsCantCauseSacrifice),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
+        (true, Modification::CreaturesAttackEachCombat),
+        (true, Modification::AttackTax(ManaCost::parse("{2}"))),
         permanent(Modification::replacement(
             ReplacementEffect::EntersWithCounters {
                 tapped_if: None,
@@ -634,6 +647,7 @@ fn player_selector_token(player: &PlayerSelector) -> &'static str {
         PlayerSelector::Accepting => "PlayerSelector::Accepting",
         PlayerSelector::Declining => "PlayerSelector::Declining",
         PlayerSelector::EnchantedPlayer => "PlayerSelector::EnchantedPlayer",
+        PlayerSelector::AttachedController => "PlayerSelector::AttachedController",
         PlayerSelector::SourceOwner => "PlayerSelector::SourceOwner",
         PlayerSelector::OwnerOf(_) => "PlayerSelector::OwnerOf",
         PlayerSelector::DamagedThisWay => "PlayerSelector::DamagedThisWay",
@@ -659,6 +673,7 @@ fn player_selector_witnesses() -> Vec<PlayerSelector> {
         PlayerSelector::Accepting,
         PlayerSelector::Declining,
         PlayerSelector::EnchantedPlayer,
+        PlayerSelector::AttachedController,
         PlayerSelector::SourceOwner,
         PlayerSelector::DamagedThisWay,
         PlayerSelector::ChosenPlayer,
@@ -686,6 +701,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         counters_put_this_turn: _,
         targeted_this_turn: _,
         damage_pairs: _,
+        damage_controllers: _,
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
         extra_turns: _,
@@ -934,6 +950,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             "damage_pairs", Seen::Via("damage source and recipient relation"),
         ),
         (
+            "damage_controllers",
+            Seen::Via("damage source and recipient relation; the source's controller follows from its source row"),
+        ),
+        (
             "targeted_this_turn",
             Seen::Via("targeted_this_turn fact rows and PermanentData.targeted_this_turn/opponent_targeted_this_turn"),
         ),
@@ -986,6 +1006,7 @@ macro_rules! effect_variants {
 }
 
 effect_variants! {
+    Cloak,
     CreateTokenCopy,
     ExileMeldPair,
     MeldExiled,
@@ -1057,6 +1078,7 @@ effect_variants! {
     RingTemptsYou,
     ChooseRingBearer,
     Harness,
+    Solve,
     Monstrosity,
     Suspect,
     PhaseOut,
@@ -1080,6 +1102,7 @@ effect_variants! {
     RevealLibraryTop,
     PutTopCardsInHand,
     OpenSealedPack,
+    Conjure,
     Learn,
     May,
     ChooseOne,
@@ -1217,6 +1240,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Selected,
         },
         Effect::Harness {
+            what: ObjectSelector::This,
+        },
+        Effect::Solve {
             what: ObjectSelector::This,
         },
         Effect::Monstrosity {
@@ -1435,6 +1461,9 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::RevealLibraryTop,
         Effect::PutTopCardsInHand { count: 1 },
         Effect::OpenSealedPack,
+        Effect::Conjure {
+            cards: vec!["Black Lotus".into()],
+        },
         Effect::Learn,
         Effect::VentureIntoTheDungeon,
         Effect::EnterRoom {
@@ -1580,6 +1609,7 @@ fn effect_witnesses() -> Vec<Effect> {
             attachment: ObjectSelector::Remembered,
             what: ObjectSelector::target(TargetSpec::creature_you_control()),
             optional: false,
+            to_player: None,
         },
         Effect::ExchangeControl {
             what: ObjectSelector::Targets,
@@ -1625,8 +1655,9 @@ fn effect_witnesses() -> Vec<Effect> {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
-            greatest_power: false,
-            card_types: Vec::new(),
+            greatest: None,
+            card_types: Box::default(),
+            subtypes: None,
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,
                 what: ObjectSelector::Unselected,
@@ -1652,6 +1683,13 @@ fn effect_witnesses() -> Vec<Effect> {
             extra_turn_after: false,
         },
         Effect::take_extra_turn(),
+        Effect::Cloak,
+        Effect::Attach {
+            attachment: ObjectSelector::This,
+            what: ObjectSelector::This,
+            optional: false,
+            to_player: Some(PlayerSelector::TriggeringPlayer),
+        },
         Effect::BecomeMonarch {
             player: PlayerSelector::You,
         },
@@ -1783,6 +1821,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Prepared { .. } => "TriggerCondition::Prepared",
         TriggerCondition::EntersTheBattlefield { .. } => "TriggerCondition::EntersTheBattlefield",
         TriggerCondition::TurnedFaceUp { .. } => "TriggerCondition::TurnedFaceUp",
+        TriggerCondition::BecomesAttached { .. } => "TriggerCondition::BecomesAttached",
         TriggerCondition::Transforms { .. } => "TriggerCondition::Transforms",
         TriggerCondition::ControlChanged { .. } => "TriggerCondition::ControlChanged",
         TriggerCondition::Dies { .. } => "TriggerCondition::Dies",
@@ -1829,6 +1868,8 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
         TriggerCondition::PlaysExiledWithThis { .. } => "TriggerCondition::PlaysExiledWithThis",
         TriggerCondition::PlaysLand { .. } => "TriggerCondition::PlaysLand",
+        TriggerCondition::UnlocksDoor { .. } => "TriggerCondition::UnlocksDoor",
+        TriggerCondition::FullyUnlocksRoom { .. } => "TriggerCondition::FullyUnlocksRoom",
     }
 }
 
@@ -1850,6 +1891,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         ]),
         TriggerCondition::YouCycleThis,
         TriggerCondition::TurnedFaceUp { subject: this() },
+        TriggerCondition::BecomesAttached { subject: this() },
         TriggerCondition::Transforms {
             subject: this(),
             into: Some(CardPredicate {
@@ -2101,6 +2143,10 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::This,
         },
         TriggerCondition::TappedForMana { subject: this() },
+        TriggerCondition::UnlocksDoor {
+            door: managym_state::permanent::RoomDoor::Left,
+        },
+        TriggerCondition::FullyUnlocksRoom { who: Actor::You },
         TriggerCondition::BecomesTargeted {
             subject: this(),
             by: Actor::You,
@@ -2142,6 +2188,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::FromZone {
             zone: ZoneType::Exile,
+            owner: Actor::AnyPlayer,
             condition: enters(),
         },
         TriggerCondition::EnteredOrCastFrom {
@@ -2209,7 +2256,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
         Condition::SourceDamagedCreatureThisTurn => "Condition::SourceDamagedCreatureThisTurn",
-        Condition::AttackedThisCombat(_) => "Condition::AttackedThisCombat",
+        Condition::AttackedThisCombat { .. } => "Condition::AttackedThisCombat",
         Condition::AttackingYou(_) => "Condition::AttackingYou",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
@@ -2239,6 +2286,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceHarnessed => "Condition::SourceHarnessed",
+        Condition::SourceSolved => "Condition::SourceSolved",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceAttacking => "Condition::SourceAttacking",
@@ -2273,7 +2321,9 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::YourTurn,
         Condition::HasEnduringStory,
         Condition::HasCitysBlessing,
-        Condition::Monarch { who: Actor::You },
+        Condition::Monarch {
+            who: PlayerSelector::You,
+        },
         Condition::HasMaxSpeed,
         Condition::CompletedDungeon,
         Condition::DayNight(DayNight::Day),
@@ -2290,7 +2340,10 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::SourceDamagedCreatureThisTurn,
-        Condition::AttackedThisCombat(CardPredicate::creature()),
+        Condition::AttackedThisCombat {
+            count: 3,
+            predicate: CardPredicate::creature(),
+        },
         Condition::AttackingYou(CardPredicate::creature()),
         Condition::PermanentLeftThisTurn {
             who: Actor::You,
@@ -2347,6 +2400,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::AllTargetsLegal,
         Condition::target_matches(CardPredicate::creature()),
         Condition::SourceHarnessed,
+        Condition::SourceSolved,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
@@ -2816,6 +2870,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers",
         ),
+        StaticAbility::Toxic(_) => witnessed(
+            "StaticAbility::Toxic",
+            Seen::Via("the permanent's ability text and the damaged player's poison counters"),
+            "Skrelv, Defector Mite",
+            "one",
+            "skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player",
+        ),
+        StaticAbility::UntapLimit { .. } => witnessed(
+            "StaticAbility::UntapLimit",
+            Seen::Actions("the active player picks which tapped land untaps as their untap step begins"),
+            "Winter Orb",
+            "lea",
+            "winter_orb_untaps_one_chosen_land_and_everything_else",
+        ),
         StaticAbility::TriggeredGrant(_) => witnessed(
             "StaticAbility::TriggeredGrant",
             Seen::Via("the granted ability's stack rows and their effects"),
@@ -2928,6 +2996,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "blb",
             "offspring_requires_payment_and_the_ability_on_entry",
         ),
+        AdditionalCost::Casualty { .. } => witnessed(
+            "AdditionalCost::Casualty",
+            Seen::Actions("the cast offers the casualty sacrifice as a yes-or-no choice that never marks the spell kicked; paying it puts a copy trigger on the stack"),
+            "Ob Nixilis, the Adversary",
+            "snc",
+            "ob_nixilis_casualty_triggers_only_when_paid_and_never_kicks",
+        ),
     }
 }
 
@@ -2940,6 +3015,13 @@ fn alternative_cost_seen(cost: &AlternativeCost) -> Witnessed {
             "Catharsis",
             "ecl",
             "catharsis_evoked_with_white_makes_kithkin_then_is_sacrificed",
+        ),
+        AlternativeCost::Blitz(_) => witnessed(
+            "AlternativeCost::Blitz",
+            Seen::Actions("the cast offers a yes-or-no blitz cost taken rather than the mana cost; the blitzed permanent has haste and is sacrificed at the next end step"),
+            "Caldaia Guardian",
+            "ncc",
+            "blitzed_guardian_attacks_then_is_sacrificed_and_draws",
         ),
         AlternativeCost::Sneak(_) => witnessed(
             "AlternativeCost::Sneak",
@@ -3054,6 +3136,7 @@ fn static_witnesses() -> Vec<StaticAbility> {
             scope: StaticScope::This,
             condition: None,
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(2),
                 toughness: EffectValue::Fixed(2),
@@ -3256,6 +3339,10 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Multikicker(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Squad(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::default())),
+        AdditionalCost::Casualty {
+            cost: PaymentCost::Mana(ManaCost::default()),
+            exceptions: Vec::new(),
+        },
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
             PaymentCost::Mana(ManaCost::parse("{3}")),
@@ -3270,6 +3357,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
 fn alternative_cost_witnesses() -> Vec<AlternativeCost> {
     vec![
         AlternativeCost::Evoke(PaymentCost::Mana(ManaCost::parse("{2}{W}"))),
+        AlternativeCost::Blitz(PaymentCost::Mana(ManaCost::parse("{2}{G}"))),
         AlternativeCost::Sneak(ManaCost::parse("{1}{B}{B}")),
         AlternativeCost::exile_from_hand_off_turn(CardPredicate::default()),
         AlternativeCost::pay_mana(ManaCost::parse("{B}"), Condition::Always),
@@ -3601,6 +3689,7 @@ fn every_trigger_event_parameter_reaches_the_learning_tokens() {
         AttackedKind::Player,
         AttackedKind::PlayerOrPlaneswalker,
         AttackedKind::Monarch,
+        AttackedKind::EnchantedPlayer,
     ] {
         conditions.push(TriggerCondition::Attacks {
             subject: TriggerSubject::Remembered,
@@ -4122,6 +4211,11 @@ fn permanent_status_reaches_both_viewers() {
         p,
         p.loyalty_activated_this_turn = true,
         loyalty_activated_this_turn
+    );
+    check!(
+        p,
+        p.further_loyalty_activations_this_turn = 1,
+        further_loyalty_activations_this_turn
     );
     check!(p, p.control_differs_from_entry = true, entry_controller_id);
     check!(p, p.tapped = !p.tapped, tapped);
@@ -4862,7 +4956,7 @@ fn layered_card_fields_read_characteristics_on_the_battlefield() {
         .statics
         .push(StaticAbility::TypeGrant(StaticTypeGrant {
             scope: StaticScope::This,
-            types: vec![CardType::Artifact],
+            types: vec![CardType::Artifact, CardType::Sorcery],
             subtypes: Vec::new(),
             condition: None,
         }));
@@ -5368,7 +5462,7 @@ fn entry_choice_is_public_in_permanent_facts_and_printed_rules() {
 
 #[test]
 fn each_added_subtype_reaches_the_permanent() {
-    for subtype in ["Plains", "Construct", "Citizen"] {
+    for subtype in ["Elf", "Construct", "Citizen"] {
         let (mut changed, ogre) = ogre_state();
         let affected = on_permanent(&changed, ogre);
         apply(

@@ -355,5 +355,21 @@
       }
     ],
     "text_box": "First strike\nNoncreature spells cost {1} more to cast."
+  },
+  {
+    "key": "dka.thought_scour",
+    "scryfall_id": "88bf1ebb-9d85-4b9b-a614-c7f965c0893d",
+    "name": "Thought Scour",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+        "effects": [{"effect": "MillCards", "player": "Target", "count": 2}]
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Target player mills two cards.\nDraw a card."
   }
 ]

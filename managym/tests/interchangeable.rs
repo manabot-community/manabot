@@ -376,6 +376,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         payment: Some(Default::default()),
         cast_from: None,
         cast_keyword: None,
+        gift_recipient: None,
     });
     let mut receipt_b = managym::state::payment::PaymentReceipt::default();
     receipt_b.pay_life(2);
@@ -385,6 +386,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         payment: Some(receipt_b),
         cast_from: None,
         cast_keyword: None,
+        gift_recipient: None,
     });
     entry_game.state.permanents[p0]
         .as_mut()
@@ -406,8 +408,26 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         payment: Some(Default::default()),
         cast_from: None,
         cast_keyword: None,
+        gift_recipient: None,
     }));
     assert!(!entry_game.interchangeable(o0, o1));
+
+    // Different promised gift recipients stay distinct.
+    let mut gift_game = game.clone();
+    for (perm, recipient) in [(p0, Some(PlayerId(0))), (p1, Some(PlayerId(1)))] {
+        gift_game.state.permanents[perm]
+            .as_mut()
+            .unwrap()
+            .spell_entry = Some(std::sync::Arc::new(SpellEntry {
+            announced_costs: Default::default(),
+            x: 0,
+            payment: Some(Default::default()),
+            cast_from: None,
+            cast_keyword: None,
+            gift_recipient: recipient,
+        }));
+    }
+    assert!(!gift_game.interchangeable(o0, o1));
 }
 
 #[test]
@@ -1778,6 +1798,7 @@ fn action_key(game: &Game, label: &str, action: &Action) -> String {
         | Action::ScryCard { object, .. }
         | Action::LearnTakeLesson { object, .. }
         | Action::LearnDiscard { object, .. }
+        | Action::UnlockDoor { object, .. }
         | Action::SelectCard { object, .. }
         | Action::TakeCompanion { object, .. } => object_signature(game, object),
         Action::ActivateAbility { permanent, .. }

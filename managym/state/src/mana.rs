@@ -571,7 +571,7 @@ impl ManaRestriction {
             if let Some(supertype) = &predicate.supertype {
                 words.push(supertype.to_string());
             }
-            words.extend(predicate.subtype.clone());
+            words.extend(predicate.subtype.as_deref().map(str::to_string));
             let mut kinds: Vec<_> = predicate
                 .card_type
                 .iter()

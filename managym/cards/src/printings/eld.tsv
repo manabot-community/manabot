@@ -48,3 +48,6 @@ eld.witch_s_oven	8fa0fe02-2452-4386-8e0c-165757b0f0a3	plst sld	eld
 eld.oko_thief_of_crowns	60c60923-ff1b-43f7-8768-731499fcffc9	otp peld prm	eld
 eld.gingerbrute	10b8d4c7-7553-4d76-b643-d98b80701e13	j25 jmp pmei woe	eld jmp woe
 eld.fires_of_invention	27e27681-9221-4e64-8c78-e153a86bc6e0	peld	eld
+eld.stonecoil_serpent	78124cd1-2658-43f3-a339-0755d84154d2	cmm peld plst sld soc	eld
+eld.the_royal_scions	4ecde8d1-e4ec-4bd9-8a80-49885b032557	peld plst prm sld	eld
+eld.embereth_shieldbreaker	52e439d0-a263-4d53-9ae3-fa1f8aa8293e	clb plst prm	eld
