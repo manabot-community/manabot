@@ -3806,3 +3806,97 @@ mod omnivorous_flytrap {
         assert_eq!(plus(&s, flytrap), 2);
     }
 }
+
+/// Optimistic Scavenger — Eerie: an enchantment you control entering, or you
+/// fully unlocking a Room (CR 709.5e), puts a +1/+1 counter on target creature.
+mod optimistic_scavenger {
+    use super::*;
+    use crate::support::{
+        cards::resolve_genesis_wave_into,
+        play::{cast_profile, enter_and_settle},
+    };
+    use managym::state::{card::SpellProfile, permanent::RoomDoor};
+
+    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+    const DECK: [&str; 5] = [
+        "Optimistic Scavenger",
+        ANNEX,
+        "Phyrexian Arena",
+        "Hill Giant",
+        "Genesis Wave",
+    ];
+
+    fn scavenger(s: &mut Scenario) -> PermanentId {
+        s.force_permanent_on_battlefield(0, "Optimistic Scavenger")
+    }
+
+    fn plus(s: &Scenario, id: PermanentId) -> i32 {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    }
+
+    fn unlock(s: &mut Scenario) {
+        choose(s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(s);
+        settle(s);
+    }
+
+    /// An enchantment entering under your control triggers; a creature does not.
+    #[test]
+    fn an_enchantment_entering_counts_and_a_creature_does_not() {
+        let mut s = five_color_setup(&DECK);
+        let id = scavenger(&mut s);
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(plus(&s, id), 0);
+        enter_and_settle(&mut s, "Phyrexian Arena");
+        assert_eq!(plus(&s, id), 1);
+    }
+
+    /// Ruling 2024-09-20: casting one half triggers once on entering, not
+    /// again for the door it enters with; unlocking the other door fully
+    /// unlocks the Room and triggers again.
+    #[test]
+    fn casting_one_half_then_unlocking_the_other_triggers_twice() {
+        let mut s = five_color_setup(&DECK);
+        let id = scavenger(&mut s);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(plus(&s, id), 1);
+        unlock(&mut s);
+        assert_eq!(plus(&s, id), 2);
+    }
+
+    /// A Room entering with both doors locked triggers on entering only;
+    /// the first unlock is not a full unlock, the second is.
+    #[test]
+    fn only_the_second_door_of_an_uncast_room_fully_unlocks_it() {
+        let mut s = five_color_setup(&DECK);
+        let id = scavenger(&mut s);
+        enter_and_settle(&mut s, ANNEX);
+        assert_eq!(plus(&s, id), 1);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::UnlockDoor {
+                    door: RoomDoor::Left,
+                    ..
+                }
+            )
+        });
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(plus(&s, id), 1, "one door is not fully unlocked");
+        unlock(&mut s);
+        assert_eq!(plus(&s, id), 2);
+    }
+
+    /// Ruling 2024-09-20: enchantments entering together trigger it for each.
+    #[test]
+    fn simultaneous_enchantments_trigger_for_each() {
+        let mut s = five_color_unfunded_setup(&DECK);
+        s.set_player_mana_pool(0, "8GGG");
+        let id = scavenger(&mut s);
+        resolve_genesis_wave_into(&mut s, &[ANNEX, ANNEX], 8);
+        assert_eq!(plus(&s, id), 2);
+    }
+}

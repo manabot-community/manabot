@@ -1854,6 +1854,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::PlaysExiledWithThis { .. } => "TriggerCondition::PlaysExiledWithThis",
         TriggerCondition::PlaysLand { .. } => "TriggerCondition::PlaysLand",
         TriggerCondition::UnlocksDoor { .. } => "TriggerCondition::UnlocksDoor",
+        TriggerCondition::FullyUnlocksRoom { .. } => "TriggerCondition::FullyUnlocksRoom",
     }
 }
 
@@ -2130,6 +2131,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::UnlocksDoor {
             door: managym_state::permanent::RoomDoor::Left,
         },
+        TriggerCondition::FullyUnlocksRoom { who: Actor::You },
         TriggerCondition::BecomesTargeted {
             subject: this(),
             by: Actor::You,

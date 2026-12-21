@@ -539,6 +539,8 @@ pub enum GameEvent {
     DoorUnlocked {
         permanent: PermanentId,
         door: crate::state::permanent::RoomDoor,
+        /// CR 709.5e: both doors are unlocked once this one is.
+        fully_unlocked: bool,
     },
     /// An Aura, Equipment or Fortification became attached to a permanent
     /// (CR 701.3a); not emitted when it was already attached to that host (CR 701.3b).

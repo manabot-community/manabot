@@ -1189,6 +1189,9 @@ pub enum TriggerCondition {
     TurnedFaceUp { subject: TriggerSubject },
     /// CR 709.5, 116.2k: "When you unlock this door" — the source's own door.
     UnlocksDoor { door: crate::permanent::RoomDoor },
+    /// CR 709.5e: "Whenever you fully unlock a Room" — a door unlock that
+    /// leaves both doors of a Room `who` controls unlocked.
+    FullyUnlocksRoom { who: Actor },
     /// CR 701.3a, 603.2: the subject Aura, Equipment or Fortification became
     /// attached to a permanent; `Triggering` is the host it attached to.
     BecomesAttached { subject: TriggerSubject },
@@ -10473,6 +10476,7 @@ impl TriggerCondition {
             | Self::Transforms { .. }
             | Self::TurnedFaceUp { .. }
             | Self::UnlocksDoor { .. }
+            | Self::FullyUnlocksRoom { .. }
             | Self::BecomesAttached { .. }
             | Self::ControlChanged { .. }
             | Self::Dies { .. }

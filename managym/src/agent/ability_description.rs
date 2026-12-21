@@ -539,6 +539,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             format!("{when} {} is turned face up", subject_description(subject, attached))
         }
         TriggerCondition::UnlocksDoor { .. } => "When you unlock this door".to_string(),
+        TriggerCondition::FullyUnlocksRoom { who } => {
+            format!("Whenever {} a Room", actor_does(*who, "fully unlock", "fully unlocks"))
+        }
         TriggerCondition::Transforms { subject, into, or_enters } => {
             let who = subject_description(subject, attached);
             let enters = if *or_enters { "enters or " } else { "" };

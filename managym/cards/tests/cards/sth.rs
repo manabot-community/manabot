@@ -595,6 +595,34 @@ mod nomads_en_kor {
         assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
     }
 
+    /// CR 120.1a, 614.9: a destination that stopped being a creature,
+    /// planeswalker or battle is not damageable; the damage stays on Nomads.
+    #[test]
+    fn a_destination_that_is_no_longer_a_creature_receives_nothing() {
+        let mut s = five_color_setup(&[
+            "Nomads en-Kor",
+            "Wall of Tears",
+            "Imprisoned in the Moon",
+            "Shock",
+        ]);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let wall = permanent_named(&s, "Wall of Tears");
+        activate(&mut s, nomads, 0);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        cast(&mut s, "Imprisoned in the Moon");
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Permanent(nomads)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(permanent(&s, wall).damage, 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+
     /// Combat damage dealt to the shielded creature is redirected too: one
     /// point of the blocker's 3 lands on the Wall, the rest kills Nomads.
     #[test]

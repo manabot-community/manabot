@@ -1263,6 +1263,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             door: crate::state::permanent::RoomDoor::Left,
         },
     );
+    register_rules(out, &TriggerCondition::FullyUnlocksRoom { who: Actor::You });
     register_rules(
         out,
         &TriggerCondition::TappedForMana {
