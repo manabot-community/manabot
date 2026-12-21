@@ -280,7 +280,13 @@ mod pernicious_deed {
     };
     use managym::state::zone::ZoneType;
 
-    fn deed_with(x: usize, names: &[&str]) -> (crate::support::game::Scenario, Vec<managym::state::game_object::ObjectId>) {
+    fn deed_with(
+        x: usize,
+        names: &[&str],
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::ObjectId>,
+    ) {
         let mut all = vec!["Pernicious Deed"];
         all.extend_from_slice(names);
         let mut s = five_color_setup(&all);
@@ -306,7 +312,15 @@ mod pernicious_deed {
     fn destroys_each_nonland_permanent_up_to_x() {
         let (s, c) = deed_with(
             3,
-            &["Sol Ring", "Grizzly Bears", "Gray Ogre", "Craw Wurm", "Seal of Fire", "Opposition", "Forest"],
+            &[
+                "Sol Ring",
+                "Selfless Spirit",
+                "Gray Ogre",
+                "Craw Wurm",
+                "Seal of Fire",
+                "Opposition",
+                "Forest",
+            ],
         );
         let dead: Vec<bool> = c
             .iter()
@@ -318,9 +332,9 @@ mod pernicious_deed {
     /// X = 0 destroys only mana-value-0 permanents, tokens included.
     #[test]
     fn x_zero_destroys_tokens_only() {
-        let mut s = five_color_setup(&["Pernicious Deed", "Dragon Fodder", "Grizzly Bears"]);
+        let mut s = five_color_setup(&["Pernicious Deed", "Dragon Fodder", "Selfless Spirit"]);
         let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
-        s.force_permanent_on_battlefield(0, "Grizzly Bears");
+        s.force_permanent_on_battlefield(0, "Selfless Spirit");
         cast(&mut s, "Dragon Fodder");
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
@@ -330,6 +344,9 @@ mod pernicious_deed {
         pay_rest(&mut s);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 0);
-        assert_eq!(s.battlefield_permanents_named(0, "Grizzly Bears").len(), 1);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Selfless Spirit").len(),
+            1
+        );
     }
 }

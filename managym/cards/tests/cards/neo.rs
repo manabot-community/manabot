@@ -2561,21 +2561,31 @@ mod shigeki_jukai_visionary {
     /// the rest go to the graveyard.
     #[test]
     fn reveals_four_puts_a_land_onto_the_battlefield_and_mills_the_rest() {
-        let mut s = five_color_setup(&["Shigeki, Jukai Visionary", "Forest", "Gray Ogre", "Craw Wurm", "Mountain"]);
+        let mut s = five_color_setup(&[
+            "Shigeki, Jukai Visionary",
+            "Forest",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Mountain",
+        ]);
         let shigeki = s.force_permanent_on_battlefield(0, "Shigeki, Jukai Visionary");
         ready(&mut s, "Shigeki, Jukai Visionary");
         let top = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre", "Craw Wurm", "Mountain"]);
         s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, shigeki, 0);
         pay_rest(&mut s);
-        settle(&mut s);
+        crate::support::play::resolve_top(&mut s);
         select_card(&mut s, top[0]);
         settle(&mut s);
         assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
         for &o in &top[1..] {
             assert_eq!(zone_of(&s, o), Some(ZoneType::Graveyard));
         }
-        assert_eq!(s.battlefield_permanents_named(0, "Shigeki, Jukai Visionary").len(), 0);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Shigeki, Jukai Visionary")
+                .len(),
+            0
+        );
         let _ = now;
     }
 
@@ -2583,9 +2593,15 @@ mod shigeki_jukai_visionary {
     /// a legendary card is not a candidate.
     #[test]
     fn channel_returns_x_nonlegendary_cards() {
-        let mut s = five_color_setup(&["Shigeki, Jukai Visionary", "Gray Ogre", "Craw Wurm", "Teval, Arbiter of Virtue"]);
+        let mut s = five_color_setup(&[
+            "Shigeki, Jukai Visionary",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Teval, Arbiter of Virtue",
+        ]);
         clear_hand(&mut s, 0);
-        let shigeki = crate::support::game::force_new_card_in_hand(&mut s, 0, "Shigeki, Jukai Visionary");
+        let shigeki =
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Shigeki, Jukai Visionary");
         let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
         let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
         let teval = plant_in_graveyard(&mut s, 0, "Teval, Arbiter of Virtue");

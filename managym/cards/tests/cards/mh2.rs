@@ -4515,7 +4515,12 @@ mod sanctum_weaver {
     /// itself included: three enchantments pay {2}{R}, one does not.
     #[test]
     fn adds_a_mana_for_each_enchantment_you_control() {
-        let mut s = five_color_unfunded_setup(&["Sanctum Weaver", "Seal of Fire", "Tortured Existence", "Gray Ogre"]);
+        let mut s = five_color_unfunded_setup(&[
+            "Sanctum Weaver",
+            "Seal of Fire",
+            "Tortured Existence",
+            "Gray Ogre",
+        ]);
         let weaver = s.force_permanent_on_battlefield(0, "Sanctum Weaver");
         ready(&mut s, "Sanctum Weaver");
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
