@@ -6341,9 +6341,14 @@ impl Game {
         };
         // Which mana is spent is the player's when the paid object reads the
         // colors spent on it (CR 106.1a, Forge #9167).
-        if self.paying().is_some_and(|(payer, payment, _)| {
-            payer == player && self.payment_reads_spent_colors(payment)
-        }) {
+        let announced = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaSpend { completion, .. }) => match completion.as_ref() {
+                SpendCompletion::Announced(payment) => Some(payment),
+                _ => None,
+            },
+            _ => self.paying().map(|(_, payment, _)| payment),
+        };
+        if announced.is_some_and(|payment| self.payment_reads_spent_colors(payment)) {
             return Ok(None);
         }
         // Whether convoke, improvise or delve may pay part of this mana step.

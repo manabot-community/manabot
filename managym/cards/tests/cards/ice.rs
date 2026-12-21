@@ -11,7 +11,7 @@ use crate::support::{
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     flow::turn::StepKind,
-    state::permanent::CounterKind,
+    state::{mana::Mana, permanent::CounterKind},
 };
 
 /// Pyroclasm deals 2 damage to each creature on both sides; creatures with
@@ -614,6 +614,14 @@ fn jeweled_amulet_adds_the_last_noted_type_and_renotes() {
         assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0);
         let pool = &s.game().state.players[0].mana_pool;
         assert_eq!(pool.total(), 1, "one mana of the noted type");
+        assert_eq!(
+            *pool,
+            Mana::parse(match label {
+                "blue" => "U",
+                "colorless" => "C",
+                _ => "R",
+            })
+        );
         s.game_mut().state.permanents[amulet]
             .as_mut()
             .unwrap()
@@ -663,4 +671,26 @@ fn jeweled_amulet_spends_an_externally_added_charge_counter_with_the_noted_type(
         assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
         set_counters(&mut s, amulet, CounterKind::Charge, 1);
     }
+}
+
+/// CR 106.1a, Forge #9167: under automatic payment the player still picks
+/// which spent mana type Jeweled Amulet notes.
+#[test]
+fn jeweled_amulet_offers_the_spent_type_under_automatic_payment() {
+    let mut s = five_color_setup(&["Jeweled Amulet"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "WU");
+    activate(&mut s, amulet, 0);
+    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, amulet)
+            .noted_mana_types
+            .names()
+            .collect::<Vec<_>>(),
+        ["blue"]
+    );
 }
