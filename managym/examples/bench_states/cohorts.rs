@@ -71,4 +71,5 @@ cohorts! {
     cube_attachments => "cube_attachments.rs",
     cube_doors => "cube_doors.rs",
     cube_legends => "cube_legends.rs",
+    cube_redirect => "cube_redirect.rs",
 }

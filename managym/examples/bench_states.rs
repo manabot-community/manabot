@@ -3200,7 +3200,9 @@ fn run(
             .any(|s| s.name == recipe.state);
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
-            ("taste-exile" | "jar-hands", "settled") | ("courier-return", "priority")
+            ("taste-exile" | "jar-hands", "settled")
+                | ("courier-return", "priority")
+                | ("alpha-library", "result")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
         let both_layouts = split
@@ -3363,6 +3365,23 @@ fn run(
         }
         let batch = (checkpoint == "resolve-batch" && layer == "step:resolve")
             .then(|| cube_wheels::resolution_path(&mut root.fork().unwrap(), |_| {}));
+        // The reset deck omits cards created during play. Supply the actual
+        // candidate deck to the sampler, outside the measured operation.
+        let decks = (layer == "hypothesize" && recipe.state == "alpha-library").then(|| {
+            let mut configs = root.player_configs().to_vec();
+            let state = &probe.fixture_game_mut().state;
+            for (seat, config) in configs.iter_mut().enumerate() {
+                let main = &mut config.deck.main;
+                main.clear();
+                for &id in state.players[seat].deck.iter() {
+                    let def = default_content_pack()
+                        .definition(state.cards[id].definition)
+                        .unwrap();
+                    *main.entry(def.name.clone()).or_default() += 1;
+                }
+            }
+            configs
+        });
         let mut times = Vec::new();
         let mut work = Value::Null;
         let mut clone_bytes = None;
@@ -3477,7 +3496,9 @@ fn run(
                         black_box(
                             env.hypothesize_decklist(
                                 &known,
-                                &env.player_configs()[1 - viewer].deck,
+                                &decks.as_deref().unwrap_or_else(|| env.player_configs())
+                                    [1 - viewer]
+                                    .deck,
                                 23,
                             )
                             .unwrap(),
