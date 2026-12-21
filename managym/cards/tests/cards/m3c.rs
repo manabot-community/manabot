@@ -557,6 +557,11 @@ fn satya_zero_mana_value_copy_pays_nothing_or_is_sacrificed() {
         s.advance_to_active_step(0, StepKind::End);
         s.pass_priority();
         s.pass_priority();
+        let context = s
+            .game()
+            .decision_context(managym::state::game_object::PlayerId(0))
+            .unwrap();
+        assert_eq!(context.life_cost, None, "an energy payment is not life");
         let labels = crate::support::inspect::offer_labels(&s);
         s.step_action(if pay { 0 } else { labels.len() - 1 });
         settle(&mut s);

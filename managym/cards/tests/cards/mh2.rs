@@ -4546,6 +4546,44 @@ fn chatterfang_ignores_the_opponents_token_creation() {
         .is_empty());
 }
 
+/// CR 616.1, 614.1a: Chatterfang adds a Squirrel for each token in the event it
+/// replaces, so its place in the order against Quina's extra Frog matters. One Clue:
+/// Chatterfang first leaves Clue + Squirrel, then Quina adds a Frog (3 tokens);
+/// Quina first leaves Clue + Frog, then Chatterfang adds two Squirrels (4 tokens).
+/// Doubling Season doubles the Squirrel instruction too, so either order makes 4.
+#[test]
+fn chatterfang_squirrels_follow_the_replacement_order_with_quina_and_doubling_season() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_replacement, settle, spend_colorless},
+    };
+    let tokens = |others: &[&str], pick: usize| {
+        let mut s = five_color_setup(&[&[CHATTERFANG, "Bear Cub", "Deduce"], others].concat());
+        s.force_permanent_on_battlefield(0, CHATTERFANG);
+        for other in others {
+            s.force_permanent_on_battlefield(0, other);
+        }
+        cast(&mut s, "Deduce");
+        spend_colorless(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        let count = |name: &str| s.battlefield_permanents_named(0, name).len();
+        (
+            count("Clue Token"),
+            count("Squirrel Token"),
+            count("Frog Token"),
+        )
+    };
+    let mut quina: Vec<_> = (0..2)
+        .map(|pick| tokens(&["Quina, Qu Gourmet"], pick))
+        .collect();
+    quina.sort_by_key(|(clues, squirrels, frogs)| clues + squirrels + frogs);
+    assert_eq!(quina, [(1, 1, 1), (1, 2, 1)]);
+    for pick in 0..2 {
+        assert_eq!(tokens(&["Doubling Season"], pick), (2, 2, 0), "pick {pick}");
+    }
+}
+
 /// `{B}, Sacrifice X Squirrels: +X/-X until end of turn`.
 #[test]
 fn chatterfang_sacrifices_other_squirrels_for_plus_x_minus_x() {
