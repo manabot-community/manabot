@@ -357,6 +357,8 @@ fn designation_term(designation: crate::state::permanent::Designation) -> TextTe
         Designation::Prepared => TextTerm::Prepared,
         Designation::Monstrous => TextTerm::Monstrous,
         Designation::RingBearer => TextTerm::RingBearer,
+        Designation::LeftDoorUnlocked => TextTerm::LeftDoorUnlocked,
+        Designation::RightDoorUnlocked => TextTerm::RightDoorUnlocked,
     }
 }
 
@@ -1197,6 +1199,14 @@ impl Projection<'_> {
                         turn.damage_pairs.recipients(permanent.object),
                         AnswerLabel::Damaged,
                     );
+                }
+                if self.reads.reads(HistoryReads::DAMAGE_CONTROLLERS) {
+                    for &(by, hit) in turn.damage_controllers() {
+                        if hit == permanent.object {
+                            let player = self.targets[&Target::Player(by)];
+                            self.edge(source, player, answer(AnswerLabel::DamagedByController));
+                        }
+                    }
                 }
                 if self.reads.reads(HistoryReads::CREWED) && !turn.crewed_this_turn.is_empty() {
                     self.permanent_edges(

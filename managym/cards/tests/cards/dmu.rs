@@ -1640,6 +1640,37 @@ mod serra_paragon {
         let profiles = crate::support::play::cast_profiles(&mut s, borrower);
         assert_eq!(profiles, [SpellProfile::Front]);
     }
+
+    /// A Room's graveyard cast is judged by the door being cast alone
+    /// (ruling 05ef3c): Unholy Annex's mana value 3 passes the "3 or
+    /// less" limit while Ritual Chamber's 5 does not, and Spiked Corridor
+    /// (4 on both doors) offers nothing.
+    #[test]
+    fn a_room_door_is_judged_by_its_own_mana_value() {
+        use managym::state::card::SpellProfile;
+        let mut s = paragon_setup(&[
+            "Spiked Corridor // Torture Pit",
+            "Unholy Annex // Ritual Chamber",
+        ]);
+        let corridor = move_from_library(
+            &mut s,
+            0,
+            "Spiked Corridor // Torture Pit",
+            ZoneType::Graveyard,
+        );
+        let annex = move_from_library(
+            &mut s,
+            0,
+            "Unholy Annex // Ritual Chamber",
+            ZoneType::Graveyard,
+        );
+        s.set_player_mana_pool(0, FLUSH);
+        assert_eq!(crate::support::play::cast_profiles(&mut s, corridor), []);
+        assert_eq!(
+            crate::support::play::cast_profiles(&mut s, annex),
+            [SpellProfile::SplitLeft]
+        );
+    }
 }
 
 fn activate_sleeper(

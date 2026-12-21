@@ -317,6 +317,40 @@ fn damnation_destroys_a_creature_with_a_regeneration_shield() {
     assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
 }
 
+/// Dead deals 2 damage to a creature; Gone returns only a creature you don't
+/// control.
+#[test]
+fn dead_gone_halves_damage_or_bounce_an_opposing_creature() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::hand,
+        play::{cast_profile, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+    let mut s = five_color_setup(&["Dead // Gone", "Hill Giant", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Dead // Gone");
+    assert_eq!(s.game().state[card].mana_value_with_x(0), 4);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+
+    let mut s = five_color_setup(&["Dead // Gone", "Hill Giant", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Dead // Gone");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let before = hand(&s, 1).len();
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    assert!(!s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(hand(&s, 1).len(), before + 1);
+}
+
 /// Urborg makes every land a Swamp in addition to its other types (both
 /// players', and itself), keeping names; Yavimaya does the same for Forest,
 /// and with both a land gets both types.

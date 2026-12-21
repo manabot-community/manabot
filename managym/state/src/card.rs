@@ -1,6 +1,7 @@
 use crate::ability::{Modes, ObjectClause, Program};
 use crate::cost_modification::{ActivatedKind, CostModification};
 use crate::payment::Toward;
+use crate::permanent::RoomDoor;
 use std::{borrow::Cow, collections::BTreeSet, fmt, sync::Arc};
 use strum::VariantArray;
 
@@ -1873,6 +1874,10 @@ pub enum ReplacementEffect {
     ExileIfWouldDie {
         #[serde(skip_serializing_if = "Whose::is_any")]
         whose: Whose,
+        /// Only a creature dealt damage this turn by a source this player
+        /// controlled as it dealt it (CR 608.2h).
+        #[serde(skip_serializing_if = "Actor::is_any")]
+        damaged_by: Actor,
         predicate: CardPredicate,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         then: Vec<Effect>,
@@ -2176,6 +2181,13 @@ pub enum ReplacementEffect {
     AsEntersPutCounter {
         on: super::ability::ObjectClause,
         kind: CounterKind,
+    },
+    /// "As this enters, you get an emblem with ..." (CR 114.1, 614.1c): the
+    /// emblem names this permanent, so its abilities can keep reading the
+    /// cards the permanent exiled after it leaves (CR 114.4).
+    AsEntersCreateEmblem {
+        #[serde(rename = "emblem_key")]
+        emblem: String,
     },
     /// "If this would enter, [pay `cost`] instead. If you do, put it onto the
     /// battlefield. If you don't, put it into [`otherwise`]" (CR 614.1a,
@@ -5254,6 +5266,15 @@ impl SpellProfile {
     pub fn is_front(&self) -> bool {
         *self == Self::Front
     }
+
+    /// CR 709.5a: the door a Room spell cast as this half unlocks on entering.
+    pub fn door(&self) -> Option<RoomDoor> {
+        match self {
+            Self::SplitLeft => Some(RoomDoor::Left),
+            Self::SplitRight => Some(RoomDoor::Right),
+            _ => None,
+        }
+    }
 }
 
 impl serde::Serialize for SpellProfile {
@@ -5413,6 +5434,8 @@ pub struct PrintedCharacteristics {
     pub toughness: Option<i32>,
     /// Printed starting loyalty (CR 306.5b), including zero.
     pub loyalty: Option<i32>,
+    /// Printed starting defense of a battle (CR 310.4b), including zero.
+    pub defense: Option<i32>,
     pub keywords: Keywords,
     /// Additional costs of casting this spell (CR 601.2b, 601.2f).
     pub additional_costs: Vec<AdditionalCost>,
@@ -5661,6 +5684,8 @@ struct DefinitionWire<'a, Back> {
     #[serde(skip_serializing_if = "Option::is_none")]
     loyalty: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    defense: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     back_face: Option<Back>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     modal_back: bool,
@@ -5750,6 +5775,30 @@ impl PrintedCharacteristics {
     /// The Aura spell this card is when bestowed (CR 702.103a).
     pub fn bestow_spell(&self) -> Option<&Arc<Self>> {
         self.inset_definition(SpellProfile::Swapped(TextSwap::Bestow))
+    }
+
+    /// A combined Room card whose halves are its doors (CR 709.5).
+    pub fn is_room_card(&self) -> bool {
+        self.split_halves().is_some() && self.subtypes.iter().any(|subtype| subtype == "Room")
+    }
+
+    /// What a Room shows with these doors unlocked (CR 709.5): a locked
+    /// door's half is ignored, so one unlocked door shows that half, both
+    /// show this combined card (`None`), and neither shows only the shared
+    /// type line. `self` is the combined card.
+    pub fn room_face(&self, left: bool, right: bool) -> Option<Arc<Self>> {
+        match (left, right) {
+            (true, true) => None,
+            (true, false) => self.inset_definition(SpellProfile::SplitLeft).cloned(),
+            (false, true) => self.inset_definition(SpellProfile::SplitRight).cloned(),
+            (false, false) => Some(Arc::new(Self {
+                types: self.types,
+                supertypes: self.supertypes.clone(),
+                subtypes: self.subtypes.clone(),
+                color_override: Some(Default::default()),
+                ..Default::default()
+            })),
+        }
     }
 
     pub fn split_halves(&self) -> Option<(&Arc<Self>, &Arc<Self>)> {
@@ -5900,6 +5949,7 @@ impl PrintedCharacteristics {
             power: &self.power,
             toughness: &self.toughness,
             loyalty: self.loyalty,
+            defense: self.defense,
             back_face,
             modal_back: self.modal_back,
         }
@@ -6445,6 +6495,7 @@ impl PrintedCharacteristics {
     pub fn has_abilities(&self) -> bool {
         let Self {
             loyalty: _,
+            defense: _,
             modal_back: _,
             inset: _,
             name: _,

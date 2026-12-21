@@ -2956,6 +2956,314 @@ fn toby_required_beast_needs_and_forces_company() {
     }
 }
 
+mod rooms {
+    use super::*;
+    use crate::support::play::cast_profile;
+    use managym::state::{
+        card::SpellProfile,
+        permanent::{Designation, RoomDoor},
+    };
+
+    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+
+    fn unlock_offers(s: &mut Scenario) -> Vec<RoomDoor> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::UnlockDoor { door, .. } => Some(*door),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn shown(s: &Scenario, room: PermanentId) -> (String, u8) {
+        let object = s.game().state.permanents[room].as_ref().unwrap().object;
+        let card = &s.game().state[object];
+        (card.name.clone(), card.mana_value_with_x(0))
+    }
+
+    fn demons(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Demon Token").len()
+    }
+
+    #[test]
+    fn a_room_cast_as_its_right_door_enters_with_only_that_door_unlocked() {
+        let mut s = five_color_setup(&[ANNEX]);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert!(!permanent.has_designation(Designation::LeftDoorUnlocked));
+        assert_eq!(shown(&s, room), ("Ritual Chamber".into(), 5));
+        assert_eq!(demons(&s), 1, "unlocking Ritual Chamber made its Demon");
+    }
+
+    #[test]
+    fn a_room_cast_as_its_left_door_unlocks_the_other_door_at_sorcery_speed() {
+        let mut s = five_color_setup(&[ANNEX]);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        assert_eq!(shown(&s, room), ("Unholy Annex".into(), 3));
+        assert_eq!(demons(&s), 0);
+        assert_eq!(unlock_offers(&mut s), vec![RoomDoor::Right]);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        // Unlocking used no stack object; only its "when you unlock" trigger waits.
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(shown(&s, room), (ANNEX.into(), 8));
+        assert_eq!(demons(&s), 0, "the trigger has not resolved");
+        settle(&mut s);
+        assert_eq!(demons(&s), 1);
+        assert!(unlock_offers(&mut s).is_empty());
+    }
+
+    #[test]
+    fn a_room_that_enters_uncast_has_both_doors_locked_and_can_unlock_either() {
+        let mut s = five_color_setup(&[ANNEX]);
+        let card = move_to_hand(&mut s, ANNEX);
+        s.game_mut().move_object(card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let room = permanent_of(&s, card).unwrap();
+        assert_eq!(shown(&s, room), (String::new(), 0));
+        assert_eq!(unlock_offers(&mut s), vec![RoomDoor::Left, RoomDoor::Right]);
+        choose(&mut s, |a| {
+            matches!(
+                a,
+                Action::UnlockDoor {
+                    door: RoomDoor::Right,
+                    ..
+                }
+            )
+        });
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(shown(&s, room), ("Ritual Chamber".into(), 5));
+        assert_eq!(demons(&s), 1);
+    }
+
+    #[test]
+    fn a_room_card_is_one_card_with_two_names_and_only_the_cast_door_on_the_stack() {
+        use crate::support::inspect::top_spell;
+        let mut s = five_color_setup(&[ANNEX]);
+        let hand_before = s.zone_size(0, ZoneType::Hand);
+        let card = move_to_hand(&mut s, ANNEX);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1, "one card");
+        let combined = &s.game().state[card];
+        assert_eq!(combined.mana_value_with_x(0), 8, "both doors off the stack");
+        let names = managym::cards::content_pack::default_content_pack().name_candidates();
+        let has_name = |name| names.iter().any(|candidate| candidate.name == name);
+        assert!(has_name("Unholy Annex") && has_name("Ritual Chamber"));
+        assert!(!has_name(ANNEX));
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        let spell = &s.game().state[top_spell(&s).object];
+        assert_eq!(
+            (spell.name.as_str(), spell.mana_value_with_x(0)),
+            ("Ritual Chamber", 5)
+        );
+    }
+
+    /// CR 709.5c, 709.5d: copying a Room copies both halves, and a permanent
+    /// entering as a copy of a Room enters with both doors locked.
+    #[test]
+    fn a_clone_of_a_room_enters_with_both_doors_locked_and_can_unlock_either() {
+        use crate::support::play::{cast, resolve_top};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[ANNEX, "Clever Impersonator"]);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        s.set_player_mana_pool(0, "2UU");
+        let clone = cast(&mut s, "Clever Impersonator");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(room)));
+        settle(&mut s);
+        let copy = permanent_of(&s, clone).expect("entered");
+        let copy_object = s.game().state.permanents[copy].as_ref().unwrap().object;
+        let permanent = s.game().state.permanents[copy].as_ref().unwrap();
+        assert!(!permanent.has_designation(Designation::LeftDoorUnlocked));
+        assert!(!permanent.has_designation(Designation::RightDoorUnlocked));
+        assert_eq!(shown(&s, copy), (String::new(), 0));
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let copy_offers: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::UnlockDoor { object, door, .. } if *object == copy_object => Some(*door),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(copy_offers, vec![RoomDoor::Left, RoomDoor::Right]);
+        let labels = crate::support::inspect::offer_labels(&s);
+        // The original Room offers only its locked right door; the copy offers both.
+        let count = |door: &str| labels.iter().filter(|l| l.starts_with(door)).count();
+        assert_eq!(count("Unlock Unholy Annex"), 1, "{labels:?}");
+        assert_eq!(count("Unlock Ritual Chamber"), 2, "{labels:?}");
+        let right = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, Action::UnlockDoor { object, door: RoomDoor::Right, .. } if *object == copy_object))
+            .unwrap();
+        s.step_action(right);
+        settle(&mut s);
+        let permanent = s.game().state.permanents[copy].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert!(!permanent.has_designation(Designation::LeftDoorUnlocked));
+    }
+
+    /// Starfield Vocalist repeats triggers caused by a permanent entering;
+    /// unlocking a door is not entering, so the unlock trigger fires once.
+    #[test]
+    fn starfield_vocalist_does_not_repeat_a_rooms_unlock_trigger() {
+        let mut s = five_color_setup(&[ANNEX, "Starfield Vocalist"]);
+        s.force_permanent_on_battlefield(0, "Starfield Vocalist");
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        assert_eq!(demons(&s), 0);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(demons(&s), 1, "one unlock, one Demon");
+    }
+
+    /// Ruling: a Room that enters with a door unlocked triggers "unlock" abilities once.
+    #[test]
+    fn starfield_vocalist_triggers_once_on_a_room_cast_as_its_right_door() {
+        let mut s = five_color_setup(&[ANNEX, "Starfield Vocalist"]);
+        s.force_permanent_on_battlefield(0, "Starfield Vocalist");
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        assert_eq!(
+            demons(&s),
+            1,
+            "entering with Ritual Chamber unlocked is one unlock"
+        );
+        assert!(unlock_offers(&mut s).contains(&RoomDoor::Left));
+    }
+
+    /// CR 709.5g: a manifested Room is a face-down 2/2 creature and offers no door.
+    #[test]
+    fn a_manifested_room_is_a_face_down_creature_with_no_door_offers() {
+        use crate::support::{
+            inspect::{now, zone_of},
+            play::{cast, resolve_top, select_card, spend_colorless},
+        };
+        let mut s = five_color_setup(&["Dissection Tools", ANNEX]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let [room, milled] = pin_top(&mut s, &[ANNEX, "Forest"]).try_into().unwrap();
+        cast(&mut s, "Dissection Tools");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, room);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, milled), Some(ZoneType::Graveyard));
+        let object = now(&s, room);
+        assert!(s.game().state[object].is_face_down());
+        let id = s.game().lookup_current_permanent(object).unwrap();
+        let view = s.game().characteristics(id);
+        assert!(view.types.is_creature());
+        assert!(!view.types.is_enchantment());
+        assert_eq!((view.power, view.toughness), (4, 4));
+        assert!(unlock_offers(&mut s).is_empty());
+    }
+
+    /// Ruling: a copy of a Room spell keeps the cast door and ignores the other.
+    #[test]
+    fn a_copy_of_a_room_spell_keeps_the_cast_door() {
+        use crate::support::{
+            game::{put_onto_battlefield, set_speed},
+            inspect::top_spell,
+            play::activate,
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[ANNEX, "Slick Imitator"]);
+        let slick = put_onto_battlefield(&mut s, 0, "Slick Imitator");
+        set_speed(&mut s, 0, 4);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        let spell = top_spell(&s).object;
+        activate(&mut s, slick, 0);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Slick Imitator")
+            .is_empty());
+        let rooms: Vec<_> = s
+            .game()
+            .state
+            .permanents
+            .iter()
+            .flatten()
+            .filter(|p| p.has_designation(Designation::RightDoorUnlocked))
+            .collect();
+        assert_eq!(rooms.len(), 2, "the Room and its token copy both entered");
+        assert!(rooms
+            .iter()
+            .all(|p| !p.has_designation(Designation::LeftDoorUnlocked)));
+        assert_eq!(demons(&s), 2, "each copy unlocked Ritual Chamber only");
+    }
+
+    #[test]
+    fn a_fork_keeps_the_door_face_while_the_original_unlocks() {
+        let mut s = five_color_setup(&[ANNEX]);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        let fork = s.game().clone();
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        assert_eq!(shown(&s, room), (ANNEX.into(), 8));
+        let object = fork.state.permanents[room].as_ref().unwrap().object;
+        assert_eq!(fork.state[object].name, "Unholy Annex");
+        assert!(!fork.state.permanents[room]
+            .as_ref()
+            .unwrap()
+            .has_designation(Designation::RightDoorUnlocked));
+    }
+
+    #[test]
+    fn unholy_annex_costs_life_without_a_demon() {
+        let mut s = five_color_setup(&[ANNEX]);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        let hand_before = s.zone_size(0, ZoneType::Hand);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand_before + 1);
+        s.assert_life(0, 18);
+        s.assert_life(1, 20);
+    }
+
+    #[test]
+    fn unholy_annex_drains_when_ritual_chamber_made_a_demon() {
+        let mut s = five_color_setup(&[ANNEX]);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        settle(&mut s);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s.assert_life(0, 22);
+        s.assert_life(1, 18);
+    }
+}
+
 /// Kill player `player`'s Clockwork Percussionist with a Lightning Bolt from
 /// `caster` and settle, returning the exiled top card.
 fn clockwork_dies(

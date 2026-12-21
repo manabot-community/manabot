@@ -1038,6 +1038,83 @@ mod intrepid_adversary {
     }
 }
 
+/// Graveyard Trespasser drains 1 only when the exiled card is a creature card.
+#[test]
+fn graveyard_trespasser_drains_only_for_a_creature_card() {
+    use crate::support::{game::plant_in_graveyard, play::pass_until};
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+
+    for (name, drained) in [("Gray Ogre", true), ("Lightning Bolt", false)] {
+        let mut s = five_color_setup(&["Graveyard Trespasser", "Gray Ogre", "Lightning Bolt"]);
+        let card = plant_in_graveyard(&mut s, 1, name);
+        cast(&mut s, "Graveyard Trespasser");
+        crate::support::play::spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Exile)
+        );
+        let swing = i32::from(drained);
+        assert_eq!((s.life(0), s.life(1)), (20 + swing, 20 - swing));
+    }
+}
+
+/// Outland Liberator sacrifices itself for {1} to destroy an artifact or
+/// enchantment.
+#[test]
+fn outland_liberator_sacrifices_to_destroy_an_artifact() {
+    use crate::support::play::{activate, spend_colorless};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Outland Liberator", "Sol Ring"]);
+    let liberator = s.force_permanent_on_battlefield(0, "Outland Liberator");
+    let relic = s.force_permanent_on_battlefield(1, "Sol Ring");
+    crate::support::game::clear_summoning_sickness(&mut s, liberator);
+    activate(&mut s, liberator, 0);
+    spend_colorless(&mut s);
+    assert!(s.choose_target(Target::Permanent(relic)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Outland Liberator")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+}
+
+/// Reckless Stormseeker gives +1/+0 and haste at day, +2/+0 and trample at
+/// night (as Storm-Charged Slasher).
+#[test]
+fn reckless_stormseeker_pumps_by_day_and_night() {
+    use crate::support::play::pass_until;
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{ability::DayNight, card::Keyword, game_object::Target},
+    };
+
+    for (night, power) in [(false, 3), (true, 5)] {
+        let mut s = five_color_setup(&["Reckless Stormseeker"]);
+        let seeker = s.force_permanent_on_battlefield(0, "Reckless Stormseeker");
+        s.game_mut().scenario_set_day_night(if night {
+            DayNight::Night
+        } else {
+            DayNight::Day
+        });
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(seeker)));
+        settle(&mut s);
+        let view = s.game().characteristics(seeker);
+        assert_eq!(view.pt().0, power, "night={night}");
+        assert!(crate::support::inspect::keywords(&s, seeker).has(Keyword::Haste));
+        assert_eq!(
+            crate::support::inspect::keywords(&s, seeker).has(Keyword::Trample),
+            night
+        );
+    }
+}
+
 #[test]
 fn cr_611_2c_sungold_sentinel_binds_each_named_color_when_it_resolves() {
     use crate::support::play::{

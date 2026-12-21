@@ -538,6 +538,7 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             };
             format!("{when} {} is turned face up", subject_description(subject, attached))
         }
+        TriggerCondition::UnlocksDoor { .. } => "When you unlock this door".to_string(),
         TriggerCondition::Transforms { subject, into, or_enters } => {
             let who = subject_description(subject, attached);
             let enters = if *or_enters { "enters or " } else { "" };
@@ -656,9 +657,18 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
                 }
             }
         }
-        TriggerCondition::FromZone { zone, condition } => format!(
-            "{} (from {})",
+        TriggerCondition::FromZone {
+            zone,
+            owner,
+            condition,
+        } => format!(
+            "{} (from {}{})",
             condition_description(condition, attached),
+            match owner {
+                Actor::You => "your ",
+                Actor::Opponent => "an opponent's ",
+                Actor::AnyPlayer => "",
+            },
             zone_word(*zone)
         ),
         TriggerCondition::EnteredOrCastFrom { zone, condition } => format!(
@@ -1592,9 +1602,16 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                 )
             }
         }
-        Condition::AttackedThisCombat(predicate) => format!(
+        Condition::AttackedThisCombat {
+            count: 1,
+            predicate,
+        } => format!(
             "{} attacked this combat",
             with_indefinite_article(&predicate_description(predicate, "creature"))
+        ),
+        Condition::AttackedThisCombat { count, predicate } => format!(
+            "{count} or more {}s attacked this combat",
+            predicate_description(predicate, "creature")
         ),
         Condition::BentAllFourThisTurn => {
             "you've waterbent, earthbent, firebent and airbent this turn".into()
@@ -5235,6 +5252,7 @@ fn duration_text(duration: EffectDuration) -> &'static str {
         EffectDuration::UntilEndOfYourNextTurn => " until the end of your next turn",
         EffectDuration::UntilSourceCastFromExile => " until the source card is cast from exile",
         EffectDuration::ControllersNextUntapStep => " during its controller's next untap step",
+        EffectDuration::ControllersNextTurn => " during its controller's next turn",
         EffectDuration::YourNextUntapStep => " during your next untap step",
         EffectDuration::WhileSourceOnBattlefield => {
             " for as long as this remains on the battlefield"
@@ -5358,6 +5376,7 @@ fn subtype_word(category: crate::state::subtype::SubtypeCategory) -> &'static st
     use crate::state::subtype::SubtypeCategory::*;
     match category {
         Artifact => "artifact",
+        Battle => "battle",
         Creature => "creature",
         Enchantment => "enchantment",
         Land => "land",
@@ -5956,6 +5975,9 @@ fn modification_sentence(
         Modification::ExtraPowerUpActivation => format!(
             "{subject} may activate each power-up ability of their permanents one more time{until}"
         ),
+        Modification::ExtraBoastActivation => format!(
+            "During their turn, {subject} may activate each boast ability one more time{until}"
+        ),
         Modification::SeesOpponentsHands => {
             format!("{subject} {} their opponents' hands{until}", verb("sees", "see"))
         }
@@ -6068,6 +6090,7 @@ fn modification_sentence(
             use crate::state::effect::RequiredDefender;
             let target = match defender.as_ref() {
                 RequiredDefender::Player(selector) => player_description(triggering, selector),
+                RequiredDefender::Object(selector) => selector_description(triggering, selector),
                 RequiredDefender::Exact(_) => "the chosen defender".into(),
             };
             format!("{subject} {} {target} if able{until}", verb("attacks", "attack"))

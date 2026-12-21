@@ -238,3 +238,36 @@ fn death_returning_a_clone_loses_life_equal_to_clones_graveyard_mana_value() {
     assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
     s.assert_life(0, 20 - 4);
 }
+
+/// Fire divides 2 damage among one or two targets (CR 601.2d); Ice taps a
+/// permanent and draws, and the card is one combined card off the stack.
+#[test]
+fn fire_ice_halves_divide_damage_and_tap_then_draw() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::hand,
+        play::{cast_profile, choose, resolve_top, spend_colorless, target_opponent},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{card::SpellProfile, game_object::Target};
+    let mut s = five_color_setup(&["Fire // Ice", "Sol Ring"]);
+    let card = move_to_hand(&mut s, "Fire // Ice");
+    assert_eq!(s.game().state[card].mana_value_with_x(0), 4);
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    target_opponent(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.assert_life(1, 18);
+
+    let mut s = five_color_setup(&["Fire // Ice", "Sol Ring"]);
+    let card = move_to_hand(&mut s, "Fire // Ice");
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let before = hand(&s, 0).len();
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[ring].as_ref().unwrap().tapped);
+    assert_eq!(hand(&s, 0).len(), before - 1 + 1);
+}

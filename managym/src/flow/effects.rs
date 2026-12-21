@@ -324,12 +324,14 @@ impl Game {
         self.permanent_object(permanent_id).map(Affected::Object)
     }
 
-    /// Records affecting the permanent's current incarnation, in timestamp
-    /// order.
+    /// Records binding the permanent's current incarnation, in timestamp
+    /// order. "During its controller's next turn" records bind nothing until
+    /// that turn begins (CR 611.2a).
     pub fn effects_on(&self, permanent_id: PermanentId) -> impl Iterator<Item = &ContinuousEffect> {
         self.permanent_object(permanent_id)
             .into_iter()
             .flat_map(|object| self.state.effects.on(object))
+            .filter(|effect| effect.duration != EffectDuration::ControllersNextTurn)
     }
 
     /// The definition whose activated and triggered abilities the permanent
@@ -1067,12 +1069,43 @@ impl Game {
         }
     }
 
+    /// `player`'s turn begins: "during its controller's next turn" records on
+    /// permanents `player` controls now bind, through this turn's cleanup.
+    fn begin_controllers_next_turn(&mut self, player: PlayerId) {
+        if !self
+            .state
+            .effects
+            .iter()
+            .any(|effect| effect.duration == EffectDuration::ControllersNextTurn)
+        {
+            return;
+        }
+        let due: Vec<ObjectId> = self
+            .state
+            .effects
+            .iter()
+            .filter(|effect| effect.duration == EffectDuration::ControllersNextTurn)
+            .filter_map(|effect| match effect.affected {
+                Affected::Object(object) => Some(object),
+                _ => None,
+            })
+            .filter(|&object| {
+                self.state
+                    .permanent_of(object)
+                    .and_then(|id| self.state.permanents[id].as_ref())
+                    .is_some_and(|permanent| permanent.controller == player)
+            })
+            .collect();
+        self.state.effects.begin_controllers_next_turn(&due);
+    }
+
     /// `player`'s turn begins: their "until your next turn" records and
     /// delayed triggers end.
     pub(crate) fn end_until_your_next_turn_effects(&mut self, player: PlayerId) {
         self.end_effects(|effect| {
             effect.duration == EffectDuration::UntilYourNextTurn && effect.controller == player
         });
+        self.begin_controllers_next_turn(player);
         if self.state.effects.has_end_of_your_next_turn(player) {
             self.state.effects.begin_end_of_your_next_turn(player);
         }

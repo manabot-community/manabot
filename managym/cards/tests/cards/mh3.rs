@@ -5897,6 +5897,94 @@ fn chthonian_nightmare_zero_includes_printed_x_and_reserves_animated_source() {
     }
 }
 
+/// Bridgeworks Battle: +2/+2 then fight; with no opposing target it only pumps,
+/// and the back face enters tapped unless 3 life is paid.
+#[test]
+fn bridgeworks_battle_pumps_and_fights_an_opposing_creature() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Bridgeworks Battle", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs_card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Bridgeworks Battle");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (4, 4));
+    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2024-06-07: Bridgeworks Battle can be cast with only the creature you
+/// control as a target; it is pumped and nothing fights.
+#[test]
+fn bridgeworks_battle_casts_with_only_the_controlled_target() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Bridgeworks Battle", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let theirs_card = card_of(&s, theirs);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Bridgeworks Battle");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(mine).pt(), (4, 4));
+    assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Battlefield));
+}
+
+/// Rulings 2024-06-07: if the creature you control is an illegal target on
+/// resolution nothing is pumped and nothing fights; if only the other creature
+/// is illegal the pump still applies and no damage is dealt.
+#[test]
+fn bridgeworks_battle_with_an_illegal_target_pumps_or_fights_only_what_remains() {
+    use crate::support::{
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    for controlled_leaves in [true, false] {
+        let mut s = five_color_setup(&["Bridgeworks Battle", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (mine_card, theirs_card) = (card_of(&s, mine), card_of(&s, theirs));
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, "Bridgeworks Battle");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        let leaver = if controlled_leaves {
+            mine_card
+        } else {
+            theirs_card
+        };
+        move_card(&mut s, leaver, ZoneType::Graveyard);
+        settle(&mut s);
+        if controlled_leaves {
+            assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Battlefield));
+            assert_eq!(s.game().characteristics(theirs).pt(), (2, 2));
+        } else {
+            assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Battlefield));
+            assert_eq!(s.game().characteristics(mine).pt(), (4, 4));
+            let taken = s.game().state.permanents[mine].as_ref().unwrap().history;
+            assert!(!taken.taken_this_turn(), "no damage was dealt to it");
+        }
+    }
+}
+
 /// CR 614.12 (ruling 2024-06-07): the Vault checks the battlefield before a
 /// Swamp entering with it, so it enters tapped.
 #[test]

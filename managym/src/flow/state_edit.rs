@@ -816,6 +816,9 @@ impl Game {
         {
             entry.counters.change(CounterKind::Loyalty, loyalty);
         }
+        if let Some(defense) = face.defense.filter(|&n| n > 0 && face.types.is_battle()) {
+            entry.counters.change(CounterKind::Defense, defense);
+        }
         if face.is_saga() {
             entry.counters.change(CounterKind::Lore, 1);
         }
@@ -858,9 +861,17 @@ impl Game {
         self.state.delayed_triggers_mut().retain(|trigger| {
             !matches!(trigger.event, DelayedTriggerEvent::Leaves { watched, .. } if watched == object)
         });
-        self.state
-            .exile_links
-            .retain(|link| !link.held_by_source() || link.source != object);
+        // CR 114.4: an emblem naming the source keeps reading what it exiled.
+        if !self.state.exile_links.is_empty()
+            && !self
+                .state
+                .emblem_named_objects()
+                .any(|named| named == object)
+        {
+            self.state
+                .exile_links
+                .retain(|link| !link.held_by_source() || link.source != object);
+        }
         policy_history::expire_links(self, id, Some(alias));
 
         if physical_card {
