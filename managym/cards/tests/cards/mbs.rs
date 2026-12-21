@@ -860,7 +860,11 @@ mod go_for_the_throat {
         cast_card(&mut s, spell);
         assert!(s.choose_target(Target::Permanent(ogre)));
         pay_rest(&mut s);
-        until_end_of_turn(&mut s, ogre, Modification::AddTypes(vec![CardType::Artifact]));
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::AddTypes(vec![CardType::Artifact]),
+        );
         resolve_top(&mut s);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
         assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
