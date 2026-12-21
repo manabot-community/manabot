@@ -489,7 +489,7 @@
     "key": "iko.kogla_the_titan_ape",
     "scryfall_id": "3c35ca79-eb72-427a-a8ed-404b2214389a",
     "name": "Kogla, the Titan Ape",
-    "mana_cost": "{6}{G}",
+    "mana_cost": "{3}{G}{G}{G}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
     "subtypes": ["Ape"],

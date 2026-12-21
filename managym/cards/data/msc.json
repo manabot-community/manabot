@@ -149,7 +149,7 @@
     "mana_cost": "{2}{B}{B}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
-    "subtypes": ["Human", "Scientist", "Villain"],
+    "subtypes": ["Human", "Sorcerer", "Villain"],
     "power": 4,
     "toughness": 4,
     "keywords": ["lifelink"],
