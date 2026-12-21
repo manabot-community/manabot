@@ -6214,7 +6214,7 @@ impl Game {
                         (*amount > 0, self.redirect_destination(*to), identity.effect)
                     {
                         let moved = (*shield).min(*amount as u32);
-                        self.state.effects.deplete_redirection(timestamp, moved);
+                        self.state.deplete_redirection(timestamp, moved);
                         if moved as i32 == *amount {
                             *target = ProposedDamageTarget::Object(dest);
                         } else {
@@ -8293,6 +8293,56 @@ mod tests {
             Decision::OrderReplacement { candidates, .. } => candidates,
             other => panic!("unexpected damage question: {other:?}"),
         })
+    }
+
+    #[test]
+    fn spending_a_redirect_reuses_layers_and_keeps_remaining_choices() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let (mut game, mut batch) =
+            damage_order_fixture([(DamageTransform::Double, DamageRecipient::any())]);
+        let ProposedEvent::Damage {
+            source: Some(source),
+            ..
+        } = batch.events[0].event
+        else {
+            unreachable!()
+        };
+        for amount in [1, 2] {
+            game.apply_continuous(
+                Some(source),
+                PlayerId(0),
+                [Affected::Player(PlayerId(0))],
+                Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::any(),
+                    recipient: DamageRecipient::player(Actor::You),
+                    kind: DamageKind::Any,
+                    transform: DamageTransform::RedirectNext {
+                        amount,
+                        to: super::RedirectTarget::Exact(source),
+                    },
+                }),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let choices = damage_choices(&mut game, &mut batch);
+        let first = choices
+            .iter()
+            .find(|c| {
+                matches!(
+                    c.damage_transform(),
+                    Some(DamageTransform::RedirectNext { amount: 1, .. })
+                )
+            })
+            .unwrap();
+        let board = game.layer_board();
+        game.choose_replacement(&mut batch, first);
+        assert!(std::sync::Arc::ptr_eq(&board, &game.layer_board()));
+        let warm = damage_choices(&mut game, &mut batch);
+        assert_eq!(warm.len(), 2);
+        game.state.invalidate_all();
+        assert_eq!(board, game.layer_board());
+        assert_eq!(warm, damage_choices(&mut game, &mut batch));
     }
 
     #[test]

@@ -1456,6 +1456,30 @@ impl TrackedState {
         }
     }
 
+    /// Replacement choices read live shields, but the layer board also caches
+    /// their combined payment dependencies, including predicate reads.
+    pub(super) fn deplete_redirection(
+        &mut self,
+        timestamp: crate::state::game_object::Timestamp,
+        moved: u32,
+    ) {
+        let payment_profile = |state: &GameState| {
+            let mut profile = super::mana::BoardArithmeticProfile::default();
+            for effect in state.effects.as_slice() {
+                profile.add_effect(&effect.modification);
+            }
+            profile
+        };
+        let before = payment_profile(&self.state);
+        self.state.effects.deplete_redirection(timestamp, moved);
+        if payment_profile(&self.state) != before {
+            self.invalidate_all();
+        } else {
+            self.board_features.take();
+            self.note_write();
+        }
+    }
+
     fn note_source_write(&mut self, id: PermanentId) {
         self.note_turn_write(|reads| reads.tapped);
         if let Some(source) = self.state.permanents.get(id.0).and_then(Option::as_ref) {
