@@ -211,7 +211,12 @@
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "Discards", "who": "You", "per": "Object", "card": {"Matching": {}}},
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {"Matching": {}}
+          },
           "program": [{"effect": "Move", "what": "Triggering", "to": "Exile"}]
         }
       }
@@ -233,9 +238,7 @@
         ]
       }
     ],
-    "replacement_effects": [
-      {"replace": "Skip", "who": "You", "what": {"Step": "Draw"}}
-    ],
+    "replacement_effects": [{"replace": "Skip", "who": "You", "what": {"Step": "Draw"}}],
     "text_box": "Skip your draw step.\nWhenever you discard a card, exile that card from your graveyard.\nPay 1 life: Exile the top card of your library face down. Put that card into your hand at the beginning of your next end step."
   },
   {

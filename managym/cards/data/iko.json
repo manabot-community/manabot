@@ -700,6 +700,58 @@
     "text_box": "({T}: Add {R}, {W}, or {B}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)"
   },
   {
+    "key": "iko.shark_typhoon",
+    "scryfall_id": "1da4d4f3-b3cb-4b61-81b8-06ae441c41bf",
+    "name": "Shark Typhoon",
+    "mana_cost": "{5}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.shark_x_u_flying",
+              "count": 1,
+              "base_pt": [
+                {"value": "Property", "of": "Triggering", "property": "ManaValue"},
+                {"value": "Property", "of": "Triggering", "property": "ManaValue"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": "YouCycleThis",
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.shark_x_u_flying",
+              "count": 1,
+              "base_pt": ["X", "X"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{X}{1}{U}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature spell, create an X/X blue Shark creature token with flying, where X is that spell's mana value.\nCycling {X}{1}{U} ({X}{1}{U}, Discard this card: Draw a card.)\nWhen you cycle this card, create an X/X blue Shark creature token with flying."
+  },
+  {
     "key": "iko.umori_the_collector",
     "scryfall_id": "75ac31e0-ac70-4ee6-b2b1-cc445ffa1da9",
     "name": "Umori, the Collector",

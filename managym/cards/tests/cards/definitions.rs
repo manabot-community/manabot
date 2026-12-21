@@ -3265,6 +3265,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Esper Terra",
             "Foggy Swamp Visions",
             "Mardu Siegebreaker",
+            "Necropotence",
             "The Eternal Wanderer",
             "Will Riker, First in the Field",
         ],

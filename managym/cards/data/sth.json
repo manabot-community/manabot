@@ -33,8 +33,9 @@
       {
         "static": "SpellsHaveAlternative",
         "who": "AnyPlayer",
-        "predicate": {},
-        "cost": {"Pay": {"cost": {"cost": "DiscardMatching", "source_relation": "SharesColorWithSource"}}}
+        "cost": {
+          "Pay": {"cost": {"cost": "DiscardMatching", "source_relation": "SharesColorWithSource"}}
+        }
       }
     ],
     "text_box": "Rather than pay the mana cost for a spell, its controller may discard a card that shares a color with that spell."

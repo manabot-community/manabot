@@ -431,7 +431,9 @@
                 "min": 1,
                 "max": 1
               },
-              "effects": [{"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}]
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
             }
           ]
         }

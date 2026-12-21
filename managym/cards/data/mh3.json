@@ -1895,6 +1895,37 @@
     "text_box": "Haste\nLandfall — Whenever a land you control enters, this creature gains battle cry until end of turn. (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn. Each instance of battle cry triggers separately.)"
   },
   {
+    "key": "mh3.ripples_of_undeath",
+    "scryfall_id": "a201d1bc-e3fe-4f59-bd48-3683996ac308",
+    "name": "Ripples of Undeath",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "OptionalPayment",
+              "cost": {"All": [{"Mana": "{1}"}, {"Life": 3}]},
+              "if_paid": [
+                {
+                  "effect": "SelectCards",
+                  "from": "CardsThisWay",
+                  "min": 1,
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your first main phase, mill three cards. Then you may pay {1} and 3 life. If you do, put a card from among those cards into your hand."
+  },
+  {
     "key": "mh3.sheltering_landscape",
     "scryfall_id": "0fe070f4-8877-4280-b8fd-869f3ac34ab6",
     "name": "Sheltering Landscape",
