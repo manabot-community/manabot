@@ -721,6 +721,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
             f"{'time' if effect.amount == 1 else 'times'} each turn"
         ),
         "SetLoyalty": f"has starting loyalty {effect.amount}",
+        "ExtraBoastActivation": "may activate each boast ability one more time during their turn",
         "SeesOpponentsHands": "sees their opponents' hands",
         "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
         "SearchedCardsExiled": "exiles each card they find while searching their library",
@@ -1797,6 +1798,7 @@ class _Renderer:
             "UntilEndOfYourNextTurn": "until the end of its controller's next turn: ",
             "UntilSourceCastFromExile": "until its source card is cast from exile: ",
             "ControllersNextUntapStep": "through its controller's next untap step: ",
+            "ControllersNextTurn": "during its controller's next turn: ",
             "YourNextUntapStep": "through its record controller's next untap step: ",
             "WhileSourceTapped": "while its source remains tapped: ",
             "WhileSourceOnBattlefield": "while its source remains on the battlefield: ",

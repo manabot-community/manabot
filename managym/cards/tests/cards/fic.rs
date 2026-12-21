@@ -693,6 +693,74 @@ mod summon_ixion {
     }
 }
 
+/// Creature tokens you control get +1/+1 (Gentleman's Rise's Zombie included),
+/// and a dying Hildibrand is castable from the graveyard only as the Adventure.
+#[test]
+fn hildibrand_manderville_pumps_tokens_and_returns_as_an_adventure() {
+    use crate::support::{
+        game::move_card,
+        inspect::zone_of,
+        play::{cast_profile, cast_profiles, settle, stack_departures},
+    };
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Hildibrand Manderville"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let hildibrand = s.force_permanent_on_battlefield(0, "Hildibrand Manderville");
+    assert_eq!(s.game().characteristics(hildibrand).pt(), (2, 2));
+    let rise = force_new_card_in_hand(&mut s, 0, "Hildibrand Manderville");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast_profile(&mut s, rise, SpellProfile::Adventure);
+    settle(&mut s);
+    let zombie = crate::support::inspect::permanent_named(&s, "Zombie Token");
+    assert_eq!(s.game().characteristics(zombie).pt(), (3, 3));
+
+    let hildibrand_card = crate::support::inspect::card_of(&s, hildibrand);
+    let card = move_card(&mut s, hildibrand_card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+}
+
+/// Ruling 2025-06-06: casting Hildibrand from the graveyard by permission still
+/// follows normal timing and cost rules. Gentleman's Rise is an instant, so it
+/// is offered on the opponent's turn, but never without {2}{B} and never as the
+/// creature half.
+#[test]
+fn hildibrand_manderville_graveyard_cast_follows_adventure_timing_and_cost() {
+    use crate::support::{
+        game::move_card,
+        inspect::zone_of,
+        play::{cast_profiles, settle, stack_departures},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::SpellProfile, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Hildibrand Manderville"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let hildibrand = s.force_permanent_on_battlefield(0, "Hildibrand Manderville");
+    let hildibrand_card = crate::support::inspect::card_of(&s, hildibrand);
+    let card = move_card(&mut s, hildibrand_card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    assert_eq!(
+        s.action_space().player,
+        Some(managym::state::game_object::PlayerId(0))
+    );
+    s.set_player_mana_pool(0, "2");
+    assert!(cast_profiles(&mut s, card).is_empty(), "the cost is unpaid");
+    s.set_player_mana_pool(0, "2B");
+    assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+}
+
 mod yuffie {
     use crate::support::{
         game::five_color_setup,

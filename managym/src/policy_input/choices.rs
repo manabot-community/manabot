@@ -2822,6 +2822,17 @@ impl<'game> Projection<'game> {
                             Some(view.card(*object)?),
                         ))
                     }
+                    Action::UnlockDoor { object, door, .. } => {
+                        let cost = game
+                            .locked_door_cost(*object, *door)
+                            .ok_or_else(|| unsupported(a))?;
+                        let mut program = vec![super::designation_term(door.designation()).word()];
+                        program.extend(pips(cost)?);
+                        Ok((
+                            literal(Some(TextTerm::UnlockDoor.word()), program),
+                            Some(view.card(*object)?),
+                        ))
+                    }
                     Action::Plot { player, object } => {
                         let cost = game.plot_cost(*player, *object).ok_or_else(|| unsupported(a))?;
                         Ok((literal(Some(TextTerm::Plot.word()), pips(&cost)?), Some(view.card(*object)?)))

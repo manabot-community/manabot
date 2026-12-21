@@ -729,17 +729,58 @@ pub enum Designation {
     Prepared,
     Monstrous,
     RingBearer,
+    /// CR 709.5: a Room's left door is unlocked.
+    LeftDoorUnlocked,
+    /// CR 709.5: a Room's right door is unlocked.
+    RightDoorUnlocked,
     Solved,
+}
+
+/// A Room's door (CR 709.5): the left or right half of the combined card.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum RoomDoor {
+    #[serde(rename = "left_door_unlocked")]
+    #[author(rename = "left_door_unlocked")]
+    Left,
+    #[serde(rename = "right_door_unlocked")]
+    #[author(rename = "right_door_unlocked")]
+    Right,
+}
+
+impl RoomDoor {
+    /// CR 709.5: the designation recording this door as unlocked.
+    pub fn designation(self) -> Designation {
+        match self {
+            RoomDoor::Left => Designation::LeftDoorUnlocked,
+            RoomDoor::Right => Designation::RightDoorUnlocked,
+        }
+    }
 }
 
 impl Designation {
     /// Every designation, in the order projections list them.
-    pub const ALL: [Designation; 6] = [
+    pub const ALL: [Designation; 8] = [
         Designation::Harnessed,
         Designation::Suspected,
         Designation::Prepared,
         Designation::Monstrous,
         Designation::RingBearer,
+        Designation::LeftDoorUnlocked,
+        Designation::RightDoorUnlocked,
         Designation::Solved,
     ];
 
@@ -750,6 +791,8 @@ impl Designation {
             Designation::Prepared => "prepared",
             Designation::Monstrous => "monstrous",
             Designation::RingBearer => "ring_bearer",
+            Designation::LeftDoorUnlocked => "left_door_unlocked",
+            Designation::RightDoorUnlocked => "right_door_unlocked",
             Designation::Solved => "solved",
         }
     }
@@ -763,7 +806,10 @@ impl PermanentDesignations {
     /// Earlier designations were absent from departure digests. Keep their
     /// representation stable for appearances without the new designation.
     pub(crate) fn omit_from_departure(&self) -> bool {
-        !self.has(Designation::RingBearer) && !self.has(Designation::Solved)
+        !self.has(Designation::RingBearer)
+            && !self.has(Designation::LeftDoorUnlocked)
+            && !self.has(Designation::RightDoorUnlocked)
+            && !self.has(Designation::Solved)
     }
 
     pub fn has(self, designation: Designation) -> bool {
@@ -1211,6 +1257,8 @@ pub struct ActivationLimits {
     pub reuse_exhaust: bool,
     /// Extra power-up activations per object (CR 702.193).
     pub extra_power_up: u8,
+    /// Boast abilities may be activated twice each turn (CR 702.142a).
+    pub extra_boast: bool,
     /// Power-up abilities can't be activated at all.
     pub power_up_barred: bool,
     /// Further loyalty activations this permanent may make this turn

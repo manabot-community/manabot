@@ -1306,7 +1306,7 @@ impl ReadSet {
                 self.state.combat = true;
                 self.predicate(predicate);
             }
-            Condition::AttackedThisCombat(predicate) => {
+            Condition::AttackedThisCombat { predicate, .. } => {
                 self.state.combat = true;
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
@@ -4318,13 +4318,18 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     .into_iter()
                     .any(|seat| self.input.zone_size(ZoneType::Graveyard, seat) >= *count)
             }
-            Condition::AttackedThisCombat(predicate) => {
+            Condition::AttackedThisCombat { count, predicate } => {
                 let game = self.input.game();
                 game.state.turn.active_player == self.controller_of(source)
                     && game.state.combat.as_ref().is_some_and(|combat| {
-                        combat.attacked.iter().any(|&object| {
-                            self.matches_history_object(object, predicate, Some(source))
-                        })
+                        combat
+                            .attacked
+                            .iter()
+                            .filter(|&&object| {
+                                self.matches_history_object(object, predicate, Some(source))
+                            })
+                            .count()
+                            >= *count
                     })
             }
             Condition::AttackingYou(predicate) => {

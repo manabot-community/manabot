@@ -1233,6 +1233,42 @@ fn archon_of_emeria_taps_a_conditional_land_even_when_its_condition_is_met() {
     assert!(tapped(&s, land));
 }
 
+/// CR 712.12: Brightclimb Pathway offers both land faces from hand; the back
+/// enters as Grimclimb Pathway and taps for {B}.
+#[test]
+fn brightclimb_pathway_offers_both_faces_and_the_back_taps_for_black() {
+    use crate::support::{game::move_to_hand, inspect::permanent_of, play::choose};
+    use managym::agent::action::Action;
+    use managym::state::card::SpellProfile;
+
+    for (profile, name) in [
+        (SpellProfile::Front, "Brightclimb Pathway"),
+        (SpellProfile::BackFace, "Grimclimb Pathway"),
+    ] {
+        let mut s = five_color_setup(&["Brightclimb Pathway"]);
+        let card = move_to_hand(&mut s, "Brightclimb Pathway");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let faces: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::PlayLand {
+                    object, profile, ..
+                } if *object == card => Some(*profile),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(faces, vec![SpellProfile::Front, SpellProfile::BackFace]);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: p, .. } if *object == card && *p == profile),
+        );
+        let land = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(land).name, name);
+    }
+}
+
 /// Maul of the Skyclaves: attaches itself on entry for free; +2/+2 flying and
 /// first strike.
 #[test]

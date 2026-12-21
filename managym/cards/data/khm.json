@@ -25,6 +25,55 @@
     "text_box": "{T}: Target creature gains haste until end of turn. (It can attack and {T} this turn.)"
   },
   {
+    "key": "khm.birgi_god_of_storytelling",
+    "scryfall_id": "44657ab1-0a6a-4a5f-9688-86f239083821",
+    "name": "Birgi, God of Storytelling",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["God"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {
+              "effect": "AddMana",
+              "mana": {"mana": "", "classes": [[{"expiry": "EndOfTurn"}, "{R}"]]}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "ExtraBoastActivation"}],
+    "text_box": "Whenever you cast a spell, add {R}. Until end of turn, you don't lose this mana as steps and phases end.\nCreatures you control can boast twice during each of your turns rather than once.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Harnfel, Horn of Bounty",
+      "mana_cost": "{4}{R}",
+      "supertypes": ["Legendary"],
+      "types": ["Artifact"],
+      "activated_abilities": [
+        {
+          "costs": ["Discard"],
+          "mana_cost": "{0}",
+          "effects": [
+            {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      ],
+      "text_box": "Discard a card: Exile the top two cards of your library. You may play those cards this turn."
+    }
+  },
+  {
     "key": "khm.clarion_spirit",
     "scryfall_id": "86a4c348-1012-4339-960a-c7bc7fd84fbb",
     "name": "Clarion Spirit",
@@ -715,6 +764,134 @@
       }
     ],
     "text_box": "Boast — {1}{W}: Create a 1/1 white Human Warrior creature token. (Activate only if this creature attacked this turn and only once each turn.)"
+  },
+  {
+    "key": "khm.valki_god_of_lies",
+    "scryfall_id": "ea7e4c65-b4c4-4795-9475-3cba71c50ea5",
+    "name": "Valki, God of Lies",
+    "mana_cost": "{1}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["God"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Reveal",
+              "what": {"select": "ZoneOf", "player": "EachOpponent", "zone": "Hand"}
+            },
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Matching",
+                "of": {"select": "ZoneOf", "player": "EachOpponent", "zone": "Hand"},
+                "predicate": {"card_type": "Creature"}
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": "Selected",
+                  "to": "Exile",
+                  "linked": "UntilSourceLeaves"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{X}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": "ExiledWithSource",
+            "predicate": {"card_type": "Creature"},
+            "exact_mana_value": "X",
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "BecomeCopy", "what": "This", "of": "Selected"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When Valki enters, each opponent reveals their hand. For each opponent, exile a creature card they revealed this way until Valki leaves the battlefield.\n{X}: Choose a creature card exiled with Valki with mana value X. Valki becomes a copy of that card.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Tibalt, Cosmic Impostor",
+      "mana_cost": "{5}{B}{R}",
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Tibalt"],
+      "loyalty": 5,
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": 2}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachPlayer",
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {"LibraryTop": 1},
+                  "to": "Exile",
+                  "linked": "WithSource"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -3}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Creature"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -8}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachPlayer",
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {"Zone": "Graveyard"},
+                  "to": "Exile",
+                  "linked": "WithSource"
+                }
+              ]
+            },
+            {"effect": "AddMana", "mana": "{R}{R}{R}"}
+          ]
+        }
+      ],
+      "replacement_effects": [
+        {"replace": "AsEntersCreateEmblem", "emblem": "emblem.tibalt_cosmic_impostor"}
+      ],
+      "text_box": "As Tibalt enters, you get an emblem with \"You may play cards exiled with Tibalt, Cosmic Impostor, and you may spend mana as though it were mana of any color to cast those spells.\"\n+2: Exile the top card of each player's library.\n−3: Exile target artifact or creature.\n−8: Exile all graveyards. Add {R}{R}{R}."
+    }
   },
   {
     "key": "khm.varragoth_bloodsky_sire",

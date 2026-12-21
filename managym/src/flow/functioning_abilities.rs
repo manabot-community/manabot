@@ -248,6 +248,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Transforms { .. }
         | TriggerCondition::TurnedFaceUp { .. }
+        | TriggerCondition::UnlocksDoor { .. }
         | TriggerCondition::BecomesAttached { .. }
         | TriggerCondition::ControlChanged { .. }
         | TriggerCondition::Dies { .. }
@@ -313,6 +314,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::AsEntersMove { .. }
         | ReplacementEffect::AsEntersPutCounter { .. }
+        | ReplacementEffect::AsEntersCreateEmblem { .. }
         | ReplacementEffect::EnterOrZone { .. }
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,

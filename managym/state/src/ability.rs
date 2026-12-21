@@ -365,6 +365,27 @@ impl Ability {
         }
     }
 
+    /// A Siege's defeat trigger (CR 310.11, 704.5v): "When the last defense
+    /// counter is removed from this permanent, exile it, then you may cast it
+    /// transformed without paying its mana cost."
+    pub fn siege_defeat() -> Self {
+        Self::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::LastCounterRemoved {
+                subject: TriggerSubject::This,
+                kind: CounterKind::Defense,
+            },
+            program: vec![
+                Effect::move_to(ObjectSelector::This, ZoneType::Exile),
+                Effect::MayCast(Box::new(CastWindow {
+                    transformed: true,
+                    ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved)).free()
+                })),
+            ]
+            .into(),
+        }
+    }
+
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
             program,
@@ -809,9 +830,12 @@ pub enum TriggerCondition {
     },
     /// The inner cast or entry trigger only for an object that came from
     /// `zone` ("whenever you cast a spell from exile", "whenever a permanent
-    /// you control enters from exile").
+    /// you control enters from exile"). `owner` limits the origin to that
+    /// player's zone ("enters from your graveyard", CR 404.1, 108.3).
     FromZone {
         zone: ZoneType,
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        owner: Actor,
         condition: Box<TriggerCondition>,
     },
     /// The inner cast trigger only for a prepared spell: one cast from a
@@ -1163,6 +1187,8 @@ pub enum TriggerCondition {
     },
     /// Match the face now showing (CR 708.8, 603.2).
     TurnedFaceUp { subject: TriggerSubject },
+    /// CR 709.5, 116.2k: "When you unlock this door" — the source's own door.
+    UnlocksDoor { door: crate::permanent::RoomDoor },
     /// CR 701.3a, 603.2: the subject Aura, Equipment or Fortification became
     /// attached to a permanent; `Triggering` is the host it attached to.
     BecomesAttached { subject: TriggerSubject },
@@ -1247,10 +1273,17 @@ pub enum Condition {
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
-    /// "if a [quality] attacked this combat": only objects declared as
-    /// attackers in the current combat phase count, even once removed from
-    /// combat (CR 508.4). Reads last known information once they leave.
-    AttackedThisCombat(CardPredicate),
+    /// "if [N or more] [quality] attacked this combat": counts objects
+    /// declared as attackers in this combat (CR 508.1a), including ones
+    /// since removed from it; creatures put onto the battlefield attacking
+    /// never count (CR 508.4). Reads last known information once they leave.
+    /// `count` defaults to 1 ("a [quality] attacked").
+    AttackedThisCombat {
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_attacker")]
+        count: usize,
+        predicate: CardPredicate,
+    },
     /// "if a [quality] is attacking you": a matching creature's combat
     /// defender is the controller. Attacking your planeswalker or battle is
     /// not attacking you (CR 506.3, 508.1b).
@@ -2033,7 +2066,7 @@ impl Condition {
             | Self::HasCitysBlessing
             | Self::Monarch { .. }
             | Self::HasMaxSpeed
-            | Self::AttackedThisCombat(_)
+            | Self::AttackedThisCombat { .. }
             | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
@@ -2129,7 +2162,7 @@ impl Condition {
             | Self::CastThisTurn {
                 spell: predicate, ..
             }
-            | Self::AttackedThisCombat(predicate)
+            | Self::AttackedThisCombat { predicate, .. }
             | Self::AttackingYou(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
@@ -4903,6 +4936,10 @@ pub struct CastWindow {
     /// creature spell this way", CR 702.62a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keyword: Option<crate::permission::PlayKeyword>,
+    /// "Cast it transformed" (CR 712.8b, 310.11): each card is cast as its
+    /// back face, which a transforming card's own front never offers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub transformed: bool,
 }
 
 impl CastWindow {
@@ -4920,6 +4957,7 @@ impl CastWindow {
             play_lands: false,
             max_casts: None,
             keyword: None,
+            transformed: false,
         }
     }
 
@@ -8628,7 +8666,8 @@ impl Effect {
                 ..
             } => match defender.as_ref() {
                 crate::effect::RequiredDefender::Player(who) => f(who),
-                crate::effect::RequiredDefender::Exact(_) => None,
+                crate::effect::RequiredDefender::Object(_)
+                | crate::effect::RequiredDefender::Exact(_) => None,
             },
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
@@ -10465,6 +10504,7 @@ impl TriggerCondition {
             | Self::EntersTheBattlefield { .. }
             | Self::Transforms { .. }
             | Self::TurnedFaceUp { .. }
+            | Self::UnlocksDoor { .. }
             | Self::BecomesAttached { .. }
             | Self::ControlChanged { .. }
             | Self::Dies { .. }
@@ -11190,6 +11230,10 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
+}
+
+fn is_one_attacker(count: &usize) -> bool {
+    *count == 1
 }
 
 fn is_one_trigger(max: &u8) -> bool {

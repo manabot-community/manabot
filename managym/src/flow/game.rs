@@ -1850,13 +1850,17 @@ impl TrackedState {
                 keep
             });
             let links_before = self.state.exile_links.len();
-            let zones = &self.state.zones;
-            self.state.exile_links.retain(|link| {
-                zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
-                    && (!link.held_by_source()
-                        || zones.zone_of(link.source) == Some(ZoneType::Battlefield)
-                        || still_watched(link.source))
-            });
+            if links_before != 0 {
+                let named: Vec<ObjectId> = self.emblem_named_objects().collect();
+                let zones = &self.state.zones;
+                self.state.exile_links.retain(|link| {
+                    zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
+                        && (!link.held_by_source()
+                            || zones.zone_of(link.source) == Some(ZoneType::Battlefield)
+                            || named.contains(&link.source)
+                            || still_watched(link.source))
+                });
+            }
             if released || self.state.exile_links.len() != links_before {
                 self.note_turn_or_stack_write();
             }
@@ -2204,6 +2208,20 @@ impl TrackedState {
 
     /// Trigger matching and resolution read hits directly. Neither the layer
     /// board nor the index of potential trigger sources depends on them.
+    /// `recipient` was dealt positive damage by a source `controller` controlled.
+    pub(crate) fn record_damage_controller(&mut self, controller: PlayerId, recipient: ObjectId) {
+        self.note_turn_or_stack_write();
+        let entry = (controller, recipient);
+        let list = self
+            .state
+            .turn
+            .damage_controllers
+            .get_or_insert_with(Default::default);
+        if !list.contains(&entry) {
+            list.push(entry);
+        }
+    }
+
     pub(crate) fn damage_history_mut(&mut self) -> &mut DamageHistory {
         self.note_turn_or_stack_write();
         &mut self.state.turn.damage_pairs
@@ -2216,6 +2234,24 @@ impl TrackedState {
     ) -> &mut crate::flow::cast_permission::CastPermissions {
         self.note_turn_or_stack_write();
         &mut self.state.cast_permissions
+    }
+
+    /// The objects a command-zone object (an emblem) was created naming
+    /// (CR 114.4), across every seat's command zone.
+    pub(crate) fn emblem_named_objects(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        use crate::state::permanent::ValueChoice;
+        (0..self.players.len())
+            .flat_map(|seat| {
+                self.zones
+                    .zone_objects(ZoneType::Command, PlayerId(seat))
+                    .iter()
+            })
+            .filter_map(|&emblem| match self[emblem].chosen_value() {
+                Some(ValueChoice::Objects(named)) => Some(named.as_slice()),
+                _ => None,
+            })
+            .flatten()
+            .copied()
     }
 
     /// Link `exiled_object` to `source` (CR 607.2a), stamped with this turn.
@@ -2902,6 +2938,7 @@ pub struct Game {
     /// skips scanning each hand card's statics for them. Always set for a
     /// closed decklist, whose hidden cards a sampled world may replace.
     pub(crate) pool_morph_or_suspend: bool,
+    pub(crate) pool_has_rooms: bool,
     /// Private counters allocated only when enabled. Search clones omit them;
     /// rollback snapshots preserve them. Never hashed or exposed to policies.
     pub(crate) statistics: Option<Box<crate::flow::statistics::Statistics>>,
@@ -3041,6 +3078,7 @@ impl Game {
             },
             pool_history_reads: self.pool_history_reads,
             pool_morph_or_suspend: self.pool_morph_or_suspend,
+            pool_has_rooms: self.pool_has_rooms,
             derived: RefCell::new(self.derived.borrow().clone()),
             payment_cache: self.payment_cache.clone(),
             staged_announced: Default::default(),

@@ -243,14 +243,46 @@ impl Game {
         player: PlayerId,
     ) -> impl Iterator<Item = AttackTarget> + '_ {
         let opponent = self.next_player(player);
-        std::iter::once(AttackTarget::Player(opponent)).chain(
-            self.layer_views(self.iter_battlefield_permanents(opponent))
-                .filter_map(|(id, view)| {
-                    view.types.is_planeswalker().then(|| {
-                        AttackTarget::Permanent(self.permanent_object(id).expect("battlefield"))
-                    })
-                }),
-        )
+        let board = self.layer_board();
+        let battles = board
+            .has_battles
+            .then(|| self.iter_battlefield_permanents(player));
+        let targets = self
+            .iter_battlefield_permanents(opponent)
+            .chain(battles.into_iter().flatten());
+        std::iter::once(AttackTarget::Player(opponent)).chain(targets.filter_map(move |id| {
+            let types = &board.view(id).types;
+            let permanent = self.live_permanent(id);
+            let attackable = if types.is_battle() {
+                permanent.controller == player
+            } else {
+                types.is_planeswalker() && permanent.controller == opponent
+            };
+            attackable.then_some(AttackTarget::Permanent(permanent.object))
+        }))
+    }
+
+    /// The player protecting this battle (CR 310.8). Gaining control of a
+    /// battle you protect makes you its controller and protector at once, so
+    /// the state-based action picks a new one (CR 704.5w); a two-seat game
+    /// leaves only the controller's opponent.
+    pub(crate) fn protector(&self, id: PermanentId) -> Option<PlayerId> {
+        let permanent = self.state.permanents.get(id.0)?.as_ref()?;
+        self.characteristics(id)
+            .types
+            .is_battle()
+            .then(|| self.next_player(permanent.controller))
+    }
+
+    /// The defending player of a permanent being attacked (CR 506.3d): a
+    /// planeswalker's controller, a battle's protector.
+    fn permanent_defending_player(&self, id: PermanentId) -> Option<PlayerId> {
+        self.protector(id).or_else(|| {
+            self.characteristics(id)
+                .types
+                .is_planeswalker()
+                .then(|| self.state.permanents[id].as_ref().unwrap().controller)
+        })
     }
 
     pub(crate) fn declaration_targets(
@@ -764,9 +796,10 @@ impl Game {
         }
         match defender {
             AttackTarget::Player(player) => Some(player),
-            AttackTarget::Permanent(object) if self.is_valid_permanent_defender(object) => {
-                self.source_controller(object)
-            }
+            AttackTarget::Permanent(object) if self.is_valid_permanent_defender(object) => self
+                .state
+                .permanent_of(object)
+                .and_then(|id| self.permanent_defending_player(id)),
             AttackTarget::Permanent(_) => None,
         }
     }
@@ -954,9 +987,7 @@ impl Game {
     fn is_valid_permanent_defender(&self, object: crate::state::game_object::ObjectId) -> bool {
         self.state.permanent_of(object).is_some_and(|id| {
             self.still_in_combat(id)
-                && self.characteristics(id).types.is_planeswalker()
-                && self.state.permanents[id].as_ref().unwrap().controller
-                    == self.non_active_player()
+                && self.permanent_defending_player(id) == Some(self.non_active_player())
         })
     }
 
@@ -1167,7 +1198,9 @@ impl Game {
         let view = self.characteristics(permanent_id);
         let defender_applies = view.keywords.has(Keyword::Defender)
             && !self.attacks_despite_defender(permanent_id, &view, permanent.controller);
+        // CR 310.10: a battle that is also a creature can't attack.
         view.is_creature()
+            && !view.types.is_battle()
             && self.permanent_can_tap(permanent_id)
             && !defender_applies
             && !self.has_restriction(permanent_id, Restriction::CantAttackOrBlock)
@@ -1203,6 +1236,8 @@ impl Game {
         let view = board.view(id);
         !permanent.tapped
             && view.is_creature()
+            // CR 310.10: a battle that is also a creature can't block.
+            && !view.types.is_battle()
             && !self.has_restriction_on(board, id, Restriction::CantAttackOrBlock)
             && !self.has_restriction_on(board, id, Restriction::CantBlock)
             // CR 702.147a.

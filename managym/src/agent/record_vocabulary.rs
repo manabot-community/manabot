@@ -533,6 +533,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     witnesses!(out, EffectDuration;
         EndOfTurn, Indefinite, WhileYouControlSource, UntilYourNextTurn, UntilEndOfYourNextTurn,
         UntilSourceCastFromExile, ControllersNextUntapStep, YourNextUntapStep,
+        ControllersNextTurn,
         WhileSourceOnBattlefield, WhileSourceTapped, WhileAffectedHasCounter(counter),
         EndOfCombat, WhileYouControlAffected, WhileAttached,
     );
@@ -970,7 +971,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
             LifeTotalCantChange, PayLifeToAddMana,
             CantActivatePowerUp, CantGainLife, CantDraw, CastOnlyFromHand, CastOnlyAsSorcery, CantCastOrActivateNonmana, CantCastOrActivate, HandRevealed,
-            FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation,
+            FirstCoinFlipWins, ReuseExhaustOnceEachTurn, ExtraPowerUpActivation, ExtraBoastActivation,
             SeesOpponentsHands, ControlledWhileSearchingLibrary, SearchedCardsExiled, PayLifeForMana,
             CantLoseAndOpponentsCantWin, DamageLifeFloor,
             LoseLandTypes, Hexproof, Control,
@@ -993,8 +994,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         EnterOrZone { cost: PaymentCost::Life(1), otherwise: ZoneType::Graveyard },
         AsEntersPutCounter { on: ObjectClause::default(), kind: CounterKind::Phylactery },
+        AsEntersCreateEmblem { emblem: "emblem.tibalt_cosmic_impostor".into() },
         ExileIfWouldDie {
             whose,
+            damaged_by: Actor::You,
             predicate: creature(),
             then: vec![Effect::gain_life(1)],
             linked: true,
@@ -1256,6 +1259,12 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         out,
         &TriggerCondition::TurnedFaceUp {
             subject: TriggerSubject::This,
+        },
+    );
+    register_rules(
+        out,
+        &TriggerCondition::UnlocksDoor {
+            door: crate::state::permanent::RoomDoor::Left,
         },
     );
     register_rules(

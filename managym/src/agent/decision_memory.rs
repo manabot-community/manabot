@@ -850,7 +850,7 @@ pub(crate) fn capture(
                 .push(reference(game, *object, viewer, true));
             true
         }
-        Action::TurnFaceUp { object, .. } => {
+        Action::TurnFaceUp { object, .. } | Action::UnlockDoor { object, .. } => {
             choice
                 .references
                 .push(reference(game, *object, viewer, false));
@@ -875,6 +875,7 @@ pub(crate) fn capture(
         choice.kind = Some(match action {
             Action::PassPriority { .. } => "PassPriority".into(),
             Action::TurnFaceUp { .. } => "TurnFaceUp".into(),
+            Action::UnlockDoor { .. } => "UnlockDoor".into(),
             Action::TakeCompanion { .. } => "TakeCompanion".into(),
             Action::Foretell { .. } => "Foretell".into(),
             _ => format!("{:?}", action.action_type()),

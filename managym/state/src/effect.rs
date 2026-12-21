@@ -79,6 +79,9 @@ pub enum EnchantCreature {
 )]
 pub enum RequiredDefender {
     Player(crate::ability::PlayerSelector),
+    /// "attacks [that planeswalker or battle] if able" (CR 508.1d): the
+    /// object the selector picks as the effect resolves.
+    Object(crate::ability::ObjectSelector),
     #[author(runtime)]
     Exact(crate::game_object::AttackTarget),
 }
@@ -339,6 +342,9 @@ pub enum Modification<N = i32> {
     /// The affected planeswalker's controller may activate its loyalty
     /// abilities this many more times this turn (CR 606.3).
     ExtraLoyaltyActivations(u8),
+    /// During their turn, the affected player may activate each boast ability
+    /// one more time (CR 702.142a). Sources do not stack.
+    ExtraBoastActivation,
     /// The affected player sees their opponents' hands (CR 402.3).
     SeesOpponentsHands,
     /// The source's controller makes the choices for the affected player
@@ -387,7 +393,7 @@ impl<N> Modification<N> {
         };
         match defender.as_ref() {
             RequiredDefender::Exact(target) => Some(*target),
-            RequiredDefender::Player(_) => None,
+            RequiredDefender::Player(_) | RequiredDefender::Object(_) => None,
         }
     }
 
@@ -479,6 +485,7 @@ impl<N> Modification<N> {
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
             | Self::ExtraLoyaltyActivations(_)
+            | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
@@ -585,6 +592,7 @@ impl<N> Modification<N> {
             | Self::ReuseExhaustOnceEachTurn
             | Self::ExtraPowerUpActivation
             | Self::ExtraLoyaltyActivations(_)
+            | Self::ExtraBoastActivation
             | Self::SeesOpponentsHands
             | Self::ControlledWhileSearchingLibrary
             | Self::SearchedCardsExiled
@@ -745,6 +753,7 @@ impl<N> Modification<N> {
             Self::ReuseExhaustOnceEachTurn => Modification::ReuseExhaustOnceEachTurn,
             Self::ExtraPowerUpActivation => Modification::ExtraPowerUpActivation,
             Self::ExtraLoyaltyActivations(n) => Modification::ExtraLoyaltyActivations(*n),
+            Self::ExtraBoastActivation => Modification::ExtraBoastActivation,
             Self::SeesOpponentsHands => Modification::SeesOpponentsHands,
             Self::ControlledWhileSearchingLibrary => Modification::ControlledWhileSearchingLibrary,
             Self::SearchedCardsExiled => Modification::SearchedCardsExiled,
@@ -1238,6 +1247,10 @@ pub enum EffectDuration {
     /// after the untap step of the affected permanent's controller at that
     /// time, whether or not it would have untapped.
     ControllersNextUntapStep,
+    /// "During its controller's next turn" (CR 611.2a): waits until a turn
+    /// of the affected permanent's controller at that time begins, then
+    /// lasts through that turn (as `EndOfTurn`). Until then it binds nothing.
+    ControllersNextTurn,
     /// "Won't untap during your next untap step" (exert, CR 701.43a): binds
     /// only on the record controller's untap step and ends after it, whoever
     /// controls the affected permanent by then.
@@ -1282,6 +1295,7 @@ impl EffectDuration {
             | Self::UntilYourNextTurn
             | Self::UntilEndOfYourNextTurn
             | Self::ControllersNextUntapStep
+            | Self::ControllersNextTurn
             | Self::YourNextUntapStep
             | Self::WhileAffectedHasCounter(_) => false,
         }
@@ -1674,6 +1688,18 @@ impl EffectRecords {
         for effect in &mut self.write().records {
             if effect.duration == EffectDuration::UntilEndOfYourNextTurn
                 && effect.controller == player
+            {
+                effect.duration = EffectDuration::EndOfTurn;
+            }
+        }
+    }
+
+    /// A turn begins for the controller of each `due` object: their
+    /// "during its controller's next turn" records now last through it.
+    pub fn begin_controllers_next_turn(&mut self, due: &[ObjectId]) {
+        for effect in &mut self.write().records {
+            if effect.duration == EffectDuration::ControllersNextTurn
+                && matches!(effect.affected, Affected::Object(object) if due.contains(&object))
             {
                 effect.duration = EffectDuration::EndOfTurn;
             }

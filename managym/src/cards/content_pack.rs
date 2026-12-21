@@ -617,10 +617,8 @@ impl ContentPack {
             if object.is_transformed() {
                 return Some((object.definition_id, object.copiable_face()));
             }
-            return object
-                .casts_back_face()
-                .then(|| self.back_face_row(object.definition_id))
-                .flatten()
+            return self
+                .back_face_row(object.definition_id)
                 .map(|(id, row)| (id, &row.printed));
         }
         object

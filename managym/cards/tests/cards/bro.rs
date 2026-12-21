@@ -1562,6 +1562,88 @@ fn the_mightstone_and_weakstone_mana_can_pay_an_activated_ability() {
     assert!(can_activate(&s, clamp));
 }
 
+/// Steel Seraph's combat trigger lets its controller choose which of flying,
+/// vigilance, or lifelink the target gains; the prototype is a 3/3 flier.
+#[test]
+fn steel_seraph_prototype_grants_chosen_keyword_at_combat() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::keywords,
+        play::{cast_profiles, choose_mode, command, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{
+            card::{Keyword, SpellProfile},
+            game_object::Target,
+            player::ManaPayment,
+        },
+    };
+
+    let mut s = five_color_setup(&["Steel Seraph"]);
+    let card = move_to_hand(&mut s, "Steel Seraph");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    assert_eq!(
+        cast_profiles(&mut s, card),
+        [SpellProfile::Front, SpellProfile::Prototype]
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let (_, _) = command(&mut s, |action| {
+        matches!(
+            action,
+            managym::agent::action::Action::CastSpell { object, profile, .. }
+                if *object == card && *profile == SpellProfile::Prototype
+        )
+    });
+    settle(&mut s);
+    let seraph = s.battlefield_permanents_named(0, "Steel Seraph")[0];
+    assert_eq!(s.game().characteristics(seraph).pt(), (3, 3));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(seraph)));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert!(keywords(&s, seraph).has(Keyword::Lifelink));
+    assert!(!keywords(&s, seraph).has(Keyword::Vigilance));
+}
+
+/// Phyrexian Dragon Engine: its trigger fires only when it enters from its
+/// controller's graveyard, so unearth lets it empty the hand for three cards
+/// while entering from the hand does nothing.
+#[test]
+fn phyrexian_dragon_engine_draws_three_only_when_entering_from_your_graveyard() {
+    use crate::support::{
+        game::{move_to_hand, put_onto_battlefield},
+        inspect::hand,
+        play::{choose_mode, settle},
+    };
+
+    let mut s = five_color_setup(&["Phyrexian Dragon Engine", "Hill Giant"]);
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    put_onto_battlefield(&mut s, 0, "Phyrexian Dragon Engine");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0), vec![giant]);
+
+    let mut s = five_color_setup(&["Phyrexian Dragon Engine", "Hill Giant"]);
+    let giant = move_to_hand(&mut s, "Hill Giant");
+    let engine = plant_in_graveyard(&mut s, 0, "Phyrexian Dragon Engine");
+    s.set_player_mana_pool(0, "3RR");
+    activate_card(&mut s, engine, 0);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let perm = permanent_named(&s, "Phyrexian Dragon Engine");
+    assert!(s
+        .game()
+        .characteristics(perm)
+        .keywords
+        .has(Keyword::DoubleStrike));
+    assert_eq!(hand(&s, 0).len(), 3);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+}
+
 mod miserys_shadow {
     //! Opposing creatures that would die are exiled instead and never die, so
     //! Blood Artist does not see them; your own creatures die normally.

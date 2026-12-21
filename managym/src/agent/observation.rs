@@ -863,7 +863,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 121] = [
+pub const MODIFICATION_NAMES: [&str; 122] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -985,6 +985,7 @@ pub const MODIFICATION_NAMES: [&str; 121] = [
     "AttackRequirement",
     Restriction::CantBlockAlone.name(),
     Restriction::CantTurnFaceUp.name(),
+    "ExtraBoastActivation",
 ];
 
 impl ContinuousEffectData {
@@ -1217,6 +1218,7 @@ impl ContinuousEffectData {
             | Modification::FirstCoinFlipWins
             | Modification::ReuseExhaustOnceEachTurn
             | Modification::ExtraPowerUpActivation
+            | Modification::ExtraBoastActivation
             | Modification::SeesOpponentsHands
             | Modification::ControlledWhileSearchingLibrary
             | Modification::SearchedCardsExiled
@@ -3321,6 +3323,7 @@ impl Observation {
             | GameEvent::PermanentUntapped { .. }
             | GameEvent::PermanentTransformed { .. }
             | GameEvent::PermanentTurnedFaceUp { .. }
+            | GameEvent::DoorUnlocked { .. }
             | GameEvent::PermanentAttached { .. }
             | GameEvent::ControlChanged { .. }
             | GameEvent::MonarchChanged { .. }
@@ -3573,6 +3576,7 @@ impl Observation {
             Action::PlayLand { object, .. }
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
+            | Action::UnlockDoor { object, .. }
             | Action::TakeCompanion { object, .. }
             | Action::Foretell { object, .. }
             | Action::Plot { object, .. }
@@ -4659,7 +4663,11 @@ impl VisibleCard {
         let object = &game.state[object_id];
         Self {
             color_override: game.color_override_bits(object_id, added_colors),
-            chosen: object.chosen_value().cloned(),
+            // Exact objects reach observers as policy-input edges, never as this answer.
+            chosen: object
+                .chosen_value()
+                .filter(|choice| !matches!(choice, ValueChoice::Objects(_)))
+                .cloned(),
             is_lesson: object.has_subtype("Lesson"),
             power_toughness: game.object_pt(object_id),
             id: object.id.0 as i32,

@@ -69,6 +69,7 @@ cohorts! {
     cube_selection => "cube_selection.rs",
     cube_creature_choices => "cube_creature_choices.rs",
     cube_attachments => "cube_attachments.rs",
+    cube_doors => "cube_doors.rs",
     cube_legends => "cube_legends.rs",
     cube_progression => "cube_progression.rs",
 }

@@ -2,7 +2,7 @@
 // Zone management, card movement, and utility methods on Game.
 
 use super::history_reads::PlayerHistoryFact;
-use crate::state::permanent::Designation;
+use crate::state::permanent::{Designation, RoomDoor};
 use crate::state::stack_object::TargetAnswers;
 use std::{collections::VecDeque, sync::Arc};
 
@@ -992,6 +992,7 @@ impl Game {
                 self.state.invalidate_all();
             }
             self.pool_morph_or_suspend |= printed.may_morph_or_suspend();
+            self.pool_has_rooms |= printed.is_room_card();
         }
         self.state.allocate_unzoned_object(object)
     }
@@ -1076,6 +1077,36 @@ impl Game {
                 amount,
             });
         }
+    }
+
+    /// CR 709.5: unlock `door` (a door designation) of a Room, then show the
+    /// face its unlocked doors give. The one place a door designation is set,
+    /// because the shown face lives on the object, not the permanent. False
+    /// when already unlocked or gone.
+    pub(crate) fn unlock_door(&mut self, id: PermanentId, door: RoomDoor) -> bool {
+        let Some(true) = self
+            .state
+            .edit_permanent(id, |p| p.set_designation(door.designation(), true))
+        else {
+            return false;
+        };
+        self.show_room_doors(id);
+        self.emit_trigger_event(GameEvent::DoorUnlocked {
+            permanent: id,
+            door,
+        });
+        true
+    }
+
+    /// Show the face of a Room's currently unlocked doors (CR 709.5).
+    pub(crate) fn show_room_doors(&mut self, id: PermanentId) {
+        let permanent = self.live_permanent(id);
+        let (object, left, right) = (
+            permanent.object,
+            permanent.has_designation(Designation::LeftDoorUnlocked),
+            permanent.has_designation(Designation::RightDoorUnlocked),
+        );
+        self.state[object].show_room_doors(left, right);
     }
 
     /// CR 701.64a: harnessing an already harnessed permanent does nothing.
@@ -1749,6 +1780,7 @@ impl Game {
         );
         self.state.permanents.push(Some(permanent));
         self.state.object_to_permanent[object.slot()] = Some(id);
+        self.create_entry_emblems(id, object, controller);
         // Only a creature enters attacking (CR 506.3, 508.4): a noncreature
         // copy of an animated permanent stays out of combat.
         if let Some(target) = target {
@@ -1774,6 +1806,36 @@ impl Game {
             }
         }
         id
+    }
+
+    /// CR 614.1c, 114.1: "as this enters, you get an emblem". The emblem
+    /// names the entering object (CR 114.4), so its abilities read what that
+    /// object exiled even after it leaves.
+    fn create_entry_emblems(&mut self, id: PermanentId, object: ObjectId, controller: PlayerId) {
+        // Building layers here for every arrival would rebuild the entire
+        // battlefield between successive entries in a single batch.
+        let printed = self.copiable_printed(object);
+        if !printed
+            .replacement_effects
+            .iter()
+            .any(|effect| matches!(effect, ReplacementEffect::AsEntersCreateEmblem { .. }))
+        {
+            return;
+        }
+        // CR 614.12: an object that enters without its abilities makes no emblem.
+        let view = self.characteristics(id);
+        let emblems: Vec<String> = view
+            .printed_replacements(printed)
+            .iter()
+            .filter_map(|effect| match effect {
+                ReplacementEffect::AsEntersCreateEmblem { emblem } => Some(emblem.clone()),
+                _ => None,
+            })
+            .collect();
+        for emblem in emblems {
+            let created = self.create_emblem(&emblem, controller);
+            self.state[created].set_chosen_value(ValueChoice::Objects(vec![object]));
+        }
     }
 
     /// Return the appearance minted by this move (CR 400.7), including
@@ -1892,6 +1954,7 @@ impl Game {
             self.retire_permanent(lki)
         });
         let mut flash_cleanup_sacrifice = false;
+        let mut cast_door = None;
         let cast = match (old_zone == Some(ZoneType::Stack))
             .then(|| self.stack_index_of(Target::StackSpell(prior_object)))
             .flatten()
@@ -1899,6 +1962,7 @@ impl Game {
         {
             Some(StackObject::Spell(spell)) => {
                 flash_cleanup_sacrifice = spell.flash_cleanup_sacrifice;
+                cast_door = spell.profile.door();
                 let lki = self.snapshot_spell_lki(&spell);
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
                     x: spell.x,
@@ -1923,7 +1987,13 @@ impl Game {
         let object_id = transition.arrival.id();
         // Showing the front face is a no-op; a mutable object borrow would
         // invalidate every battlefield characteristic.
-        if !entry.profile.is_front() && entry.shows_profile_in(to_zone) {
+        // CR 709.5: a Room permanent keeps its combined card and shows the
+        // face its unlocked doors give, not the half it was cast as.
+        // A copy of a Room spell may carry only the chosen half.
+        let is_room = to_zone == ZoneType::Battlefield
+            && (cast_door.is_some() || self.state[object_id].split_halves().is_some())
+            && self.state[object_id].has_subtype("Room");
+        if !is_room && !entry.profile.is_front() && entry.shows_profile_in(to_zone) {
             entry.show_profile(&mut self.state[object_id]);
         }
         if let Some(player) = entry.adventure_player {
@@ -2033,6 +2103,7 @@ impl Game {
         let discard = entry.discard;
         let visible = !entry_face_down && !matches!(to_zone, ZoneType::Hand | ZoneType::Library)
             || entry.shuffle_library == Some(true);
+        let door = cast_door;
         let entered_permanent = (to_zone == ZoneType::Battlefield).then(|| {
             if flash_cleanup_sacrifice {
                 self.schedule_cleanup_sacrifice(object_id, holder);
@@ -2120,6 +2191,17 @@ impl Game {
                 true,
                 known_creature,
             );
+            // CR 709.5g: a face-down Room is a 2/2 until turned face up.
+            if is_room && !self.state[object_id].is_face_down() {
+                // CR 709.5a: cast as a half enters with that door unlocked;
+                // entering any other way, both doors are locked.
+                match door {
+                    Some(door) => {
+                        self.unlock_door(permanent_id, door);
+                    }
+                    None => self.show_room_doors(permanent_id),
+                }
+            }
             // CR 607.2a, 400.7d: cards exiled to pay the spell's cost stay
             // linked to the permanent it becomes.
             for exiled_object in linked_exiles {
@@ -2339,6 +2421,10 @@ impl Game {
         }
         if !self.state[object].turn_face_up() {
             return false;
+        }
+        // CR 709.5g: turned face up, a Room has both doors locked.
+        if self.state[object].copiable_face().is_room_card() {
+            self.show_room_doors(id);
         }
         self.renew_permanent_timestamp(id);
         self.refresh_control();

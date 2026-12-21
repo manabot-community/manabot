@@ -33,6 +33,7 @@ pub(crate) enum Announcement {
     Foretell,
     Suspend,
     TurnFaceUp,
+    UnlockDoor,
     Companion,
     Plot,
 }

@@ -3610,13 +3610,16 @@ impl Game {
                 let mut modification = match (modification, frame.chosen_value.as_deref()) {
                     (Modification::AttackRequirement(defender), _) => {
                         use crate::state::{effect::RequiredDefender, game_object::AttackTarget};
-                        let RequiredDefender::Player(selector) = defender.as_ref() else {
-                            return None;
+                        let target = match defender.as_ref() {
+                            RequiredDefender::Player(selector) => {
+                                AttackTarget::Player(self.selected_player(selector, frame)?)
+                            }
+                            RequiredDefender::Object(selector) => {
+                                AttackTarget::Permanent(*self.select(selector, frame).first()?)
+                            }
+                            RequiredDefender::Exact(_) => return None,
                         };
-                        let player = self.selected_player(selector, frame)?;
-                        Modification::AttackRequirement(Box::new(RequiredDefender::Exact(
-                            AttackTarget::Player(player),
-                        )))
+                        Modification::AttackRequirement(Box::new(RequiredDefender::Exact(target)))
                     }
                     (Modification::Replacement(effect), _)
                         if matches!(
@@ -7765,6 +7768,7 @@ impl Game {
             spending: window.spending,
             play_lands: window.play_lands,
             keyword: window.keyword,
+            transformed: window.transformed,
         };
         if self.resolution_window_open(player, &offer) {
             return Some(Decision::CastDuringResolution {
