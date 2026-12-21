@@ -399,6 +399,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::FirstCoinFlipWins),
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
+        (true, Modification::ExtraBoastActivation),
         (true, Modification::SeesOpponentsHands),
         (true, Modification::ControlledWhileSearchingLibrary),
         (true, Modification::SearchedCardsExiled),
@@ -690,6 +691,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         counters_put_this_turn: _,
         targeted_this_turn: _,
         damage_pairs: _,
+        damage_controllers: _,
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
         extra_turns: _,
@@ -936,6 +938,10 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         (
             "damage_pairs", Seen::Via("damage source and recipient relation"),
+        ),
+        (
+            "damage_controllers",
+            Seen::Via("damage source and recipient relation; the source's controller follows from its source row"),
         ),
         (
             "targeted_this_turn",
@@ -1844,6 +1850,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::IsDealtDamage { .. } => "TriggerCondition::IsDealtDamage",
         TriggerCondition::PlaysExiledWithThis { .. } => "TriggerCondition::PlaysExiledWithThis",
         TriggerCondition::PlaysLand { .. } => "TriggerCondition::PlaysLand",
+        TriggerCondition::UnlocksDoor { .. } => "TriggerCondition::UnlocksDoor",
     }
 }
 
@@ -2117,6 +2124,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             subject: TriggerSubject::This,
         },
         TriggerCondition::TappedForMana { subject: this() },
+        TriggerCondition::UnlocksDoor {
+            door: managym_state::permanent::RoomDoor::Left,
+        },
         TriggerCondition::BecomesTargeted {
             subject: this(),
             by: Actor::You,
@@ -2158,6 +2168,7 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::FromZone {
             zone: ZoneType::Exile,
+            owner: Actor::AnyPlayer,
             condition: enters(),
         },
         TriggerCondition::EnteredOrCastFrom {
@@ -2225,7 +2236,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::ControlsDistinctNamesAtLeast { .. } => "Condition::ControlsDistinctNamesAtLeast",
         Condition::UnspentManaAtLeast { .. } => "Condition::UnspentManaAtLeast",
         Condition::SourceDamagedCreatureThisTurn => "Condition::SourceDamagedCreatureThisTurn",
-        Condition::AttackedThisCombat(_) => "Condition::AttackedThisCombat",
+        Condition::AttackedThisCombat { .. } => "Condition::AttackedThisCombat",
         Condition::AttackingYou(_) => "Condition::AttackingYou",
         Condition::BentAllFourThisTurn => "Condition::BentAllFourThisTurn",
         Condition::PermanentLeftThisTurn { .. } => "Condition::PermanentLeftThisTurn",
@@ -2308,7 +2319,10 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::UnspentManaAtLeast { count: 3 },
         Condition::SourceDamagedCreatureThisTurn,
-        Condition::AttackedThisCombat(CardPredicate::creature()),
+        Condition::AttackedThisCombat {
+            count: 3,
+            predicate: CardPredicate::creature(),
+        },
         Condition::AttackingYou(CardPredicate::creature()),
         Condition::PermanentLeftThisTurn {
             who: Actor::You,

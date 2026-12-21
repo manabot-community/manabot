@@ -2122,6 +2122,129 @@ fn march_of_wretched_sorrow_overpays_for_a_planeswalker_without_changing_x() {
     s.assert_life(0, 21);
 }
 
+/// Michiko's Reign of Truth: chapters I and II pump by artifacts and
+/// enchantments counted at resolution; chapter III returns Portrait of Michiko
+/// transformed, which counts itself.
+#[test]
+fn michikos_reign_of_truth_pumps_then_becomes_portrait_of_michiko() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::permanent_named,
+        play::settle,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let name = "Michiko's Reign of Truth";
+    let mut s = five_color_setup(&[name, "Gray Ogre", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let saga = permanent_named(&s, name);
+    set_counters(&mut s, saga, CounterKind::Lore, 2);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    let portrait = permanent_named(&s, "Portrait of Michiko");
+    // Saga is gone; Portrait is itself an enchantment and Sol Ring an artifact.
+    assert_eq!(s.game().characteristics(portrait).pt(), (2, 2));
+    let _ = ogre;
+}
+
+mod kumano_faces_kakkazan {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, counters_of, permanent_named, zone_of},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, permanent::CounterKind, zone::ZoneType},
+    };
+
+    const KUMANO: &str = "Kumano Faces Kakkazan";
+    const ETCHING: &str = "Etching of Kumano";
+
+    /// Chapter I deals 1 to each opponent and each planeswalker they control.
+    #[test]
+    fn chapter_one_hits_each_opponent() {
+        let mut s = five_color_setup(&[KUMANO]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        let life = s.game().state.players[1].life;
+        cast(&mut s, KUMANO);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, life - 1);
+        assert_eq!(
+            counters_of(&s, permanent_named(&s, KUMANO), CounterKind::Lore),
+            1
+        );
+    }
+
+    /// Chapter III returns the Saga as a 2/2 haste Etching.
+    #[test]
+    fn chapter_three_returns_the_saga_transformed() {
+        let mut s = five_color_setup(&[KUMANO]);
+        s.force_permanent_on_battlefield(0, KUMANO);
+        let saga = permanent_named(&s, KUMANO);
+        set_counters(&mut s, saga, CounterKind::Lore, 2);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, KUMANO).is_empty());
+        let etching = permanent_named(&s, ETCHING);
+        assert_eq!(s.game().characteristics(etching).pt(), (2, 2));
+    }
+
+    /// A creature dealt damage this turn by a source you controlled, even a
+    /// spell that has since left the stack, is exiled instead of dying.
+    #[test]
+    fn a_creature_damaged_by_your_bolt_is_exiled_when_it_dies() {
+        let mut s = five_color_setup(&[ETCHING, "Lightning Bolt", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, ETCHING);
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let card = card_of(&s, bear);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(bear)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// The damage record survives a cold snapshot restore: a creature your
+    /// Bolt hit earlier this turn is still exiled when it dies afterwards.
+    #[test]
+    fn the_damage_record_survives_a_snapshot_restore() {
+        let mut s = five_color_setup(&[ETCHING, "Lightning Bolt", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, ETCHING);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let card = card_of(&s, wurm);
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+        let snapshot = s.snapshot();
+        s.restore(&snapshot);
+        assert_eq!(s.snapshot().state_digest(), snapshot.state_digest());
+        set_counters(&mut s, wurm, CounterKind::MinusOneMinusOne, 4);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// A creature that dies with no damage from you is not exiled.
+    #[test]
+    fn a_creature_that_dies_without_your_damage_goes_to_the_graveyard() {
+        let mut s = five_color_setup(&[ETCHING, "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, ETCHING);
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let card = card_of(&s, bear);
+        set_counters(&mut s, bear, CounterKind::MinusOneMinusOne, 2);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
+
 mod rabbit_battery_and_blade_of_the_oni {
     use crate::support::{
         game::{five_color_setup, put_onto_battlefield, set_counters},

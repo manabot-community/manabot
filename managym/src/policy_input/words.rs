@@ -36,6 +36,7 @@ input_words!(AnswerLabel {
     Crewed => field("crewed"),
     Damage => field("damage"),
     Damaged => field("damaged"),
+    DamagedByController => field("damaged_by_controller"),
     DealtCombatDamageTo => field("dealt_combat_damage_to"),
     Defender => field("defender"),
     DiscardController => field("discard_controller"),
@@ -206,6 +207,7 @@ input_words!(TextTerm {
     PayCost => variant("Action::PayCost"),
     PlayLand => variant("Action::PlayLand"),
     TurnFaceUp => variant("Action::TurnFaceUp"),
+    UnlockDoor => variant("Action::UnlockDoor"),
     ReturnToHand => variant("CostComponent::ReturnToHand"),
     Sacrifice => variant("CostComponent::Sacrifice"),
     Discard => variant("Effect::Discard"),
@@ -222,4 +224,6 @@ input_words!(TextTerm {
     RingBearer => field("ring_bearer"),
     PhyrexianPaidWithLife => field("phyrexian_paid_with_life"),
     RingTemptations => field("ring_temptations"),
+    LeftDoorUnlocked => field("left_door_unlocked"),
+    RightDoorUnlocked => field("right_door_unlocked"),
 });

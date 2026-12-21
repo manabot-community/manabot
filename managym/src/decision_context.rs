@@ -295,6 +295,7 @@ impl Game {
                     | Action::ActivateAbility { .. }
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
+                    | Action::UnlockDoor { .. }
                     | Action::TakeCompanion { .. }
                     | Action::Foretell { .. }
                     | Action::Plot { .. }

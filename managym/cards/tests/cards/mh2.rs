@@ -3089,6 +3089,41 @@ fn dress_down_stops_entry_triggers_but_allows_later_keyword_grants() {
     }
 }
 
+/// Dress Down only stops creatures' entry triggers and abilities; Tibalt,
+/// Cosmic Impostor is a planeswalker, so its entry-time emblem (CR 614.12,
+/// not a triggered ability) is still created and keeps its exiled cards playable.
+#[test]
+fn tibalt_still_gets_its_emblem_under_dress_down() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::{can_cast, permanent_of, zone_of},
+        play::{activate, cast_profiles, command, settle},
+    };
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Dress Down", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Dress Down");
+    let tibalt = move_to_hand(&mut s, "Valki, God of Lies");
+    let top = pin_library_top(&mut s, 0, &["Hill Giant"])[0];
+    s.set_player_mana_pool(0, "BBBBBBR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(cast_profiles(&mut s, tibalt).contains(&SpellProfile::BackFace));
+    command(&mut s, |action| {
+        matches!(action, Action::CastSpell { object, profile, .. }
+            if *object == tibalt && *profile == SpellProfile::BackFace)
+    });
+    settle(&mut s);
+    let walker = permanent_of(&s, tibalt).expect("Tibalt on the battlefield");
+    assert_eq!(s.zone_size(0, ZoneType::Command), 1);
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    let top = crate::support::inspect::now(&s, top);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "WWWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, top));
+}
+
 #[test]
 fn blazing_rootwalla_casts_during_cleanup_and_pumps_once() {
     use crate::support::{

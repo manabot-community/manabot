@@ -365,6 +365,7 @@ impl BoardArithmeticProfile {
             FirstCoinFlipWins
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
+            | ExtraBoastActivation
             | PayLifeForMana(_)
             | CantCastOrActivate => self.writes_non_pt = true,
             CantActivatePowerUp
@@ -532,6 +533,7 @@ impl BoardArithmeticProfile {
             ReplacementEffect::AsEntersChoose { .. }
             | ReplacementEffect::AsEntersMove { .. }
             | ReplacementEffect::AsEntersPutCounter { .. }
+            | ReplacementEffect::AsEntersCreateEmblem { .. }
             | ReplacementEffect::EnterOrZone { .. }
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }

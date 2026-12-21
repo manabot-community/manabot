@@ -573,6 +573,7 @@ fn every_object_history_bit_maps_to_a_input_fact() {
                 vec![EnteredThisTurn.word()]
             }
             HistoryReads::DAMAGE_PAIRS => vec![AnswerLabel::Damaged.word()],
+            HistoryReads::DAMAGE_CONTROLLERS => vec![AnswerLabel::DamagedByController.word()],
             HistoryReads::COMBAT_HITS => {
                 vec![
                     AnswerLabel::DealtCombatDamageTo.word(),

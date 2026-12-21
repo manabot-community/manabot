@@ -1311,6 +1311,7 @@ impl ReplacementCandidate {
                 _ => "Exile cards as this enters".into(),
             },
             ReplacementEffect::AsEntersPutCounter { .. } => "Put a counter as this enters".into(),
+            ReplacementEffect::AsEntersCreateEmblem { .. } => "Get an emblem as this enters".into(),
             ReplacementEffect::EnterOrZone { .. } => "Pay or do not enter".into(),
             ReplacementEffect::EntersAsCopy { .. } => "Enter as a copy".into(),
         }
@@ -4740,8 +4741,12 @@ impl Game {
             out.extend(matching_sources(
                 sources(),
                 move |source, controller, effect| {
-                    matches!(effect, ReplacementEffect::ExileIfWouldDie { whose, predicate, .. }
+                    matches!(effect, ReplacementEffect::ExileIfWouldDie { whose, predicate, damaged_by, .. }
                     if whose.matches(controller, permanent.controller, || Some(self.state[object].owner))
+                        && (damaged_by.is_any()
+                            || self.state.turn.damage_controllers().iter().any(|&(by, hit)| {
+                                hit == object && damaged_by.includes(controller, by)
+                            }))
                         && self.permanent_matches_predicate(id, predicate, Asker::Source(source)))
                 },
             ));
@@ -5556,6 +5561,8 @@ impl Game {
             let loyalty = face
                 .loyalty
                 .filter(|&n| n > 0 && face.types.is_planeswalker());
+            // CR 310.4b: a battle enters with its printed defense in counters.
+            let defense = face.defense.filter(|&n| n > 0 && face.types.is_battle());
             let lore = face.is_saga().then_some(1);
             let read_ahead = face.keywords.has(crate::state::card::Keyword::ReadAhead);
             let keyword_counters = face
@@ -5564,9 +5571,13 @@ impl Game {
                 .filter_map(StaticAbility::entry_counters)
                 .map(|(kind, n)| (kind, Some(i32::from(n))));
             let mut next_offset = 0;
-            for (kind, count) in [(CounterKind::Loyalty, loyalty), (CounterKind::Lore, lore)]
-                .into_iter()
-                .chain(keyword_counters)
+            for (kind, count) in [
+                (CounterKind::Loyalty, loyalty),
+                (CounterKind::Defense, defense),
+                (CounterKind::Lore, lore),
+            ]
+            .into_iter()
+            .chain(keyword_counters)
             {
                 if let Some(count) = count {
                     entries.push(ReplacementCandidate::rule(
@@ -7789,6 +7800,7 @@ mod tests {
         game.state[creature].replacement_effects = vec![
             ReplacementEffect::ExileIfWouldDie {
                 whose: Whose::controlled_by(Actor::You),
+                damaged_by: Actor::AnyPlayer,
                 predicate: CardPredicate::creature(),
                 then: Vec::new(),
                 linked: false,
@@ -9236,6 +9248,7 @@ mod tests {
         let object = game.permanent_object(source).unwrap();
         game.state[object].replacement_effects = vec![ReplacementEffect::ExileIfWouldDie {
             whose: Whose::controlled_by(Actor::Opponent),
+            damaged_by: Actor::AnyPlayer,
             predicate: CardPredicate::creature(),
             then: Vec::new(),
             linked: false,
@@ -9307,6 +9320,7 @@ mod tests {
             branch.state[source].replacement_effects = vec![
                 ReplacementEffect::ExileIfWouldDie {
                     whose,
+                    damaged_by: Actor::AnyPlayer,
                     predicate: CardPredicate::creature(),
                     then: vec![],
                     linked: false,
@@ -9395,6 +9409,7 @@ mod tests {
         let watcher_object = game.permanent_object(watcher).unwrap();
         game.state[watcher_object].replacement_effects = vec![ReplacementEffect::ExileIfWouldDie {
             whose: Whose::controlled_by(Actor::Opponent),
+            damaged_by: Actor::AnyPlayer,
             predicate: CardPredicate::creature(),
             then: Vec::new(),
             linked: false,

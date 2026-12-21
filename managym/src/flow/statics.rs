@@ -773,6 +773,7 @@ pub(super) struct LayerBoard {
     pub(super) multiple_legends: bool,
     /// Any layered view with the Aura subtype (including an unattached Aura).
     pub(super) has_auras: bool,
+    pub(super) has_battles: bool,
     /// Sagas with chapter abilities, in permanent slot order.
     pub(super) final_chapters: Vec<(PermanentId, u8)>,
 }
@@ -1233,6 +1234,7 @@ impl Game {
             let mut engines = [false; 2];
             let mut legends = 0usize;
             let mut has_auras = false;
+            let mut has_battles = false;
             let mut final_chapters = Vec::new();
             let mut shared_activations = Vec::new();
             for slot in 0..evaluated.len() {
@@ -1321,6 +1323,7 @@ impl Game {
                     }
                 }
                 legends += usize::from(entry.view.is_legendary);
+                has_battles |= entry.view.types.is_battle();
                 if !entry.view.triggered_abilities.is_empty() {
                     if let Some(chapter) = entry.view.final_chapter() {
                         final_chapters.push((id, chapter));
@@ -1431,6 +1434,7 @@ impl Game {
                 engines,
                 multiple_legends: legends >= 2,
                 has_auras,
+                has_battles,
                 final_chapters,
             }
         })
@@ -2316,16 +2320,37 @@ impl Game {
 
     /// What stretches `player`'s per-object activation limits right now.
     pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
-        ActivationLimits {
-            reuse_exhaust: self.exhaust_reuse_available(player),
-            extra_power_up: u8::try_from(
-                self.static_player_rules(player, &Modification::ExtraPowerUpActivation),
-            )
-            .unwrap_or(u8::MAX),
-            power_up_barred: self
-                .player_effects(player)
-                .any(|effect| effect.modification == Modification::CantActivatePowerUp),
+        let active = self.active_player() == player;
+        let exhaust = active && self.state.turn.history[player.0].exhaust_abilities_activated == 0;
+        let mut limits = ActivationLimits::default();
+        for effect in self.player_effects(player) {
+            match effect.modification {
+                Modification::ReuseExhaustOnceEachTurn => limits.reuse_exhaust = exhaust,
+                Modification::ExtraBoastActivation => limits.extra_boast = active,
+                Modification::CantActivatePowerUp => limits.power_up_barred = true,
+                _ => {}
+            }
         }
+        if self.with_layer_board(|board| board.player_modifications[player.0].is_empty()) {
+            return limits;
+        }
+        // Conditions can read the board recursively.
+        let board = self.layer_board();
+        for rule in &board.player_modifications[player.0] {
+            match rule.modification {
+                Modification::ReuseExhaustOnceEachTurn if exhaust && rule.applies(self) => {
+                    limits.reuse_exhaust = true
+                }
+                Modification::ExtraBoastActivation if active && rule.applies(self) => {
+                    limits.extra_boast = true
+                }
+                Modification::ExtraPowerUpActivation if rule.applies(self) => {
+                    limits.extra_power_up = limits.extra_power_up.saturating_add(1)
+                }
+                _ => {}
+            }
+        }
+        limits
     }
 
     /// Read the amount assigned without changing the creature's own power.
@@ -3348,12 +3373,17 @@ impl Game {
                 .iter()
                 .filter(|cast| Some(cast.object) != source)
                 .any(|&cast| self.recorded_cast_matches_predicate(cast, predicate, asker)),
-            Condition::AttackedThisCombat(predicate) => {
+            Condition::AttackedThisCombat { count, predicate } => {
                 self.state.turn.active_player == controller
                     && self.state.combat.as_ref().is_some_and(|combat| {
-                        combat.attacked.iter().any(|&object| {
-                            self.recorded_object_matches_predicate(object, predicate, asker)
-                        })
+                        combat
+                            .attacked
+                            .iter()
+                            .filter(|&&object| {
+                                self.recorded_object_matches_predicate(object, predicate, asker)
+                            })
+                            .count()
+                            >= *count
                     })
             }
             Condition::AttackingYou(predicate) => {
@@ -4191,6 +4221,19 @@ mod cache_tests {
     }
 
     #[test]
+    fn ordinary_entries_leave_the_layer_board_cold() {
+        let mut game = scan_fixture();
+        let seat = PlayerId(0);
+        game.derived.borrow_mut().board = None;
+        for _ in 0..4 {
+            let object = game.prepare_token("token.soldier", seat, None).unwrap();
+            game.state.place_object(object, seat, ZoneType::Battlefield);
+            game.install_permanent(object, seat, Default::default(), 0, false, false);
+            assert!(game.derived.borrow().board.is_none());
+        }
+    }
+
+    #[test]
     fn priority_sources_follow_face_abilities_control_and_phasing() {
         let mut game = scan_fixture();
         let player = PlayerId(0);
@@ -4856,7 +4899,10 @@ mod cache_tests {
             &mut game,
             id,
             StaticScope::This,
-            Some(Condition::AttackedThisCombat(CardPredicate::default())),
+            Some(Condition::AttackedThisCombat {
+                count: 1,
+                predicate: CardPredicate::default(),
+            }),
             1,
         );
         game.state.begin_combat();

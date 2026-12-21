@@ -1352,6 +1352,75 @@
     "text_box": "Enchant creature\nEnchanted creature loses all abilities and is a Toy artifact creature with base power and toughness 0/2 in addition to its other types.\nAs long as enchanted creature is face down, it can't be turned face up."
   },
   {
+    "key": "dsk.unholy_annex",
+    "scryfall_id": "0fb4c734-c698-46f2-bc78-5f036f472e5b",
+    "name": "Unholy Annex // Ritual Chamber",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Unholy Annex",
+          "mana_cost": "{2}{B}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+                "program": [
+                  {"effect": "DrawCards", "count": 1},
+                  {
+                    "effect": "If",
+                    "condition": {
+                      "if": "Compare",
+                      "left": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "subtype": "Demon"
+                          }
+                        }
+                      },
+                      "op": "Ge",
+                      "right": 1
+                    },
+                    "then": [
+                      {"effect": "LoseLife", "player": "EachOpponent", "amount": 2},
+                      {"effect": "GainLife", "amount": 2}
+                    ],
+                    "otherwise": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "At the beginning of your end step, draw a card. If you control a Demon, each opponent loses 2 life and you gain 2 life. Otherwise, you lose 2 life.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Ritual Chamber",
+          "mana_cost": "{3}{B}{B}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "right_door_unlocked"},
+                "program": [
+                  {"effect": "CreateToken", "token": "token.demon_6_6_b_flying", "count": 1}
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, create a 6/6 black Demon creature token with flying.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
     "key": "dsk.unidentified_hovership",
     "scryfall_id": "426b1aa9-e94f-4654-88c7-9cea52f1bc0a",
     "name": "Unidentified Hovership",

@@ -2573,7 +2573,10 @@ impl Game {
         frame.times_paid += i32::from(payment.times_paid);
         frame.prepend_effects(payment.if_paid.into_iter());
         if cost_events.is_empty() {
-            if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
+            if !matches!(
+                frame.completion,
+                FrameCompletion::TurnFaceUp(_) | FrameCompletion::UnlockDoor { .. }
+            ) {
                 self.record_public_resolution_payment(payment.player, &payment.receipt);
             }
             self.run_frame(frame);

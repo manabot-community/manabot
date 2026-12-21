@@ -764,6 +764,9 @@ fn play_permission_description(play: &StaticPlay) -> String {
                 };
                 format!("from among the cards exiled with this{when}{owned}")
             }
+            PlayScope::ExiledWithChosen => {
+                "from among the cards exiled with the permanent this emblem names".to_owned()
+            }
             PlayScope::ExiledWithCounter { counter, owner } => format!(
                 "from among {} exiled cards with {} counters on them",
                 possessive(owner),

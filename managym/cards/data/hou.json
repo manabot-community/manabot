@@ -31,6 +31,75 @@
     "text_box": "Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact."
   },
   {
+    "key": "hou.claim_fame",
+    "scryfall_id": "15b0f214-8668-4921-88ba-7ccf38c9f770",
+    "name": "Claim // Fame",
+    "types": ["Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Claim",
+          "mana_cost": "{B}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature",
+                "max_mana_value": 2
+              },
+              "to": "Battlefield"
+            }
+          ],
+          "text_box": "Return target creature card with mana value 2 or less from your graveyard to the battlefield."
+        },
+        "right": {
+          "name": "Fame",
+          "mana_cost": "{1}{R}",
+          "types": ["Sorcery"],
+          "keywords": ["aftermath"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          "statics": [
+            {
+              "static": "PlayPermission",
+              "from": {"ThisCard": "Graveyard"},
+              "who": "You",
+              "keyword": "Aftermath",
+              "terms": {"predicate": {"keyword": "aftermath"}, "leave_stack": "Exile"}
+            }
+          ],
+          "text_box": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nTarget creature gets +2/+0 and gains haste until end of turn."
+        }
+      }
+    }
+  },
+  {
     "key": "hou.consign_oblivion",
     "scryfall_id": "1c1ead90-10d8-4217-80e4-6f40320c5569",
     "name": "Consign // Oblivion",

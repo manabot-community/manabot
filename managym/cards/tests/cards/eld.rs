@@ -4089,3 +4089,33 @@ fn stonecoil_serpent_blocking_a_multicolored_attacker_takes_no_damage() {
         0
     );
 }
+
+/// CR 715.4: Battle Display destroys the artifact and exiles its card
+/// on resolution; the creature is then castable from exile.
+#[test]
+fn embereth_shieldbreaker_battle_display_destroys_an_artifact_then_the_creature_casts_from_exile() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_profile, cast_profiles, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Embereth Shieldbreaker", "Sol Ring"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = crate::support::inspect::card_of(&s, ring);
+    let card = force_new_card_in_hand(&mut s, 0, "Embereth Shieldbreaker");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert_eq!(
+        cast_profiles(&mut s, card),
+        vec![SpellProfile::Front, SpellProfile::Adventure]
+    );
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Front]);
+}

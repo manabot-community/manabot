@@ -536,6 +536,83 @@
     "text_box": "Flying, menace\nWhen Junji dies, choose one —\n• Each opponent discards two cards and loses 2 life.\n• Put target non-Dragon creature card from a graveyard onto the battlefield under your control. You lose 2 life."
   },
   {
+    "key": "neo.kumano_faces_kakkazan",
+    "scryfall_id": "28d92cad-45b0-479d-97fc-c175f3a3f259",
+    "name": "Kumano Faces Kakkazan",
+    "mana_cost": "{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": 1,
+              "what": {
+                "Union": [
+                  {"Players": "EachOpponent"},
+                  {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Planeswalker"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {"NextSpellOfType": "Creature"},
+              "modification": {
+                "Replacement": {
+                  "replace": "EntersWithCounters",
+                  "on": "This",
+                  "kind": "plus_one_plus_one",
+                  "count": 1
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "transformed": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter.)\nI — This Saga deals 1 damage to each opponent and each planeswalker they control.\nII — When you next cast a creature spell this turn, that creature enters with an additional +1/+1 counter on it.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+    "back_face": {
+      "name": "Etching of Kumano",
+      "color_override": ["Red"],
+      "types": ["Creature", "Enchantment"],
+      "subtypes": ["Human", "Shaman"],
+      "power": 2,
+      "toughness": 2,
+      "keywords": ["haste"],
+      "replacement_effects": [
+        {"replace": "ExileIfWouldDie", "damaged_by": "You", "predicate": {"card_type": "Creature"}}
+      ],
+      "text_box": "Haste\nIf a creature dealt damage this turn by a source you controlled would die, exile it instead."
+    }
+  },
+  {
     "key": "neo.kyodai_soul_of_kamigawa",
     "scryfall_id": "cbbfd21e-96f1-4e5b-8546-73bb5a887b98",
     "name": "Kyodai, Soul of Kamigawa",
@@ -751,6 +828,165 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, you may exile any number of black cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nMarch of Wretched Sorrow deals X damage to target creature or planeswalker and you gain X life."
+  },
+  {
+    "key": "neo.michikos_reign_of_truth",
+    "scryfall_id": "74f12c23-5c15-4ae6-8f4d-c5e6c1878817",
+    "name": "Michiko's Reign of Truth",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_types_any": ["Artifact", "Enchantment"]
+                          }
+                        }
+                      },
+                      "toughness": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_types_any": ["Artifact", "Enchantment"]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {
+                    "ModifyPt": {
+                      "power": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_types_any": ["Artifact", "Enchantment"]
+                          }
+                        }
+                      },
+                      "toughness": {
+                        "value": "Objects",
+                        "of": {
+                          "select": "Each",
+                          "clause": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_types_any": ["Artifact", "Enchantment"]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {"effect": "Move", "what": "Moved", "to": "Battlefield", "transformed": true}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Target creature gets +1/+1 until end of turn for each artifact and/or enchantment you control.\nIII — Exile this Saga, then return it to the battlefield transformed under your control.",
+    "back_face": {
+      "name": "Portrait of Michiko",
+      "color_override": ["White"],
+      "types": ["Creature", "Enchantment"],
+      "subtypes": ["Human", "Noble"],
+      "power": 0,
+      "toughness": 0,
+      "statics": [
+        {
+          "static": "Continuous",
+          "scope": "This",
+          "modifications": [
+            {
+              "ModifyPt": {
+                "power": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_types_any": ["Artifact", "Enchantment"]
+                    }
+                  }
+                },
+                "toughness": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_types_any": ["Artifact", "Enchantment"]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "text_box": "This creature gets +1/+1 for each artifact and/or enchantment you control."
+    }
   },
   {
     "key": "neo.mirrorshell_crab",
