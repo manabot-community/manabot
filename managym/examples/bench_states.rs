@@ -95,6 +95,11 @@ const STATES: &[(&str, &str)] = &[
     ("herald-healthy", "Same battlefield as herald-statics, with both seats at starting life"),
     ("herald-statics", "One Herald of Eternal Dawn per seat among a growing cycle of static abilities; protection checks during combat"),
     ("duplicate-tokens", "Ally tokens on both sides; observation and combat rows"),
+    ("reservoir-chain", "Mystic Forge chains N Mox Sapphires under Aetherflux Reservoir at 51 life facing N creatures"),
+    ("walker-thopters", "N Thopters after Hangarback Walker dies beside Altar of Dementia and Oni-Cult Anvil"),
+    ("pod-search", "Birthing Pod with N sacrifice candidates and N library creatures per eligible mana value"),
+    ("karn-upkeep", "Karn, Legacy Reforged counts N artifacts for persistent restricted mana"),
+    ("amulet-payment", "One empty Jeweled Amulet beside N charged copies and N basic lands"),
     ("pentad-prisms", "N Pentad Prisms with 2–5 charge counters, Wizard's Rockets and Cosmic Spider-Man"),
     ("academy-lotus-order", "Tolarian Academy counts N Mox Sapphire, Lotus Petal and Black Lotus sources before sacrifice for Madame Web"),
     ("cradle-creatures", "Gaea's Cradle counts N Llanowar Elves for Maro"),
@@ -1127,6 +1132,55 @@ fn inline_seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
                 seats[0].battlefield.extend(medics);
             }
         }
+        "reservoir-chain" => {
+            seats[0].add("Aetherflux Reservoir", 1);
+            seats[0].add("Mystic Forge", 1);
+            seats[0].library_top = vec!["Mox Sapphire".into(); size];
+            seats[1].add("Gray Ogre", size);
+        }
+        "walker-thopters" => {
+            seats[0].add("Altar of Dementia", 1);
+            seats[0].add("Oni-Cult Anvil", 1);
+            seats[0].graveyard.push("Hangarback Walker".into());
+            seats[0].cycle(&["token.thopter_1_1_c_flying"], size);
+        }
+        "pod-search" => {
+            seats[0].add("Birthing Pod", 1);
+            seats[0].add("Forest", 2);
+            let creatures = [
+                "Savannah Lions",
+                "Runeclaw Bear",
+                "Gray Ogre",
+                "Hill Giant",
+                "Serra Angel",
+                "Shivan Dragon",
+            ];
+            seats[0].cycle(&creatures[..5], size);
+            // Keep the opening hand land-rich so trivial skipping stops in our first main phase.
+            seats[0]
+                .library_top
+                .extend(std::iter::repeat_n("Plains".into(), size * 6));
+            for name in &creatures[1..] {
+                seats[0]
+                    .library_top
+                    .extend(std::iter::repeat_n(name.to_string(), size));
+            }
+        }
+        "karn-upkeep" => {
+            seats[0].add("Karn, Legacy Reforged", 1);
+            seats[0].cycle(&["Mox Sapphire", "Solemn Simulacrum"], size);
+            seats[0]
+                .hand
+                .extend(["Mystic Forge".into(), "Gray Ogre".into()]);
+            seats[0].add("Mountain", 1);
+        }
+        "amulet-payment" => {
+            seats[0].add("Jeweled Amulet", size + 1);
+            seats[0].cycle(
+                &["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"],
+                size,
+            );
+        }
         "pentad-prisms" => {
             seats[0].add("Pentad Prism", size);
             seats[0].add("Wizard's Rockets", 1);
@@ -1402,6 +1456,9 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "return-auras"
             | "hall-of-echoes"
             | "karn-batch-entry"
+            | "pod-search"
+            | "karn-upkeep"
+            | "reservoir-chain"
             | "fiend-artisan-search"
             | "tutelage-mill-chain"
             | "dominating-vampire"
@@ -1833,6 +1890,23 @@ fn build(recipe: &Recipe) -> Env {
             }
         }
         state.players[1].counters.change(CounterKind::Poison, 1);
+    }
+    if recipe.state == "reservoir-chain" {
+        env.fixture_game_mut().state.players[0].life = 51;
+    }
+    if recipe.state == "amulet-payment" {
+        let state = &mut *env.fixture_game_mut().state;
+        for (i, permanent) in state
+            .permanents
+            .iter_mut()
+            .flatten()
+            .filter(|p| state.objects[p.object.slot()].name == "Jeweled Amulet")
+            .skip(1)
+            .enumerate()
+        {
+            permanent.change_counters(CounterKind::Charge, 1);
+            permanent.noted_mana_types = managym::state::mana::ManaTypeSet::bit(i % 6);
+        }
     }
     if recipe.state == "herald-statics" {
         env.fixture_game_mut().state.players[0].life = 0;
@@ -2663,6 +2737,42 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
                 env.step(index as i64).unwrap();
             }
             panic!("expected defender choices for two copies and one reanimated creature");
+        }
+        "reservoir-chain" => {
+            let mut chain = root.fork().unwrap();
+            for _ in 0..recipe.size {
+                chain = settle(follow(&chain, &[("cast", 0)]));
+            }
+            result.push(("after-chain".into(), chain));
+            return result;
+        }
+        "amulet-payment" => {
+            result.push(("payment".into(), follow(root, &[("activate", 0)])));
+            return result;
+        }
+        "pod-search" => {
+            let cost = follow(root, &[("activate", 0)]);
+            let resolution = before_resolution(cost.fork().unwrap(), false);
+            let search = follow(&resolution, &[("resolve", 0)]);
+            assert_eq!(
+                search.action_space_kind(),
+                Some(ActionSpaceKind::LookAndSelect)
+            );
+            result.extend([
+                ("cost".into(), cost),
+                ("resolution".into(), resolution),
+                ("search-library".into(), search),
+            ]);
+            return result;
+        }
+        "karn-upkeep" => {
+            let upkeep = reach(root, "upkeep-triggers");
+            let pool = until(upkeep.fork().unwrap(), "Karn main phase", |env| {
+                env.fixture_game_mut().state.turn.current_step_kind() == StepKind::Main
+                    && env.current_agent_index() == Some(0)
+            });
+            result.extend([("upkeep".into(), upkeep), ("pool".into(), pool)]);
+            return result;
         }
         "fiend-artisan-search" => {
             let mut x_choice = follow(root, &[("activate", 0)]);
