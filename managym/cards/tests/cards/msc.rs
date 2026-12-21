@@ -652,6 +652,62 @@ fn doctor_doom_unrivaled_draws_and_loses_life_when_tapped() {
     assert_eq!(s.game().state.players[0].life, life - 1);
 }
 
+/// CR 104.2b: Doom's "then if your library has no cards" win happens during resolution,
+/// even at 1 life (drawing the last card and paying the life) or with nothing left to draw.
+#[test]
+fn doctor_doom_unrivaled_wins_with_an_empty_library_even_at_zero_life() {
+    use crate::support::game::shorten_library;
+    use crate::support::play::{activate_first, settle};
+    for keep in [1usize, 0] {
+        let mut s = five_color_setup(&["Doctor Doom, Unrivaled"]);
+        let doom = s.force_permanent_on_battlefield(0, "Doctor Doom, Unrivaled");
+        clear_summoning_sickness(&mut s, doom);
+        shorten_library(&mut s, 0, keep);
+        s.game_mut().state.players[0].life = 1;
+        activate_first(&mut s, doom);
+        settle(&mut s);
+        s.assert_game_over();
+        s.assert_winner(0);
+    }
+}
+
+/// Doom does not win while the library still has cards.
+#[test]
+fn doctor_doom_unrivaled_does_not_win_with_cards_left() {
+    use crate::support::game::shorten_library;
+    use crate::support::play::{activate_first, settle};
+    let mut s = five_color_setup(&["Doctor Doom, Unrivaled"]);
+    let doom = s.force_permanent_on_battlefield(0, "Doctor Doom, Unrivaled");
+    clear_summoning_sickness(&mut s, doom);
+    shorten_library(&mut s, 0, 3);
+    activate_first(&mut s, doom);
+    settle(&mut s);
+    assert!(!s.game().is_game_over());
+}
+
+/// Council of Reeds copies itself at beginning of combat only after a noncreature spell;
+/// the copy and original coexist (the legend rule is off for creatures you control).
+#[test]
+fn council_of_reeds_copies_itself_only_after_a_noncreature_spell() {
+    use managym::state::game_object::PlayerId;
+    for (spell, copies) in [("Lightning Bolt", 2usize), ("Gray Ogre", 1)] {
+        let mut s = five_color_setup(&["Council of Reeds", spell]);
+        s.force_permanent_on_battlefield(0, "Council of Reeds");
+        cast(&mut s, spell);
+        if spell == "Lightning Bolt" {
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+        }
+        settle(&mut s);
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Council of Reeds").len(),
+            copies,
+            "{spell}"
+        );
+    }
+}
+
 mod sauron {
     use super::*;
     use managym::flow::turn::StepKind;
@@ -689,6 +745,32 @@ mod sauron {
         assert_eq!(view.pt(), (5, 5));
         assert!(view.subtypes.iter().any(|t| t.to_string() == "Dinosaur"));
         set_counters(&mut s, ogre, CounterKind::Saurian, 0);
+        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+    }
+
+    /// The enters trigger offers the same modes: Cure Cancer gains 3 life.
+    #[test]
+    fn entering_the_battlefield_also_offers_the_modes() {
+        use crate::support::game::enters_battlefield_with_triggers;
+        let mut s = five_color_setup(&["Sauron, Dino Devotee"]);
+        let before = s.game().state.players[0].life;
+        enters_battlefield_with_triggers(&mut s, 0, "Sauron, Dino Devotee");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].life, before + 3);
+    }
+
+    /// CR 611.2b: re-adding a saurian counter after the effect ended does not revive it.
+    #[test]
+    fn re_adding_the_counter_does_not_restore_the_ended_effect() {
+        let mut s = five_color_setup(&["Sauron, Dino Devotee", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        attack_with_sauron(&mut s, 1);
+        s.choose_target_named("Gray Ogre");
+        settle(&mut s);
+        set_counters(&mut s, ogre, CounterKind::Saurian, 0);
+        set_counters(&mut s, ogre, CounterKind::Saurian, 1);
         assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     }
 }
