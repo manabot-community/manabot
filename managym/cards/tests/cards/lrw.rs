@@ -1361,3 +1361,81 @@ fn shelldock_isle_hideaway_with_a_library_under_four_cards() {
         assert_eq!(library(&s, 0), [now(&s, top[1])], "{kept} cards seen");
     }
 }
+
+#[test]
+fn garruk_wildspeaker_loyalty_abilities() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield, five_color_setup, set_counters},
+        inspect::keywords,
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind, target::Target},
+    };
+
+    let mut s = five_color_setup(&["Garruk Wildspeaker", "Gray Ogre", "Forest"]);
+    let garruk = enter_battlefield(&mut s, "Garruk Wildspeaker");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let f1 = s.force_permanent_on_battlefield(0, "Forest");
+    let f2 = s.force_permanent_on_battlefield(0, "Forest");
+    for f in [f1, f2] {
+        s.game_mut().state.permanents[f].as_mut().unwrap().tapped = true;
+    }
+
+    // +1: untap two target lands.
+    activate(&mut s, garruk, 0);
+    assert!(s.choose_target(Target::Permanent(f1)));
+    assert!(s.choose_target(Target::Permanent(f2)));
+    settle(&mut s);
+    assert!(!crate::support::inspect::tapped(&s, f1) && !crate::support::inspect::tapped(&s, f2));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // -1: 3/3 Beast.
+    activate(&mut s, garruk, 1);
+    settle(&mut s);
+    let beasts = s.battlefield_permanents_named(0, "Beast Token");
+    assert_eq!(beasts.len(), 1);
+    assert_eq!(s.game().characteristics(beasts[0]).pt(), (3, 3));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // -4: creatures you control get +3/+3 and trample until end of turn.
+    set_counters(&mut s, garruk, CounterKind::Loyalty, 4);
+    activate(&mut s, garruk, 2);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+    assert_eq!(s.game().characteristics(beasts[0]).pt(), (6, 6));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+}
+
+#[test]
+fn garruk_wildspeaker_untaps_any_two_lands_and_pumps_only_current_creatures() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        play::{activate, settle},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+
+    let mut s = five_color_setup(&["Garruk Wildspeaker", "Gray Ogre", "Forest"]);
+    let garruk = enter_battlefield(&mut s, "Garruk Wildspeaker");
+    let f1 = s.force_permanent_on_battlefield(0, "Forest");
+    let f2 = s.force_permanent_on_battlefield(0, "Forest");
+    // Untapped lands are legal targets for the first ability.
+    activate(&mut s, garruk, 0);
+    assert!(s.choose_target(Target::Permanent(f1)));
+    assert!(s.choose_target(Target::Permanent(f2)));
+    settle(&mut s);
+
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    set_counters(&mut s, garruk, CounterKind::Loyalty, 4);
+    activate(&mut s, garruk, 2);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+    // A creature that arrives after resolution is not affected.
+    let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().characteristics(late).pt(), (2, 2));
+}

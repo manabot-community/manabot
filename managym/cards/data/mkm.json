@@ -49,6 +49,76 @@
     "text_box": "Deathtouch, haste\nWard—Collect evidence 4. (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player exiles cards with total mana value 4 or greater from their graveyard.)"
   },
   {
+    "key": "mkm.case_of_the_gateway_express",
+    "scryfall_id": "0862bf07-8a76-4e80-bba2-20d22f8eee30",
+    "notes": [
+      "CR 720.3b: solved is a designation of the permanent, not a copiable value; it ends when the Case leaves the battlefield."
+    ],
+    "name": "Case of the Gateway Express",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": 1,
+                  "what": {"ClauseTarget": 0},
+                  "by": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {"Not": "SourceSolved"},
+              {"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 3}
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "condition": "SourceSolved",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "When this Case enters, choose target creature you don't control. Each creature you control deals 1 damage to that creature.\nTo solve — Three or more creatures attacked this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Creatures you control get +1/+0."
+  },
+  {
     "key": "mkm.commercial_district",
     "scryfall_id": "bf220c06-3cce-4bdd-aa58-83940c223e9c",
     "name": "Commercial District",

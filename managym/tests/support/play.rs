@@ -1737,6 +1737,51 @@ pub fn search_select(s: &mut Scenario, pick: impl Fn(&str) -> bool) -> Vec<Strin
     names
 }
 
+/// Give `saga` the lore counter that makes `chapter` trigger, resolving the
+/// instant that adds it and leaving the chapter ability on the stack.
+pub fn reach_chapter(s: &mut Scenario, saga: PermanentId, chapter: i32) {
+    use managym::state::{ability::TargetRequirement, predicate::CardPredicate};
+    set_counters(s, saga, CounterKind::Lore, chapter - 1);
+    let instant = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    s.game_mut().state[instant].spell_effects = vec![
+        Effect::declare_target(TargetRequirement::one(TargetSpec::permanent(
+            CardPredicate::default(),
+        ))),
+        Effect::put_counters(ObjectSelector::Target(None), CounterKind::Lore, 1),
+    ]
+    .into();
+    if s.action_space().player != Some(PlayerId(0)) {
+        s.pass_priority();
+    }
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, instant);
+    assert!(s.choose_target(Target::Permanent(saga)));
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+/// Tap `permanent` outside any cost.
+pub fn tap(s: &mut Scenario, permanent: PermanentId) {
+    s.game_mut().state.permanents[permanent]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+}
+
+/// The attacks offered to the creature now asked to declare, `None` being the
+/// decline.
+pub fn attack_offers(s: &Scenario) -> Vec<Option<managym::flow::combat::AttackTarget>> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::DeclareAttacker { attack, .. } => Some(*attack),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Cast an Aura from player 0's library onto `target`, funded by `mana`, and
 /// settle its resolution (and any entry trigger with a single legal target).
 /// Returns its permanent.

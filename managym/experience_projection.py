@@ -222,6 +222,8 @@ def _serialize_permanent(
         details["prototype_cost"] = _mana_symbols(cost)
     if permanent.loyalty_activated_this_turn:
         details["loyalty_activated_this_turn"] = True
+    if permanent.further_loyalty_activations_this_turn:
+        details["further_loyalty_activations_this_turn"] = int(permanent.further_loyalty_activations_this_turn)
     return {
         **details,
         "id": int(permanent.id),

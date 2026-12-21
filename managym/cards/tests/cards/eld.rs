@@ -3952,6 +3952,160 @@ fn gingerbrute_stays_blocked_when_evasion_is_activated_after_the_block() {
     assert_eq!(combat.attacker_to_blockers[&brute], vec![ogre]);
 }
 
+#[test]
+fn the_royal_scions_loyalty_abilities() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::keywords,
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword, game_object::PlayerId, permanent::CounterKind, target::Target,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["The Royal Scions", "Gray Ogre"]);
+    let scions = enter_battlefield(&mut s, "The Royal Scions");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+
+    // +1: draw then discard (hand size unchanged).
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    activate(&mut s, scions, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.zones.size(ZoneType::Hand, PlayerId(0)), hand);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // +1: +2/+0, first strike and trample until end of turn.
+    activate(&mut s, scions, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // -8: draw four, then damage equal to the cards in hand to any target.
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    let life = s.life(1);
+    activate(&mut s, scions, 2);
+    crate::support::play::settle_targeting_opponent(&mut s);
+    let in_hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) as i32;
+    assert_eq!(s.life(1), life - in_hand);
+}
+
+/// The Royal Scions -8 (rulings b7fec7ba39f9, 9db8f9f9e067): the ability has no
+/// target when it goes on the stack; the reflexive trigger picks its target
+/// after the four cards are drawn, and not at all if fewer than four were.
+#[test]
+fn the_royal_scions_last_ability_targets_only_after_drawing_four() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        play::activate,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Royal Scions", "Gray Ogre"]);
+    let scions = enter_battlefield(&mut s, "The Royal Scions");
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    let life = s.life(1);
+    activate(&mut s, scions, 2);
+    let ability = s
+        .game()
+        .state
+        .stack_objects
+        .last()
+        .expect("ability on stack");
+    assert!(
+        ability.targets().is_empty(),
+        "no target when put on the stack"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+        hand + 4,
+        "the target is picked after the draw"
+    );
+    crate::support::play::settle_targeting_opponent(&mut s);
+    assert_eq!(s.life(1), life - (hand as i32 + 4));
+}
+
+/// The Royal Scions -8 (ruling 83941166f856): drawing five with Quantum Riddler
+/// still counts as having drawn four or more, and the reflexive trigger
+/// happens once.
+#[test]
+fn the_royal_scions_reflexive_trigger_happens_once_when_riddler_draws_five() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, settle_targeting_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Royal Scions", "Quantum Riddler"]);
+    s.force_permanent_on_battlefield(0, "Quantum Riddler");
+    let scions = s.force_permanent_on_battlefield(0, "The Royal Scions");
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let life = s.life(1);
+    activate(&mut s, scions, 2);
+    settle_targeting_opponent(&mut s);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) as i32;
+    assert_eq!(hand, 5, "Riddler turns four draws into five");
+    assert_eq!(s.life(1), life - hand, "damage dealt exactly once");
+}
+
+#[test]
+fn the_royal_scions_deals_no_damage_when_fewer_than_four_cards_are_drawn() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    // Narset, Parter of Veils: its opponent can't draw more than one card each turn.
+    let mut s = five_color_setup(&["The Royal Scions", "Narset, Parter of Veils"]);
+    let narset = s.force_permanent_on_battlefield(0, "Narset, Parter of Veils");
+    set_counters(&mut s, narset, CounterKind::Loyalty, 5);
+    s.advance_to_active_step(1, StepKind::Main);
+    let scions = s.force_permanent_on_battlefield(1, "The Royal Scions");
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(1));
+    let life = s.life(0);
+    activate(&mut s, scions, 2);
+    settle(&mut s);
+    let drawn = s.game().state.zones.size(ZoneType::Hand, PlayerId(1)) - hand;
+    assert!(drawn < 4, "Narset caps the draws, drew {drawn}");
+    assert_eq!(s.life(0), life, "no reflexive trigger, so no damage");
+}
+
 /// CR 715.4: Battle Display destroys the artifact and exiles its card
 /// on resolution; the creature is then castable from exile.
 #[test]

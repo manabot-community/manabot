@@ -826,6 +826,7 @@ impl Game {
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Buyback(cost))) => format!("Pay the buyback cost {} to return this spell to its owner's hand as it resolves?", payment_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Offspring(cost))) => format!("Choose whether to pay the offspring cost {}: if you do, a 1/1 token copy of this creature is created when it enters.", payment_description(cost)),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Casualty { cost, .. })) => format!("Choose whether to pay casualty ({}): if you do, copy this spell as you cast it.", payment_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(cost)))
                     if spell.additional_costs.iter()

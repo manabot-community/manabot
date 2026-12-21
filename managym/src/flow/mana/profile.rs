@@ -363,6 +363,7 @@ impl BoardArithmeticProfile {
             FirstCoinFlipWins
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
+            | ExtraLoyaltyActivations(_)
             | ExtraBoastActivation
             | PayLifeForMana(_)
             | CantCastOrActivate => self.writes_non_pt = true,
@@ -411,6 +412,7 @@ impl BoardArithmeticProfile {
             | GrantEmbalm
             | TriggersAdditionalTime
             | NoManaCost
+            | SetLoyalty(_)
             | GrantActivated(_)
             | AddSubtypes(_)
             | LoseLandTypes
@@ -432,6 +434,8 @@ impl BoardArithmeticProfile {
             | NothingCanBeCountered
             | AttackRequirement(_)
             | EachCreatureAttacksAndAvoidsController
+            | CreaturesAttackEachCombat
+            | AttackTax(_)
             | AdditionalLandPlay
             | UnlimitedLandPlays
             | LoyaltyAtInstantSpeed(_)

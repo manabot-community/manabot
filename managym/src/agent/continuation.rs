@@ -1596,7 +1596,7 @@ mod tests {
                     min: 0.into(),
                     max: None,
                     max_total_power: None,
-                    greatest_power: false,
+                    greatest: None,
                     card_types: Vec::new(),
                     card_type: None,
                     next_type: 0,

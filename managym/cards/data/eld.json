@@ -1791,6 +1791,80 @@
     "text_box": "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\n{T}: Add {G}{G}. You gain 2 life.\nWhenever a nontoken creature you control enters, put a +1/+1 counter on it and draw a card."
   },
   {
+    "key": "eld.the_royal_scions",
+    "scryfall_id": "6a7111f3-01a6-4311-bc08-036a1fba60f5",
+    "name": "The Royal Scions",
+    "mana_cost": "{1}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Will", "Rowan"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"AddKeywords": ["trample", "first_strike"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -8}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 4},
+          {
+            "effect": "If",
+            "condition": {"if": "Compare", "left": "CardsDrawnThisWay", "op": "Ge", "right": 4},
+            "then": [
+              {
+                "effect": "WhenYouDo",
+                "program": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                    "what": {
+                      "select": "Target",
+                      "players": "AnyPlayer",
+                      "zones": ["Battlefield"],
+                      "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Draw a card, then discard a card.\n+1: Target creature gets +2/+0 and gains first strike and trample until end of turn.\n−8: Draw four cards. When you do, The Royal Scions deals damage to any target equal to the number of cards in your hand."
+  },
+  {
     "key": "eld.thrill_of_possibility",
     "scryfall_id": "c9021f85-7ab4-4a78-a398-1611fe09cd14",
     "name": "Thrill of Possibility",

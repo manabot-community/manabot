@@ -1377,6 +1377,12 @@
         "first_strike_participant": {
           "type": "boolean"
         },
+        "further_loyalty_activations_this_turn": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
         "granted_firebending": {
           "description": "Firebending granted until end of turn.",
           "type": "integer",

@@ -1939,6 +1939,9 @@ impl<'a> ProspectiveEntry<'a> {
 
     fn matches(&self, predicate: &CardPredicate, source: ObjectId) -> bool {
         if predicate.only_card_types() {
+            if predicate.card_type.is_none() && predicate.card_types_any.is_empty() {
+                return self.permanent().is_some();
+            }
             if let Some(types) = self
                 .permanent()
                 .and_then(|p| p.unmodified_types(self.game, EntryMoment::Replacement))
@@ -2099,7 +2102,7 @@ fn duplicate_fold_key(
             ReplacementEffect::MultiplyTokens { multiplier, .. },
         ) => Some(DuplicateFoldKey::Tokens((*multiplier).max(0))),
         (
-            ProposedEvent::CounterChange { .. },
+            ProposedEvent::CounterChange { .. } | ProposedEvent::PlayerCounterChange { .. },
             ReplacementEffect::ModifyCounters {
                 multiplier,
                 additional,
@@ -2198,6 +2201,7 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
             )
         }),
         ProposedEvent::CounterChange { .. }
+        | ProposedEvent::PlayerCounterChange { .. }
         | ProposedEvent::ZoneMove {
             to: ZoneType::Battlefield,
             ..
@@ -5123,6 +5127,22 @@ impl Game {
                 )
                 .collect()
             }
+            ProposedEvent::PlayerCounterChange {
+                player,
+                kind,
+                delta,
+                by,
+            } if *delta > 0 => {
+                let (player, kind, by) = (*player, *kind, *by);
+                let matches = move |_: ObjectId, you: PlayerId, effect: &ReplacementEffect| {
+                    matches!(effect, ReplacementEffect::ModifyCounters { controlled_by, kind: affected, who, players: true, .. }
+                        if controlled_by.includes(you, player)
+                            && affected.is_none_or(|k| k == kind)
+                            && (who.is_any() || by.is_some_and(|by| who.includes(you, by))))
+                };
+                self.replacements_with_players(self.functioning_replacements(None), [player], matches)
+                    .collect()
+            }
             ProposedEvent::Draw { player, .. } => self.draw_replacements(*player).collect(),
             ProposedEvent::Connive {
                 conniver,
@@ -5623,6 +5643,7 @@ impl Game {
                             multiplier: 1,
                             additional: -2 * paid,
                             who: Actor::AnyPlayer,
+                            players: false,
                         },
                     ));
                 }
@@ -6354,6 +6375,19 @@ impl Game {
                 },
             ) => {
                 provenance.replaced = true;
+                *delta = delta
+                    .saturating_mul(*multiplier)
+                    .saturating_add(*additional)
+                    .max(0);
+            }
+            (
+                ProposedEvent::PlayerCounterChange { delta, .. },
+                ReplacementEffect::ModifyCounters {
+                    multiplier,
+                    additional,
+                    ..
+                },
+            ) => {
                 *delta = delta
                     .saturating_mul(*multiplier)
                     .saturating_add(*additional)
@@ -7169,6 +7203,7 @@ mod tests {
                             multiplier,
                             additional,
                             who: crate::state::ability::Actor::AnyPlayer,
+                            players: false,
                         }];
                 }
                 let mut batch = game.event_batch(
@@ -7249,6 +7284,7 @@ mod tests {
                 multiplier: 1,
                 additional: 1,
                 who: Actor::You,
+                players: false,
             }];
             let mut batch = game.event_batch(
                 EventBinding::None,
@@ -7589,6 +7625,30 @@ mod tests {
         let results = game.complete_immediate_batch(batch);
         assert_eq!(game.state.players[0].life, i32::MAX);
         assert_eq!(results[0].life_delta, 1);
+    }
+
+    #[test]
+    fn unfiltered_entry_requires_a_permanent_without_evaluating_layers() {
+        let game = Game::new(
+            vec![
+                PlayerConfig::new("p0", BTreeMap::from([("Mountain".to_string(), 40)])),
+                PlayerConfig::new("p1", BTreeMap::from([("Lightning Bolt".to_string(), 40)])),
+            ],
+            614_900,
+            false,
+        );
+        let source = game.library_from_top(PlayerId(0)).next().unwrap();
+        for (owner, applies) in [(PlayerId(0), true), (PlayerId(1), false)] {
+            let object = game.library_from_top(owner).next().unwrap();
+            let event =
+                game.zone_move_proposal(object, ZoneType::Battlefield, ZoneEntry::default());
+            let entry = super::ProspectiveEntry::of(&game, &event).unwrap();
+            assert_eq!(
+                entry.matches(&super::CardPredicate::default(), source),
+                applies
+            );
+            assert!(entry.replacement_view.get().is_none());
+        }
     }
 
     #[test]
@@ -8284,6 +8344,7 @@ mod tests {
                     controlled_by: Actor::You,
                     effects_only: true,
                     who: Actor::You,
+                    players: false,
                     kind: Some(kind),
                     predicate: Default::default(),
                     multiplier: 2,
@@ -8696,6 +8757,7 @@ mod tests {
                     multiplier,
                     additional,
                     who: Actor::AnyPlayer,
+                    players: false,
                 },
             )
             .collect();
@@ -8778,6 +8840,7 @@ mod tests {
             multiplier: 1,
             additional: 1,
             who: Actor::AnyPlayer,
+            players: false,
         };
         let entering = |kinds: &[CounterKind]| {
             let mut entry = ZoneEntry::default();

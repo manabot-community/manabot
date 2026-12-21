@@ -7115,6 +7115,53 @@ fn departed_power_projects_while_damage_replacements_are_ordered() {
     }
 }
 
+/// With casualty X announced and mana left to choose, the paused payment
+/// frame projects with only known vocabulary tokens.
+#[test]
+fn casualty_announcement_projects_while_the_spell_awaits_mana() {
+    use crate::agent::record_vocabulary::missing_program_tokens;
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Ob Nixilis, the Adversary", "Craw Wurm"]);
+    game.mana_payment[0] = ManaPayment::Manual;
+    game.scenario_force_battlefield(player, "Craw Wurm", true)
+        .unwrap();
+    *game.state.mana_pool_mut(player) = Mana::parse("BBRR").into();
+    let ob = hand_card(&mut game, player, "Ob Nixilis, the Adversary");
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == ob),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 5, .. })
+    });
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    assert!(game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .all(|a| matches!(a, Action::ChooseMode { .. })));
+
+    for card_frames in [false, true] {
+        project_for_player(&game, player, 64, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+    }
+    let mut frames = game.continuation_frames(player);
+    game.project_effect_execution(player, &mut frames, true)
+        .unwrap();
+    assert!(frames.iter().any(|frame| frame
+        .effect_execution_summary
+        .iter()
+        .any(|line| line.starts_with("Mana already spent"))));
+    for frame in &frames {
+        assert!(missing_program_tokens(&frame.effect_execution).is_empty());
+    }
+}
+
 #[test]
 fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
     use crate::state::{

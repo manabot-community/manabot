@@ -1339,8 +1339,8 @@ pub struct SelectionWalk {
     pub min: crate::state::ability::EffectValue,
     pub max: Option<crate::state::ability::EffectValue>,
     pub max_total_power: Option<i32>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub greatest_power: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greatest: Option<crate::state::ability::GreatestProperty>,
     /// CR 101.4: one choice for each card type, with overlapping eligibility.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub card_types: Vec<crate::state::card::CardType>,
@@ -2440,9 +2440,23 @@ impl Game {
 
     /// The power a total-power limit counts for `object` (zero off the battlefield).
     fn selection_power(&self, object: ObjectId) -> i32 {
-        self.state
-            .permanent_of(object)
-            .map_or(0, |id| self.characteristics(id).power)
+        self.selection_value(object, crate::state::ability::GreatestProperty::Power)
+    }
+
+    fn selection_value(
+        &self,
+        object: ObjectId,
+        property: crate::state::ability::GreatestProperty,
+    ) -> i32 {
+        use crate::state::ability::GreatestProperty;
+        match (property, self.state.permanent_of(object)) {
+            (GreatestProperty::Power, Some(id)) => self.characteristics(id).power,
+            (GreatestProperty::ManaValue, Some(id)) => self.permanent_mana_value(id),
+            (GreatestProperty::ManaValue, None) => {
+                i32::from(self.state[object].mana_value_with_x(0))
+            }
+            (GreatestProperty::Power, None) => 0,
+        }
     }
 
     /// Open the next chooser's selection in an "each player chooses" walk.
@@ -2488,11 +2502,15 @@ impl Game {
                     .filter(|object| !walk.card_types.is_empty() || !walk.chosen.contains(object))
                     .filter(|&object| {
                         !walk.own
-                            || self
+                            || match self
                                 .state
                                 .permanent_of(object)
                                 .and_then(|id| self.state.permanents[id].as_ref())
-                                .is_some_and(|permanent| permanent.controller == player)
+                            {
+                                Some(permanent) => permanent.controller == player,
+                                // A card in a public zone is its owner's own.
+                                None => self.state[object].owner == player,
+                            }
                     })
                     .collect()
             };
@@ -2509,17 +2527,17 @@ impl Game {
             } else {
                 pool
             };
-            if walk.greatest_power {
-                // Compact ties in offer order, reading each creature's power once.
+            if let Some(property) = walk.greatest {
+                // Compact ties in offer order, reading each object's value once.
                 let mut greatest = i32::MIN;
                 let mut ties = 0;
                 for index in 0..pool.len() {
-                    let power = self.selection_power(pool[index]);
-                    if power > greatest {
-                        greatest = power;
+                    let value = self.selection_value(pool[index], property);
+                    if value > greatest {
+                        greatest = value;
                         ties = 0;
                     }
-                    if power == greatest {
+                    if value == greatest {
                         pool[ties] = pool[index];
                         ties += 1;
                     }

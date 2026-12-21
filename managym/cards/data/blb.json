@@ -1,5 +1,81 @@
 [
   {
+    "key": "blb.artists_talent",
+    "scryfall_id": "8b9e51d9-189b-4dd6-87cb-628ea6373e81",
+    "name": "Artist's Talent",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch"},
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{R}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{2}{R}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"none_of": [{"card_type": "Creature"}]},
+          "origin": "Any"
+        },
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {"SourceClassLevelAtLeast": 3},
+        "effect": {
+          "replace": "ModifyDamage",
+          "source": {"Matching": {"whose": {"controlled_by": "You"}}},
+          "recipient": {
+            "Matching": {
+              "players": "Opponent",
+              "whose": {"controlled_by": "Opponent"},
+              "permanents": {}
+            }
+          },
+          "kind": "Noncombat",
+          "transform": {"Add": 2}
+        }
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever you cast a noncreature spell, you may discard a card. If you do, draw a card.\n{2}{R}: Level 2\nNoncreature spells you cast cost {1} less to cast.\n{2}{R}: Level 3\nIf a source you control would deal noncombat damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead."
+  },
+  {
     "key": "blb.azure_beastbinder",
     "scryfall_id": "211af1bf-910b-41a5-b928-f378188d1871",
     "name": "Azure Beastbinder",
@@ -210,6 +286,77 @@
       }
     ],
     "text_box": "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)"
+  },
+  {
+    "key": "blb.caretakers_talent",
+    "scryfall_id": "ad5ea98a-e36e-4ab9-b4da-cc572f3777db",
+    "name": "Caretaker's Talent",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "EntersTheBattlefield",
+              "subject": {
+                "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"token": true}}
+              },
+              "per": "Batch"
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"BecomesClassLevel": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{W}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{3}{W}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"token": true, "card_type": "Creature"}
+          }
+        },
+        "condition": {"SourceClassLevelAtLeast": 3},
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhenever one or more tokens you control enter, draw a card. This ability triggers only once each turn.\n{W}: Level 2\nWhen this Class becomes level 2, create a token that's a copy of target token you control.\n{3}{W}: Level 3\nCreature tokens you control get +2/+2."
   },
   {
     "key": "blb.cruelclaws_heist",
@@ -777,6 +924,79 @@
       }
     ],
     "text_box": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, target creature you control deals damage equal to its power to target creature you don't control.\n{1}{G}: Level 2\nWhenever you attack, target attacking creature gets +1/+0 and gains trample until end of turn.\n{3}{G}: Level 3\nAt the beginning of your end step, if you control a creature with power 4 or greater, draw a card."
+  },
+  {
+    "key": "blb.innkeepers_talent",
+    "scryfall_id": "941b0afc-0e8f-45f2-ae7f-07595e164611",
+    "name": "Innkeeper's Talent",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Class"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "AllTargets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{G}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 1}},
+        "effects": [{"SetClassLevel": 2}]
+      },
+      {
+        "mana_cost": "{3}{G}",
+        "restrictions": {"sorcery_timing": true, "condition": {"SourceClassLevel": 2}},
+        "effects": [{"SetClassLevel": 3}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"counters": "Present"}}
+        },
+        "condition": {"SourceClassLevelAtLeast": 2},
+        "modifications": [{"GrantStatic": {"Ward": {"Mana": "{1}"}}}]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ActiveIf",
+        "active_if": {"SourceClassLevelAtLeast": 3},
+        "effect": {
+          "replace": "ModifyCounters",
+          "controlled_by": "AnyPlayer",
+          "multiplier": 2,
+          "who": "You",
+          "players": true
+        }
+      }
+    ],
+    "text_box": "(Gain the next level as a sorcery to add its ability.)\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control.\n{G}: Level 2\nPermanents you control with counters on them have ward {1}.\n{3}{G}: Level 3\nIf you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead."
   },
   {
     "key": "blb.into_the_flood_maw",

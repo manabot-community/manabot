@@ -2467,3 +2467,84 @@ fn takenuma_channel_mills_then_returns_a_creature_from_the_graveyard() {
     none.assert_zone_size(0, ZoneType::Graveyard, 4);
     none.assert_zone_size(0, ZoneType::Hand, 0);
 }
+
+#[test]
+fn kaito_shizuki_abilities_and_end_step_phase_out() {
+    use crate::support::{
+        game::{clear_hand, set_counters},
+        play::{activate, enter_and_settle},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Kaito Shizuki", "Forest"]);
+    let kaito = {
+        enter_and_settle(&mut s, "Kaito Shizuki");
+        permanent_named(&s, "Kaito Shizuki")
+    };
+    clear_hand(&mut s, 0);
+
+    // +1: draw, then discard unless you attacked this turn (you didn't).
+    activate(&mut s, kaito, 0);
+    settle(&mut s);
+    assert!(s.zone_size(0, ZoneType::Hand) <= 1);
+
+    // -2: unblockable 1/1 Ninja.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    activate(&mut s, kaito, 1);
+    settle(&mut s);
+    let ninja = s.battlefield_permanents_named(0, "Ninja Token");
+    assert_eq!(ninja.len(), 1);
+    assert_eq!(s.game().characteristics(ninja[0]).pt(), (1, 1));
+
+    // -7: the emblem exists.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    set_counters(&mut s, kaito, CounterKind::Loyalty, 7);
+    activate(&mut s, kaito, 2);
+    settle(&mut s);
+    assert!(s
+        .game()
+        .state
+        .zones
+        .top(ZoneType::Command, managym::state::game_object::PlayerId(0))
+        .is_some());
+}
+
+#[test]
+fn kaito_shizuki_phases_out_at_your_end_step_when_it_entered_this_turn() {
+    use crate::support::play::enter_and_settle;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Kaito Shizuki"]);
+    enter_and_settle(&mut s, "Kaito Shizuki");
+    let kaito = permanent_named(&s, "Kaito Shizuki");
+    assert!(!crate::support::inspect::permanent(&s, kaito).is_phased_out());
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent(&s, kaito).is_phased_out());
+}
+
+#[test]
+fn kaito_shizuki_phases_back_in_with_the_same_loyalty_and_does_not_phase_out_again() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    let mut s = five_color_setup(&["Kaito Shizuki"]);
+    enter_and_settle(&mut s, "Kaito Shizuki");
+    let kaito = permanent_named(&s, "Kaito Shizuki");
+    let loyalty = counters_of(&s, kaito, CounterKind::Loyalty);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(s.game().is_phased_out(kaito));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!s.game().is_phased_out(kaito), "phases in during untap");
+    assert_eq!(counters_of(&s, kaito, CounterKind::Loyalty), loyalty);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(
+        !s.game().is_phased_out(kaito),
+        "no second phase-out trigger"
+    );
+}

@@ -1377,6 +1377,7 @@ impl ReadSet {
             | Condition::SourceSuspended
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
+            | Condition::SourceSolved
             | Condition::SourceSaddled { .. }
             | Condition::SourceClassLevel { .. }
             | Condition::SourceClassLevelAtLeast { .. }
@@ -4199,6 +4200,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::SourceUnprepared => return !entry.prepared,
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);
+                }
+                Condition::SourceSolved => {
+                    return self.input.game().is_solved(source.object);
                 }
                 Condition::CastFrom { zone, owner } => {
                     return spell

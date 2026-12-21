@@ -177,6 +177,7 @@ export interface PermanentState {
   definition_key?: string;
   printed_loyalty?: number | null;
   loyalty_activated_this_turn?: boolean;
+  further_loyalty_activations_this_turn?: number;
   attacked_permanent?: number;
   /** Effective evergreen grants, keyed by keyword: granting permanent, effect timestamp, or counter. */
   keyword_grants?: Record<string, AbilityGrantView>;
@@ -197,7 +198,7 @@ export interface PermanentState {
   /** Power-up activations this object has used. */
   power_up_activations?: number;
   phased_out?: boolean;
-  /** Designations held, by lowercase name: harnessed, suspected, prepared, monstrous, ring_bearer, left_door_unlocked, right_door_unlocked. */
+  /** Designations held, by lowercase name. */
   designations?: string[];
   /** Class level; absent is level 1 or not a Class. */
   class_level?: number;

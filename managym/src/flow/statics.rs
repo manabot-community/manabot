@@ -2300,6 +2300,19 @@ impl Game {
             && self.player_has(player, &Modification::ReuseExhaustOnceEachTurn)
     }
 
+    /// Further loyalty activations granted to this permanent this turn
+    /// (CR 606.3); each record stacks.
+    pub(crate) fn extra_loyalty_activations(&self, object: ObjectId) -> u8 {
+        self.state
+            .effects
+            .on(object)
+            .filter_map(|effect| match effect.modification {
+                Modification::ExtraLoyaltyActivations(n) => Some(n),
+                _ => None,
+            })
+            .fold(0, u8::saturating_add)
+    }
+
     /// What stretches `player`'s per-object activation limits right now.
     pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
         let active = self.active_player() == player;
@@ -3028,12 +3041,23 @@ impl Game {
         self.has_restriction(attacker, Restriction::AttacksEachCombat)
             || self.required_defender(attacker).is_some()
             || self.attack_requirement_sources(attacker).next().is_some()
+            || self.creatures_attack_each_combat(attacker)
+    }
+
+    /// CR 508.1d, 611.2c: a resolved effect makes the controller's creatures
+    /// attack each combat if able, including ones that enter later.
+    fn creatures_attack_each_combat(&self, attacker: PermanentId) -> bool {
+        self.state.effects.has_attack_requirement()
+            && self
+                .player_effects(self.live_permanent(attacker).controller)
+                .any(|effect| effect.modification == Modification::CreaturesAttackEachCombat)
     }
 
     /// CR 508.1d: satisfy as many requirements as possible without forcing
     /// payment. A required player also satisfies "attacks each combat".
     pub(super) fn attack_requirement(&self, attacker: PermanentId) -> AttackObligation {
-        let mut any = self.has_restriction(attacker, Restriction::AttacksEachCombat);
+        let mut any = self.has_restriction(attacker, Restriction::AttacksEachCombat)
+            || self.creatures_attack_each_combat(attacker);
         let free =
             |target| self.attack_permitted(attacker, target) && self.attack_tax(target).is_none();
         if let Some(target) = self.required_defender(attacker) {
@@ -3570,6 +3594,9 @@ impl Game {
             }),
             Condition::SourceHarnessed => {
                 source_permanent().is_some_and(|p| self.is_harnessed(p.object))
+            }
+            Condition::SourceSolved => {
+                source_permanent().is_some_and(|p| self.is_solved(p.object))
             }
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))
