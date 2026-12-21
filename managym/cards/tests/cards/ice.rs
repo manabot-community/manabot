@@ -11,7 +11,11 @@ use crate::support::{
 use managym::{
     agent::action::{Action, ActionSpaceKind, ActionType},
     flow::turn::StepKind,
-    state::{mana::Mana, permanent::CounterKind},
+    state::{
+        game_object::PermanentId,
+        mana::{Color, Mana, ManaTypeSet},
+        permanent::CounterKind,
+    },
 };
 
 /// Pyroclasm deals 2 damage to each creature on both sides; creatures with
@@ -578,6 +582,16 @@ fn demonic_consultation_offers_only_names_of_real_cards() {
     assert!(bogus.is_err(), "a nonexistent name is not an option");
 }
 
+fn put_blue_charge_on_stack(s: &mut Scenario, amulet: PermanentId) {
+    s.allow_priority_floats();
+    activate(s, amulet, 0);
+    spend_named(s, |l| l.starts_with("Spend {U}"));
+}
+
+fn untap(s: &mut Scenario, id: PermanentId) {
+    s.game_mut().state.permanents[id].as_mut().unwrap().tapped = false;
+}
+
 /// CR 607.2a: the first ability notes the type of mana spent on it, the
 /// second removes the charge counter and adds one mana of the last noted
 /// type. It cannot be charged twice, and a later note replaces an earlier
@@ -587,55 +601,33 @@ fn jeweled_amulet_adds_the_last_noted_type_and_renotes() {
     let mut s = five_color_setup(&["Jeweled Amulet"]);
     let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
     s.allow_priority_floats();
-    s.game_mut().scenario_refresh_priority().unwrap();
-    for (spent, label) in [("{U}", "blue"), ("{C}", "colorless"), ("{R}", "red")] {
+    for color in [Color::Blue, Color::Colorless, Color::Red] {
+        let symbol = color.symbol();
         assert!(offers_ability(&mut s, amulet, 0));
         activate(&mut s, amulet, 0);
         let (noted_before, charged_before) = (
-            permanent(&s, amulet).noted_mana_types.names().count(),
+            permanent(&s, amulet).noted_mana_types,
             counters_of(&s, amulet, CounterKind::Charge),
         );
-        spend_named(&mut s, |l| l.starts_with(&format!("Spend {spent}")));
+        spend_named(&mut s, |l| l.starts_with(&format!("Spend {{{symbol}}}")));
         // On the stack the old note stands (CR 607.2).
         assert_eq!(s.game().state.stack_objects.len(), 1);
-        assert_eq!(
-            permanent(&s, amulet).noted_mana_types.names().count(),
-            noted_before
-        );
+        assert_eq!(permanent(&s, amulet).noted_mana_types, noted_before);
         assert_eq!(counters_of(&s, amulet, CounterKind::Charge), charged_before);
         settle(&mut s);
         assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 1);
         assert_eq!(
-            permanent(&s, amulet)
-                .noted_mana_types
-                .names()
-                .collect::<Vec<_>>(),
-            [label]
+            permanent(&s, amulet).noted_mana_types,
+            ManaTypeSet::of(color)
         );
+        untap(&mut s, amulet);
         assert!(!offers_ability(&mut s, amulet, 0), "charged");
-        s.game_mut().state.permanents[amulet]
-            .as_mut()
-            .unwrap()
-            .tapped = false;
         s.set_player_mana_pool(0, "");
-        s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, amulet, 1);
         settle(&mut s);
         assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0);
-        let pool = &s.game().state.players[0].mana_pool;
-        assert_eq!(pool.total(), 1, "one mana of the noted type");
-        assert_eq!(
-            *pool,
-            Mana::parse(match label {
-                "blue" => "U",
-                "colorless" => "C",
-                _ => "R",
-            })
-        );
-        s.game_mut().state.permanents[amulet]
-            .as_mut()
-            .unwrap()
-            .tapped = false;
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse(symbol));
+        untap(&mut s, amulet);
         s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     }
 }
@@ -647,7 +639,6 @@ fn jeweled_amulet_with_no_noted_type_adds_no_mana() {
     let mut s = five_color_setup(&["Jeweled Amulet"]);
     let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
     s.allow_priority_floats();
-    s.game_mut().scenario_refresh_priority().unwrap();
     set_counters(&mut s, amulet, CounterKind::Charge, 1);
     s.set_player_mana_pool(0, "");
     activate(&mut s, amulet, 1);
@@ -663,46 +654,19 @@ fn jeweled_amulet_with_no_noted_type_adds_no_mana() {
 fn jeweled_amulet_spends_an_externally_added_charge_counter_with_the_noted_type() {
     let mut s = five_color_setup(&["Jeweled Amulet"]);
     let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
-    s.allow_priority_floats();
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, amulet, 0);
-    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    put_blue_charge_on_stack(&mut s, amulet);
     settle(&mut s);
-    for _ in 0..2 {
-        s.game_mut().state.permanents[amulet]
-            .as_mut()
-            .unwrap()
-            .tapped = false;
+    for external in [false, true] {
+        if external {
+            set_counters(&mut s, amulet, CounterKind::Charge, 1);
+        }
+        untap(&mut s, amulet);
         s.set_player_mana_pool(0, "");
-        s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, amulet, 1);
         settle(&mut s);
         assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0);
-        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
-        set_counters(&mut s, amulet, CounterKind::Charge, 1);
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("U"));
     }
-}
-
-/// CR 106.1a, Forge #9167: under automatic payment the player still picks
-/// which spent mana type Jeweled Amulet notes.
-#[test]
-fn jeweled_amulet_offers_the_spent_type_under_automatic_payment() {
-    let mut s = five_color_setup(&["Jeweled Amulet"]);
-    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
-    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
-    s.allow_priority_floats();
-    s.game_mut().scenario_refresh_priority().unwrap();
-    s.set_player_mana_pool(0, "WU");
-    activate(&mut s, amulet, 0);
-    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
-    settle(&mut s);
-    assert_eq!(
-        permanent(&s, amulet)
-            .noted_mana_types
-            .names()
-            .collect::<Vec<_>>(),
-        ["blue"]
-    );
 }
 
 /// Forge #8457: a charged Jeweled Amulet's mana ability pays for a spell in
@@ -720,15 +684,11 @@ fn jeweled_amulet_funds_a_spell_with_the_noted_type_in_both_payment_modes() {
         s.game_mut().mana_payment = [payment; 2];
         s.allow_priority_floats();
         s.set_player_mana_pool(0, "1R");
-        s.game_mut().scenario_refresh_priority().unwrap();
         activate(&mut s, amulet, 0);
         spend_named(&mut s, |l| l.starts_with("Spend {R}"));
         settle(&mut s);
         s.set_player_mana_pool(0, "");
-        s.game_mut().state.permanents[amulet]
-            .as_mut()
-            .unwrap()
-            .tapped = false;
+        untap(&mut s, amulet);
         let bolt = move_to_hand(&mut s, "Lightning Bolt");
         assert!(castable(&mut s, bolt), "{payment:?}: the Amulet pays {{R}}");
         cast_card(&mut s, bolt);
@@ -750,34 +710,32 @@ fn a_blinked_jeweled_amulet_forgets_its_noted_type() {
     let mut s = five_color_setup(&["Jeweled Amulet", "Teleportation Circle"]);
     s.force_permanent_on_battlefield(0, "Teleportation Circle");
     let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
-    s.allow_priority_floats();
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, amulet, 0);
-    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    put_blue_charge_on_stack(&mut s, amulet);
     settle(&mut s);
-    let before = s.game().state.permanents[amulet].as_ref().unwrap().object;
-    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 1);
+    let before = permanent(&s, amulet).object;
+    assert_eq!(permanent(&s, amulet).noted_mana_types.len(), 1);
     s.advance_to_step(StepKind::End);
     assert!(s.choose_target(Target::Permanent(amulet)));
     settle(&mut s);
     let returned = permanent_of(&s, now(&s, before)).unwrap();
     assert_ne!(now(&s, before), before);
-    assert_eq!(permanent(&s, returned).noted_mana_types.names().count(), 0);
+    assert!(permanent(&s, returned).noted_mana_types.is_empty());
     assert_eq!(counters_of(&s, returned, CounterKind::Charge), 0);
 }
 
-/// CR 106.1a, Forge #9167: with a mixed `{W}`+`{C}` pool under automatic
-/// payment the seat still picks which spent type is noted, and `{C}` is a
-/// type (CR 106.1b).
+/// Automatic payment preserves the choice of spent type, including colorless.
 #[test]
 fn jeweled_amulet_offers_each_type_of_a_mixed_pool_under_automatic_payment() {
-    for (spent, label) in [("{W}", "white"), ("{C}", "colorless")] {
+    for (pool, spent, label) in [
+        ("WU", "{U}", "blue"),
+        ("WC", "{W}", "white"),
+        ("WC", "{C}", "colorless"),
+    ] {
         let mut s = five_color_setup(&["Jeweled Amulet"]);
         let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
         s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
         s.allow_priority_floats();
-        s.set_player_mana_pool(0, "WC");
-        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, pool);
         activate(&mut s, amulet, 0);
         spend_named(&mut s, |l| l.starts_with(&format!("Spend {spent}")));
         settle(&mut s);
@@ -798,7 +756,15 @@ fn jeweled_amulet_offers_each_type_of_a_mixed_pool_under_automatic_payment() {
 fn jeweled_amulet_notes_the_color_chosen_for_an_automatic_any_color_source() {
     use managym::flow::decision::Decision;
     for (label, noted) in [("{U}", "blue"), ("{R}", "red")] {
-        let (mut s, amulet, birds) = automatic_birds_amulet();
+        use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
+        let mut s = five_color_unfunded_setup(&["Jeweled Amulet", "Birds of Paradise"]);
+        let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+        let birds = s.force_permanent_on_battlefield(0, "Birds of Paradise");
+        clear_summoning_sickness(&mut s, birds);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        activate(&mut s, amulet, 0);
         activate(&mut s, birds, 0);
         assert!(matches!(
             s.game()
@@ -825,42 +791,19 @@ fn jeweled_amulet_notes_the_color_chosen_for_an_automatic_any_color_source() {
     }
 }
 
-fn automatic_birds_amulet() -> (
-    Scenario,
-    managym::state::game_object::PermanentId,
-    managym::state::game_object::PermanentId,
-) {
-    use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
-    let mut s = five_color_unfunded_setup(&["Jeweled Amulet", "Birds of Paradise"]);
-    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
-    let birds = s.force_permanent_on_battlefield(0, "Birds of Paradise");
-    clear_summoning_sickness(&mut s, birds);
-    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
-    s.allow_priority_floats();
-    s.set_player_mana_pool(0, "");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, amulet, 0);
-    (s, amulet, birds)
-}
-
-/// CR 607.2a: an ability that leaves the battlefield while the noting
-/// ability is on the stack writes no note when that ability resolves, and a
-/// later Amulet starts unnoted (CR 400.7).
+/// A pending charge cannot write to a new Amulet (CR 400.7).
 #[test]
 fn jeweled_amulet_removed_before_its_ability_resolves_notes_nothing() {
     use crate::support::game::move_card;
     use managym::state::zone::ZoneType;
     let mut s = five_color_setup(&["Jeweled Amulet"]);
     let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
-    s.allow_priority_floats();
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, amulet, 0);
-    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
-    let object = s.game().state.permanents[amulet].as_ref().unwrap().object;
+    put_blue_charge_on_stack(&mut s, amulet);
+    let object = permanent(&s, amulet).object;
     move_card(&mut s, object, ZoneType::Hand);
     settle(&mut s);
     let again = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
-    assert_eq!(permanent(&s, again).noted_mana_types.names().count(), 0);
+    assert!(permanent(&s, again).noted_mana_types.is_empty());
     assert_eq!(counters_of(&s, again, CounterKind::Charge), 0);
 }
 
@@ -871,10 +814,7 @@ fn a_copy_of_a_noting_jeweled_amulet_keeps_its_own_note() {
     use managym::state::game_object::Target;
     let mut s = five_color_setup(&["Jeweled Amulet", "Copy Artifact"]);
     let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
-    s.allow_priority_floats();
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, amulet, 0);
-    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    put_blue_charge_on_stack(&mut s, amulet);
     settle(&mut s);
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     cast(&mut s, "Copy Artifact");
@@ -883,24 +823,17 @@ fn a_copy_of_a_noting_jeweled_amulet_keeps_its_own_note() {
     assert!(s.choose_target(Target::Permanent(amulet)));
     settle(&mut s);
     let copy = s.battlefield_permanents_named(0, "Jeweled Amulet")[1];
-    assert_eq!(permanent(&s, copy).noted_mana_types.names().count(), 0);
-    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(permanent(&s, copy).noted_mana_types.is_empty());
     activate(&mut s, copy, 0);
     spend_named(&mut s, |l| l.starts_with("Spend {R}"));
     settle(&mut s);
     assert_eq!(
-        permanent(&s, copy)
-            .noted_mana_types
-            .names()
-            .collect::<Vec<_>>(),
-        ["red"]
+        permanent(&s, copy).noted_mana_types,
+        ManaTypeSet::of(Color::Red)
     );
     assert_eq!(
-        permanent(&s, amulet)
-            .noted_mana_types
-            .names()
-            .collect::<Vec<_>>(),
-        ["blue"]
+        permanent(&s, amulet).noted_mana_types,
+        ManaTypeSet::of(Color::Blue)
     );
 }
 
@@ -918,16 +851,11 @@ fn jeweled_amulet_notes_every_type_spent_on_a_taxed_activation() {
     crate::support::play::choose_entry_value(&mut s, "Jeweled Amulet");
     s.allow_priority_floats();
     s.set_player_mana_pool(0, "WUB");
-    s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, amulet, 0);
     settle(&mut s);
-    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 3);
-    s.game_mut().state.permanents[amulet]
-        .as_mut()
-        .unwrap()
-        .tapped = false;
+    assert_eq!(permanent(&s, amulet).noted_mana_types.len(), 3);
+    untap(&mut s, amulet);
     s.set_player_mana_pool(0, "WW");
-    s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, amulet, 1);
     let Some(Decision::ManaChoice { choices, .. }) = s
         .game()
@@ -944,32 +872,21 @@ fn jeweled_amulet_notes_every_type_spent_on_a_taxed_activation() {
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
 
-/// The noted type survives a cold snapshot restore through replay JSON and an
-/// in-memory fork (replay and fork identity).
+/// The noted type survives snapshot restore and an in-memory fork.
 #[test]
 fn jeweled_amulet_keeps_its_noted_type_across_cold_restore_and_fork() {
     let mut s = five_color_setup(&["Jeweled Amulet"]);
     let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
-    s.allow_priority_floats();
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, amulet, 0);
-    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    put_blue_charge_on_stack(&mut s, amulet);
     settle(&mut s);
     let snapshot = s.snapshot();
-    let live = snapshot.restore(Default::default()).unwrap();
     let restored = snapshot.restore(Default::default()).unwrap();
-    assert_eq!(
-        live.state_digest().unwrap(),
-        restored.state_digest().unwrap()
-    );
+    assert_eq!(snapshot.state_digest(), restored.state_digest().unwrap());
     let fork = restored.fork().unwrap();
-    assert_eq!(fork.state_digest().unwrap(), live.state_digest().unwrap());
+    assert_eq!(fork.state_digest().unwrap(), snapshot.state_digest());
     s.restore(&snapshot);
     assert_eq!(
-        permanent(&s, amulet)
-            .noted_mana_types
-            .names()
-            .collect::<Vec<_>>(),
-        ["blue"]
+        permanent(&s, amulet).noted_mana_types,
+        ManaTypeSet::of(Color::Blue)
     );
 }
