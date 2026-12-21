@@ -650,6 +650,58 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
         .chain(MELD_RESULTS.iter().map(|meld| &meld.printed))
 }
 
+#[test]
+fn additional_cost_queries_match_the_printed_face() {
+    use managym::state::stack_object::{AdditionalCostKind, AnnouncedCosts};
+
+    struct Queries<'a> {
+        name: &'a str,
+        available: AnnouncedCosts,
+    }
+
+    impl Visitor for Queries<'_> {
+        fn node(&mut self, node: &dyn Any) {
+            use AdditionalCostKind::{Bargain, Entwine, Gift, Kicker, Offspring, Optional};
+
+            // compatibility: remove in 0.5.0 (additional-cost conditions)
+            let kind = match (node.downcast_ref(), node.downcast_ref()) {
+                (Some(Condition::AdditionalCostPaid(kind)), _) => {
+                    assert!(
+                        !matches!(kind, Kicker | Entwine | Optional | Offspring | Gift),
+                        "{} must use the published condition for {kind:?}",
+                        self.name
+                    );
+                    *kind
+                }
+                (_, Some(EffectValue::TimesAdditionalCostPaid(kind))) => {
+                    assert_ne!(*kind, Kicker, "{} must use TimesKicked", self.name);
+                    *kind
+                }
+                (Some(Condition::Kicked), _) if self.available.paid_count(Bargain) > 0 => {
+                    panic!("{} must use AdditionalCostPaid(Bargain)", self.name);
+                }
+                _ => return,
+            };
+            assert!(
+                self.available.paid_count(kind) > 0,
+                "{} reads missing {kind:?}",
+                self.name
+            );
+        }
+    }
+
+    for face in authored_definitions() {
+        let mut available = AnnouncedCosts::NONE;
+        for (slot, cost) in face.additional_costs.iter().enumerate() {
+            available.record_additional(slot, cost, 1);
+        }
+        face.walk(&mut Queries {
+            name: &face.name,
+            available,
+        });
+    }
+}
+
 /// `Target` reads one chosen target and `Targets` every one, so an
 /// instruction under a clause that takes several says `Targets` (CR 601.2c).
 #[test]
@@ -2313,64 +2365,42 @@ fn named_subtypes(value: &Value, key: Option<&str>, found: &mut Vec<String>) {
     }
 }
 
-/// Each `BlockRestriction` anywhere in `value` (printed statics, granted
-/// abilities, effect programs) as its JSON pointer and attacker predicate.
-fn block_restrictions<'a>(value: &'a Value, path: &str, found: &mut Vec<(String, &'a Value)>) {
-    match value {
-        Value::Object(map) => {
-            for (key, child) in map {
-                let path = format!("{path}/{key}");
-                if let ("BlockRestriction" | "ScopedBlockRestriction", Value::Object(restriction)) =
-                    (key.as_str(), child)
-                {
-                    let restriction = restriction
-                        .get("restriction")
-                        .and_then(Value::as_object)
-                        .unwrap_or(restriction);
-                    for (kind, predicate) in restriction {
-                        found.push((format!("{path}/{kind}"), predicate));
-                    }
-                }
-                block_restrictions(child, &path, found);
-            }
-        }
-        Value::Array(items) => {
-            for (index, child) in items.iter().enumerate() {
-                block_restrictions(child, &format!("{path}/{index}"), found);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// An empty attacker predicate makes "can't block [predicate]" read as an
-/// unconditional "can't block", which only `Restriction::CantBlock` reports
-/// to eligibility and Academy.
+/// An empty predicate bypasses the unconditional restrictions reported to
+/// eligibility and Academy.
 #[test]
 fn every_block_restriction_has_a_nonempty_predicate() {
-    let empty = serde_json::to_value(CardPredicate::default()).expect("predicates serialize");
-    let mut empties = Vec::new();
-    let mut scanned = 0;
-    let mut check = |definition: &PrintedCharacteristics| {
-        let value = serde_json::to_value(definition).expect("definitions serialize");
-        let mut found = Vec::new();
-        block_restrictions(&value, "", &mut found);
-        scanned += found.len();
-        for (path, predicate) in found {
-            if *predicate == empty {
-                empties.push(format!("{}: {path}", definition.name));
+    use managym::state::card::BlockRestriction;
+    struct Check<'a> {
+        name: &'a str,
+        scanned: usize,
+    }
+    impl Visitor for Check<'_> {
+        fn node(&mut self, node: &dyn std::any::Any) {
+            if let Some(rule) = node.downcast_ref::<BlockRestriction>() {
+                let (BlockRestriction::CantBlock(predicate)
+                | BlockRestriction::CantBeBlockedBy(predicate)) = rule;
+                assert_ne!(
+                    predicate,
+                    &CardPredicate::default(),
+                    "{}: {rule:?}",
+                    self.name
+                );
+                self.scanned += 1;
             }
         }
+    }
+    let mut check = Check {
+        name: "",
+        scanned: 0,
     };
-    authored_definitions().for_each(&mut check);
-    for meld in (managym_card_sets().meld_results)() {
-        check(&meld.printed);
+    for definition in authored_definitions() {
+        check.name = &definition.name;
+        definition.walk(&mut check);
     }
     assert!(
-        scanned >= 3,
+        check.scanned >= 3,
         "the scan reaches the catalog's block restrictions"
     );
-    assert!(empties.is_empty(), "{}", empties.join("\n"));
 }
 
 /// CR 205.3: the shared subtype table classifies every subtype the catalog

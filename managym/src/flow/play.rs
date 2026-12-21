@@ -15,6 +15,7 @@ use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
 use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
+use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
 
@@ -1497,7 +1498,7 @@ impl Game {
                 .iter()
                 .for_each(&mut owe);
         }
-        if cast.announced_costs.was_bargained() {
+        if cast.announced_costs.paid_count(AdditionalCostKind::Bargain) > 0 {
             components.extend(CostComponent::resolving_toward(
                 &PaymentCost::bargain(),
                 Toward::Bargain,
@@ -6410,7 +6411,7 @@ mod alternative_cost_tests {
         costs.record_additional(3, &replicate, 0);
         assert_eq!(costs, AnnouncedCosts::NONE);
         costs.record_additional(1, &AdditionalCost::Bargain, 1);
-        assert!(costs.was_bargained());
+        assert!(costs.paid_count(AdditionalCostKind::Bargain) > 0);
         assert_eq!(costs.gift_promised(), None);
         costs.record_additional(2, &AdditionalCost::Gift(GiftKind::Treasure), 1);
         assert_eq!(costs.gift_promised(), Some(GiftKind::Treasure));
