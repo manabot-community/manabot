@@ -1209,7 +1209,7 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "AttackedKind::is_any")]
         attacked_kind: AttackedKind,
     },
-    /// "This ability triggers only once" (CR 603.2i): the source incarnation
+    /// "This ability triggers only once" (CR 603.2h): the source incarnation
     /// puts it on the stack at most once (CR 400.7). A trigger that an
     /// intervening "if" (CR 603.4) keeps off the stack does not spend it.
     Once { condition: Box<TriggerCondition> },
@@ -10653,7 +10653,7 @@ impl TriggerCondition {
         matches!(self, Self::State(_))
     }
 
-    /// Whether a `Once` wrapper (CR 603.2i) limits this condition.
+    /// Whether a `Once` wrapper (CR 603.2h) limits this condition.
     pub fn once(&self) -> bool {
         match self {
             Self::Once { .. } => true,

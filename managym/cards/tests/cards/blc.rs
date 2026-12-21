@@ -104,10 +104,10 @@ fn jacked_rabbit_attack_uses_current_or_last_known_power() {
 /// to Foods, and a lone illegal target fizzles the Food too.
 mod hazels_brewmaster {
     use crate::support::{
-        game::{five_color_setup, plant_in_graveyard},
+        game::{five_color_setup, move_card, plant_in_graveyard},
         play::{enter_and_settle, enter_until_target, settle},
     };
-    use managym::state::game_object::Target;
+    use managym::state::{game_object::Target, zone::ZoneType};
 
     #[test]
     fn foods_gain_activated_abilities_of_creatures_exiled_with_it() {
@@ -123,6 +123,19 @@ mod hazels_brewmaster {
             s.game().characteristics(food[0]).activated_abilities.len(),
             2
         );
+    }
+
+    /// Ruling 2024-11-08: an illegal chosen target means the ability does
+    /// not resolve and no Food is created.
+    #[test]
+    fn an_illegal_target_makes_no_food() {
+        let mut s = five_color_setup(&["Hazel's Brewmaster", "Shivan Dragon"]);
+        let dragon = plant_in_graveyard(&mut s, 1, "Shivan Dragon");
+        enter_until_target(&mut s, "Hazel's Brewmaster");
+        assert!(s.choose_target(Target::GraveyardCard(dragon)));
+        move_card(&mut s, dragon, ZoneType::Exile);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
     }
 
     #[test]

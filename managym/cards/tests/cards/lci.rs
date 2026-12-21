@@ -2181,6 +2181,31 @@ mod kitesail_larcenist {
         }
     }
 
+    /// Ruling: with one target illegal on resolution only the legal target
+    /// becomes a Treasure; with the Larcenist gone nothing does.
+    #[test]
+    fn an_illegal_target_is_unaffected_and_a_departed_source_changes_nothing() {
+        for source_leaves in [false, true] {
+            let mut s = five_color_setup(&["Kitesail Larcenist", "Gray Ogre"]);
+            let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let larcenist = enter_until_target(&mut s, "Kitesail Larcenist");
+            assert!(s.choose_target(Target::Permanent(mine)));
+            assert!(s.choose_target(Target::Permanent(theirs)));
+            if source_leaves {
+                move_card(&mut s, larcenist, ZoneType::Graveyard);
+            } else {
+                let card = crate::support::inspect::card_of(&s, theirs);
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            settle(&mut s);
+            assert_eq!(
+                s.game().characteristics(mine).has_subtype("Treasure"),
+                !source_leaves
+            );
+        }
+    }
+
     #[test]
     fn the_opponent_clause_is_optional() {
         let mut s = five_color_setup(&["Kitesail Larcenist", "Gray Ogre"]);

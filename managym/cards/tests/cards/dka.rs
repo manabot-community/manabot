@@ -761,6 +761,19 @@ mod falkenrath_aristocrat {
         (s, a)
     }
 
+    /// Ruling 2011-01-22: it may sacrifice itself, gaining nothing.
+    #[test]
+    fn sacrificing_itself_pays_the_cost_and_grants_nothing() {
+        let mut s = five_color_setup(&["Falkenrath Aristocrat"]);
+        let a = s.force_permanent_on_battlefield(0, "Falkenrath Aristocrat");
+        clear_summoning_sickness(&mut s, a);
+        activate(&mut s, a, 0);
+        let me = crate::support::inspect::card_of(&s, a);
+        select_card(&mut s, me);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Falkenrath Aristocrat").is_empty());
+    }
+
     #[test]
     fn a_non_human_sacrifice_only_grants_indestructible() {
         let (s, a) = sacrificing("Gray Ogre");

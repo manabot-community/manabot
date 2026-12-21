@@ -36,7 +36,7 @@ mod jet_collector {
     }
 
     /// CR 603.4: the intervening "if" fails, so nothing triggers and the
-    /// once-only limit is not spent (CR 603.2i).
+    /// once-only limit is not spent (CR 603.2h).
     #[test]
     fn a_failed_condition_does_not_spend_the_only_trigger() {
         let mut s = five_color_setup(&["Jet Collector", "Forest"]);

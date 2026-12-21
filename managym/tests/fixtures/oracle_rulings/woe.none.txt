@@ -4,3 +4,4 @@ woe.quick_study
 woe.royal_treatment
 woe.scarecrow_guide
 woe.the_huntsmans_redemption
+woe.gruff_triplets

@@ -865,7 +865,7 @@ pub struct PermanentAbilityHistory {
     /// Power-up repeats once per activation so extra grants can count uses.
     #[serde(rename = "exhausted", skip_serializing_if = "<[_]>::is_empty")]
     spent_abilities: Vec<(AbilitySet, AbilitySlot)>,
-    /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2i).
+    /// `TriggerCondition::Once` abilities already put on the stack (CR 603.2h).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     spent_triggers: Vec<(AbilitySet, AbilitySlot)>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -1229,7 +1229,7 @@ impl Permanent {
             .is_some_and(|h| h.spent_triggers.contains(&identity))
     }
 
-    /// Record that a "triggers only once" ability went on the stack (CR 603.2i).
+    /// Record that a "triggers only once" ability went on the stack (CR 603.2h).
     pub fn spend_trigger(&mut self, identity: (AbilitySet, AbilitySlot)) {
         let history = self.ability_history.get_or_insert_default();
         if !history.spent_triggers.contains(&identity) {

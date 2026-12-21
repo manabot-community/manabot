@@ -2103,6 +2103,22 @@ mod evolved_spinoderm {
         assert!(!keywords(&s, d).has(Keyword::Hexproof));
     }
 
+    /// Ruling 2023-02-04: losing every oil counter other than through the
+    /// upkeep ability sacrifices nothing until that ability next resolves.
+    #[test]
+    fn losing_all_oil_elsewhere_sacrifices_only_when_the_upkeep_ability_resolves() {
+        let mut s = five_color_setup(&["Evolved Spinoderm"]);
+        enter_and_settle(&mut s, "Evolved Spinoderm");
+        let d = s.battlefield_permanents_named(0, "Evolved Spinoderm")[0];
+        set_counters(&mut s, d, CounterKind::Oil, 0);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Evolved Spinoderm").len(), 1);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Evolved Spinoderm").is_empty());
+    }
+
     #[test]
     fn removing_the_last_oil_at_upkeep_sacrifices_it() {
         let mut s = five_color_setup(&["Evolved Spinoderm"]);

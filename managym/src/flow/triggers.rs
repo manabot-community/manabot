@@ -56,7 +56,7 @@ struct FiredTrigger<'a> {
     amount: i32,
     /// CR 603.2: "triggers only [n time(s)] each turn".
     limit: Option<u8>,
-    /// CR 603.2i: "This ability triggers only once."
+    /// CR 603.2h: "This ability triggers only once."
     once: bool,
     follows_departure: bool,
     source: &'a TriggerSourceSnapshot,
@@ -1936,7 +1936,7 @@ impl Game {
         fired
     }
 
-    /// CR 603.2i: whether this exact incarnation already put the ability on the stack.
+    /// CR 603.2h: whether this exact incarnation already put the ability on the stack.
     fn trigger_spent(&self, source: ObjectId, key: AbilityKey) -> bool {
         self.lookup_current_permanent(source)
             .ok()
@@ -4671,7 +4671,7 @@ impl Game {
                     limit = Some(limit.map_or(*max, |held| held.min(*max)));
                     (condition, true)
                 }
-                // CR 603.2i: spent by `firing_triggers` and `check_triggers_for_event`.
+                // CR 603.2h: spent by `firing_triggers` and `check_triggers_for_event`.
                 TriggerCondition::Once { condition } => (condition, true),
                 TriggerCondition::InGraveyard { .. } => return None,
                 TriggerCondition::AnyOf(_) => {
