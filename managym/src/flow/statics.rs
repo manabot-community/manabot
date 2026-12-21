@@ -2165,6 +2165,12 @@ impl Game {
             colors: if predicate.reads_colors() {
                 match view {
                     Some(view) => crate::state::mana::Color::bits(&view.colors),
+                    // A departed object reads its last known colors (CR 608.2h).
+                    None if self.state.object(object).is_err() => {
+                        self.object_lki(object).map_or(0, |lki| {
+                            crate::state::mana::Color::bits(&lki.battlefield.colors)
+                        })
+                    }
                     None => {
                         let printed = match self.spell_on_stack(object) {
                             Some(spell) => crate::cards::content_pack::spell_face(
