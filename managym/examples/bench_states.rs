@@ -4029,11 +4029,7 @@ mod tests {
 
     #[test]
     fn room_unlock_visits_only_the_chosen_room() {
-        let recipe = recipe("room-sieges", 16);
-        let (_, mut env) = checkpoints(&build(&recipe), &recipe)
-            .into_iter()
-            .find(|(label, _)| label == "priority")
-            .unwrap();
+        let mut env = build(&recipe("room-sieges", 16));
         let index = first_action(&mut env, "choice").unwrap();
         assert!(matches!(
             actions(&mut env)[index],

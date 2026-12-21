@@ -132,28 +132,21 @@ pub(super) fn prepare(r: &Recipe, env: &mut Env) {
     g.state.players[0].mana_pool.add(&Mana::parse(mana), None);
 }
 
-fn cast(e: &mut Env, name: &str) {
+fn spells(e: &mut Env) -> impl Iterator<Item = (usize, &str)> {
     let offered = actions(e);
-    let g = e.fixture_game_mut();
-    let i = offered
-        .iter()
-        .position(
-            |a| matches!(a, Action::CastSpell { object, .. } if g.state[*object].name == name),
-        )
-        .unwrap();
-    e.step(i as i64).unwrap();
-}
-
-fn spells(e: &mut Env) -> Vec<String> {
-    let offered = actions(e);
-    let g = e.fixture_game_mut();
+    let state = &e.fixture_game_mut().state;
     offered
-        .iter()
-        .filter_map(|a| match a {
-            Action::CastSpell { object, .. } => Some(g.state[*object].name.to_string()),
+        .into_iter()
+        .enumerate()
+        .filter_map(move |(i, a)| match a {
+            Action::CastSpell { object, .. } => Some((i, state[object].name.as_str())),
             _ => None,
         })
-        .collect()
+}
+
+fn cast(e: &mut Env, name: &str) {
+    let (i, _) = spells(e).find(|&(_, spell)| spell == name).unwrap();
+    e.step(i as i64).unwrap();
 }
 
 pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
@@ -173,10 +166,10 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                 .any(|p| p.tapped && g.state[p.object].name == "Prophetic Prism"));
         }
         "will-recasts" => {
-            assert_eq!(spells(&mut e).len(), 2);
+            assert_eq!(spells(&mut e).count(), 2);
             cast(&mut e, "Yawgmoth's Will");
             e = settle(e);
-            assert_eq!(spells(&mut e).len(), n + 2);
+            assert_eq!(spells(&mut e).count(), n + 2);
             rows.push(("graveyard".into(), e.fork().unwrap()));
             cast(&mut e, "Dark Ritual");
             e = settle(e);
@@ -187,13 +180,13 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
                     .size(ZoneType::Exile, PlayerId(0)),
                 2
             );
-            assert_eq!(spells(&mut e).len(), n + 1);
+            assert_eq!(spells(&mut e).count(), n + 1);
         }
         "moon-shortfall" => {
-            assert!(spells(&mut e).iter().any(|s| s == "Vindicate"));
+            assert!(spells(&mut e).any(|(_, s)| s == "Vindicate"));
             cast(&mut e, "Magus of the Moon");
             e = settle(e);
-            assert_eq!(spells(&mut e), [BOLT]);
+            assert!(spells(&mut e).map(|(_, s)| s).eq([BOLT]));
         }
         "saga-construct" => {
             e = settle(follow(root, &[("land", 0)]));

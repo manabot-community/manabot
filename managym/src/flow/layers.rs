@@ -3597,10 +3597,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         layers
     }
 
-    /// Select a pending effect under CR 613.8: dependencies first, then
-    /// characteristic-defining status and timestamps. Independent instructions
-    /// can all apply in one pass; dependent sets return one pending index so
-    /// discovery, applicability and dependency ordering are reevaluated.
     fn next_effects(&self, nodes: &[EvalNode], layer: Layer, scratch: &mut PassScratch) {
         let PassScratch {
             pending,
@@ -3703,17 +3699,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                     _ => false,
                 }
             });
-        if animations {
-            selected.extend((0..n).filter(|&slot| !ranges[slot].is_empty()));
+        if independent || animations {
+            selected.extend((0..n).filter(|&slot| independent || !ranges[slot].is_empty()));
             selected.sort_by_key(timestamp_order);
+            // In debug, check the whole batch against the pairwise oracle below.
             if !cfg!(debug_assertions) {
                 return;
             }
-        }
-        if independent && !cfg!(debug_assertions) {
-            selected.extend(0..n);
-            selected.sort_by_key(timestamp_order);
-            return;
         }
         dependencies.clear();
         dependencies.resize(n * n, false);
@@ -3776,19 +3768,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             *probe_objects = after.objects;
             *probe_views = after.owned_views;
         }
-        if animations {
+        if independent || animations {
             debug_assert!(!selected.is_empty());
             debug_assert!(selected
                 .iter()
                 .all(|&a| !dependencies[a * n..(a + 1) * n].contains(&true)));
-            return;
-        }
-        if independent {
-            // Keep the complete pairwise oracle in debug, once per independent
-            // batch rather than cloning the same board for every suffix.
-            debug_assert!(dependencies.iter().all(|&edge| !edge));
-            selected.extend(0..n);
-            selected.sort_by_key(timestamp_order);
             return;
         }
         // Transitive reachability identifies only edges within dependency

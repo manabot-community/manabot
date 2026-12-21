@@ -714,8 +714,7 @@ struct TriggerSourceEntry {
     object: ObjectId,
     kinds: EventKinds,
     location: TriggerLocation,
-    watches_other_taps: bool,
-    watches_other_door_unlocks: bool,
+    watches_others: EventKinds,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -4409,8 +4408,7 @@ impl Game {
             object,
             location,
             kinds: EventKinds::NONE,
-            watches_other_taps: false,
-            watches_other_door_unlocks: false,
+            watches_others: EventKinds::NONE,
         };
         for Ability::Triggered { condition, .. } in abilities {
             if !self.trigger_condition_functions(object, condition) {
@@ -4418,18 +4416,15 @@ impl Game {
             }
             let events = indexed_condition_kinds(condition);
             entry.kinds = entry.kinds | events;
-            if events.contains(EventKind::DoorUnlocked) {
-                entry.watches_other_door_unlocks |=
-                    !matches!(condition.leaf(), TriggerCondition::UnlocksDoor { .. });
-            }
-            if events.contains(EventKind::PermanentTapped) {
-                entry.watches_other_taps |= !matches!(
-                    condition.leaf(),
-                    TriggerCondition::BecomesTapped {
+            if !matches!(
+                condition.leaf(),
+                TriggerCondition::UnlocksDoor { .. }
+                    | TriggerCondition::BecomesTapped {
                         subject: TriggerSubject::This,
                         ..
                     }
-                );
+            ) {
+                entry.watches_others = entry.watches_others | events;
             }
         }
         (entry.kinds != EventKinds::NONE).then_some(entry)
@@ -4491,26 +4486,15 @@ impl Game {
                 discarded,
                 ..
             } if *from != Some(ZoneType::Battlefield) => self.entry_sources(*object_id, *discarded),
-            // CR 603.2, 603.2c, 603.2e: only the object that became tapped
-            // can match its own "becomes tapped" condition. Batch triggers
-            // see the simultaneous event separately.
-            GameEvent::PermanentTapped { permanent, .. } => {
-                self.indexed_sources_matching(EventKinds::for_event(event.kind()), |entry| {
+            // CR 603.2, 709.5d–e: skip unrelated self-only listeners before
+            // snapshotting. Batch tap triggers see the simultaneous event separately.
+            GameEvent::PermanentTapped { permanent, .. }
+            | GameEvent::DoorUnlocked { permanent, .. } => {
+                let kind = event.kind();
+                self.indexed_sources_matching(EventKinds::for_event(kind), |entry| {
                     match entry.location {
                         TriggerLocation::Battlefield(id) => {
-                            id == *permanent || entry.watches_other_taps
-                        }
-                        TriggerLocation::Command(_) => true,
-                    }
-                })
-            }
-            // CR 709.5d–e, 603.2: a door's own unlock trigger sees only
-            // this Room. Other sources can observe a Room fully unlocking.
-            GameEvent::DoorUnlocked { permanent, .. } => {
-                self.indexed_sources_matching(EventKinds::for_event(event.kind()), |entry| {
-                    match entry.location {
-                        TriggerLocation::Battlefield(id) => {
-                            id == *permanent || entry.watches_other_door_unlocks
+                            id == *permanent || entry.watches_others.contains(kind)
                         }
                         TriggerLocation::Command(_) => true,
                     }
