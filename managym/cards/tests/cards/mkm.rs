@@ -1788,6 +1788,29 @@ mod insidious_roots {
         let _ = (choose_mode, activate, permanent_of, ZoneType::Hand);
     }
 
+    /// Several creature cards leaving the graveyard together (a delve cost
+    /// exiling three) trigger once: one Plant, one counter.
+    #[test]
+    fn several_creature_cards_leaving_at_once_trigger_once() {
+        use crate::support::{
+            game::{force_new_card_in_hand, plant_in_graveyard},
+            play::{cast_card, resolve_everything},
+        };
+        let mut s = five_color_unfunded_setup(&[ROOTS, "Murderous Cut", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, ROOTS);
+        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let cut = force_new_card_in_hand(&mut s, 0, "Murderous Cut");
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, cut);
+        assert!(s.choose_target(Target::Permanent(target)));
+        resolve_everything(&mut s);
+        assert_eq!(plants(&s).len(), 1, "one trigger for the whole batch");
+        assert_eq!(counters(&s, plants(&s)[0]), 1);
+    }
+
     /// Creature tokens you control (the Plant included) tap for one mana of
     /// any color; here the Plant alone pays for a {1} spell.
     #[test]

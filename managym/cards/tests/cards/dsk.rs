@@ -4225,6 +4225,28 @@ mod enduring_tenacity {
         assert_eq!(s.life(1), 18);
     }
 
+    /// A nontoken copy of Tenacity (a Clone card) that dies returns to the
+    /// battlefield as an enchantment that is not a creature.
+    #[test]
+    fn a_nontoken_copy_returns_as_an_enchantment_only() {
+        use crate::support::play::cast_clone_as;
+        let mut s = five_color_setup(&[TENACITY, "Clone", "Lightning Bolt"]);
+        let original = s.force_permanent_on_battlefield(0, TENACITY);
+        let clone = cast_clone_as(&mut s, original);
+        let copy = s
+            .battlefield_permanents_named(0, TENACITY)
+            .into_iter()
+            .find(|id| *id != original)
+            .expect("Clone entered as Tenacity");
+        bolt(&mut s, copy);
+        settle(&mut s);
+        let _ = clone;
+        let back = s.battlefield_permanents_named(0, "Clone");
+        assert_eq!(back.len(), 1, "the card returned as itself");
+        let chars = s.game().characteristics(back[0]);
+        assert!(chars.types.is_enchantment() && !chars.types.is_creature());
+    }
+
     /// Exiled instead of dying: no return, since the trigger is a dies trigger.
     #[test]
     fn exile_does_not_return_it() {
@@ -4287,6 +4309,30 @@ mod silent_hallcreeper_rulings {
         clear_summoning_sickness(&mut s, fresh);
         next_own_turn(&mut s);
         assert_eq!(attack_to_modal(&mut s, fresh), 3);
+    }
+
+    /// After all three modes are chosen for one object, its trigger offers no
+    /// further mode on later attacks.
+    #[test]
+    fn all_three_modes_spent_leaves_nothing_to_choose() {
+        let mut s = five_color_setup(&[CREEPER, "Gray Ogre"]);
+        let creeper = s.force_permanent_on_battlefield(0, CREEPER);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, creeper);
+        for offered in [3, 2, 1] {
+            assert_eq!(attack_to_modal(&mut s, creeper), offered);
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+            if crate::support::inspect::has_action(&s, |a| matches!(a, Action::ChooseTarget { .. }))
+            {
+                choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+            }
+            settle(&mut s);
+            next_own_turn(&mut s);
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[creeper]);
+        settle(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
     }
 
     /// An illegal target on resolution makes the whole ability do nothing.

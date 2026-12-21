@@ -697,6 +697,33 @@ mod estrids_invocation_rulings {
         assert_eq!(permanent_of(&s, invocation), Some(perm), "never flickers");
     }
 
+    /// Copying a Role token enchantment copies its characteristics; the
+    /// Invocation stays the card it is, so the copy is not a token.
+    #[test]
+    fn copying_a_token_enchantment_copies_its_characteristics_but_is_not_a_token() {
+        let mut s = crate::support::game::five_color_setup(&[
+            INVOCATION,
+            "Monstrous Rage",
+            "Gray Ogre",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let rage = force_new_card_in_hand(&mut s, 0, "Monstrous Rage");
+        crate::support::play::cast_card(&mut s, rage);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Monster").len(), 1);
+        let invocation = cast_to_copy_choice(&mut s);
+        choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        if crate::support::inspect::has_action(&s, |a| matches!(a, Action::ChooseTarget { .. })) {
+            choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        }
+        settle(&mut s);
+        let copy = permanent_of(&s, invocation).expect("the Invocation card entered");
+        assert_eq!(s.game().characteristics(copy).name, "Monster");
+        assert!(s.game().characteristics(copy).has_subtype("Aura"));
+    }
+
     /// An Aura copy is attached to a legal host chosen as it enters, with no
     /// targeting.
     #[test]

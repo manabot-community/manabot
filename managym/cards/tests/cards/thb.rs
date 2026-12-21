@@ -1700,6 +1700,28 @@ mod heliod_sun_crowned {
         assert!(is_creature(&s, god));
         assert_eq!(s.game().characteristics(god).pt(), (6, 6));
     }
+
+    /// {1}{W}: another target creature gains lifelink until end of turn; the
+    /// ability is not offered when the only creature is Heliod itself.
+    #[test]
+    fn the_activated_ability_gives_another_creature_lifelink() {
+        use crate::support::{
+            inspect::keywords,
+            play::{activate, pay_rest},
+        };
+        use managym::state::card::Keyword;
+        let mut s = five_color_setup(&[HELIOD, "Gray Ogre"]);
+        let god = s.force_permanent_on_battlefield(0, HELIOD);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!keywords(&s, ogre).has(Keyword::Lifelink));
+        activate(&mut s, god, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Lifelink));
+        assert!(!keywords(&s, god).has(Keyword::Lifelink));
+    }
 }
 
 mod klothys_god_of_destiny {

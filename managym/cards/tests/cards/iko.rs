@@ -2827,4 +2827,24 @@ mod shark_typhoon {
             assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "the cycled card draws");
         }
     }
+
+    /// The cycling trigger goes on the stack above the cycling ability, so the
+    /// Shark exists before the cycling draw resolves.
+    #[test]
+    fn cycling_trigger_resolves_before_the_cycling_draw() {
+        let mut s = five_color_unfunded_setup(&[TYPHOON, "Forest"]);
+        let card = force_new_card_in_hand(&mut s, 0, TYPHOON);
+        s.set_player_mana_pool(0, "5U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+        );
+        choose_mode(&mut s, 2);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(sharks(&s).len(), 1, "the trigger resolved first");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 0, "the draw is still pending");
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
 }

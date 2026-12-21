@@ -2618,4 +2618,22 @@ mod shigeki_jukai_visionary {
         assert_eq!(zone_of(&s, teval), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, shigeki), Some(ZoneType::Graveyard));
     }
+
+    /// X = 0 targets nothing: Shigeki is still discarded as the cost and
+    /// nothing returns.
+    #[test]
+    fn channel_with_x_zero_returns_nothing_but_still_discards() {
+        let mut s = five_color_setup(&["Shigeki, Jukai Visionary", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        let shigeki =
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Shigeki, Jukai Visionary");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_card(&mut s, shigeki, 1);
+        choose_mode(&mut s, 0);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, shigeki), Some(ZoneType::Graveyard));
+    }
 }
