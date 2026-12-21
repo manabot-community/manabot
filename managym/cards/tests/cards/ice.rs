@@ -781,42 +781,149 @@ fn jeweled_amulet_offers_each_type_of_a_mixed_pool_under_automatic_payment() {
     }
 }
 
-/// CR 106.1a: with an empty pool an untapped multi-color source pays under
+/// CR 106.1a: with an empty pool an untapped any-color source pays under
 /// automatic payment and exactly one type is noted. Automatic payment picks
-/// the color without a `ManaChoice` offer (open: Forge #9167 wants the seat's
-/// choice here; see the plan's deferred findings).
+/// the color itself, so no `ManaChoice` is offered; the seat's choice
+/// (Forge #9167) is the ignored witness below.
 #[test]
 fn jeweled_amulet_notes_the_type_an_automatic_source_made() {
-    use crate::support::game::five_color_unfunded_setup;
-    let mut s = five_color_unfunded_setup(&["Jeweled Amulet", "Birds of Paradise"]);
-    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
-    let birds = s.force_permanent_on_battlefield(0, "Birds of Paradise");
-    crate::support::game::clear_summoning_sickness(&mut s, birds);
-    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
-    s.allow_priority_floats();
-    s.set_player_mana_pool(0, "");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    activate(&mut s, amulet, 0);
+    let (mut s, amulet) = automatic_birds_amulet();
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     settle(&mut s);
     assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 1);
 }
 
-/// CR 607.2a: the note is written when the first ability resolves, not while
-/// it is on the stack.
+/// CR 106.1a, Forge #9167: the seat chooses which color Birds of Paradise
+/// makes to pay for the Amulet even under automatic payment.
 #[test]
-fn jeweled_amulet_notes_nothing_until_its_ability_resolves() {
+#[ignore = "jeweled-amulet-auto-mana-choice: automatic payment picks an any-color source's color without a ManaChoice"]
+fn jeweled_amulet_offers_an_automatic_any_color_source_choice() {
+    use managym::flow::decision::Decision;
+    let (mut s, _amulet) = automatic_birds_amulet();
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|frame| &frame.decision),
+        Some(Decision::ManaChoice { choices, .. }) if choices.len() == 5
+    ));
+}
+
+fn automatic_birds_amulet() -> (Scenario, managym::state::game_object::PermanentId) {
+    use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
+    let mut s = five_color_unfunded_setup(&["Jeweled Amulet", "Birds of Paradise"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    let birds = s.force_permanent_on_battlefield(0, "Birds of Paradise");
+    clear_summoning_sickness(&mut s, birds);
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, amulet, 0);
+    (s, amulet)
+}
+
+/// CR 607.2a: an ability that leaves the battlefield while the noting
+/// ability is on the stack writes no note when that ability resolves, and a
+/// later Amulet starts unnoted (CR 400.7).
+#[test]
+fn jeweled_amulet_removed_before_its_ability_resolves_notes_nothing() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
     let mut s = five_color_setup(&["Jeweled Amulet"]);
     let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
     s.allow_priority_floats();
     s.game_mut().scenario_refresh_priority().unwrap();
     activate(&mut s, amulet, 0);
     spend_named(&mut s, |l| l.starts_with("Spend {U}"));
-    assert_eq!(s.game().state.stack_objects.len(), 1);
-    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 0);
-    assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0);
+    let object = s.game().state.permanents[amulet].as_ref().unwrap().object;
+    move_card(&mut s, object, ZoneType::Hand);
     settle(&mut s);
-    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 1);
+    let again = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    assert_eq!(permanent(&s, again).noted_mana_types.names().count(), 0);
+    assert_eq!(counters_of(&s, again, CounterKind::Charge), 0);
+}
+
+/// CR 607.5 / 707.2: a copy of a noting Jeweled Amulet copies no note; the
+/// two Amulets note independently.
+#[test]
+fn a_copy_of_a_noting_jeweled_amulet_keeps_its_own_note() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Jeweled Amulet", "Copy Artifact"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, amulet, 0);
+    spend_named(&mut s, |l| l.starts_with("Spend {U}"));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    cast(&mut s, "Copy Artifact");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(amulet)));
+    settle(&mut s);
+    let copy = s.battlefield_permanents_named(0, "Jeweled Amulet")[1];
+    assert_eq!(permanent(&s, copy).noted_mana_types.names().count(), 0);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copy, 0);
+    spend_named(&mut s, |l| l.starts_with("Spend {R}"));
+    settle(&mut s);
+    assert_eq!(
+        permanent(&s, copy)
+            .noted_mana_types
+            .names()
+            .collect::<Vec<_>>(),
+        ["red"]
+    );
+    assert_eq!(
+        permanent(&s, amulet)
+            .noted_mana_types
+            .names()
+            .collect::<Vec<_>>(),
+        ["blue"]
+    );
+}
+
+/// CR 106.1a, 607.2a: a tax on the activation (Skyseer's Chariot naming
+/// Jeweled Amulet) makes three mana pay for it, so every type spent is
+/// noted and the second ability's one mana is a choice among them.
+#[test]
+fn jeweled_amulet_notes_every_type_spent_on_a_taxed_activation() {
+    use managym::flow::decision::Decision;
+    let mut s = five_color_setup(&["Jeweled Amulet", "Skyseer's Chariot"]);
+    let amulet = s.force_permanent_on_battlefield(0, "Jeweled Amulet");
+    cast(&mut s, "Skyseer's Chariot");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::choose_entry_value(&mut s, "Jeweled Amulet");
+    s.allow_priority_floats();
+    s.set_player_mana_pool(0, "WUB");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, amulet, 0);
+    settle(&mut s);
+    assert_eq!(permanent(&s, amulet).noted_mana_types.names().count(), 3);
+    s.game_mut().state.permanents[amulet]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    s.set_player_mana_pool(0, "WW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, amulet, 1);
+    let Some(Decision::ManaChoice { choices, .. }) = s
+        .game()
+        .state
+        .suspended_decision
+        .as_ref()
+        .map(|frame| &frame.decision)
+    else {
+        panic!("a three-type note asks which mana to add");
+    };
+    assert_eq!(choices.len(), 3);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
 }
 
 /// The noted type survives a cold snapshot restore through replay JSON and an
@@ -832,7 +939,7 @@ fn jeweled_amulet_keeps_its_noted_type_across_cold_restore_and_fork() {
     settle(&mut s);
     let snapshot = s.snapshot();
     let live = snapshot.restore(Default::default()).unwrap();
-    let mut restored = snapshot.restore(Default::default()).unwrap();
+    let restored = snapshot.restore(Default::default()).unwrap();
     assert_eq!(
         live.state_digest().unwrap(),
         restored.state_digest().unwrap()
