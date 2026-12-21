@@ -877,3 +877,88 @@ fn pelt_collector_and_a_larger_creature_die_to_lethal_damage_together() {
     assert!(s.battlefield_permanents_named(0, "Pelt Collector").is_empty());
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
 }
+
+/// Put an Ogre onto the battlefield and stop with Pelt Collector's trigger on
+/// the stack. Returns the Ogre's library appearance.
+fn ogre_enters_with_pelt_trigger_on_stack(
+    s: &mut crate::support::game::Scenario,
+) -> managym::state::game_object::ObjectId {
+    let ogre = crate::support::inspect::library_card(s, 0, "Gray Ogre");
+    crate::support::game::move_card(s, ogre, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    ogre
+}
+
+/// Ruling 2018-10-05: the entering creature's power is read after static
+/// abilities. An Ogre printed at 2 equals a 2/2 Pelt Collector, but +1/+0 from
+/// a static ability makes it greater.
+#[test]
+fn pelt_collector_reads_entering_power_after_static_abilities() {
+    use crate::support::{
+        game::{set_counters, static_over},
+        inspect::counters_of,
+        play::enter_and_settle,
+    };
+    use managym::state::{
+        effect::Modification, permanent::CounterKind, predicate::CardPredicate,
+    };
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    set_counters(&mut s, pelt, CounterKind::PlusOnePlusOne, 1);
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+    static_over(&mut s, CardPredicate::subtype("Ogre"), Modification::pump(1, 0));
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// Ruling 2018-10-05: the condition is checked again as the ability resolves;
+/// raising Pelt Collector's power above the entering creature's removes the
+/// counter.
+#[test]
+fn pelt_collector_rechecks_power_on_resolution() {
+    use crate::support::{
+        game::until_end_of_turn,
+        inspect::counters_of,
+        play::settle,
+    };
+    use managym::state::{effect::Modification, permanent::CounterKind};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    ogre_enters_with_pelt_trigger_on_stack(&mut s);
+    until_end_of_turn(&mut s, pelt, Modification::pump(3, 3));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Ruling 2018-10-05: if the entering creature leaves while the ability is on
+/// the stack, its last-known power decides whether Pelt Collector grows.
+#[test]
+fn pelt_collector_uses_entering_creatures_last_known_power() {
+    use crate::support::{inspect::counters_of, play::settle};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    let ogre = ogre_enters_with_pelt_trigger_on_stack(&mut s);
+    crate::support::game::move_card(&mut s, ogre, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Ruling 2018-10-05: with Pelt Collector's power below zero, a 0-power
+/// creature is still greater and triggers it.
+#[test]
+fn pelt_collector_with_negative_power_grows_for_a_zero_power_creature() {
+    use crate::support::{
+        game::{static_over, until_end_of_turn},
+        inspect::counters_of,
+        play::enter_and_settle,
+    };
+    use managym::state::{
+        effect::Modification, permanent::CounterKind, predicate::CardPredicate,
+    };
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    until_end_of_turn(&mut s, pelt, Modification::pump(-2, 5));
+    static_over(&mut s, CardPredicate::subtype("Ogre"), Modification::pump(-2, 0));
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+}
