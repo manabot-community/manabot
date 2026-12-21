@@ -5937,6 +5937,49 @@ mod thraben_charm {
             assert_eq!(exiled(lions), theirs, "theirs");
         }
     }
+
+    /// Mode 1 deals twice the creatures you control: none deals 0, one deals
+    /// 2 (kills a 2/2).
+    #[test]
+    fn damage_is_twice_the_creatures_you_control() {
+        use crate::support::inspect::card_of;
+        for mine in [0, 1] {
+            let mut s = five_color_setup(&["Thraben Charm", "Gray Ogre"]);
+            for _ in 0..mine {
+                s.force_permanent_on_battlefield(0, "Gray Ogre");
+            }
+            let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let theirs_card = card_of(&s, theirs);
+            let charm = force_new_card_in_hand(&mut s, 0, "Thraben Charm");
+            cast_card(&mut s, charm);
+            choose_mode(&mut s, 0);
+            assert!(s.choose_target(Target::Permanent(theirs)));
+            pay_rest(&mut s);
+            resolve_top(&mut s);
+            let expected = if mine == 0 {
+                ZoneType::Battlefield
+            } else {
+                ZoneType::Graveyard
+            };
+            assert_eq!(zone_of(&s, theirs_card), Some(expected), "mine={mine}");
+        }
+    }
+
+    /// Mode 2 destroys the targeted enchantment.
+    #[test]
+    fn destroys_target_enchantment() {
+        use crate::support::inspect::card_of;
+        let mut s = five_color_setup(&["Thraben Charm", "Pacifism"]);
+        let aura = s.force_permanent_on_battlefield(1, "Pacifism");
+        let aura_card = card_of(&s, aura);
+        let charm = force_new_card_in_hand(&mut s, 0, "Thraben Charm");
+        cast_card(&mut s, charm);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(aura)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, aura_card), Some(ZoneType::Graveyard));
+    }
 }
 
 /// Bridgeworks Battle: +2/+2 then fight; with no opposing target it only pumps,
