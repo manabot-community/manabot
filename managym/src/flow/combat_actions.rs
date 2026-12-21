@@ -633,6 +633,97 @@ impl Game {
         true
     }
 
+    /// CR 702.154a, 508.1g: once every attacker is declared, the active
+    /// player may pay each Enlist instance's optional cost, before attack
+    /// costs are paid. Suspends on the first offer that has a candidate.
+    pub(crate) fn offer_enlist(&mut self, active: PlayerId) -> bool {
+        loop {
+            let Some(combat) = self.state.combat.as_ref() else {
+                return false;
+            };
+            let declared: Vec<_> = combat.attack_targets[combat.already_attacking..]
+                .iter()
+                .map(|&(id, _)| id)
+                .collect();
+            let Some(attacker) = declared.into_iter().find(|&id| {
+                let asked = combat.enlist_asked.iter().filter(|&&a| a == id).count();
+                self.enlist_instances(id) > asked
+            }) else {
+                return false;
+            };
+            if let Some(combat) = self.state.combat.as_mut() {
+                combat.enlist_asked.push(attacker);
+            }
+            let Some(object) = self.permanent_object(attacker) else {
+                continue;
+            };
+            let mut frame = EffectFrame::new(active, Vec::new());
+            frame.bind_source(Some(object), Some(object));
+            frame.completion = FrameCompletion::Continue;
+            let decision = Decision::ChooseObject {
+                player: active,
+                clause: crate::state::ability::ObjectClause::creature_you_control(),
+                excluded: vec![attacker],
+                optional: true,
+                effect: Box::new(crate::state::ability::Effect::Enlist),
+            };
+            if self
+                .choice_candidates(&decision, Asker::Frame(&frame))
+                .is_empty()
+            {
+                continue;
+            }
+            *self.state.suspended_decision_mut() = Some(SuspendedResolution { frame, decision });
+            return true;
+        }
+    }
+
+    fn enlist_instances(&self, id: PermanentId) -> usize {
+        let Some(permanent) = self.state.permanents[id].as_ref() else {
+            return 0;
+        };
+        self.with_layer_board(|board| {
+            board.get(id).map_or(0, |own| {
+                self.functioning_battlefield_statics(permanent.object, &own.static_abilities)
+                    .filter(|(_, ability)| matches!(ability, StaticAbility::Enlist))
+                    .count()
+            })
+        })
+    }
+
+    /// CR 702.154a–b: `attacker` taps `enlisted`; the "when you do" trigger
+    /// adds the enlisted creature's power as it resolves (CR 608.2h).
+    pub(crate) fn enlist(&mut self, attacker: PermanentId, enlisted: PermanentId) {
+        use crate::state::{
+            ability::{Aggregate, Effect, InlineTrigger, ObjectProperty, ObjectSelector, TriggerCarrier},
+            effect::Modification,
+        };
+        self.break_simultaneous_batch();
+        self.tap_in_batch(enlisted, false);
+        self.emit(GameEvent::CreatureEnlisted { attacker, enlisted });
+        let (Some(object), Some(controller)) = (
+            self.permanent_object(attacker),
+            self.state.permanents[attacker].as_ref().map(|p| p.controller),
+        ) else {
+            return;
+        };
+        let pump = Effect::until_end_of_turn(
+            ObjectSelector::This,
+            Modification::ModifyPt {
+                power: ObjectSelector::Triggering
+                    .property(ObjectProperty::Power, Aggregate::Sum),
+                toughness: crate::state::ability::EffectValue::Fixed(0),
+            },
+        );
+        let inline = InlineTrigger::new(TriggerCarrier::Reflexive, vec![pump]);
+        self.enqueue_inline_trigger(
+            crate::state::game_object::AbilitySource::exact(object),
+            controller,
+            inline,
+            Some(crate::state::game_object::Target::Permanent(enlisted)),
+        );
+    }
+
     pub(crate) fn declare_attacker(
         &mut self,
         permanent_id: PermanentId,

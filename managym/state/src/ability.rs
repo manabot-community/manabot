@@ -845,6 +845,9 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes monstrous" (CR 701.37); the trigger's X is
     /// the monstrosity amount (CR 701.37c).
     BecomesMonstrous { subject: TriggerSubject },
+    /// "Whenever [subject] enlists a creature" (CR 702.154c): the attacker
+    /// tapped a nonattacking creature to pay its enlist cost.
+    Enlists { subject: TriggerSubject },
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
@@ -6371,6 +6374,9 @@ pub enum Effect {
     ChooseRingBearer {
         what: ObjectSelector,
     },
+    /// CR 702.154a: the source attacker taps the chosen creature as its
+    /// enlist cost. Only an enlist choice (`Decision::ChooseObject`) carries it.
+    Enlist,
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -7992,6 +7998,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8190,6 +8197,7 @@ impl Effect {
             | Self::RepeatWhile { .. }
             | Self::Counter { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -8383,6 +8391,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8582,6 +8591,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::Amass { .. }
             | Self::Incubate { .. }
@@ -8759,6 +8769,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::Connive { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -9074,6 +9085,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -10538,6 +10550,7 @@ impl TriggerCondition {
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesMonstrous { .. }
+            | Self::Enlists { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }

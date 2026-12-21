@@ -1883,6 +1883,7 @@ impl TrackedState {
         let already_attacking = match role {
             DeclarationKind::Attackers => {
                 combat.attack_tax_charged = false;
+                combat.enlist_asked.clear();
                 combat.declined_attackers.clear();
                 std::mem::take(&mut combat.already_attacking)
             }

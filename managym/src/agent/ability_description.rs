@@ -746,6 +746,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::BecomesMonstrous { subject } => {
             format!("When {} becomes monstrous", subject_description(subject, attached))
         }
+        TriggerCondition::Enlists { subject } => {
+            format!("Whenever {} enlists a creature", subject_description(subject, attached))
+        }
         TriggerCondition::BecomesClassLevel(level) => format!("When this Class becomes level {level}"),
         TriggerCondition::LastCounterRemoved { subject, kind } => format!(
             "When the last {} counter is removed from {}",
@@ -4506,6 +4509,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
         RingTemptsYou => "The Ring tempts you".into(),
+        Enlist => "Tap an untapped creature you control to enlist".into(),
         ChooseRingBearer { what } => format!("Choose {} as your Ring-bearer", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         Solve { what } => format!("Solve {}", selector_description(triggering, what)),

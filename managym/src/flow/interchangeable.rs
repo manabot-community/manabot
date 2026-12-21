@@ -691,6 +691,7 @@ impl<'a> ReferenceCensus<'a> {
             declined_blockers: _,    // vouched symmetry-breaking list for DeclareBlockers
             detached_declarers: _,   // already excluded from declaration candidates
             attack_tax_charged: _,   // the pending payment is the decision itself
+            enlist_asked: _,         // the pending enlist choice is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);
@@ -1242,6 +1243,10 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::CountersPut { permanent, .. }
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
+            | GameEvent::CreatureEnlisted {
+                attacker: permanent,
+                ..
+            }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::PermanentTargeted {
                 permanent,

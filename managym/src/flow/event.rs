@@ -566,6 +566,11 @@ pub enum GameEvent {
         player: PlayerId,
         bearer: Option<ObjectId>,
     },
+    /// `attacker` tapped `enlisted` to pay its enlist cost (CR 702.154a).
+    CreatureEnlisted {
+        attacker: PermanentId,
+        enlisted: PermanentId,
+    },
 }
 
 const _: () = assert!(std::mem::size_of::<GameEvent>() <= 56);
@@ -628,6 +633,7 @@ pub enum EventKind {
     Investigated,
     AttackersUnblocked,
     BecameMonstrous,
+    CreatureEnlisted,
 
     // The explicit discriminant makes Rust reject indexed kinds that reach bit 60.
     CardRevealed = FIRST_RESERVED_TRIGGER_BIT as isize,
@@ -712,6 +718,7 @@ impl GameEvent {
             GameEvent::LastCounterRemoved { .. } => EventKind::LastCounterRemoved,
             GameEvent::ClassLevelGained { .. } => EventKind::ClassLevelGained,
             GameEvent::BecameMonstrous { .. } => EventKind::BecameMonstrous,
+            GameEvent::CreatureEnlisted { .. } => EventKind::CreatureEnlisted,
             GameEvent::Bent { .. } => EventKind::Bent,
             GameEvent::Scried { .. } => EventKind::Scried,
             GameEvent::Surveilled { .. } => EventKind::Surveilled,

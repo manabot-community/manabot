@@ -5225,6 +5225,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
         | StaticAbility::Toxic(_)
+        | StaticAbility::Enlist
         | StaticAbility::Vanishing(_)
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure

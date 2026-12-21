@@ -503,6 +503,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
     register_rules(out, &StaticAbility::Protection(SourceQuality::Everything));
     register_rules(out, &StaticAbility::Landwalk(CardPredicate::default()));
     register_rules(out, &StaticAbility::Toxic(1));
+    register_rules(out, &StaticAbility::Enlist);
     register_rules(out, &StaticAbility::FlashWithCleanupSacrifice);
     register_rules(out, &StaticAbility::GraveyardCardsHaveScavenge);
     register_rules(
@@ -568,6 +569,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             what: ObjectSelector::Selected,
         },
     );
+    register_rules(out, &Effect::Enlist);
     witnesses!(out, Bending; Water, Earth, Fire, Air);
     witnesses!(out, TurnCount;
         LifeGained, LifeLost, LoyaltyActivations, EquipActivations, CardsDiscarded,

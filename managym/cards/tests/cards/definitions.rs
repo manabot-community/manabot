@@ -1323,6 +1323,7 @@ impl TargetAudit {
                 | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::RingTemptsYou
+                | Effect::Enlist
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
                 | Effect::Amass { .. }

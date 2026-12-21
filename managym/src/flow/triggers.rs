@@ -616,6 +616,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         }
         TriggerCondition::BecomesClassLevel(_) => EventKinds::of(EventKind::ClassLevelGained),
         TriggerCondition::BecomesMonstrous { .. } => EventKinds::of(EventKind::BecameMonstrous),
+        TriggerCondition::Enlists { .. } => EventKinds::of(EventKind::CreatureEnlisted),
         TriggerCondition::LastCounterRemoved { .. } => {
             EventKinds::of(EventKind::LastCounterRemoved)
         }
@@ -5125,6 +5126,10 @@ impl Game {
                 TriggerCondition::BecomesMonstrous { subject },
                 GameEvent::BecameMonstrous { permanent, .. },
             ) => self.subject_matches_permanent(subject, owner, *permanent),
+            (
+                TriggerCondition::Enlists { subject },
+                GameEvent::CreatureEnlisted { attacker, .. },
+            ) => self.subject_matches_permanent(subject, owner, *attacker),
             (
                 TriggerCondition::BecomesClassLevel(level),
                 GameEvent::ClassLevelGained {

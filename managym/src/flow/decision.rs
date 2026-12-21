@@ -2674,8 +2674,16 @@ impl Game {
         let mut candidates = self.clause_permanents(clause, *player, asker);
         // CR 101.2: nobody can choose to sacrifice what can't be sacrificed.
         let sacrificing = matches!(effect.as_ref(), Effect::Sacrifice { .. });
+        // CR 702.154a: an enlisted creature is untapped, not attacking, and
+        // able to pay a {T} cost.
+        let enlisting = matches!(effect.as_ref(), Effect::Enlist);
         candidates.retain(|&host| {
-            !excluded.contains(&host)
+            (!enlisting
+                || (self.permanent_can_tap(host)
+                    && self.state.permanents[host]
+                        .as_ref()
+                        .is_some_and(|permanent| !permanent.attacking)))
+                && !excluded.contains(&host)
                 && (!sacrificing || self.can_be_sacrificed(host))
                 && attachments.as_ref().is_none_or(|ids| {
                     ids.iter()

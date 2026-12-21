@@ -4473,6 +4473,15 @@ impl Game {
                 }
                 None
             }
+            Effect::Enlist => {
+                if let (Some(attacker), Some(enlisted)) = (
+                    self.source_permanent_id(frame),
+                    frame.chosen.and_then(|object| self.state.permanent_of(object)),
+                ) {
+                    self.enlist(attacker, enlisted);
+                }
+                None
+            }
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
                 for id in self.selected_permanents(what, frame) {

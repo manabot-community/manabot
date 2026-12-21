@@ -1076,6 +1076,7 @@ effect_variants! {
     Prepare,
     Unprepare,
     RingTemptsYou,
+    Enlist,
     ChooseRingBearer,
     Harness,
     Solve,
@@ -1236,6 +1237,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Attached,
         },
         Effect::RingTemptsYou,
+        Effect::Enlist,
         Effect::ChooseRingBearer {
             what: ObjectSelector::Selected,
         },
@@ -1833,6 +1835,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesClassLevel(_) => "TriggerCondition::BecomesClassLevel",
         TriggerCondition::BecomesMonstrous { .. } => "TriggerCondition::BecomesMonstrous",
+        TriggerCondition::Enlists { .. } => "TriggerCondition::Enlists",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -2140,6 +2143,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::BecomesClassLevel(2),
         TriggerCondition::BecomesMonstrous {
+            subject: TriggerSubject::This,
+        },
+        TriggerCondition::Enlists {
             subject: TriggerSubject::This,
         },
         TriggerCondition::TappedForMana { subject: this() },
@@ -2876,6 +2882,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Skrelv, Defector Mite",
             "one",
             "skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player",
+        ),
+        StaticAbility::Enlist => witnessed(
+            "StaticAbility::Enlist",
+            Seen::Actions("the active player picks an untapped creature to tap as the attack is declared"),
+            "Guardian of New Benalia",
+            "dmu",
+            "enlisting_taps_the_helper_and_adds_its_power",
         ),
         StaticAbility::UntapLimit { .. } => witnessed(
             "StaticAbility::UntapLimit",

@@ -258,6 +258,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         }
         StaticAbility::Ward(cost) => ward_description(cost),
         StaticAbility::Toxic(n) => format!("Toxic {n}"),
+        StaticAbility::Enlist => "Enlist".into(),
         StaticAbility::Reconfigure => "Reconfigure".into(),
         StaticAbility::Fading(n) => format!("Fading {n}"),
         StaticAbility::Vanishing(0) => "Vanishing".into(),

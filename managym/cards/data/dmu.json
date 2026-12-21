@@ -325,6 +325,41 @@
     "text_box": "Whenever another creature you control dies, draw a card if it was attacking. Otherwise, Garna deals 1 damage to each opponent."
   },
   {
+    "key": "dmu.guardian_of_new_benalia",
+    "scryfall_id": "43da76ee-fec3-4b2e-915d-10cf8d518d2c",
+    "name": "Guardian of New Benalia",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Enlists", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": ["Discard"],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Tap", "what": "This"}
+        ]
+      }
+    ],
+    "statics": ["Enlist"],
+    "text_box": "Enlist (As this creature attacks, you may tap a nonattacking creature you control without summoning sickness. When you do, add its power to this creature's until end of turn.)\nWhenever this creature enlists a creature, scry 2.\nDiscard a card: This creature gains indestructible until end of turn. Tap it."
+  },
+  {
     "key": "dmu.jodah_the_unifier",
     "scryfall_id": "e4b1aa1e-b4e3-4346-8937-76b312501c70",
     "name": "Jodah, the Unifier",
