@@ -2190,6 +2190,27 @@ mod guardian_of_new_benalia {
         let _ = (ogre, elves);
     }
 
+    /// CR 107.1b + CR 702.154a: an enlisted creature with negative power adds
+    /// 0, not a reduction.
+    #[test]
+    fn enlisting_a_negative_power_creature_adds_nothing() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::effect::Modification;
+        let (mut s, guardian) = setup(&["Gray Ogre"]);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        until_end_of_turn(&mut s, ogre, Modification::pump(-6, 0));
+        assert!(observed(&s, ogre).power < 0);
+        attack_with(&mut s, guardian);
+        let pick = enlist_offers(&s)
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .expect("a negative-power creature may still enlist");
+        s.step_action(pick);
+        resolve_triggers(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(observed(&s, guardian).power, 2);
+    }
+
     /// A creature declared attacking alongside the Guardian isn't a legal
     /// helper (CR 702.154a), so no enlist offer appears.
     #[test]
