@@ -661,21 +661,26 @@ fn additional_cost_queries_match_the_printed_face() {
 
     impl Visitor for Queries<'_> {
         fn node(&mut self, node: &dyn Any) {
-            let kind = if let Some(Condition::AdditionalCostPaid(kind)) = node.downcast_ref() {
-                // compatibility: remove in 0.5.0 (additional-cost conditions)
-                assert!(
-                    !matches!(
-                        kind,
-                        AdditionalCostKind::Offspring | AdditionalCostKind::Gift
-                    ),
-                    "{} must use the published condition for {kind:?}",
-                    self.name
-                );
-                *kind
-            } else if let Some(EffectValue::TimesAdditionalCostPaid(kind)) = node.downcast_ref() {
-                *kind
-            } else {
-                return;
+            use AdditionalCostKind::{Bargain, Entwine, Gift, Kicker, Offspring, Optional};
+
+            // compatibility: remove in 0.5.0 (additional-cost conditions)
+            let kind = match (node.downcast_ref(), node.downcast_ref()) {
+                (Some(Condition::AdditionalCostPaid(kind)), _) => {
+                    assert!(
+                        !matches!(kind, Kicker | Entwine | Optional | Offspring | Gift),
+                        "{} must use the published condition for {kind:?}",
+                        self.name
+                    );
+                    *kind
+                }
+                (_, Some(EffectValue::TimesAdditionalCostPaid(kind))) => {
+                    assert_ne!(*kind, Kicker, "{} must use TimesKicked", self.name);
+                    *kind
+                }
+                (Some(Condition::Kicked), _) if self.available.paid_count(Bargain) > 0 => {
+                    panic!("{} must use AdditionalCostPaid(Bargain)", self.name);
+                }
+                _ => return,
             };
             assert!(
                 self.available.paid_count(kind) > 0,
