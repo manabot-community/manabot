@@ -1469,6 +1469,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::OpenSealedPack,
         Effect::Conjure {
             cards: vec!["Black Lotus".into()],
+            zone: managym::state::zone::ZoneType::Library,
         },
         Effect::Learn,
         Effect::VentureIntoTheDungeon,
@@ -1816,6 +1817,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Championed { .. } => "TriggerCondition::Championed",
         TriggerCondition::Trains { .. } => "TriggerCondition::Trains",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
+        TriggerCondition::Once { .. } => "TriggerCondition::Once",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
@@ -2111,6 +2113,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         TriggerCondition::Trains { subject: this() },
         TriggerCondition::OnceEachTurn {
             max: 1,
+            condition: enters(),
+        },
+        TriggerCondition::Once {
             condition: enters(),
         },
         TriggerCondition::EntersTheBattlefield {

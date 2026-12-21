@@ -1,0 +1,76 @@
+//! Tests for cards filed in `data/mbc.json`.
+
+use crate::support::{
+    game::{five_color_setup, move_card, Scenario},
+    inspect::{hand, library_card},
+    play::settle,
+};
+use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+mod jet_collector {
+    use super::*;
+
+    fn fill_graveyard(s: &mut Scenario, count: usize) {
+        for _ in 0..count {
+            let card = library_card(s, 0, "Forest");
+            move_card(s, card, ZoneType::Graveyard);
+        }
+    }
+
+    fn mox_jets(s: &Scenario) -> usize {
+        hand(s, 0)
+            .iter()
+            .filter(|&&o| s.game().state[o].name == "Mox Jet")
+            .count()
+    }
+
+    fn to_second_main(s: &mut Scenario) {
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        settle(s);
+    }
+
+    /// The controller's next second main phase, after the opponent's turn.
+    fn to_next_second_main(s: &mut Scenario) {
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        to_second_main(s);
+    }
+
+    /// CR 603.4: the intervening "if" fails, so nothing triggers and the
+    /// once-only limit is not spent (CR 603.2i).
+    #[test]
+    fn a_failed_condition_does_not_spend_the_only_trigger() {
+        let mut s = five_color_setup(&["Jet Collector", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Jet Collector");
+        fill_graveyard(&mut s, 3);
+        to_second_main(&mut s);
+        assert_eq!(mox_jets(&s), 0);
+        fill_graveyard(&mut s, 1);
+        to_next_second_main(&mut s);
+        assert_eq!(mox_jets(&s), 1, "four cards in graveyard conjures Mox Jet");
+    }
+
+    #[test]
+    fn it_triggers_only_once_for_the_incarnation() {
+        let mut s = five_color_setup(&["Jet Collector", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Jet Collector");
+        fill_graveyard(&mut s, 4);
+        to_second_main(&mut s);
+        assert_eq!(mox_jets(&s), 1);
+        to_next_second_main(&mut s);
+        assert_eq!(mox_jets(&s), 1, "never triggers a second time");
+    }
+
+    /// CR 400.7: a flickered Jet Collector is a new object with a fresh limit.
+    #[test]
+    fn a_new_incarnation_triggers_again() {
+        let mut s = five_color_setup(&["Jet Collector", "Forest"]);
+        let collector = s.force_permanent_on_battlefield(0, "Jet Collector");
+        fill_graveyard(&mut s, 4);
+        to_second_main(&mut s);
+        let object = s.game().permanent_object(collector).unwrap();
+        let hand = s.game_mut().move_object(object, ZoneType::Hand);
+        s.game_mut().move_object(hand, ZoneType::Battlefield);
+        to_next_second_main(&mut s);
+        assert_eq!(mox_jets(&s), 2);
+    }
+}

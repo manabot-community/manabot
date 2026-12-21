@@ -695,7 +695,9 @@ impl Game {
     /// adds the enlisted creature's power as it resolves (CR 608.2h).
     pub(crate) fn enlist(&mut self, attacker: PermanentId, enlisted: PermanentId) {
         use crate::state::{
-            ability::{Aggregate, Effect, InlineTrigger, ObjectProperty, ObjectSelector, TriggerCarrier},
+            ability::{
+                Aggregate, Effect, InlineTrigger, ObjectProperty, ObjectSelector, TriggerCarrier,
+            },
             effect::Modification,
         };
         self.break_simultaneous_batch();
@@ -703,15 +705,16 @@ impl Game {
         self.emit(GameEvent::CreatureEnlisted { attacker, enlisted });
         let (Some(object), Some(controller)) = (
             self.permanent_object(attacker),
-            self.state.permanents[attacker].as_ref().map(|p| p.controller),
+            self.state.permanents[attacker]
+                .as_ref()
+                .map(|p| p.controller),
         ) else {
             return;
         };
         let pump = Effect::until_end_of_turn(
             ObjectSelector::This,
             Modification::ModifyPt {
-                power: ObjectSelector::Triggering
-                    .property(ObjectProperty::Power, Aggregate::Sum),
+                power: ObjectSelector::Triggering.property(ObjectProperty::Power, Aggregate::Sum),
                 toughness: crate::state::ability::EffectValue::Fixed(0),
             },
         );

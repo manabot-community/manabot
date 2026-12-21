@@ -1288,7 +1288,7 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
-    fn conjure_into_library(&mut self, player: PlayerId, names: &[String]) {
+    fn conjure_into(&mut self, player: PlayerId, names: &[String], zone: ZoneType) {
         use crate::state::game_object::Card;
         self.remember_decklist(player, &[]);
         let mut created = smallvec::SmallVec::<[_; 9]>::new();
@@ -1308,8 +1308,8 @@ impl Game {
         for card in created {
             let object = self.state.object_of(card);
             let definition = self.state.cards[card].definition;
-            self.state.place_object(object, player, ZoneType::Library);
-            self.capture_object_move(object, None, Some(ZoneType::Library), player);
+            self.state.place_object(object, player, zone);
+            self.capture_object_move(object, None, Some(zone), player);
             self.emit(GameEvent::CardRevealed {
                 owner: player,
                 definition,
@@ -3455,8 +3455,14 @@ impl Game {
                     Some(crate::state::game_object::AttackTarget::Player(player)) => {
                         vec![Affected::Player(player)]
                     }
+                    // CR 310.1: a battle is attacked too, but is not a player or planeswalker.
                     Some(crate::state::game_object::AttackTarget::Permanent(object))
-                        if self.lookup_current_permanent(object).is_ok() =>
+                        if self.lookup_current_permanent(object).is_ok_and(|id| {
+                            self.layer_view(id)
+                                .types
+                                .types
+                                .contains(&crate::state::card::CardType::Planeswalker)
+                        }) =>
                     {
                         vec![Affected::Object(object)]
                     }
@@ -4488,7 +4494,9 @@ impl Game {
             Effect::Enlist => {
                 if let (Some(attacker), Some(enlisted)) = (
                     self.source_permanent_id(frame),
-                    frame.chosen.and_then(|object| self.state.permanent_of(object)),
+                    frame
+                        .chosen
+                        .and_then(|object| self.state.permanent_of(object)),
                 ) {
                     self.enlist(attacker, enlisted);
                 }
@@ -7493,8 +7501,8 @@ impl Game {
                 None
             }
             Effect::OpenSealedPack => self.open_sealed_pack(frame.controller),
-            Effect::Conjure { cards } => {
-                self.conjure_into_library(frame.controller, cards);
+            Effect::Conjure { cards, zone } => {
+                self.conjure_into(frame.controller, cards, *zone);
                 None
             }
             Effect::Learn => Some(Decision::Learn {

@@ -4134,7 +4134,12 @@ mod ghostly_dancers {
     };
 
     const ANNEX: &str = "Unholy Annex // Ritual Chamber";
-    const DECK: [&str; 4] = ["Ghostly Dancers", "Entity Tracker", ANNEX, "Phyrexian Arena"];
+    const DECK: [&str; 4] = [
+        "Ghostly Dancers",
+        "Entity Tracker",
+        ANNEX,
+        "Phyrexian Arena",
+    ];
 
     fn spirits(s: &Scenario) -> usize {
         s.battlefield_permanents_named(0, "Spirit Token").len()
@@ -4155,7 +4160,11 @@ mod ghostly_dancers {
     }
 
     fn hand_has(s: &Scenario, name: &str) -> bool {
-        s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(0)).any(|o| s.game().state[o].name == name)
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .any(|o| s.game().state[o].name == name)
     }
 
     #[test]
@@ -4217,12 +4226,18 @@ mod ghostly_dancers {
             .iter()
             .filter(|a| matches!(a, Action::ChooseMode { .. }))
             .count();
-        assert_eq!(modes, 2, "graveyard return and door unlock are both offered");
+        assert_eq!(
+            modes, 2,
+            "graveyard return and door unlock are both offered"
+        );
         choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
         settle(&mut s);
         let permanent = s.game().state.permanents[room].as_ref().unwrap();
         assert!(permanent.has_designation(Designation::RightDoorUnlocked));
-        assert!(!hand_has(&s, "Phyrexian Arena"), "only the chosen branch ran");
+        assert!(
+            !hand_has(&s, "Phyrexian Arena"),
+            "only the chosen branch ran"
+        );
     }
 
     #[test]

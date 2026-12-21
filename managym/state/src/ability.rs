@@ -1209,6 +1209,10 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "AttackedKind::is_any")]
         attacked_kind: AttackedKind,
     },
+    /// "This ability triggers only once" (CR 603.2i): the source incarnation
+    /// puts it on the stack at most once (CR 400.7). A trigger that an
+    /// intervening "if" (CR 603.4) keeps off the stack does not spend it.
+    Once { condition: Box<TriggerCondition> },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -6375,6 +6379,9 @@ pub enum Effect {
     /// owned by the resolving player and put it into their library.
     Conjure {
         cards: Vec<String>,
+        #[author(default = ZoneType::Library)]
+        #[serde(default, skip_serializing_if = "is_library_zone")]
+        zone: ZoneType,
     },
     /// CR 701.54. Advance the emblem, then choose a bearer if possible.
     RingTemptsYou,
@@ -10532,6 +10539,7 @@ impl TriggerCondition {
             Self::WasCast { condition }
             | Self::WasCreated { condition }
             | Self::OnceEachTurn { condition, .. }
+            | Self::Once { condition }
             | Self::FromZone { condition, .. }
             | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
@@ -10643,6 +10651,15 @@ impl TriggerCondition {
     /// Whether this condition is checked against the game state (CR 603.8).
     pub fn is_state(&self) -> bool {
         matches!(self, Self::State(_))
+    }
+
+    /// Whether a `Once` wrapper (CR 603.2i) limits this condition.
+    pub fn once(&self) -> bool {
+        match self {
+            Self::Once { .. } => true,
+            Self::AnyOf(alternatives) => alternatives.iter().any(Self::once),
+            _ => self.inner().is_some_and(Self::once),
+        }
     }
 
     pub fn once_each_turn(&self) -> bool {
@@ -11286,6 +11303,10 @@ impl crate::walk::Walk for AbilityKey {
 
 fn is_one_attacker(count: &usize) -> bool {
     *count == 1
+}
+
+fn is_library_zone(zone: &ZoneType) -> bool {
+    *zone == ZoneType::Library
 }
 
 fn is_one_trigger(max: &u8) -> bool {

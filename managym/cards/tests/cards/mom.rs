@@ -1964,3 +1964,48 @@ mod deeproot_wayfinder {
         assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
     }
 }
+
+mod hoarding_broodlord {
+    use super::*;
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_card, zone_of},
+        play::{castable, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn it_exiles_a_searched_card_that_can_be_cast_with_convoke() {
+        let mut s = five_color_unfunded_setup(&["Hoarding Broodlord", "Gray Ogre", "Hill Giant"]);
+        let helpers: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        for helper in helpers {
+            crate::support::game::clear_summoning_sickness(&mut s, helper);
+        }
+        let ogre_in_hand = {
+            let card = library_card(&s, 0, "Gray Ogre");
+            crate::support::game::move_card(&mut s, card, ZoneType::Hand)
+        };
+        let broodlord = library_card(&s, 0, "Hoarding Broodlord");
+        crate::support::game::move_card(&mut s, broodlord, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        let giant = library_card(&s, 0, "Hill Giant");
+        select_card(&mut s, giant);
+        settle(&mut s);
+        let exiled = crate::support::inspect::now(&s, giant);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert!(
+            castable(&mut s, exiled),
+            "convoke pays for the exiled spell"
+        );
+        assert!(
+            !castable(&mut s, ogre_in_hand),
+            "spells cast from hand have no convoke"
+        );
+    }
+}

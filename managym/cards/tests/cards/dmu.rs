@@ -2123,18 +2123,26 @@ mod guardian_of_new_benalia {
     fn attacking_creatures_are_not_offered() {
         let (mut s, guardian) = setup(&["Serra Angel"]);
         while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
-            let index = s
-                .action_space()
-                .actions
-                .iter()
-                .position(|a| matches!(a, Action::DeclareAttacker { attack: Some(_), .. }));
+            let index = s.action_space().actions.iter().position(|a| {
+                matches!(
+                    a,
+                    Action::DeclareAttacker {
+                        attack: Some(_),
+                        ..
+                    }
+                )
+            });
             match index {
                 Some(index) => s.step_action(index),
                 None => s.decline_attack(),
             }
         }
         let _ = guardian;
-        assert!(enlist_offers(&s).is_empty(), "{:?}", s.action_space().actions);
+        assert!(
+            enlist_offers(&s).is_empty(),
+            "{:?}",
+            s.action_space().actions
+        );
         settle(&mut s);
     }
 }

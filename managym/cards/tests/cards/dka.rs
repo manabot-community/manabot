@@ -682,3 +682,55 @@ fn thought_scour_fizzles_and_orders_mill_before_draw() {
         "the card was milled before the draw"
     );
 }
+
+/// Hellrider deals 1 damage to the player or planeswalker each creature you
+/// control attacks (CR 508.1, 608.2c); a planeswalker takes it as loyalty loss.
+mod hellrider {
+    use super::*;
+    use crate::support::{game::set_counters, play::choose};
+    use managym::state::game_object::AttackTarget;
+    use managym::state::{game_object::PermanentId, permanent::CounterKind};
+
+    fn attack_walker(s: &mut crate::support::game::Scenario, hellrider: PermanentId) {
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(
+            s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(_)), .. } if *permanent == hellrider),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
+        settle(s);
+    }
+
+    #[test]
+    fn each_attacker_pings_the_player_it_attacks() {
+        let mut s = five_color_setup(&["Hellrider", "Gray Ogre"]);
+        let hellrider = s.force_permanent_on_battlefield(0, "Hellrider");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        crate::support::play::attack_with_group(&mut s, &[hellrider, ogre]);
+        settle(&mut s);
+        assert_eq!(s.life(1), 18, "one damage per attacking creature");
+    }
+
+    #[test]
+    fn a_planeswalker_attacked_loses_loyalty_instead_of_the_player() {
+        let mut s = five_color_setup(&["Hellrider", "Ajani Resolute"]);
+        let hellrider = s.force_permanent_on_battlefield(0, "Hellrider");
+        let walker = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+        set_counters(
+            &mut s,
+            walker,
+            managym::state::permanent::CounterKind::Loyalty,
+            4,
+        );
+        attack_walker(&mut s, hellrider);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, walker, CounterKind::Loyalty),
+            3
+        );
+    }
+}

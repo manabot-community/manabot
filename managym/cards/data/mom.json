@@ -402,6 +402,47 @@
     "text_box": "Trample\nWhenever you attack, choose one —\n• Create a tapped and attacking X/X green Dinosaur creature token with trample, where X is the greatest power among other attacking creatures.\n• Create X 1/1 white Vampire creature tokens with lifelink, where X is the number of other attacking creatures."
   },
   {
+    "key": "mom.hoarding_broodlord",
+    "scryfall_id": "386ce3c9-869d-461c-a3de-c8add3786f73",
+    "name": "Hoarding Broodlord",
+    "mana_cost": "{5}{B}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 7,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "mana_assists": ["Convoke"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "face_down": true, "what": "Selected", "to": "Exile"},
+                {"effect": "MayLookAtWhileExiled", "what": "Moved"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "WhileInZone",
+                  "terms": {"play_lands": true}
+                },
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "SpellsHaveAssist", "origin": "Exile", "assist": "Convoke"}],
+    "text_box": "Convoke\nFlying\nWhen this creature enters, search your library for a card, exile it face down, then shuffle. For as long as that card remains exiled, you may play it.\nSpells you cast from exile have convoke."
+  },
+  {
     "key": "mom.invasion_of_gobakhan",
     "scryfall_id": "11798730-6788-4e0b-a828-b46cab1a4fa7",
     "name": "Invasion of Gobakhan",
