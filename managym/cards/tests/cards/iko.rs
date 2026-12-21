@@ -2738,6 +2738,26 @@ mod yorion_sky_nomad {
     }
 }
 
+/// Cranial Insertion 3548 q3: an overloaded Cyclonic Rift still has mana
+/// value 2 (CR 202.3), so the Shark is 2/2 whatever mana was spent.
+#[test]
+fn overloaded_cyclonic_rift_makes_a_shark_of_its_printed_mana_value() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_profile, settle},
+    };
+    use managym::state::card::{SpellProfile, TextSwap};
+    let mut s = five_color_unfunded_setup(&["Shark Typhoon", "Cyclonic Rift"]);
+    s.force_permanent_on_battlefield(0, "Shark Typhoon");
+    let rift = force_new_card_in_hand(&mut s, 0, "Cyclonic Rift");
+    s.set_player_mana_pool(0, "6U");
+    cast_profile(&mut s, rift, SpellProfile::Swapped(TextSwap::Overload));
+    settle(&mut s);
+    let made = s.battlefield_permanents_named(0, "Shark Token");
+    assert_eq!(made.len(), 1);
+    assert_eq!(s.game().characteristics(made[0]).pt(), (2, 2));
+}
+
 mod shark_typhoon {
     use crate::support::{
         game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand},
