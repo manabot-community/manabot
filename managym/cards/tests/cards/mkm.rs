@@ -1769,3 +1769,24 @@ fn lazav_wearer_of_faces_attack_exiles_a_graveyard_card_and_investigates() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
 }
+
+/// A Lazav attack trigger whose graveyard target is gone does nothing, so no Clue is made.
+#[test]
+fn lazav_wearer_of_faces_with_a_vanished_target_does_not_investigate() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card, plant_in_graveyard},
+        play::{attack_with, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target, state::zone::ZoneType};
+    const LAZAV: &str = "Lazav, Wearer of Faces";
+    let mut s = five_color_setup(&[LAZAV, "Gray Ogre"]);
+    let lazav = s.force_permanent_on_battlefield(0, LAZAV);
+    clear_summoning_sickness(&mut s, lazav);
+    let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, lazav);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    move_card(&mut s, ogre, ZoneType::Exile);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+}

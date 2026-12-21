@@ -2306,3 +2306,45 @@ mod ulamog_the_infinite_gyre {
         assert_eq!(s.zone_size(0, ZoneType::Library), library + 2);
     }
 }
+
+/// Ulamog's cast trigger resolves before the spell and without it; indestructible does not
+/// stop the legend rule from putting a copy into the graveyard (CR 704.5j).
+#[test]
+fn ulamog_the_infinite_gyre_cast_trigger_is_independent_and_the_legend_rule_still_applies() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, now},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    const ULAMOG: &str = "Ulamog, the Infinite Gyre";
+    let mut s = five_color_setup(&[ULAMOG]);
+    let victim = s.force_permanent_on_battlefield(1, "Plains");
+    let victim_card = card_of(&s, victim);
+    let spell = force_new_card_in_hand(&mut s, 0, ULAMOG);
+    s.set_player_mana_pool(0, "CCCCCCCCCCC");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    // The spell leaves the stack (as if countered); the trigger still resolves.
+    let spell_now = now(&s, spell);
+    crate::support::game::move_card(&mut s, spell_now, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, victim_card),
+        Some(ZoneType::Graveyard)
+    );
+
+    let mut s = five_color_setup(&[ULAMOG]);
+    s.force_permanent_on_battlefield(0, ULAMOG);
+    s.force_permanent_on_battlefield(0, ULAMOG);
+    s.pass_priority();
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LegendRule,
+        "the legend rule asks which copy to keep"
+    );
+    let keep = crate::support::inspect::offered_cards(&s)[0];
+    crate::support::play::select_card(&mut s, keep);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, ULAMOG).len(), 1);
+}

@@ -137,13 +137,15 @@ mod otharri {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard, Scenario},
         inspect::{permanent_named, tapped},
-        play::{activate_card, choose_mode, attack_with, settle},
+        play::{activate_card, attack_with, choose_mode, settle},
     };
     use managym::flow::turn::StepKind;
-    use managym::state::{permanent::CounterKind, game_object::PlayerId, zone::ZoneType};
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType};
 
     fn experience(s: &Scenario) -> i32 {
-        s.game().state.players[0].counters.get(CounterKind::Experience)
+        s.game().state.players[0]
+            .counters
+            .get(CounterKind::Experience)
     }
 
     fn attack_once(s: &mut Scenario, extra_experience: i32) {

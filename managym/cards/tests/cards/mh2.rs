@@ -4538,8 +4538,12 @@ fn chatterfang_ignores_the_opponents_token_creation() {
     spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Hero Token").len(), 3);
-    assert!(s.battlefield_permanents_named(0, "Squirrel Token").is_empty());
-    assert!(s.battlefield_permanents_named(1, "Squirrel Token").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Squirrel Token")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Squirrel Token")
+        .is_empty());
 }
 
 /// `{B}, Sacrifice X Squirrels: +X/-X until end of turn`.

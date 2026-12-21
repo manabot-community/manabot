@@ -2038,3 +2038,35 @@ fn elas_il_kor_gains_on_entering_creatures_and_drains_on_dying_ones() {
     resolve_everything(&mut s);
     s.assert_life(1, 19);
 }
+
+/// Elas il-Kor sees the other creatures that enter with it (CR 603.6a) and the other
+/// creatures that die with it (CR 603.10a): one trigger for each.
+#[test]
+fn elas_il_kor_triggers_for_each_creature_entering_or_dying_at_the_same_time() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{cast, settle, spend_colorless},
+    };
+    const ELAS: &str = "Elas il-Kor, Sadistic Pilgrim";
+    let mut s = five_color_setup(&[
+        ELAS,
+        "Gray Ogre",
+        "Savannah Lions",
+        "Rise of the Dark Realms",
+        "Damnation",
+    ]);
+    for name in [ELAS, "Gray Ogre", "Savannah Lions"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    cast(&mut s, "Rise of the Dark Realms");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, ELAS).len(), 1);
+    s.assert_life(0, 22);
+    cast(&mut s, "Damnation");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, ELAS).is_empty());
+    s.assert_life(1, 18);
+    s.assert_life(0, 22);
+}

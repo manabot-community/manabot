@@ -2671,3 +2671,51 @@ fn tolsimir_friend_to_wolves_creates_voja_and_gains_life() {
     );
     assert_eq!(s.game().state.players[0].life, life + 3);
 }
+
+/// Tolsimir's Wolf trigger needs no target, and its fight needs both creatures still on
+/// the battlefield: an illegal target stops the whole ability (no life), while a vanished
+/// Wolf only stops the fight (still 3 life).
+#[test]
+fn tolsimir_friend_to_wolves_fights_only_when_the_target_and_wolf_remain() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, permanent},
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    const TOLSIMIR: &str = "Tolsimir, Friend to Wolves";
+
+    // Both legal: Voja fights the Ogre.
+    let mut s = five_color_setup(&[TOLSIMIR, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, TOLSIMIR);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.life(0), 23);
+    let voja = s.battlefield_permanents_named(0, "Voja, Friend to Elves")[0];
+    assert_eq!(permanent(&s, voja).damage, 2);
+    // Legend rule only compares exact names: Tolsimir and Voja both stay.
+    assert_eq!(s.battlefield_permanents_named(0, TOLSIMIR).len(), 1);
+
+    // The chosen creature left: the ability does not resolve at all.
+    let mut s = five_color_setup(&[TOLSIMIR, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    enter_until_target(&mut s, TOLSIMIR);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.life(0), 20);
+
+    // The Wolf left: no fight, but the life is still gained.
+    let mut s = five_color_setup(&[TOLSIMIR, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, TOLSIMIR);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let voja = s.battlefield_permanents_named(0, "Voja, Friend to Elves")[0];
+    let voja_card = card_of(&s, voja);
+    move_card(&mut s, voja_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.life(0), 23);
+    assert_eq!(permanent(&s, ogre).damage, 0);
+}

@@ -345,26 +345,15 @@
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
           "program": [
             {
-              "effect": "ForPlayer",
-              "player": "EachOpponent",
-              "effects": [
-                {
-                  "effect": "SelectCards",
-                  "from": {
-                    "select": "Each",
-                    "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}}
-                  },
-                  "min": 2,
-                  "max": 2,
-                  "effects": [{"effect": "Move", "what": "Selected", "to": "Exile"}]
-                }
-              ]
+              "effect": "Move",
+              "what": {"select": "LibraryTopOf", "player": "EachOpponent", "count": 20},
+              "to": "Exile"
             }
           ]
         }
       }
     ],
-    "text_box": "When you cast this spell, exile two target permanents.\nIndestructible\nWhenever Ulamog attacks, defending player exiles two permanents they control."
+    "text_box": "When you cast this spell, exile two target permanents.\nIndestructible\nWhenever Ulamog attacks, defending player exiles the top twenty cards of their library."
   },
   {
     "key": "bfz.void_winnower",

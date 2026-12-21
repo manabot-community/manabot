@@ -326,3 +326,33 @@ mod aragorn {
         assert_eq!(blockers_asked(true, false), 0);
     }
 }
+
+/// An illegal target stops Aragorn's whole attack ability, even for the monarch: creatures
+/// may still block.
+#[test]
+fn aragorn_king_of_gondor_with_a_vanished_target_leaves_blocking_open() {
+    use crate::support::{
+        cards::walk_block_declaration,
+        game::{clear_summoning_sickness, five_color_setup, move_card},
+        inspect::card_of,
+        play::{attack_with, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Aragorn, King of Gondor", "Gray Ogre"]);
+    let aragorn = s.force_permanent_on_battlefield(0, "Aragorn, King of Gondor");
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, aragorn);
+    s.game_mut().state.monarch = Some(PlayerId(0));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, aragorn);
+    assert!(s.choose_target(Target::Permanent(target)));
+    let card = card_of(&s, target);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(walk_block_declaration(&mut s).len(), 1);
+}

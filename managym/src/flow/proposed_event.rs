@@ -6503,7 +6503,11 @@ impl Game {
                 }
             }
             (
-                ProposedEvent::CreateTokens { count: created, added, .. },
+                ProposedEvent::CreateTokens {
+                    count: created,
+                    added,
+                    ..
+                },
                 ReplacementEffect::AddTokens {
                     token,
                     count,

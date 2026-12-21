@@ -4326,3 +4326,71 @@ fn emry_lurker_of_the_loch_taps_to_allow_casting_an_artifact_from_the_graveyard(
     resolve_everything(&mut s);
     assert!(castable(&mut s, ring));
 }
+
+/// Korvold's last ability is a triggered ability: it fires for any sacrifice, including
+/// one paid as a cost (resolving before the sacrificing ability), the sacrifice of Korvold
+/// itself (drawing without a counter), and it never asks for a sacrifice that cannot be made.
+#[test]
+fn korvold_fae_cursed_king_triggers_on_every_sacrifice_but_forces_none() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{activate, attack_with, resolve_top, select_cost_cards, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind, state::zone::ZoneType};
+    const KORVOLD: &str = "Korvold, Fae-Cursed King";
+
+    // A sacrifice paid as a cost resolves Korvold's trigger before the ability itself.
+    let mut s = five_color_setup(&[KORVOLD, "Goblin Bombardment", "Gray Ogre"]);
+    let korvold = s.force_permanent_on_battlefield(0, KORVOLD);
+    let bombardment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, bombardment, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    crate::support::play::select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "trigger over the ability"
+    );
+    resolve_top(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 1);
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 19);
+
+    // Sacrificing Korvold draws a card and puts the counter nowhere.
+    let mut s = five_color_setup(&[KORVOLD, "Goblin Bombardment"]);
+    let korvold = s.force_permanent_on_battlefield(0, KORVOLD);
+    let bombardment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, bombardment, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, KORVOLD).is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    let _ = korvold;
+
+    // With no other permanent to sacrifice, Korvold still attacks and nothing happens.
+    let mut s = five_color_setup(&[KORVOLD]);
+    let korvold = s.force_permanent_on_battlefield(0, KORVOLD);
+    clear_summoning_sickness(&mut s, korvold);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let _ = force_new_card_in_hand;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, korvold);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 0);
+}
