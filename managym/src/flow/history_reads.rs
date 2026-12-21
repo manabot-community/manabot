@@ -670,7 +670,9 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "SourceDealtDamage" => HistoryReads::SOURCE_DAMAGE,
             "SourceDamagedCreatureThisTurn" => HistoryReads::DAMAGE_PAIRS,
             "DrawnThisTurn" => HistoryReads::DRAWN,
-            "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => HistoryReads::MANA_SPENT,
+            "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" | "NoteManaTypeSpent" => {
+                HistoryReads::MANA_SPENT
+            }
             "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
             "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
             "ReuseExhaustOnceEachTurn" => Player::ExhaustActivations.bit(ThisTurn),
