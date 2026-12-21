@@ -1545,3 +1545,31 @@ mod vampire_hexmage {
         );
     }
 }
+
+/// Journey to Nowhere: its entry trigger exiles any creature (CR 610.3), and
+/// the card returns under its owner's control when Journey leaves.
+#[test]
+fn journey_to_nowhere_exiles_a_creature_until_it_leaves_the_battlefield() {
+    use crate::support::play::{cast, enter_until_target};
+    use managym::state::target::Target;
+
+    let mut s = five_color_setup(&["Journey to Nowhere", "Disenchant", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let _journey_card = enter_until_target(&mut s, "Journey to Nowhere");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, ogre_card),
+        Some(ZoneType::Exile)
+    );
+
+    let journey = permanent_named(&s, "Journey to Nowhere");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(journey)));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, ogre_card),
+        Some(ZoneType::Battlefield)
+    );
+}

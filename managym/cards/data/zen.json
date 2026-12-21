@@ -414,6 +414,32 @@
     "text_box": "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\nReturn target nonland permanent to its owner's hand. If this spell was kicked, draw a card."
   },
   {
+    "key": "zen.journey_to_nowhere",
+    "scryfall_id": "09cfe585-8a55-4b27-89e0-dfb6946fe1f3",
+    "name": "Journey to Nowhere",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, exile target creature. When this enchantment leaves the battlefield, return the exiled card to the battlefield under its owner's control."
+  },
+  {
     "key": "zen.lorthos_the_tidemaker",
     "scryfall_id": "60ddf68e-e78e-4709-9c7a-c6e8cbb1f56f",
     "name": "Lorthos, the Tidemaker",
