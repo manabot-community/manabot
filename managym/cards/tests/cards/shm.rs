@@ -1305,6 +1305,25 @@ mod murderous_redcap {
         assert!(permanent_of(&s, card).is_none());
     }
 
+    /// Ruling 2008-05-01: with the enter trigger on the stack, killing the
+    /// Redcap does not shrink the damage; it uses the power it last had (2),
+    /// not the 1/1 that persist returns.
+    #[test]
+    fn damage_uses_last_known_power_when_it_dies_in_response() {
+        let mut s = five_color_setup(&["Murderous Redcap", "Lightning Bolt"]);
+        cast(&mut s, "Murderous Redcap");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let redcap = crate::support::inspect::permanent_named(&s, "Murderous Redcap");
+        bolt(&mut s, redcap);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        // 2 from the original (last-known power) trigger, 1 from the persisted copy.
+        s.assert_life(1, 17);
+    }
+
     /// A creature that already carries a -1/-1 counter does not persist.
     #[test]
     fn a_minus_counter_stops_persist() {
