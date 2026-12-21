@@ -4861,3 +4861,14 @@ mod fecund_greenshell {
         assert_eq!(observed(&s, g).power, before + 2);
     }
 }
+
+/// Iridescent Vinelasher pings the opponent when its controller's land enters.
+#[test]
+fn iridescent_vinelasher_landfall_pings_opponent() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Iridescent Vinelasher"]);
+    s.force_permanent_on_battlefield(0, "Iridescent Vinelasher");
+    enter_and_settle(&mut s, "Forest");
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
+}
