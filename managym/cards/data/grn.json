@@ -111,6 +111,57 @@
     "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield."
   },
   {
+    "key": "grn.goblin_cratermaker",
+    "scryfall_id": "60a041e7-4463-4fae-a2bb-0ba7334918d3",
+    "name": "Goblin Cratermaker",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+                }
+              ],
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {
+                      "zones": ["Battlefield"],
+                      "none_of": [
+                        {"colors_any": ["White", "Blue", "Black", "Red", "Green"]},
+                        {"card_type": "Land"}
+                      ]
+                    },
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [{"effect": "Destroy", "what": "Target"}]
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "{1}, Sacrifice this creature: Choose one —\n• This creature deals 2 damage to target creature.\n• Destroy target colorless nonland permanent."
+  },
+  {
     "key": "grn.healer_s_hawk",
     "scryfall_id": "3313bd5c-b657-47a3-822a-dd0d9165492a",
     "name": "Healer's Hawk",
@@ -121,6 +172,46 @@
     "toughness": 1,
     "keywords": ["flying", "lifelink"],
     "text_box": "Flying\nLifelink (Damage dealt by this creature also causes you to gain that much life.)"
+  },
+  {
+    "key": "grn.knight_of_autumn",
+    "scryfall_id": "3028075c-5fc5-4942-a984-1ffcf7a8933d",
+    "name": "Knight of Autumn",
+    "mana_cost": "{1}{W}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dryad", "Knight"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Artifact", "Enchantment"]
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Destroy", "what": "Target"}]
+                  }
+                ],
+                [{"effect": "GainLife", "amount": 4}]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "When this creature enters, choose one —\n• Put two +1/+1 counters on this creature.\n• Destroy target artifact or enchantment.\n• You gain 4 life."
   },
   {
     "key": "grn.midnight_reaper",

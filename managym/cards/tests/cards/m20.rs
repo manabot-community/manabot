@@ -2313,3 +2313,19 @@ fn cavalier_of_thorns_may_decline_to_exile_itself() {
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
 }
+
+/// Knight of the Ebon Legion pumps +3/+3 with deathtouch until end of turn.
+#[test]
+fn knight_of_the_ebon_legion_pump_grants_deathtouch() {
+    use crate::support::{
+        inspect::{keywords, pt_modifications},
+        play::{activate, resolve_everything},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Knight of the Ebon Legion"]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of the Ebon Legion");
+    activate(&mut s, knight, 0);
+    resolve_everything(&mut s);
+    assert_eq!(pt_modifications(&s, knight), (3, 3));
+    assert!(keywords(&s, knight).has(Keyword::Deathtouch));
+}

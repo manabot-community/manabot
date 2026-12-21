@@ -1359,7 +1359,9 @@ fn turn_history_at_least_text(
         (PlayerSelector::EachPlayer, Aggregate::Sum) => "players",
         (PlayerSelector::TriggeringPlayer, Aggregate::Sum) => "that player",
         // The greatest single player's count reaching it.
-        (PlayerSelector::EachPlayer, Aggregate::Max) if *count == TurnCount::CombatDamageTaken => {
+        (PlayerSelector::EachPlayer, Aggregate::Max)
+            if matches!(count, TurnCount::CombatDamageTaken | TurnCount::LifeLost) =>
+        {
             "a player"
         }
         _ => return None,

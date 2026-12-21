@@ -620,6 +620,57 @@
     "text_box": "When Golos enters, you may search your library for a land card, put that card onto the battlefield tapped, then shuffle.\n{2}{W}{U}{B}{R}{G}: Exile the top three cards of your library. You may play them this turn without paying their mana costs."
   },
   {
+    "key": "m20.knight_of_the_ebon_legion",
+    "scryfall_id": "29425426-7bf2-4872-aa35-c12c22801edd",
+    "name": "Knight of the Ebon Legion",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Knight"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "TurnHistory",
+              "who": "EachPlayer",
+              "count": "LifeLost",
+              "aggregate": "Max"
+            },
+            "op": "Ge",
+            "right": 4
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["deathtouch"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{2}{B}: This creature gets +3/+3 and gains deathtouch until end of turn.\nAt the beginning of your end step, if a player lost 4 or more life this turn, put a +1/+1 counter on this creature."
+  },
+  {
     "key": "m20.lotus_field",
     "scryfall_id": "0e013033-3995-4ba8-b0c3-0614c79aaaab",
     "name": "Lotus Field",
