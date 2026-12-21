@@ -2139,6 +2139,63 @@ mod aether_gust {
         choose(&mut s, |_: &Action| true);
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Library));
     }
+
+    /// Cast Lightning Bolt at the opponent, then Aether Gust it in response;
+    /// the Bolt's owner then chooses top or bottom (`position`).
+    fn gust_a_bolt(position: usize) -> crate::support::game::Scenario {
+        use crate::support::{game::Scenario, inspect::top_spell};
+        let mut s: Scenario = five_color_setup(&["Aether Gust", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        pay_rest(&mut s);
+        let bolt_spell = top_spell(&s).object;
+        let gust = force_new_card_in_hand(&mut s, 0, "Aether Gust");
+        cast_card(&mut s, gust);
+        assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        let choices = s.action_space().actions.len();
+        assert!(choices >= 2, "top or bottom: {:?}", s.action_space());
+        s.step_action(position);
+        s
+    }
+
+    fn library_names(s: &crate::support::game::Scenario) -> Vec<String> {
+        use managym::state::game_object::PlayerId;
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .iter()
+            .map(|object| s.game().state[*object].name.to_string())
+            .collect()
+    }
+
+    /// CR 701.5 / 608.2: a spell put into a library is removed from the
+    /// stack, not countered, so it never resolves and is not in the graveyard.
+    #[test]
+    fn a_spell_put_into_a_library_is_not_countered_and_does_not_resolve() {
+        let s = gust_a_bolt(0);
+        s.assert_life(1, 20);
+        assert!(library_names(&s).iter().any(|n| n == "Lightning Bolt"));
+        assert!(!s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, managym::state::game_object::PlayerId(0))
+            .iter()
+            .any(|o| s.game().state[*o].name == "Lightning Bolt"));
+    }
+
+    /// The owner picks the top or the bottom of their library.
+    #[test]
+    fn the_owner_chooses_top_or_bottom() {
+        let top = library_names(&gust_a_bolt(0));
+        let bottom = library_names(&gust_a_bolt(1));
+        assert_eq!(top.last().map(String::as_str), Some("Lightning Bolt"));
+        assert_eq!(bottom.first().map(String::as_str), Some("Lightning Bolt"));
+    }
 }
 
 /// Field of the Dead needs seven differently named lands; the entering

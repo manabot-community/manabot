@@ -2543,6 +2543,73 @@ mod witherbloom_command {
             Some(managym::state::zone::ZoneType::Graveyard)
         );
     }
+
+    fn cast_with_modes(s: &mut crate::support::game::Scenario, modes: [usize; 2]) {
+        let spell = force_new_card_in_hand(s, 0, "Witherbloom Command");
+        cast_card(s, spell);
+        choose_mode(s, modes[0]);
+        choose_mode(s, modes[1]);
+    }
+
+    /// CR 608.2b: if every target is illegal on resolution, nothing happens.
+    #[test]
+    fn does_nothing_when_all_targets_are_illegal() {
+        use crate::support::{game::move_card, inspect::card_of};
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Witherbloom Command", "Sol Ring", "Savannah Lions"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let (ring_card, lions_card) = (card_of(&s, ring), card_of(&s, lions));
+        cast_with_modes(&mut s, [1, 2]);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        assert!(s.choose_target(Target::Permanent(lions)));
+        pay_rest(&mut s);
+        move_card(&mut s, ring_card, ZoneType::Hand);
+        move_card(&mut s, lions_card, ZoneType::Hand);
+        resolve_top(&mut s);
+        s.assert_life(0, 20);
+        s.assert_life(1, 20);
+    }
+
+    /// CR 608.2b: one legal target is enough; the spell does what it can.
+    #[test]
+    fn resolves_for_the_targets_that_are_still_legal() {
+        use crate::support::{game::move_card, inspect::card_of};
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Witherbloom Command", "Savannah Lions"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let lions_card = card_of(&s, lions);
+        cast_with_modes(&mut s, [2, 3]);
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        move_card(&mut s, lions_card, ZoneType::Hand);
+        resolve_top(&mut s);
+        s.assert_life(1, 18);
+        s.assert_life(0, 22);
+    }
+
+    /// Targeting yourself with the mill mode lets the land you return be one
+    /// just milled.
+    #[test]
+    fn returns_a_land_it_just_milled() {
+        use crate::support::{
+            game::pin_library_top,
+            inspect::zone_of,
+            play::select_card,
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Witherbloom Command", "Forest"]);
+        let milled = pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);
+        cast_with_modes(&mut s, [0, 3]);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        let land = crate::support::inspect::now(&s, milled[0]);
+        select_card(&mut s, land);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    }
 }
 
 mod sedgemoor_witch {

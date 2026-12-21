@@ -1043,4 +1043,21 @@ mod lightning_helix {
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
         s.assert_life(0, 23);
     }
+
+    /// CR 608.2b: with its only target illegal, the whole spell is removed
+    /// from resolution: no damage and no life gained.
+    #[test]
+    fn an_illegal_target_means_no_damage_and_no_life() {
+        let mut s = five_color_setup(&["Lightning Helix", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        resolve_top(&mut s);
+        s.assert_life(0, 20);
+        s.assert_life(1, 20);
+    }
 }

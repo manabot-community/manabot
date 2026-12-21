@@ -3372,6 +3372,31 @@ fn valgavoths_onslaught_counters_every_creature_it_manifested() {
     }
 }
 
+/// CR 701.62a: manifest dread cards are manifested one at a time, so a
+/// "whenever a creature you control enters" trigger fires once per card.
+#[test]
+fn valgavoths_onslaught_manifests_one_at_a_time_so_enter_triggers_fire_twice() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, select_card},
+    };
+    let mut s = five_color_unfunded_setup(&["Valgavoth's Onslaught", "Impact Tremors", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let spell = force_new_card_in_hand(&mut s, 0, "Valgavoth's Onslaught");
+    let cards = pin_top(
+        &mut s,
+        &["Gray Ogre", "Forest", "Gray Ogre", "Forest", "Forest"],
+    );
+    s.set_player_mana_pool(0, "4G");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    select_card(&mut s, cards[0]);
+    select_card(&mut s, cards[3]);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
 /// Twitching Doll's mana ability adds a nest counter at once; sacrificing it
 /// makes a Spider for each counter it had (last known information).
 #[test]

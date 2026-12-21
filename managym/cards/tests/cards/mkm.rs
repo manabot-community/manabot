@@ -1436,6 +1436,35 @@ mod analyze_the_pollen {
         let (s, _) = setup(&["Gray Ogre", "Savannah Lions"]);
         assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
     }
+
+    /// "The collect evidence ability allows you to find a nonbasic land."
+    #[test]
+    fn collecting_evidence_can_find_a_nonbasic_land() {
+        let mut s = five_color_setup(&[
+            "Analyze the Pollen",
+            "Serra Angel",
+            "Gray Ogre",
+            "Shadowy Backstreet",
+        ]);
+        let grave: Vec<_> = ["Serra Angel", "Gray Ogre"]
+            .iter()
+            .map(|name| plant_in_graveyard(&mut s, 0, name))
+            .collect();
+        let spell = force_new_card_in_hand(&mut s, 0, "Analyze the Pollen");
+        cast_card(&mut s, spell);
+        collect(&mut s, true);
+        if s.action_space().kind != ActionSpaceKind::PayOrNot {
+            for &card in &grave {
+                select_card(&mut s, card);
+            }
+        }
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        let land = library_card(&s, 0, "Shadowy Backstreet");
+        assert!(offered_cards(&s).contains(&land), "{:?}", offer_labels(&s));
+        select_card(&mut s, land);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    }
 }
 
 mod repulsive_mutation {
@@ -1459,6 +1488,37 @@ mod repulsive_mutation {
         pay_rest(&mut s);
         resolve_top(&mut s);
         assert_eq!(counters(&s, ogre), 2);
+    }
+
+    /// With no creature left on resolution the unless-payment is {0}, which
+    /// the spell's controller may still decline, and then it is countered.
+    #[test]
+    fn a_zero_payment_may_still_be_declined() {
+        use crate::support::{game::move_card, inspect::{card_of, top_spell}};
+        use managym::{
+            agent::action::{ActionSpaceKind, ActionType},
+            state::{game_object::PlayerId, zone::ZoneType},
+        };
+        let mut s = five_color_setup(&["Repulsive Mutation", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        let bolt_spell = top_spell(&s).object;
+        let spell = force_new_card_in_hand(&mut s, 0, "Repulsive Mutation");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+        pay_rest(&mut s);
+        move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        crate::support::play::settle(&mut s);
+        s.assert_life(1, 20);
     }
 }
 

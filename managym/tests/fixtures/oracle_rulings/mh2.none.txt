@@ -7,3 +7,4 @@ mh2.persist
 mh2.silverbluff_bridge
 mh2.thought_monitor
 mh2.vile_entomber
+mh2.unmarked_grave
