@@ -1297,6 +1297,20 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
+    pub fn redirection(&self) -> Option<(ObjectId, u32)> {
+        match self {
+            Self::ModifyDamage {
+                transform:
+                    DamageTransform::RedirectNext {
+                        amount,
+                        to: RedirectTarget::Exact(dest),
+                    },
+                ..
+            } => Some((*dest, *amount)),
+            _ => None,
+        }
+    }
+
     /// Whether this is a skip that makes `player` pass over `what`, with `who`
     /// read against `you`.
     pub fn skips(&self, you: PlayerId, player: PlayerId, what: Skipped) -> bool {

@@ -3644,52 +3644,6 @@ impl Game {
                         };
                         Modification::AttackRequirement(Box::new(RequiredDefender::Exact(target)))
                     }
-                    (Modification::Replacement(effect), _)
-                        if matches!(
-                            **effect,
-                            ReplacementEffect::ModifyDamage {
-                                source: DamageSource::Selected,
-                                ..
-                            }
-                        ) =>
-                    {
-                        let chosen = *frame.selected.first()?;
-                        let (_, pinned) = self
-                            .damage_source_choices()
-                            .into_iter()
-                            .find(|(offered, _)| *offered == chosen)?;
-                        let mut effect = effect.clone();
-                        if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
-                            *source = DamageSource::Exact(pinned);
-                        }
-                        Modification::Replacement(effect)
-                    }
-                    (Modification::Replacement(effect), _)
-                        if matches!(
-                            **effect,
-                            ReplacementEffect::ModifyDamage {
-                                transform: DamageTransform::RedirectNext {
-                                    to: RedirectTarget::Selected,
-                                    ..
-                                },
-                                ..
-                            }
-                        ) =>
-                    {
-                        let Target::Permanent(id) = frame.primary_target()? else {
-                            return None;
-                        };
-                        let dest = self.permanent_object(id)?;
-                        let mut effect = effect.clone();
-                        if let ReplacementEffect::ModifyDamage {
-                            transform: DamageTransform::RedirectNext { to, .. },
-                            ..
-                        } = &mut *effect
-                        {
-                            *to = RedirectTarget::Exact(dest);
-                        }
-                        Modification::Replacement(effect)
-                    }
                     (
                         Modification::SetChosenColor,
                         Some(crate::state::permanent::ValueChoice::Color(color)),
@@ -3760,6 +3714,30 @@ impl Game {
                         modification.resolve(|value| self.effect_value(value, frame))
                     }
                 };
+                if let Modification::Replacement(effect) = &mut modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        source, transform, ..
+                    } = effect.as_mut()
+                    {
+                        if matches!(source, DamageSource::Selected) {
+                            let chosen = *frame.selected.first()?;
+                            let (_, pinned) = self
+                                .damage_source_choices()
+                                .into_iter()
+                                .find(|(offered, _)| *offered == chosen)?;
+                            *source = DamageSource::Exact(pinned);
+                        } else if let DamageTransform::RedirectNext {
+                            to: to @ RedirectTarget::Selected,
+                            ..
+                        } = transform
+                        {
+                            let Target::Permanent(id) = frame.primary_target()? else {
+                                return None;
+                            };
+                            *to = RedirectTarget::Exact(self.permanent_object(id)?);
+                        }
+                    }
+                }
                 if let Modification::GrantStatic(ability) = &mut modification {
                     match ability.as_mut() {
                         StaticAbility::Protection(quality @ SourceQuality::ChosenColor) => {

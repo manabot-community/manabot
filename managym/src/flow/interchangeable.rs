@@ -532,16 +532,8 @@ impl<'a> ReferenceCensus<'a> {
             }
             self.mark_opt_object(*source_object);
             if let Modification::Replacement(replacement) = modification {
-                if let crate::state::card::ReplacementEffect::ModifyDamage {
-                    transform:
-                        crate::state::card::DamageTransform::RedirectNext {
-                            to: crate::state::card::RedirectTarget::Exact(dest),
-                            ..
-                        },
-                    ..
-                } = replacement.as_ref()
-                {
-                    self.mark_object(*dest);
+                if let Some((dest, _)) = replacement.redirection() {
+                    self.mark_object(dest);
                 }
             }
             if let Some(target) = modification.required_defender() {

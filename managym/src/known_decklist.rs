@@ -403,43 +403,26 @@ impl KnownDecklist {
 
     fn admit(&self, source: &Game, deck: &Deck) -> Result<(), HypothesisError> {
         // Setup limits and companion conditions apply to the starting deck.
-        // Hidden slots and the viewer's evidence include every later pick.
         let content = default_content_pack();
         let mut starting = std::borrow::Cow::Borrowed(deck);
-        if let Some(packs) = &source.state.sealed_packs {
-            for &id in &packs.picks[self.opponent.0] {
+        let state = &source.state;
+        let seat = self.opponent.0;
+        let picks = state.sealed_packs.as_ref().map(|packs| &packs.picks[seat]);
+        let conjured = state.conjured_cards.as_ref().map(|cards| &cards[seat]);
+        for (kind, additions) in [("booster pick", picks), ("conjured card", conjured)] {
+            for &id in additions.into_iter().flatten() {
                 let name = &content
                     .definition(id)
-                    .ok_or_else(|| AgentError("unknown booster pick definition".into()))?
+                    .ok_or_else(|| AgentError(format!("unknown {kind} definition")))?
                     .name;
                 let main = &mut starting.to_mut().main;
                 let count = main.get_mut(name).filter(|n| **n > 0).ok_or_else(|| {
-                    HypothesisError::InvalidDeck(format!("main missing booster pick {name}"))
+                    HypothesisError::InvalidDeck(format!("main missing {kind} {name}"))
                 })?;
                 *count -= 1;
                 if *count == 0 {
                     main.remove(name);
                 }
-            }
-        }
-        // Conjured cards ignore deckbuilding limits and companion conditions.
-        for &definition in source
-            .state
-            .conjured_cards
-            .as_deref()
-            .map_or(&[][..], |seats| &seats[self.opponent.0])
-        {
-            let name = &content
-                .definition(definition)
-                .ok_or_else(|| AgentError("unknown conjured definition".into()))?
-                .name;
-            let main = &mut starting.to_mut().main;
-            let count = main.get_mut(name).filter(|n| **n > 0).ok_or_else(|| {
-                HypothesisError::InvalidDeck(format!("main missing conjured card {name}"))
-            })?;
-            *count -= 1;
-            if *count == 0 {
-                main.remove(name);
             }
         }
         if let Some(issue) = admit_deck(&starting).into_iter().next() {

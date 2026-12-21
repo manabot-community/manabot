@@ -26,8 +26,8 @@ use crate::{
     state::{
         ability::{AbilityKey, AbilitySet, DayNight, HistoryTurn, PaymentCost, TurnCount},
         card::{
-            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, RedirectTarget,
-            ReplacementEffect, Restriction,
+            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, ReplacementEffect,
+            Restriction,
         },
         effect::{
             Affected, ContinuousEffect, CopyEffect, CopyException, MaxHandSize, Modification,
@@ -1244,15 +1244,7 @@ impl ContinuousEffectData {
         let Modification::Replacement(replacement) = &effect.modification else {
             return;
         };
-        if let ReplacementEffect::ModifyDamage {
-            transform:
-                DamageTransform::RedirectNext {
-                    to: RedirectTarget::Exact(dest),
-                    ..
-                },
-            ..
-        } = **replacement
-        {
+        if let Some((dest, _)) = replacement.redirection() {
             let name = game.observed_object_name(dest);
             self.description = self
                 .description

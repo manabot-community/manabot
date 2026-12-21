@@ -551,21 +551,31 @@ mod nomads_en_kor {
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::game_object::PermanentId;
 
+    fn nomads_and_wall(extra: &[&str]) -> (Scenario, PermanentId, PermanentId) {
+        let mut cards = vec!["Nomads en-Kor", "Wall of Tears"];
+        cards.extend_from_slice(extra);
+        let mut s = five_color_setup(&cards);
+        enter_and_settle(&mut s, "Nomads en-Kor");
+        enter_and_settle(&mut s, "Wall of Tears");
+        let nomads = permanent_named(&s, "Nomads en-Kor");
+        let wall = permanent_named(&s, "Wall of Tears");
+        (s, nomads, wall)
+    }
+
+    fn redirect(s: &mut Scenario, nomads: PermanentId, to: PermanentId) {
+        activate(s, nomads, 0);
+        assert!(s.choose_target(Target::Permanent(to)));
+        settle(s);
+    }
+
     /// Nomads en-Kor and Wall of Tears (0/4) in play; the shield is armed
     /// at `to` and Shock then hits Nomads.
     fn shocked(
         arm: impl Fn(PermanentId, PermanentId) -> Vec<PermanentId>,
     ) -> (Scenario, PermanentId, PermanentId) {
-        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Shock", "Shock"]);
-        enter_and_settle(&mut s, "Nomads en-Kor");
-        enter_and_settle(&mut s, "Wall of Tears");
-        let nomads = permanent_named(&s, "Nomads en-Kor");
-        let wall = permanent_named(&s, "Wall of Tears");
+        let (mut s, nomads, wall) = nomads_and_wall(&["Shock", "Shock"]);
         for to in arm(nomads, wall) {
-            activate(&mut s, nomads, 0);
-            let target = Target::Permanent(to);
-            assert!(s.choose_target(target));
-            settle(&mut s);
+            redirect(&mut s, nomads, to);
         }
         cast(&mut s, "Shock");
         assert!(s.choose_target(Target::Permanent(nomads)));
@@ -599,19 +609,8 @@ mod nomads_en_kor {
     /// planeswalker or battle is not damageable; the damage stays on Nomads.
     #[test]
     fn a_destination_that_is_no_longer_a_creature_receives_nothing() {
-        let mut s = five_color_setup(&[
-            "Nomads en-Kor",
-            "Wall of Tears",
-            "Imprisoned in the Moon",
-            "Shock",
-        ]);
-        enter_and_settle(&mut s, "Nomads en-Kor");
-        enter_and_settle(&mut s, "Wall of Tears");
-        let nomads = permanent_named(&s, "Nomads en-Kor");
-        let wall = permanent_named(&s, "Wall of Tears");
-        activate(&mut s, nomads, 0);
-        assert!(s.choose_target(Target::Permanent(wall)));
-        settle(&mut s);
+        let (mut s, nomads, wall) = nomads_and_wall(&["Imprisoned in the Moon", "Shock"]);
+        redirect(&mut s, nomads, wall);
         cast(&mut s, "Imprisoned in the Moon");
         assert!(s.choose_target(Target::Permanent(wall)));
         settle(&mut s);
@@ -627,16 +626,9 @@ mod nomads_en_kor {
     /// point of the blocker's 3 lands on the Wall, the rest kills Nomads.
     #[test]
     fn redirects_combat_damage_from_a_blocker() {
-        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Hill Giant"]);
-        let nomads_id = enter_and_settle(&mut s, "Nomads en-Kor");
-        enter_and_settle(&mut s, "Wall of Tears");
-        let nomads = permanent_named(&s, "Nomads en-Kor");
-        let wall = permanent_named(&s, "Wall of Tears");
+        let (mut s, nomads, wall) = nomads_and_wall(&["Hill Giant"]);
         crate::support::game::clear_summoning_sickness(&mut s, nomads);
-        let _ = nomads_id;
-        activate(&mut s, nomads, 0);
-        assert!(s.choose_target(Target::Permanent(wall)));
-        settle(&mut s);
+        redirect(&mut s, nomads, wall);
         s.force_permanent_on_battlefield(1, "Hill Giant");
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         crate::support::play::attack_with(&mut s, nomads);
@@ -682,11 +674,7 @@ mod nomads_en_kor {
     /// the lethal 1 is fully redirected to the Wall, and 3 still tramples over.
     #[test]
     fn does_not_stop_trample_damage_to_the_defending_player() {
-        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Ulvenwald Oddity"]);
-        enter_and_settle(&mut s, "Nomads en-Kor");
-        enter_and_settle(&mut s, "Wall of Tears");
-        let nomads = permanent_named(&s, "Nomads en-Kor");
-        let wall = permanent_named(&s, "Wall of Tears");
+        let (mut s, nomads, wall) = nomads_and_wall(&["Ulvenwald Oddity"]);
         s.force_permanent_on_battlefield(1, "Ulvenwald Oddity");
         s.advance_to_active_step(1, StepKind::DeclareAttackers);
         while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
@@ -715,9 +703,7 @@ mod nomads_en_kor {
         if s.action_space().player == Some(PlayerId(1)) {
             s.step_action(0);
         }
-        activate(&mut s, nomads, 0);
-        assert!(s.choose_target(Target::Permanent(wall)));
-        settle(&mut s);
+        redirect(&mut s, nomads, wall);
         s.advance_to_active_step(1, StepKind::EndOfCombat);
         assert_eq!(permanent(&s, wall).damage, 1);
         assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 1);
@@ -731,16 +717,7 @@ mod nomads_en_kor {
     fn redirected_combat_damage_is_still_combat_damage() {
         use managym::state::game_object::AttachmentTarget;
         use managym::state::permanent::CounterKind;
-        let mut s = five_color_setup(&[
-            "Nomads en-Kor",
-            "Wall of Tears",
-            "Llanowar Elves",
-            "Umezawa's Jitte",
-        ]);
-        enter_and_settle(&mut s, "Nomads en-Kor");
-        enter_and_settle(&mut s, "Wall of Tears");
-        let nomads = permanent_named(&s, "Nomads en-Kor");
-        let wall = permanent_named(&s, "Wall of Tears");
+        let (mut s, nomads, wall) = nomads_and_wall(&["Llanowar Elves", "Umezawa's Jitte"]);
         crate::support::game::clear_summoning_sickness(&mut s, nomads);
         let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
         let jitte = s.force_permanent_on_battlefield(1, "Umezawa's Jitte");
@@ -749,9 +726,7 @@ mod nomads_en_kor {
             .as_mut()
             .unwrap()
             .attached_to = Some(AttachmentTarget::Permanent(donor));
-        activate(&mut s, nomads, 0);
-        assert!(s.choose_target(Target::Permanent(wall)));
-        settle(&mut s);
+        redirect(&mut s, nomads, wall);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
         crate::support::play::attack_with(&mut s, nomads);
         pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
@@ -772,20 +747,9 @@ mod nomads_en_kor {
     #[test]
     fn a_damage_doubler_applies_once_to_each_portion_in_either_order() {
         use crate::support::play::fork_stepping;
-        let mut s = five_color_setup(&[
-            "Nomads en-Kor",
-            "Wall of Tears",
-            "Hill Giant",
-            "Gratuitous Violence",
-        ]);
-        enter_and_settle(&mut s, "Nomads en-Kor");
-        enter_and_settle(&mut s, "Wall of Tears");
-        let nomads = permanent_named(&s, "Nomads en-Kor");
-        let wall = permanent_named(&s, "Wall of Tears");
+        let (mut s, nomads, wall) = nomads_and_wall(&["Hill Giant", "Gratuitous Violence"]);
         crate::support::game::clear_summoning_sickness(&mut s, nomads);
-        activate(&mut s, nomads, 0);
-        assert!(s.choose_target(Target::Permanent(wall)));
-        settle(&mut s);
+        redirect(&mut s, nomads, wall);
         s.force_permanent_on_battlefield(1, "Hill Giant");
         s.force_permanent_on_battlefield(1, "Gratuitous Violence");
         s.game_mut().scenario_refresh_priority().unwrap();
@@ -828,14 +792,8 @@ mod nomads_en_kor {
         use crate::support::game::move_to_hand;
         use crate::support::play::{cast_profile, pay_rest};
         use managym::state::card::SpellProfile;
-        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Bonecrusher Giant"]);
-        enter_and_settle(&mut s, "Nomads en-Kor");
-        enter_and_settle(&mut s, "Wall of Tears");
-        let nomads = permanent_named(&s, "Nomads en-Kor");
-        let wall = permanent_named(&s, "Wall of Tears");
-        activate(&mut s, nomads, 0);
-        assert!(s.choose_target(Target::Permanent(wall)));
-        settle(&mut s);
+        let (mut s, nomads, wall) = nomads_and_wall(&["Bonecrusher Giant"]);
+        redirect(&mut s, nomads, wall);
         let stomp = move_to_hand(&mut s, "Bonecrusher Giant");
         cast_profile(&mut s, stomp, SpellProfile::Adventure);
         assert!(s.choose_target(Target::Permanent(nomads)));
@@ -849,14 +807,9 @@ mod nomads_en_kor {
     /// the shield stays unspent.
     #[test]
     fn departed_destination_leaves_the_damage_on_the_source() {
-        let mut s = five_color_setup(&["Nomads en-Kor", "Wall of Tears", "Shock"]);
-        enter_and_settle(&mut s, "Nomads en-Kor");
-        let wall = enter_and_settle(&mut s, "Wall of Tears");
-        let nomads = permanent_named(&s, "Nomads en-Kor");
-        activate(&mut s, nomads, 0);
-        assert!(s.choose_target(Target::Permanent(permanent_named(&s, "Wall of Tears"))));
-        settle(&mut s);
-        let wall = crate::support::inspect::now(&s, wall);
+        let (mut s, nomads, wall) = nomads_and_wall(&["Shock"]);
+        redirect(&mut s, nomads, wall);
+        let wall = permanent(&s, wall).object;
         crate::support::game::move_card(&mut s, wall, ZoneType::Graveyard);
         cast(&mut s, "Shock");
         assert!(s.choose_target(Target::Permanent(nomads)));

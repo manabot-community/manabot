@@ -1055,17 +1055,7 @@ impl ReplacementCandidate {
 
     /// CR 614.9: a resolved redirection shield is told apart by where it sends damage.
     pub(crate) fn redirect_destination(&self) -> Option<(ObjectId, u32)> {
-        match self.effect.declared()? {
-            ReplacementEffect::ModifyDamage {
-                transform:
-                    DamageTransform::RedirectNext {
-                        amount,
-                        to: RedirectTarget::Exact(dest),
-                    },
-                ..
-            } => Some((*dest, *amount)),
-            _ => None,
-        }
+        self.effect.declared()?.redirection()
     }
 
     /// The object a player sees this offer as: the redirect destination, else the source.
