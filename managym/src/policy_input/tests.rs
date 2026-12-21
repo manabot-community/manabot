@@ -12375,6 +12375,14 @@ fn nomads_shields_name_their_destinations_in_replacement_order() {
         .filter_map(|(i, a)| matches!(a, Action::ChooseMode { .. }).then_some(i))
         .collect();
     assert_eq!(labels.len(), 2);
+    let space = game.action_space().unwrap();
+    let described: Vec<_> = labels
+        .iter()
+        .map(|&i| game.action_description(&space.actions[i]).unwrap())
+        .collect();
+    for (label, destination) in described.iter().zip(["Llanowar Elves", "Wall of Tears"]) {
+        assert!(label.contains(destination), "{described:?}");
+    }
     let shields: Vec<_> = game
         .state
         .effects
@@ -12383,4 +12391,31 @@ fn nomads_shields_name_their_destinations_in_replacement_order() {
         .filter(|data| data.amount == Some(1))
         .collect();
     assert_eq!(shields.len(), 2, "{shields:?}");
+}
+
+/// CR 614.9: a Nomads en-Kor shield aimed at one of two identical creatures
+/// keeps the pair distinguishable (they are not interchangeable targets).
+#[test]
+fn nomads_redirect_target_is_not_interchangeable_with_its_twin() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Nomads en-Kor", "Llanowar Elves", "Llanowar Elves"]);
+    let nomads = game
+        .scenario_force_battlefield(player, "Nomads en-Kor", true)
+        .unwrap();
+    let [first, second] = ["Llanowar Elves", "Llanowar Elves"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    assert!(game.interchangeable_permanents(first, second));
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == nomads),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == first),
+    );
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(!game.interchangeable_permanents(first, second));
 }
