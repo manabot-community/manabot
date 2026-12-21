@@ -13,7 +13,7 @@
 
 use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
-use crate::state::ability::AbilityKey;
+use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -921,6 +921,12 @@ impl Game {
                 {
                     Some(0)
                 }
+                PlayScope::ExiledWithChosen
+                    if zone == Some(ZoneType::Exile)
+                        && self.is_exiled_with_emblem_named(object, entry.source) =>
+                {
+                    Some(0)
+                }
                 PlayScope::ExiledWithCounter {
                     counter,
                     owner: who,
@@ -1328,6 +1334,19 @@ impl Game {
             .cast_permissions
             .spent_types
             .contains(&(player, route))
+    }
+
+    /// CR 114.4: `object` is exiled with an object the emblem `emblem` names.
+    fn is_exiled_with_emblem_named(&self, object: ObjectId, emblem: ObjectId) -> bool {
+        let Some(crate::state::permanent::ValueChoice::Objects(named)) =
+            self.state[emblem].chosen_value()
+        else {
+            return false;
+        };
+        self.state
+            .exile_links
+            .iter()
+            .any(|link| link.exiled_object == object && named.contains(&link.source))
     }
 
     fn is_exiled_with(&self, object: ObjectId, source: ObjectId, this_turn: bool) -> bool {
@@ -2860,12 +2879,41 @@ impl Game {
         };
         let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
         let min = spell.x_min;
+        // For casualty X (CR 702.153a), increasing X only removes eligible
+        // sacrifices when neither mana value nor another payment depends on X.
+        let casualty_only = || {
+            let mut payments = cast
+                .announced_costs
+                .printed_payments(spell)
+                .filter(|cost| cost.announces_x());
+            matches!(payments.next(), Some(PaymentCost::SacrificePowerX(_)))
+                && payments.next().is_none()
+                && spell.mana_cost.as_ref().is_none_or(|cost| cost.x == 0)
+                && spell.replicate().is_none()
+        };
         let (candidates, checked) = match request {
-            XAnnouncements::Menu if spell.payment_costs().any(PaymentCost::announces_x) => {
-                let (mut low, mut high) = (min, limit);
-                if min > limit || !payable(min) {
+            XAnnouncements::Menu => {
+                let required_x = spell.payment_costs().any(PaymentCost::announces_x);
+                if !required_x && !casualty_only() {
+                    (min..=limit, false)
+                } else if min > limit || !payable(min) {
                     (RangeInclusive::new(1, 0), true)
                 } else {
+                    let (mut low, mut high) = (min, limit);
+                    // Creature power is usually small. Bracket the first failure
+                    // before bisecting instead of probing the entire byte range.
+                    if !required_x {
+                        let mut step = 4u8;
+                        while low < high {
+                            let probe = low.saturating_add(step).min(high);
+                            if !payable(probe) {
+                                high = probe - 1;
+                                break;
+                            }
+                            low = probe;
+                            step = step.saturating_mul(2);
+                        }
+                    }
                     while low < high {
                         let mid = low + (high - low).div_ceil(2);
                         if payable(mid) {
@@ -2877,7 +2925,6 @@ impl Game {
                     (min..=low, true)
                 }
             }
-            XAnnouncements::Menu => (min..=limit, false),
             XAnnouncements::Scan(range) => {
                 (min.max(*range.start())..=limit.min(*range.end()), false)
             }
@@ -5171,8 +5218,23 @@ impl Game {
         ability: &EffectiveActivation,
         limits: ActivationLimits,
     ) -> bool {
+        let mut limits = limits;
         let key = self.activation_key(permanent, ability);
-        let used_this_turn = ability.restrictions.once_each_turn && self.once_each_turn_spent(key);
+        // CR 606.3 / CR 607.5: a granted extra activation covers only abilities the
+        // permanent has as printed, not ones another effect supplied.
+        if ability.loyalty_cost().is_some() && matches!(key.set, AbilitySet::Printed(_)) {
+            limits.extra_loyalty = self.extra_loyalty_activations(permanent.object);
+        }
+        // CR 702.142a: only creatures get the extra boast activation.
+        let extra_boast = ability.restrictions.boast
+            && limits.extra_boast
+            && self
+                .state
+                .permanent_of(permanent.object)
+                .is_some_and(|id| self.characteristics(id).is_creature());
+        let uses_allowed = 1 + u8::from(extra_boast);
+        let used_this_turn =
+            ability.restrictions.once_each_turn && self.once_each_turn_reached(key, uses_allowed);
         permanent.activation_used((key.set, key.slot), ability, limits, used_this_turn)
     }
 

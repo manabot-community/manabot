@@ -45,8 +45,9 @@ use crate::{
         },
         binding::ZoneSelection,
         card::{
-            CardDefId, CardType, CardTypes, DamageSource, Keyword, PrintedCharacteristics,
-            ReplacementEffect, SourceQuality, StaticAbility,
+            CardDefId, CardType, CardTypes, DamageSource, DamageTransform, Keyword,
+            PrintedCharacteristics, RedirectTarget, ReplacementEffect, SourceQuality,
+            StaticAbility,
         },
         effect::{Affected, CopyException, EffectDuration, Modification},
         game_object::{
@@ -236,6 +237,7 @@ pub(crate) fn matches_source_quality(
         }
         SourceQuality::ColoredSpells => source_is_spell && colors != 0,
         SourceQuality::Monocolored => colors.count_ones() == 1,
+        SourceQuality::Multicolored => colors.count_ones() >= 2,
         SourceQuality::NotColor(color) => colors & color.bit() == 0,
         SourceQuality::Color(Color::Colorless) => colors == 0,
         SourceQuality::Color(color) => colors & color.bit() != 0,
@@ -1286,17 +1288,46 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
+    fn conjure_into_library(&mut self, player: PlayerId, names: &[String]) {
+        use crate::state::game_object::Card;
+        self.remember_decklist(player, &[]);
+        let mut created = smallvec::SmallVec::<[_; 9]>::new();
+        for name in names {
+            let id = self.state.id_gen_mut().next_id();
+            let Some(object) = default_content_pack().instantiate(name, player, id) else {
+                continue;
+            };
+            let card = Card::of(&object);
+            let definition = card.definition;
+            let object = self.add_object(object);
+            created.push(self.state.register_conjured_card(object, card));
+            self.remember_conjured_card(player, definition);
+        }
+        // Capture classifies each move by deck membership.
+        self.state.extend_deck(player, &created);
+        for card in created {
+            let object = self.state.object_of(card);
+            let definition = self.state.cards[card].definition;
+            self.state.place_object(object, player, ZoneType::Library);
+            self.capture_object_move(object, None, Some(ZoneType::Library), player);
+            self.emit(GameEvent::CardRevealed {
+                owner: player,
+                definition,
+            });
+        }
+    }
+
     fn open_sealed_pack(&mut self, player: PlayerId) -> Option<Decision> {
         use super::decision::LibraryLook;
         use crate::state::{game_object::Card, player::SealedPacks};
         const CUBE_BOOSTER_PACK_SIZE: usize = 15;
 
-        let packs = self.state.sealed_packs.as_ref()?;
+        let packs = self.state.sealed_packs()?;
         let source = packs.source.clone();
         let names: Vec<_> = match source.as_ref() {
             SealedPacks::Packs { seats } => {
                 let pack = seats[player.0].get(packs.opened[player.0])?;
-                self.state.sealed_packs.as_mut()?.opened[player.0] += 1;
+                self.state.sealed_packs_mut()?.opened[player.0] += 1;
                 pack.iter().collect()
             }
             SealedPacks::Cube { pool } => rand::seq::index::sample(
@@ -1960,6 +1991,37 @@ impl Game {
             effects: DelayedEffects::new(vec![Effect::MayCast(Box::new(
                 CastWindow::new(CastFrom::Objects(ObjectSelector::This)).free(),
             ))]),
+            frequency: DelayedFrequency::Once,
+            expiry: DelayedExpiry::Never,
+            x: 0,
+            source_transforms: None,
+        });
+    }
+
+    /// CR 603.7a: "return it to your hand at the beginning of the next end
+    /// step", for the exact card just exiled in place of the graveyard. A
+    /// card that has since left exile is a new object (CR 400.7) and stays.
+    /// The replacement's source owns the trigger (CR 603.7e).
+    pub(super) fn schedule_exile_return(&mut self, exiled: ObjectId, source: ObjectId) {
+        use crate::state::ability::{DelayedExpiry, DelayedFrequency};
+        self.add_delayed_trigger(DelayedTrigger {
+            departed: None,
+            remembered: vec![crate::state::binding::ObjectBinding {
+                object: exiled,
+                selection: None,
+                known_to: [PlayerId(0), PlayerId(1)]
+                    .map(|viewer| self.sees_printing(exiled, viewer)),
+            }],
+            event: DelayedTriggerEvent::Whenever(Box::new(TriggerCondition::beginning_of(
+                TurnStep::End,
+                Actor::AnyPlayer,
+            ))),
+            controller: self.state[exiled].owner,
+            source_identity: AbilitySource::new(source, Some(source)),
+            effects: DelayedEffects::new(vec![Effect::move_to(
+                ObjectSelector::Remembered,
+                ZoneType::Hand,
+            )]),
             frequency: DelayedFrequency::Once,
             expiry: DelayedExpiry::Never,
             x: 0,
@@ -2940,6 +3002,35 @@ impl Game {
                     .choice_candidates(&decision, Asker::Frame(frame))
                     .is_empty();
         }
+        // CR 608.2d: a mandatory selection from a zone holding fewer than
+        // `min` cards, or a reveal from an empty library, can't be chosen.
+        match first {
+            // A search of a library or graveyard may find nothing (CR 701.23a),
+            // so only a hand selection is dropped when it can't be filled.
+            Effect::SelectObjects {
+                from: from @ ObjectSelector::Zone(ZoneType::Hand),
+                predicate,
+                slots,
+                min,
+                may: false,
+                random: false,
+                ..
+            } if *min > 0 && slots.is_empty() => {
+                let predicate = self.captured_selection_predicate(predicate, frame);
+                return self
+                    .select(from, frame)
+                    .into_iter()
+                    .filter(|&object| {
+                        self.matches_selection_predicate(from, frame, object, &predicate)
+                    })
+                    .count()
+                    >= *min;
+            }
+            Effect::RevealLibraryTop => {
+                return self.state.zones.size(ZoneType::Library, frame.controller) > 0;
+            }
+            _ => {}
+        }
         // CR 121.2b, 608.2d: a player can't choose to draw more cards than
         // their draw allowance leaves.
         if let Effect::DrawCards { count, who } = first {
@@ -3099,6 +3190,16 @@ impl Game {
                 return Some(seats.into_iter().flatten());
             }
             PlayerSelector::EnchantedPlayer => self.frame_enchanted_player(frame?),
+            PlayerSelector::AttachedController => {
+                let source = self.lookup_current_permanent(frame?.source_ref()?).ok()?;
+                match self.state.permanents[source].as_ref()?.attached_to? {
+                    AttachmentTarget::Permanent(host) => {
+                        let host = self.lookup_current_permanent(host).ok()?;
+                        Some(self.live_permanent(host).controller)
+                    }
+                    _ => None,
+                }
+            }
             PlayerSelector::ChosenPlayer => frame?
                 .chosen_value
                 .as_deref()
@@ -3540,33 +3641,16 @@ impl Game {
                 let mut modification = match (modification, frame.chosen_value.as_deref()) {
                     (Modification::AttackRequirement(defender), _) => {
                         use crate::state::{effect::RequiredDefender, game_object::AttackTarget};
-                        let RequiredDefender::Player(selector) = defender.as_ref() else {
-                            return None;
-                        };
-                        let player = self.selected_player(selector, frame)?;
-                        Modification::AttackRequirement(Box::new(RequiredDefender::Exact(
-                            AttackTarget::Player(player),
-                        )))
-                    }
-                    (Modification::Replacement(effect), _)
-                        if matches!(
-                            **effect,
-                            ReplacementEffect::ModifyDamage {
-                                source: DamageSource::Selected,
-                                ..
+                        let target = match defender.as_ref() {
+                            RequiredDefender::Player(selector) => {
+                                AttackTarget::Player(self.selected_player(selector, frame)?)
                             }
-                        ) =>
-                    {
-                        let chosen = *frame.selected.first()?;
-                        let (_, pinned) = self
-                            .damage_source_choices()
-                            .into_iter()
-                            .find(|(offered, _)| *offered == chosen)?;
-                        let mut effect = effect.clone();
-                        if let ReplacementEffect::ModifyDamage { source, .. } = &mut *effect {
-                            *source = DamageSource::Exact(pinned);
-                        }
-                        Modification::Replacement(effect)
+                            RequiredDefender::Object(selector) => {
+                                AttackTarget::Permanent(*self.select(selector, frame).first()?)
+                            }
+                            RequiredDefender::Exact(_) => return None,
+                        };
+                        Modification::AttackRequirement(Box::new(RequiredDefender::Exact(target)))
                     }
                     (
                         Modification::SetChosenColor,
@@ -3638,6 +3722,30 @@ impl Game {
                         modification.resolve(|value| self.effect_value(value, frame))
                     }
                 };
+                if let Modification::Replacement(effect) = &mut modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        source, transform, ..
+                    } = effect.as_mut()
+                    {
+                        if matches!(source, DamageSource::Selected) {
+                            let chosen = *frame.selected.first()?;
+                            let (_, pinned) = self
+                                .damage_source_choices()
+                                .into_iter()
+                                .find(|(offered, _)| *offered == chosen)?;
+                            *source = DamageSource::Exact(pinned);
+                        } else if let DamageTransform::RedirectNext {
+                            to: to @ RedirectTarget::Selected,
+                            ..
+                        } = transform
+                        {
+                            let Target::Permanent(id) = frame.primary_target()? else {
+                                return None;
+                            };
+                            *to = RedirectTarget::Exact(self.permanent_object(id)?);
+                        }
+                    }
+                }
                 if let Modification::GrantStatic(ability) = &mut modification {
                     match ability.as_mut() {
                         StaticAbility::Protection(quality @ SourceQuality::ChosenColor) => {
@@ -4359,6 +4467,12 @@ impl Game {
                 }
                 None
             }
+            Effect::Solve { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    self.solve(id);
+                }
+                None
+            }
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
                 for id in self.selected_permanents(what, frame) {
@@ -5014,9 +5128,11 @@ impl Game {
                             min: count.into(),
                             max: Some(count.into()),
                             max_total_power: None,
-                            greatest_power: false,
+                            greatest: None,
                             card_types: Vec::new(),
                             card_type: None,
+                            subtypes: Vec::new(),
+                            subtype: None,
                             next_type: 0,
                             waiting: vec![player, other],
                             chosen: Vec::new(),
@@ -5819,7 +5935,16 @@ impl Game {
                 let mut events = Vec::new();
                 let mut recipients = None;
                 let mut emit = |source, affected_object| {
-                    if let Some(slots) = frame.slots(what) {
+                    if matches!(what, ObjectSelector::Affected) {
+                        // Each source deals the damage to itself (CR 120.3).
+                        if let Some(object) = affected_object {
+                            events.push(damage(
+                                source,
+                                Affected::Object(object),
+                                eval_amount(None, affected_object),
+                            ));
+                        }
+                    } else if let Some(slots) = frame.slots(what) {
                         for slot in slots {
                             let Some(affected) = self.affected_target(slot.target) else {
                                 continue;
@@ -6407,6 +6532,8 @@ impl Game {
                 tapped,
                 base_pt,
                 attach_to,
+                attacking,
+                blocking,
             } => {
                 let count = self.effect_value(count, frame).max(0);
                 // Nothing to attach to once the named object or player is
@@ -6427,9 +6554,18 @@ impl Game {
                         self.effect_value(toughness, frame),
                     )
                 });
+                // CR 509.3g: the named creature must still be attacking;
+                // otherwise the token is created not blocking.
+                let blocked_attacker = blocking
+                    .as_ref()
+                    .and_then(|attacker| self.select_one_or_lki(attacker, frame))
+                    .filter(|&attacker| {
+                        self.lookup_current_permanent(attacker)
+                            .is_ok_and(|id| self.live_permanent(id).attacking)
+                    });
                 frame.batch = Some(self.event_batch(
                     EventBinding::Created {
-                        attacking: *tapped_and_attacking,
+                        attacking: *tapped_and_attacking || *attacking,
                     },
                     [ProposedEvent::CreateTokens {
                         definition: Box::new(TokenSource::Registered {
@@ -6441,6 +6577,8 @@ impl Game {
                         added: None,
                         entry: ZoneEntry {
                             tapped: *tapped || *tapped_and_attacking,
+                            enters_attacking: *attacking,
+                            blocked_attacker,
                             attached_to,
                             ..Default::default()
                         },
@@ -6472,6 +6610,8 @@ impl Game {
                     tapped: false,
                     base_pt: Some(Box::new((size.clone(), size.clone()))),
                     attach_to: None,
+                    attacking: false,
+                    blocking: None,
                 }];
                 // "You" is the enduring permanent's controller (CR 701.63a).
                 frame
@@ -6493,6 +6633,8 @@ impl Game {
                     tapped: false,
                     base_pt: None,
                     attach_to: None,
+                    attacking: false,
+                    blocking: None,
                 }];
                 // CR 113.8: the triggered ability's controller makes the choice.
                 self.resolve_counters_or_tokens(frame, object, amount, servos)
@@ -6596,6 +6738,14 @@ impl Game {
                 None
             }
             Effect::Attach {
+                to_player: Some(player),
+                ..
+            } => {
+                let who = self.selected_player(player, frame)?;
+                self.attach_source_to_player(frame, who);
+                None
+            }
+            Effect::Attach {
                 attachment, what, ..
             } => {
                 if !attachment.is_this() {
@@ -6635,7 +6785,10 @@ impl Game {
                 let hosts = self.selected_permanents(what, frame);
                 frame.moved.clear();
                 frame.moved_from = Default::default();
-                for permanent_id in hosts {
+                // CR 701.3a: one attachment attaches to one host. Several
+                // hosts (living weapon under a token doubler) are
+                // interchangeable bodies, so the first stands for the choice.
+                if let Some(permanent_id) = hosts.into_iter().next() {
                     if let FrameCompletion::Spell { attach_to, .. } = &mut frame.completion {
                         *attach_to = self
                             .permanent_object(permanent_id)
@@ -6938,8 +7091,9 @@ impl Game {
                 min,
                 max,
                 max_total_power,
-                greatest_power,
+                greatest,
                 card_types,
+                subtypes,
                 effects,
             } => {
                 let waiting = self.choice_order(chooser, frame, *starting_with_you);
@@ -6961,9 +7115,11 @@ impl Game {
                         min: bound(min),
                         max: max.as_ref().map(bound),
                         max_total_power: *max_total_power,
-                        greatest_power: *greatest_power,
-                        card_types: card_types.clone(),
+                        greatest: *greatest,
+                        card_types: card_types.to_vec(),
                         card_type: None,
+                        subtypes: subtypes.as_deref().cloned().unwrap_or_default(),
+                        subtype: None,
                         next_type: 0,
                         waiting,
                         chosen: Vec::new(),
@@ -7160,19 +7316,31 @@ impl Game {
                     bottom: Vec::new(),
                 })
             }
-            Effect::ManifestDread => {
+            Effect::ManifestDread | Effect::Cloak => {
                 let player = frame.controller;
-                let looked = self.library_top_objects(player, 2);
+                let (count, entry) = if matches!(effect, Effect::Cloak) {
+                    (1, ZoneEntry::cloaked(player))
+                } else {
+                    (2, ZoneEntry::manifested(player))
+                };
+                let looked = self.library_top_objects(player, count);
                 self.remember_library_objects(player, &looked);
+                let bind =
+                    entry.face == EntryFace::Cloaked || super::decision::reads_moved(&frame.queue);
                 match looked.as_slice() {
-                    [] => None,
+                    [] => {
+                        if bind {
+                            frame.moved.clear();
+                            frame.moved_from = Default::default();
+                        }
+                    }
                     [only] => {
                         frame.batch =
-                            Some(self.manifest_batch(*only, player, LibraryDeparture::Top));
-                        None
+                            Some(self.face_down_batch(*only, entry, LibraryDeparture::Top, bind));
                     }
-                    _ => Some(Decision::ManifestDread { player, looked }),
+                    _ => return Some(Decision::ManifestDread { player, looked }),
                 }
+                None
             }
             Effect::SeparatePiles {
                 permanents_of: Some(who),
@@ -7324,6 +7492,10 @@ impl Game {
                 None
             }
             Effect::OpenSealedPack => self.open_sealed_pack(frame.controller),
+            Effect::Conjure { cards } => {
+                self.conjure_into_library(frame.controller, cards);
+                None
+            }
             Effect::Learn => Some(Decision::Learn {
                 player: frame.controller,
             }),
@@ -7660,6 +7832,7 @@ impl Game {
             spending: window.spending,
             play_lands: window.play_lands,
             keyword: window.keyword,
+            transformed: window.transformed,
         };
         if self.resolution_window_open(player, &offer) {
             return Some(Decision::CastDuringResolution {
@@ -8413,8 +8586,15 @@ impl Game {
         };
         state.attached_to = None;
         let object = state.object;
+        self.end_attached_effects(object);
+    }
+
+    /// CR 611.2b: effects lasting while `attachment` stays attached end when
+    /// it is unattached or moves.
+    fn end_attached_effects(&mut self, attachment: ObjectId) {
         self.end_effects(|effect| {
-            effect.duration == EffectDuration::WhileAttached && effect.affects_object(object)
+            effect.duration == EffectDuration::WhileAttached
+                && (effect.affects_object(attachment) || effect.source_object == Some(attachment))
         });
     }
 
@@ -8452,8 +8632,10 @@ impl Game {
         let legal = self.state[permanent.object]
             .enchant()
             .is_some_and(|enchant| self.can_enchant_player(player, enchant, &source));
-        if legal {
-            self.attach(aura, AttachmentTarget::of_player(player));
+        // CR 701.3b: attaching to the player it already enchants does nothing.
+        let host = AttachmentTarget::of_player(player);
+        if legal && permanent.attached_to != Some(host) {
+            self.attach(aura, host);
         }
     }
 
@@ -8464,6 +8646,8 @@ impl Game {
             matches!(host, AttachmentTarget::Permanent(_)) && self.has_reconfigure(attachment);
         if reconfigured {
             self.detach_permanent(attachment);
+        } else if let Some(object) = self.permanent_object(attachment) {
+            self.end_attached_effects(object);
         }
         if let Some(permanent) = self.state.permanents[attachment].as_mut() {
             permanent.attached_to = Some(host);
@@ -8477,6 +8661,11 @@ impl Game {
                     Modification::RemoveTypes(vec![CardType::Creature]),
                     EffectDuration::WhileAttached,
                 );
+            }
+            if let AttachmentTarget::Permanent(host_object) = host {
+                if let Ok(host) = self.lookup_current_permanent(host_object) {
+                    self.emit_permanent_attached(attachment, host);
+                }
             }
         }
     }

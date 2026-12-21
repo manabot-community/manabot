@@ -181,6 +181,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::Ward(_)
+        | StaticAbility::Toxic(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
@@ -203,6 +204,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::UntapLimit { .. }
         | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
@@ -248,6 +250,9 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Transforms { .. }
         | TriggerCondition::TurnedFaceUp { .. }
+        | TriggerCondition::UnlocksDoor { .. }
+        | TriggerCondition::FullyUnlocksRoom { .. }
+        | TriggerCondition::BecomesAttached { .. }
         | TriggerCondition::ControlChanged { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
@@ -312,6 +317,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::AsEntersMove { .. }
         | ReplacementEffect::AsEntersPutCounter { .. }
+        | ReplacementEffect::AsEntersCreateEmblem { .. }
         | ReplacementEffect::EnterOrZone { .. }
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,

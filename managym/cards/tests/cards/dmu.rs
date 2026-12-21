@@ -1640,6 +1640,37 @@ mod serra_paragon {
         let profiles = crate::support::play::cast_profiles(&mut s, borrower);
         assert_eq!(profiles, [SpellProfile::Front]);
     }
+
+    /// A Room's graveyard cast is judged by the door being cast alone
+    /// (ruling 05ef3c): Unholy Annex's mana value 3 passes the "3 or
+    /// less" limit while Ritual Chamber's 5 does not, and Spiked Corridor
+    /// (4 on both doors) offers nothing.
+    #[test]
+    fn a_room_door_is_judged_by_its_own_mana_value() {
+        use managym::state::card::SpellProfile;
+        let mut s = paragon_setup(&[
+            "Spiked Corridor // Torture Pit",
+            "Unholy Annex // Ritual Chamber",
+        ]);
+        let corridor = move_from_library(
+            &mut s,
+            0,
+            "Spiked Corridor // Torture Pit",
+            ZoneType::Graveyard,
+        );
+        let annex = move_from_library(
+            &mut s,
+            0,
+            "Unholy Annex // Ritual Chamber",
+            ZoneType::Graveyard,
+        );
+        s.set_player_mana_pool(0, FLUSH);
+        assert_eq!(crate::support::play::cast_profiles(&mut s, corridor), []);
+        assert_eq!(
+            crate::support::play::cast_profiles(&mut s, annex),
+            [SpellProfile::SplitLeft]
+        );
+    }
 }
 
 fn activate_sleeper(
@@ -1797,5 +1828,175 @@ mod anointed_peacekeeper {
                 "Elves of player {player} still tap for G"
             );
         }
+    }
+}
+
+mod quirion_beastcaller {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, set_counters, Scenario},
+        inspect::counters_of,
+        play::{bolt, cast_card, settle, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PermanentId, Target},
+        permanent::CounterKind,
+    };
+
+    const DECK: [&str; 5] = [
+        "Lightning Bolt",
+        "Quirion Beastcaller",
+        "Gray Ogre",
+        "Hill Giant",
+        "Divination",
+    ];
+
+    fn plus(s: &Scenario, id: PermanentId) -> i32 {
+        counters_of(s, id, CounterKind::PlusOnePlusOne)
+    }
+
+    /// Only creature spells grow it.
+    #[test]
+    fn grows_for_creature_spells_only() {
+        let mut s = five_color_setup(&DECK);
+        let caller = s.force_permanent_on_battlefield(0, "Quirion Beastcaller");
+        for name in ["Divination", "Gray Ogre"] {
+            let card = move_to_hand(&mut s, name);
+            cast_card(&mut s, card);
+            spend_colorless(&mut s);
+            settle(&mut s);
+        }
+        assert_eq!(plus(&s, caller), 1);
+    }
+
+    /// Its dying counters are the budget (last known information); each
+    /// chosen creature gets its announced share.
+    #[test]
+    fn death_divides_its_counters_among_targets() {
+        let mut s = five_color_setup(&DECK);
+        let caller = s.force_permanent_on_battlefield(0, "Quirion Beastcaller");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        set_counters(&mut s, caller, CounterKind::PlusOnePlusOne, 2);
+        bolt(&mut s, caller);
+        bolt(&mut s, caller);
+        settle_with_targets(&mut s, &[ogre, giant]);
+        assert_eq!((plus(&s, ogre), plus(&s, giant)), (1, 1));
+    }
+
+    /// Counters are divided on announcement; a target that is gone on
+    /// resolution loses its share and the rest is not redistributed.
+    #[test]
+    fn counters_for_an_illegal_target_are_lost() {
+        let mut s = five_color_setup(&DECK);
+        let caller = s.force_permanent_on_battlefield(0, "Quirion Beastcaller");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        set_counters(&mut s, caller, CounterKind::PlusOnePlusOne, 2);
+        bolt(&mut s, caller);
+        bolt(&mut s, caller);
+        choose_all(&mut s, &[ogre, giant]);
+        bolt(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(plus(&s, ogre), 1);
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
+    /// With no counters the trigger still goes on the stack, targetless.
+    #[test]
+    fn death_without_counters_has_nothing_to_divide() {
+        let mut s = five_color_setup(&DECK);
+        let caller = s.force_permanent_on_battlefield(0, "Quirion Beastcaller");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        bolt(&mut s, caller);
+        settle(&mut s);
+        assert_eq!(plus(&s, ogre), 0);
+    }
+
+    fn settle_with_targets(s: &mut Scenario, targets: &[PermanentId]) {
+        choose_all(s, targets);
+        settle(s);
+    }
+
+    fn choose_all(s: &mut Scenario, targets: &[PermanentId]) {
+        for _ in 0..20 {
+            let offered = crate::support::inspect::offered_targets(s);
+            let Some(&t) = targets
+                .iter()
+                .map(|t| Target::Permanent(*t))
+                .collect::<Vec<_>>()
+                .iter()
+                .find(|t| offered.contains(t))
+            else {
+                break;
+            };
+            if !s.choose_target(t) {
+                break;
+            }
+        }
+    }
+}
+
+mod the_cruelty_of_gix {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{card_of, zone_of},
+        play::{reach_chapter, resolve_everything, resolve_top, search_select, select_card},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Chapter I discards a chosen creature or planeswalker card, never a land.
+    #[test]
+    fn chapter_one_discards_a_chosen_creature_from_the_revealed_hand() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "The Cruelty of Gix",
+            "Gray Ogre",
+            "Plains",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "The Cruelty of Gix");
+        clear_hand(&mut s, 1);
+        let land = force_new_card_in_hand(&mut s, 1, "Plains");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        reach_chapter(&mut s, saga, 1);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        select_card(&mut s, ogre);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+    }
+
+    /// Chapter II tutors any card and costs 3 life.
+    #[test]
+    fn chapter_two_searches_for_any_card_and_loses_three_life() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Cruelty of Gix", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Cruelty of Gix");
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        let names = search_select(&mut s, |n| n == "Gray Ogre");
+        assert!(names.iter().any(|n| n == "Gray Ogre"));
+        resolve_everything(&mut s);
+        assert_eq!(s.life(0), 17);
+    }
+
+    /// Chapter III reanimates from any graveyard under your control.
+    #[test]
+    fn chapter_three_reanimates_from_an_opponents_graveyard() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Cruelty of Gix", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Cruelty of Gix");
+        let dead = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        reach_chapter(&mut s, saga, 3);
+        assert!(s.choose_target(Target::GraveyardCard(dead)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, dead), Some(ZoneType::Battlefield));
+        let back = crate::support::inspect::permanent_of(&s, dead).unwrap();
+        assert_eq!(
+            s.game().state.permanents[back].as_ref().unwrap().controller,
+            PlayerId(0)
+        );
+        let _ = card_of;
     }
 }

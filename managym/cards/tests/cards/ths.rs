@@ -739,3 +739,101 @@ fn sylvan_caryatid_taps_for_any_one_color() {
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+/// Chained to the Rocks: enchants only a Mountain you control, exiling an
+/// opponent's creature until the Aura leaves.
+#[test]
+fn chained_to_the_rocks_needs_a_mountain_and_returns_the_creature_when_it_leaves() {
+    use crate::support::{
+        game::move_card,
+        inspect::offered_targets,
+        play::{enchant_with, settle},
+    };
+    let mut s = five_color_setup(&["Chained to the Rocks", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let mut probe = s.clone();
+    s.set_player_mana_pool(0, "W");
+    crate::support::play::cast(&mut probe, "Chained to the Rocks");
+    let offered = offered_targets(&probe);
+    assert!(offered.contains(&Target::Permanent(mountain)));
+    assert!(!offered.contains(&Target::Permanent(forest)));
+    let aura = enchant_with(&mut s, "Chained to the Rocks", "W", mountain);
+    assert!(s.game().state.permanents[giant].is_none());
+    let object = s.game().permanent_object(aura).expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// Chained to the Rocks: when the enchanted Mountain changes controller the Aura
+/// no longer enchants a Mountain you control, goes to the graveyard as a
+/// state-based action, and the exiled creature returns.
+#[test]
+fn chained_to_the_rocks_falls_off_when_the_mountain_changes_controller() {
+    use crate::support::play::{enchant_with, settle};
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Chained to the Rocks", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    enchant_with(&mut s, "Chained to the Rocks", "W", mountain);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    let affected = s.game().affected_permanent(mountain).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [affected],
+        managym::state::effect::Modification::Control,
+        managym::state::effect::EffectDuration::EndOfTurn,
+    );
+    s.pass_priority();
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Chained to the Rocks")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
+
+/// Chained to the Rocks: if the Aura leaves before its enters trigger resolves,
+/// the target creature is never exiled.
+#[test]
+fn chained_to_the_rocks_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::move_card,
+        play::{cast, pass_until},
+    };
+    let mut s = five_color_setup(&["Chained to the Rocks", "Hill Giant"]);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    s.set_player_mana_pool(0, "W");
+    let aura = cast(&mut s, "Chained to the Rocks");
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(mountain)));
+    for _ in 0..6 {
+        use managym::agent::action::ActionSpaceKind;
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            let giant = s.battlefield_permanents_named(1, "Hill Giant")[0];
+            assert!(s.choose_target(Target::Permanent(giant)));
+        }
+        if !s.game().state.stack_objects.is_empty()
+            && !s
+                .battlefield_permanents_named(0, "Chained to the Rocks")
+                .is_empty()
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let object = s
+        .game()
+        .permanent_object(s.battlefield_permanents_named(0, "Chained to the Rocks")[0])
+        .expect("aura object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    crate::support::play::settle(&mut s);
+    let _ = aura;
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}

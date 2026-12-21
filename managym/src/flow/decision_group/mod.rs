@@ -637,6 +637,22 @@ fn format_offer_label(
                     .unwrap_or_else(|| game.observed_object_name(*object))
             )
         }
+        Action::UnlockDoor { object, door, .. } => {
+            let half = game.state[*object]
+                .copiable_face()
+                .split_halves()
+                .map(|(left, right)| {
+                    if *door == crate::state::permanent::RoomDoor::Left {
+                        left
+                    } else {
+                        right
+                    }
+                });
+            match half {
+                Some(half) => format!("Unlock {}", half.name),
+                None => "Unlock door".into(),
+            }
+        }
         Action::Suspend { object, .. } => {
             format!("Suspend {}", game.observed_object_name(*object))
         }

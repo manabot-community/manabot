@@ -173,6 +173,10 @@ pub enum SourceRelation {
     /// The asking source itself ("her", "this permanent", CR 109.1): the
     /// exact appearance that carries the ability.
     This,
+    /// Power at most the asking source's current power (Earthshaker Khenra:
+    /// "power less than or equal to Earthshaker Khenra's power"; CR 608.2b
+    /// rechecks it on resolution). Read like `PowerGreaterThanSource`.
+    PowerAtMostSource,
 }
 
 #[derive(Clone, Copy)]
@@ -258,6 +262,9 @@ impl SourceRelation {
             Self::PowerLessThanSource => source
                 .power
                 .is_some_and(|source_power| power() < source_power),
+            Self::PowerAtMostSource => source
+                .power
+                .is_some_and(|source_power| power() <= source_power),
             Self::ManaValueEqualsSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) == source_power),
@@ -510,7 +517,7 @@ pub struct CardPredicate {
     /// creature, or enchantment").
     pub card_types_any: Vec<CardType>,
     /// Card must have this subtype (e.g. "Ally", "Lesson").
-    pub subtype: Option<String>,
+    pub subtype: Option<Box<str>>,
     /// Card's power must be `max_power` or less ("power N or less").
     /// Checked against effective power when a permanent is in play.
     pub max_power: Option<i32>,
@@ -539,6 +546,14 @@ pub struct CardPredicate {
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equipped: bool,
+    /// "Enchanted" (CR 303.4): a battlefield permanent with an Aura attached
+    /// to it, whoever controls that Aura.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enchanted: bool,
+    /// "With power greater than its base power" (CR 208.4, 613.4): current
+    /// power exceeds the power left by layers 7a and 7b alone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub power_greater_than_base_power: bool,
     /// "Modified" (CR 700.9): a battlefield permanent with a counter, an
     /// attached Equipment, or an attached Aura its controller controls.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -650,6 +665,8 @@ impl CardPredicate {
                 counter_put_by_you_this_turn: None,
                 crewed_source_this_turn: false,
                 equipped: false,
+                enchanted: false,
+                power_greater_than_base_power: false,
                 modified: false,
                 min_mana_value: None,
                 max_mana_value: None,
@@ -781,7 +798,7 @@ impl CardPredicate {
 
     pub fn subtype(subtype: &str) -> Self {
         Self {
-            subtype: Some(subtype.to_string()),
+            subtype: Some(subtype.into()),
             ..Self::default()
         }
     }
@@ -838,7 +855,7 @@ impl CardPredicate {
         }
         Some(Self {
             source_relation: None,
-            subtype: Some(name.clone()),
+            subtype: Some(name.as_str().into()),
             ..self.clone()
         })
     }
@@ -879,7 +896,11 @@ impl CardPredicate {
             || self.max_power_plus_toughness.is_some()
             || matches!(
                 self.source_relation,
-                Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource)
+                Some(
+                    SourceRelation::PowerGreaterThanSource
+                        | SourceRelation::PowerLessThanSource
+                        | SourceRelation::PowerAtMostSource
+                )
             )
             || self.any_child(Self::reads_pt)
     }
@@ -893,6 +914,12 @@ impl CardPredicate {
     #[inline]
     pub fn reads_equipped(&self) -> bool {
         self.equipped || self.any_child(Self::reads_equipped)
+    }
+
+    /// Whether matching reads the Auras attached to the permanent.
+    #[inline]
+    pub fn reads_enchanted(&self) -> bool {
+        self.enchanted || self.any_child(Self::reads_enchanted)
     }
 
     /// Whether matching reads counters and attachments (CR 700.9).
@@ -1065,6 +1092,8 @@ impl CardPredicate {
                 && p.counter_put_by_you_this_turn.is_none()
                 && !p.crewed_source_this_turn
                 && !p.equipped
+                && !p.enchanted
+                && !p.power_greater_than_base_power
                 && !p.modified
                 && p.designation.is_none()
                 && !p.tapped

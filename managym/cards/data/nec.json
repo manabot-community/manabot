@@ -122,6 +122,41 @@
     "text_box": "Exile target opponent's graveyard. For each creature card exiled this way, create a 1/1 colorless Spirit creature token."
   },
   {
+    "key": "nec.shorikai_genesis_engine",
+    "scryfall_id": "0347cf84-42f5-4674-99de-619b0ae51d62",
+    "name": "Shorikai, Genesis Engine",
+    "mana_cost": "{2}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "power": 8,
+    "toughness": 8,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {"effect": "DrawCards", "count": 2},
+          {"effect": "Discard"},
+          {"effect": "CreateToken", "token": "token.pilot_1_1_c_crew", "count": 1}
+        ]
+      },
+      {
+        "costs": [{"cost": "TapPower", "power": 8, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Draw two cards, then discard a card. Create a 1/1 colorless Pilot creature token with \"This token crews Vehicles as though its power were 2 greater.\"\nCrew 8 (Tap any number of creatures you control with total power 8 or more: This Vehicle becomes an artifact creature until end of turn.)"
+  },
+  {
     "key": "nec.silkguard",
     "scryfall_id": "d4373a89-b571-46e2-9021-02aa4cdbb3b0",
     "name": "Silkguard",

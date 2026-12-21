@@ -257,6 +257,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             format!("Suspend {time}—{}", cost_description(cost))
         }
         StaticAbility::Ward(cost) => ward_description(cost),
+        StaticAbility::Toxic(n) => format!("Toxic {n}"),
         StaticAbility::Reconfigure => "Reconfigure".into(),
         StaticAbility::Fading(n) => format!("Fading {n}"),
         StaticAbility::Vanishing(0) => "Vanishing".into(),
@@ -444,6 +445,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::MayNotUntap => {
             "You may choose not to untap this during your untap step".into()
         }
+        StaticAbility::UntapLimit { predicate, max, condition } => while_condition(
+            condition.as_ref(),
+            format!(
+                "Players can't untap more than {max} {} during their untap steps",
+                predicate_description(predicate, "permanents")
+            ),
+        ),
         StaticAbility::UntapsDuringOtherUntapSteps => {
             "Untap this during each other player's untap step".into()
         }
@@ -755,6 +763,9 @@ fn play_permission_description(play: &StaticPlay) -> String {
                     Actor::AnyPlayer => "",
                 };
                 format!("from among the cards exiled with this{when}{owned}")
+            }
+            PlayScope::ExiledWithChosen => {
+                "from among the cards exiled with the permanent this emblem names".to_owned()
             }
             PlayScope::ExiledWithCounter { counter, owner } => format!(
                 "from among {} exiled cards with {} counters on them",

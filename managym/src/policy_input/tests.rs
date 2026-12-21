@@ -7115,6 +7115,53 @@ fn departed_power_projects_while_damage_replacements_are_ordered() {
     }
 }
 
+/// With casualty X announced and mana left to choose, the paused payment
+/// frame projects with only known vocabulary tokens.
+#[test]
+fn casualty_announcement_projects_while_the_spell_awaits_mana() {
+    use crate::agent::record_vocabulary::missing_program_tokens;
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Ob Nixilis, the Adversary", "Craw Wurm"]);
+    game.mana_payment[0] = ManaPayment::Manual;
+    game.scenario_force_battlefield(player, "Craw Wurm", true)
+        .unwrap();
+    *game.state.mana_pool_mut(player) = Mana::parse("BBRR").into();
+    let ob = hand_card(&mut game, player, "Ob Nixilis, the Adversary");
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == ob),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 5, .. })
+    });
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    assert!(game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .all(|a| matches!(a, Action::ChooseMode { .. })));
+
+    for card_frames in [false, true] {
+        project_for_player(&game, player, 64, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+    }
+    let mut frames = game.continuation_frames(player);
+    game.project_effect_execution(player, &mut frames, true)
+        .unwrap();
+    assert!(frames.iter().any(|frame| frame
+        .effect_execution_summary
+        .iter()
+        .any(|line| line.starts_with("Mana already spent"))));
+    for frame in &frames {
+        assert!(missing_program_tokens(&frame.effect_execution).is_empty());
+    }
+}
+
 #[test]
 fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
     use crate::state::{
@@ -10008,6 +10055,56 @@ fn wrenn_and_six_emblem_retrace_admits_in_both_frame_layouts() {
     }
 }
 
+/// CR 114.4: an emblem naming a source (Tibalt, Cosmic Impostor's emblem) reads
+/// what that source exiled, so the projection links the emblem to the exiled card
+/// even after the source is gone.
+#[test]
+fn emblem_naming_a_source_projects_the_exiled_object_edge() {
+    use crate::flow::trigger::ExileReturn;
+    use crate::state::ability::AbilitySet;
+    use crate::state::permanent::ValueChoice;
+    let me = PlayerId(0);
+    let mut game = priority_fixture(&["Parallax Wave", "Hill Giant"]);
+    let source = game
+        .scenario_force_battlefield(me, "Parallax Wave", true)
+        .unwrap();
+    let source = game.permanent_object(source).unwrap();
+    let exiled = hand_card(&mut game, me, "Hill Giant");
+    let exiled = game.move_object(exiled, ZoneType::Exile);
+    let emblem = game.create_emblem("emblem.wrenn_and_six", me);
+    game.state[emblem].set_chosen_value(ValueChoice::Objects(vec![source]));
+    let set = AbilitySet::Printed(game.state[source].definition_id);
+    game.state
+        .link_exile(source, set, exiled, ExileReturn::Never);
+    // CR 114.4: the emblem outlives its source, so the edge must not need it on the battlefield.
+    game.move_object(source, ZoneType::Graveyard);
+    game.scenario_refresh_priority().unwrap();
+    // The named object is an edge, never an observed answer: a captured
+    // observation must read back from its own JSON.
+    let json = crate::agent::observation::Observation::new(&game, &[]).to_json();
+    serde_json::from_str::<crate::agent::observation::Observation>(&json)
+        .expect("observation with an emblem naming a source reads back");
+    let hill = default_content_pack()
+        .definition_id("Hill Giant")
+        .unwrap()
+        .0;
+    check_views(&game, |input| {
+        let edge = answers(input, "exiled_object")
+            .find(|e| {
+                input.nodes[e.target].definition == Some(hill) && {
+                    let from = &input.nodes[e.source];
+                    from.definition != input.nodes[e.target].definition
+                        && from.definition
+                            != default_content_pack()
+                                .definition_id("Parallax Wave")
+                                .map(|d| d.0)
+                }
+            })
+            .expect("emblem to exiled-card edge");
+        assert_ne!(edge.source, edge.target);
+    });
+}
+
 #[test]
 fn rockets_projects_announcement_fee_and_partial_output() {
     let player = PlayerId(0);
@@ -10616,6 +10713,75 @@ fn detectives_phoenix_projects_bestow_price_and_evidence_progress() {
             );
         }
     }
+}
+
+/// Ward—Collect evidence 4 resolves as a payment: the payer sees the evidence
+/// still owed fall 4 -> 2 -> 0 in both frames, and the waiting seat sees none.
+#[test]
+fn axebane_ferox_ward_projects_collect_evidence_progress() {
+    use crate::flow::payment::CostComponent;
+    let [payer, owner] = [PlayerId(0), PlayerId(1)];
+    let mut game = priority_fixture(&[
+        "Axebane Ferox",
+        "Lightning Strike",
+        "Bear Cub",
+        "Hill Giant",
+    ]);
+    let ferox = game
+        .scenario_force_battlefield(owner, "Axebane Ferox", true)
+        .unwrap();
+    let strike = hand_card(&mut game, payer, "Lightning Strike");
+    let cubs = ["Bear Cub", "Hill Giant"].map(|name| {
+        let card = hand_card(&mut game, payer, name);
+        game.move_object(card, ZoneType::Graveyard)
+    });
+    *game.state.mana_pool_mut(payer) = Mana::parse("1R").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == strike),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == ferox),
+    );
+    while !matches!(
+        game.action_space().unwrap().actions.first(),
+        Some(Action::SelectCard { .. })
+    ) {
+        step_offer(&mut game, pass_priority);
+    }
+    let evidence = program(&CostComponent::CollectEvidence {
+        min_value: 4,
+        value: 0,
+    })
+    .unwrap();
+    for (remaining, pick) in [(4, cubs[0]), (2, cubs[1])] {
+        let actions = &game.action_space().unwrap().actions;
+        for frames in [false, true] {
+            let input = admitted_input(&game, frames);
+            assert_eq!(input.ask.remaining, Some(remaining));
+            assert!(ask_text(&input)
+                .windows(evidence.len())
+                .any(|part| part == evidence));
+            assert_eq!(offers(&input).count(), actions.len());
+            let waiting = project_for_player(&game, owner, 64, frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            assert_eq!(offers(&waiting).count(), 0);
+            assert_eq!(waiting.ask.remaining, None);
+        }
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == pick),
+        );
+    }
+    // The threshold is met and only the finish remains, so the lone offer is taken.
+    assert!(matches!(
+        game.action_space().unwrap().actions[..],
+        [Action::PassPriority { .. }]
+    ));
 }
 
 /// CR 101.4: Exhume's second chooser sees the first chooser's public
@@ -12245,5 +12411,302 @@ fn ring_choice_replays_for_both_viewers_and_layouts() {
                 restored.state_digest().unwrap()
             );
         }
+    }
+}
+
+/// CR 614.9: two Nomads en-Kor shields aimed at two different creatures stay
+/// distinguishable when the damaged player orders them (CR 616.1).
+#[test]
+fn nomads_shields_name_their_destinations_in_replacement_order() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Nomads en-Kor", "Llanowar Elves", "Wall of Tears", "Shock"]);
+    let nomads = game
+        .scenario_force_battlefield(player, "Nomads en-Kor", true)
+        .unwrap();
+    let bears = ["Llanowar Elves", "Wall of Tears"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let shock = hand_card(&mut game, player, "Shock");
+    game.state.players[0].mana_pool.add(&Mana::parse("R"), None);
+    game.scenario_refresh_priority().unwrap();
+    for bear in bears {
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == nomads),
+        );
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == bear),
+        );
+        for _ in 0..2 {
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == shock),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == nomads),
+    );
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(matches!(
+        &game.state.suspended_decision.as_ref().unwrap().decision,
+        Decision::OrderReplacement { candidates, .. } if candidates.len() == 2
+    ));
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    for frames in [false, true] {
+        let input = admitted_input(&game, frames);
+        let focus: Vec<_> = offers(&input).map(|edge| edge.target).collect();
+        assert_eq!(focus.len(), 2);
+        assert_ne!(focus[0], focus[1], "frames={frames}");
+    }
+    let labels: Vec<_> = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, a)| matches!(a, Action::ChooseMode { .. }).then_some(i))
+        .collect();
+    assert_eq!(labels.len(), 2);
+    let space = game.action_space().unwrap();
+    let described: Vec<_> = labels
+        .iter()
+        .map(|&i| game.action_description(&space.actions[i]).unwrap())
+        .collect();
+    for (label, destination) in described.iter().zip(["Llanowar Elves", "Wall of Tears"]) {
+        assert!(label.contains(destination), "{described:?}");
+    }
+    let shields: Vec<_> = game
+        .state
+        .effects
+        .on(game.permanent_object(nomads).unwrap())
+        .map(|effect| crate::agent::observation::ContinuousEffectData::observed(&game, effect))
+        .filter(|data| data.amount == Some(1))
+        .collect();
+    assert_eq!(shields.len(), 2, "{shields:?}");
+    for (shield, destination) in shields.iter().zip(["Llanowar Elves", "Wall of Tears"]) {
+        let description = shield.description.as_deref().unwrap();
+        assert!(description.contains("this permanent"), "{description}");
+        assert!(description.contains(destination), "{description}");
+        assert!(
+            !description.contains("the chosen permanent"),
+            "{description}"
+        );
+    }
+}
+
+/// CR 614.9: a Nomads en-Kor shield aimed at one of two identical creatures
+/// keeps the pair distinguishable (they are not interchangeable targets).
+#[test]
+fn nomads_redirect_target_is_not_interchangeable_with_its_twin() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Nomads en-Kor", "Llanowar Elves", "Llanowar Elves"]);
+    let nomads = game
+        .scenario_force_battlefield(player, "Nomads en-Kor", true)
+        .unwrap();
+    let [first, second] = ["Llanowar Elves", "Llanowar Elves"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    assert!(game.interchangeable_permanents(first, second));
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == nomads),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == first),
+    );
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(!game.interchangeable_permanents(first, second));
+}
+
+/// Winter Orb's suspended untap choice reports the `untap_limit` stage, not
+/// the generic card selection, in both viewers' context and the input.
+#[test]
+fn winter_orb_untap_choice_reports_the_untap_limit_stage() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Winter Orb", "Mountain", "Mountain"]);
+    game.scenario_force_battlefield(owner, "Winter Orb", true)
+        .unwrap();
+    for _ in 0..2 {
+        let land = game
+            .scenario_force_battlefield(owner, "Mountain", true)
+            .unwrap();
+        game.state.permanents[land].as_mut().unwrap().tapped = true;
+    }
+    for _ in 0..200 {
+        if game.state.suspended_decision.is_some() {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(game.state.suspended_decision.is_some());
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(game.decision_context(owner).unwrap().stage, "untap_limit");
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert_eq!(input.viewer, owner);
+        assert!(!ask_text(&input).is_empty());
+    }
+}
+
+/// Toxic (CR 702.164b) projects its effective total to the observation and,
+/// when it differs from the printed total, to the input: stacked grants sum,
+/// and a re-grant after losing all abilities survives the loss.
+#[test]
+fn effective_toxic_reaches_the_observation_and_the_input() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Skrelv, Defector Mite"]);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let skrelv = game
+        .scenario_force_battlefield(player, "Skrelv, Defector Mite", true)
+        .unwrap();
+    // Tapped, so Skrelv's activation is not on offer.
+    game.state.permanents[skrelv].as_mut().unwrap().tapped = true;
+    game.scenario_refresh_priority().unwrap();
+    let ogre_ref = game.permanent_object(ogre).unwrap();
+    let skrelv_ref = game.permanent_object(skrelv).unwrap();
+    let toxic = |game: &Game, name: &str| {
+        let obs = crate::agent::observation::Observation::new(game, &[]);
+        obs.agent_permanents
+            .iter()
+            .chain(&obs.opponent_permanents)
+            .find(|p| p.characteristics.name == name)
+            .unwrap()
+            .toxic
+    };
+    let has_toxic_program = |game: &Game, n: u8, card_frames: bool| {
+        let want = program(&StaticAbility::Toxic(n)).unwrap();
+        admitted_input(game, card_frames)
+            .nodes
+            .iter()
+            .any(|node| node.programs.contains(&want))
+    };
+    let grant = |game: &mut Game, target| {
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Object(target)],
+            Modification::GrantStatic(Box::new(StaticAbility::Toxic(1))),
+            EffectDuration::EndOfTurn,
+        );
+    };
+
+    // Printed Toxic 1 is the baseline: observed, but not repeated in the input.
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 1);
+    assert_eq!(toxic(&game, "Gray Ogre"), 0);
+    for card_frames in [false, true] {
+        assert!(!has_toxic_program(&game, 1, card_frames));
+    }
+
+    // Two grants stack on a creature without Toxic; one on Skrelv makes 2.
+    grant(&mut game, ogre_ref);
+    grant(&mut game, ogre_ref);
+    grant(&mut game, skrelv_ref);
+    assert_eq!(toxic(&game, "Gray Ogre"), 2);
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 2);
+    for card_frames in [false, true] {
+        assert!(has_toxic_program(&game, 2, card_frames));
+    }
+
+    // Losing all abilities drops printed and earlier grants; a later grant stays.
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(skrelv_ref)],
+        Modification::LoseAllAbilities,
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 0);
+    grant(&mut game, skrelv_ref);
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 1);
+    for card_frames in [false, true] {
+        assert!(has_toxic_program(&game, 1, card_frames));
+    }
+}
+
+/// Sundering Titan asks once per basic land type; the Mountain and Forest
+/// prompts must differ in the input's ask text under both layouts.
+#[test]
+fn sundering_titan_prompts_for_distinct_basic_land_types_differ_in_the_input() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Sundering Titan",
+        "Mountain",
+        "Mountain",
+        "Forest",
+        "Forest",
+    ]);
+    for name in ["Mountain", "Mountain", "Forest", "Forest"] {
+        game.scenario_force_battlefield(PlayerId(1), name, true)
+            .unwrap();
+    }
+    hand_card(&mut game, owner, "Sundering Titan");
+    game.state.mana_pool_mut(owner).add(&Mana::parse("8"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    let mut asks: [Vec<Vec<(u16, i32)>>; 2] = Default::default();
+    for _ in 0..2 {
+        for _ in 0..40 {
+            if game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        for (slot, card_frames) in [false, true].into_iter().enumerate() {
+            let input = admitted_input(&game, card_frames);
+            asks[slot].push(ask_text(&input).to_vec());
+        }
+        step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    for layout in &asks {
+        assert!(!layout[0].is_empty());
+        assert_ne!(layout[0], layout[1], "Mountain and Forest prompts differ");
+    }
+}
+
+#[test]
+fn room_offers_one_distinct_program_per_locked_door() {
+    let mut game = priority_fixture(&[
+        "Spiked Corridor // Torture Pit",
+        "Mountain",
+        "Mountain",
+        "Mountain",
+        "Mountain",
+    ]);
+    game.scenario_force_battlefield(PlayerId(0), "Spiked Corridor // Torture Pit", true)
+        .unwrap();
+    for _ in 0..4 {
+        game.scenario_force_battlefield(PlayerId(0), "Mountain", true)
+            .unwrap();
+    }
+    game.refresh_priority_actions(PlayerId(0));
+    let unlocks = TextTerm::UnlockDoor.word();
+    for frames in [false, true] {
+        let input = project_for_player(&game, PlayerId(0), 64, frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+        let programs: Vec<_> = offers(&input)
+            .filter(|edge| edge.literal.contains(&unlocks))
+            .map(|edge| edge.literal.clone())
+            .collect();
+        assert_eq!(programs.len(), 2);
+        let distinct: std::collections::HashSet<_> = programs.iter().collect();
+        assert_eq!(distinct.len(), programs.len());
     }
 }

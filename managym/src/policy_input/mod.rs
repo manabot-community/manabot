@@ -43,15 +43,19 @@ use crate::{
         },
     },
     flow::{
-        cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
-        history_reads::HistoryReads, resolution::stacked_trigger_rule, statics::Characteristics,
+        cast_permission::PlayGrant,
+        decision::Decision,
+        game::PendingChoice,
+        history_reads::HistoryReads,
+        resolution::stacked_trigger_rule,
+        statics::{toxic_value, Characteristics},
     },
     permanent_details::projected_activations,
     state::{
         ability::Effect,
         card::{
-            CardDefId, DamageSource, PrintedCharacteristics, ReplacementEffect, Restriction,
-            SpellProfile, StaticAbility,
+            CardDefId, DamageSource, DamageTransform, PrintedCharacteristics, RedirectTarget,
+            ReplacementEffect, Restriction, SpellProfile, StaticAbility,
         },
         effect::{Affected, EffectDuration, Modification},
         game_object::{
@@ -357,6 +361,9 @@ fn designation_term(designation: crate::state::permanent::Designation) -> TextTe
         Designation::Prepared => TextTerm::Prepared,
         Designation::Monstrous => TextTerm::Monstrous,
         Designation::RingBearer => TextTerm::RingBearer,
+        Designation::Solved => TextTerm::Solved,
+        Designation::LeftDoorUnlocked => TextTerm::LeftDoorUnlocked,
+        Designation::RightDoorUnlocked => TextTerm::RightDoorUnlocked,
     }
 }
 
@@ -974,6 +981,12 @@ impl Projection<'_> {
                 number(view.firebending.into()),
             ));
         }
+        let printed_toxic = printed_abilities.map_or(0, |face| toxic_value(&face.statics));
+        let toxic = view.toxic_value();
+        if toxic != printed_toxic {
+            let n = u8::try_from(toxic).unwrap_or(u8::MAX);
+            programs.push(program(&StaticAbility::Toxic(n))?);
+        }
         if self.game.cant_be_blocked(permanent) {
             programs.push(program(&Restriction::CantBeBlocked)?);
         }
@@ -1203,6 +1216,14 @@ impl Projection<'_> {
                         turn.damage_pairs.recipients(permanent.object),
                         AnswerLabel::Damaged,
                     );
+                }
+                if self.reads.reads(HistoryReads::DAMAGE_CONTROLLERS) {
+                    for &(by, hit) in turn.damage_controllers() {
+                        if hit == permanent.object {
+                            let player = self.targets[&Target::Player(by)];
+                            self.edge(source, player, answer(AnswerLabel::DamagedByController));
+                        }
+                    }
                 }
                 if self.reads.reads(HistoryReads::CREWED) && !turn.crewed_this_turn.is_empty() {
                     self.permanent_edges(
@@ -1797,13 +1818,23 @@ fn append_term(text: &mut Program, part: Program) {
     text.extend(part);
 }
 
-/// The object a "source of your choice" replacement was pinned to (CR 609.7a).
+/// The object a "source of your choice" replacement was pinned to (CR 609.7a)
+/// or a redirection sends damage to.
 fn chosen_damage_source(replacement: &ReplacementEffect) -> Option<ObjectId> {
     match replacement {
         ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(chosen),
             ..
         } => Some(*chosen),
+        // A redirection's destination is as public as a chosen source (CR 614.9).
+        ReplacementEffect::ModifyDamage {
+            transform:
+                DamageTransform::RedirectNext {
+                    to: RedirectTarget::Exact(dest),
+                    ..
+                },
+            ..
+        } => Some(*dest),
         _ => None,
     }
 }

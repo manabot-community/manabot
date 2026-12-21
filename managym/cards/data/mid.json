@@ -61,6 +61,113 @@
     "text_box": "Vigilance\nAdeline's power is equal to the number of creatures you control.\nWhenever you attack, for each opponent, create a 1/1 white Human creature token that's tapped and attacking that player or a planeswalker they control."
   },
   {
+    "key": "mid.augur_of_autumn",
+    "scryfall_id": "6aa98767-ae27-4cf0-98ea-93e659f160f4",
+    "name": "Augur of Autumn",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {
+          "predicate": {"card_type": "Creature"},
+          "condition": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "property": "Power",
+              "aggregate": "Distinct"
+            },
+            "op": "Ge",
+            "right": 3
+          }
+        }
+      }
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may play lands from the top of your library.\nCoven — As long as you control three or more creatures with different powers, you may cast creature spells from the top of your library."
+  },
+  {
+    "key": "mid.bloodthirsty_adversary",
+    "scryfall_id": "196e21ed-6523-40a5-9d53-5864c7dca2cf",
+    "name": "Bloodthirsty Adversary",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{2}{R}"},
+              "repeat": true,
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "x": "TimesPaid",
+                  "program": [
+                    {
+                      "effect": "PutCounters",
+                      "on": "This",
+                      "kind": "plus_one_plus_one",
+                      "amount": "X"
+                    },
+                    {
+                      "effect": "TargetClause",
+                      "requirement": {
+                        "spec": {
+                          "zones": ["Graveyard"],
+                          "whose": {"owned_by": "You"},
+                          "card_types_any": ["Instant", "Sorcery"],
+                          "max_mana_value": 3
+                        },
+                        "max_x": true
+                      },
+                      "effects": [
+                        {"effect": "Move", "what": "Targets", "to": "Exile"},
+                        {
+                          "effect": "MayCast",
+                          "from": {"CopiesOf": "Moved"},
+                          "any_number": true,
+                          "cost": "WithoutPayingManaCost"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen this creature enters, you may pay {2}{R} any number of times. When you pay this cost one or more times, put that many +1/+1 counters on this creature, then exile up to that many target instant and/or sorcery cards with mana value 3 or less from your graveyard and copy them. You may cast any number of the copies without paying their mana costs."
+  },
+  {
     "key": "mid.bloodtithe_collector",
     "scryfall_id": "57d5e536-7774-4949-8127-727ae4d8fc80",
     "name": "Bloodtithe Collector",
@@ -139,6 +246,49 @@
       }
     ],
     "text_box": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+1.\nEquip {4} ({4}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "mid.briarbridge_tracker",
+    "scryfall_id": "3f1db00c-c9fd-48d8-b7d5-c39f8e213232",
+    "name": "Briarbridge Tracker",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Vigilance\nWhen this creature enters, investigate.\nAs long as you control a token, this creature gets +2/+0."
   },
   {
     "key": "mid.cathar_commando",
@@ -308,6 +458,129 @@
       "subtypes": ["Demon"],
       "power": 4,
       "toughness": 4
+    }
+  },
+  {
+    "key": "mid.graveyard_trespasser",
+    "scryfall_id": "daa2a273-488f-4285-a069-ad159ad2d393",
+    "name": "Graveyard Trespasser",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Werewolf"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["daybound"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetCardExiled", "card_type": "Creature"},
+                  "then": [{"effect": "DrainLife", "amount": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetCardExiled", "card_type": "Creature"},
+                  "then": [{"effect": "DrainLife", "amount": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": "Discard"}],
+    "text_box": "Ward—Discard a card.\nWhenever this creature enters or attacks, exile up to one target card from a graveyard. If a creature card was exiled this way, each opponent loses 1 life and you gain 1 life.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "back_face": {
+      "name": "Graveyard Glutton",
+      "color_override": ["Black"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 4,
+      "toughness": 4,
+      "keywords": ["nightbound"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 2},
+                "effects": [
+                  {"effect": "Move", "what": "Targets", "to": "Exile"},
+                  {
+                    "effect": "DrainLife",
+                    "amount": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Matching",
+                        "of": "Moved",
+                        "predicate": {"card_type": "Creature"}
+                      },
+                      "in_zone": "Exile"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            },
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 2},
+                "effects": [
+                  {"effect": "Move", "what": "Targets", "to": "Exile"},
+                  {
+                    "effect": "DrainLife",
+                    "amount": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Matching",
+                        "of": "Moved",
+                        "predicate": {"card_type": "Creature"}
+                      },
+                      "in_zone": "Exile"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "statics": [{"Ward": "Discard"}],
+      "text_box": "Ward—Discard a card.\nWhenever this creature enters or attacks, exile up to two target cards from graveyards. For each creature card exiled this way, each opponent loses 1 life and you gain 1 life.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)"
     }
   },
   {
@@ -525,6 +798,87 @@
     }
   },
   {
+    "key": "mid.outland_liberator",
+    "scryfall_id": "60e53d61-fcc3-4def-8206-052b46f62deb",
+    "name": "Outland Liberator",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Werewolf"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["daybound"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Enchantment"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, Sacrifice this creature: Destroy target artifact or enchantment.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "back_face": {
+      "name": "Frenzied Trapbreaker",
+      "color_override": ["Green"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 3,
+      "toughness": 3,
+      "keywords": ["nightbound"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Attacks",
+              "subject": "This",
+              "per": "Object",
+              "attackers": "Any"
+            },
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_types_any": ["Artifact", "Enchantment"]
+                  },
+                  "min": 1,
+                  "max": 1
+                },
+                "effects": [{"effect": "Destroy", "what": "Target"}]
+              }
+            ]
+          }
+        }
+      ],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+          "mana_cost": "{1}",
+          "effects": [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Artifact", "Enchantment"]
+              }
+            }
+          ]
+        }
+      ],
+      "text_box": "{1}, Sacrifice this creature: Destroy target artifact or enchantment.\nWhenever this creature attacks, destroy target artifact or enchantment defending player controls.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)"
+    }
+  },
+  {
     "key": "mid.overgrown_farmland",
     "scryfall_id": "84a76e0f-49fc-4087-8859-98f4a4deacdf",
     "name": "Overgrown Farmland",
@@ -567,6 +921,98 @@
       }
     ],
     "text_box": "This land enters tapped unless you control two or more other lands.\n{T}: Add {G} or {W}."
+  },
+  {
+    "key": "mid.reckless_stormseeker",
+    "scryfall_id": "a33af331-0746-4adf-935a-bf61ff9d8d4b",
+    "name": "Reckless Stormseeker",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Werewolf"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["daybound"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, target creature you control gets +1/+0 and gains haste until end of turn.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "back_face": {
+      "name": "Storm-Charged Slasher",
+      "color_override": ["Red"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 3,
+      "toughness": 4,
+      "keywords": ["nightbound"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "min": 1,
+                  "max": 1
+                },
+                "effects": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                    "duration": "EndOfTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": "Target",
+                    "modification": {"AddKeywords": ["haste", "trample"]},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "At the beginning of combat on your turn, target creature you control gets +2/+0 and gains trample and haste until end of turn.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)"
+    }
   },
   {
     "key": "mid.rockfall_vale",

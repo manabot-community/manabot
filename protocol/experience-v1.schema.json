@@ -1377,6 +1377,12 @@
         "first_strike_participant": {
           "type": "boolean"
         },
+        "further_loyalty_activations_this_turn": {
+          "type": "integer",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0
+        },
         "granted_firebending": {
           "description": "Firebending granted until end of turn.",
           "type": "integer",
@@ -1551,6 +1557,12 @@
         },
         "toughness": {
           "$ref": "#/$defs/RequiredNullable5"
+        },
+        "toxic": {
+          "description": "Total toxic value (CR 702.164b).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
         },
         "transforms": {
           "type": "integer",
@@ -2208,7 +2220,8 @@
         "cant_have_counters_put_on_it",
         "cant_be_sacrificed",
         "cant_be_beamed_up",
-        "cant_block_alone"
+        "cant_block_alone",
+        "cant_turn_face_up"
       ]
     },
     "PlayerControlView": {

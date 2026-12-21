@@ -365,6 +365,27 @@ impl Ability {
         }
     }
 
+    /// A Siege's defeat trigger (CR 310.11, 704.5v): "When the last defense
+    /// counter is removed from this permanent, exile it, then you may cast it
+    /// transformed without paying its mana cost."
+    pub fn siege_defeat() -> Self {
+        Self::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::LastCounterRemoved {
+                subject: TriggerSubject::This,
+                kind: CounterKind::Defense,
+            },
+            program: vec![
+                Effect::move_to(ObjectSelector::This, ZoneType::Exile),
+                Effect::MayCast(Box::new(CastWindow {
+                    transformed: true,
+                    ..CastWindow::new(CastFrom::Objects(ObjectSelector::Moved)).free()
+                })),
+            ]
+            .into(),
+        }
+    }
+
     pub fn trigger_rule(&self) -> TriggerRule<'_> {
         let Self::Triggered {
             program,
@@ -809,9 +830,12 @@ pub enum TriggerCondition {
     },
     /// The inner cast or entry trigger only for an object that came from
     /// `zone` ("whenever you cast a spell from exile", "whenever a permanent
-    /// you control enters from exile").
+    /// you control enters from exile"). `owner` limits the origin to that
+    /// player's zone ("enters from your graveyard", CR 404.1, 108.3).
     FromZone {
         zone: ZoneType,
+        #[serde(default, skip_serializing_if = "Actor::is_any")]
+        owner: Actor,
         condition: Box<TriggerCondition>,
     },
     /// The inner cast trigger only for a prepared spell: one cast from a
@@ -1163,6 +1187,14 @@ pub enum TriggerCondition {
     },
     /// Match the face now showing (CR 708.8, 603.2).
     TurnedFaceUp { subject: TriggerSubject },
+    /// CR 709.5, 116.2k: "When you unlock this door" — the source's own door.
+    UnlocksDoor { door: crate::permanent::RoomDoor },
+    /// CR 709.5e: "Whenever you fully unlock a Room" — a door unlock that
+    /// leaves both doors of a Room `who` controls unlocked.
+    FullyUnlocksRoom { who: Actor },
+    /// CR 701.3a, 603.2: the subject Aura, Equipment or Fortification became
+    /// attached to a permanent; `Triggering` is the host it attached to.
+    BecomesAttached { subject: TriggerSubject },
     /// CR 508.3f, 509.3g: unblocked when blocker declaration finishes.
     AttacksUnblocked {
         subject: TriggerSubject,
@@ -1244,10 +1276,17 @@ pub enum Condition {
     /// "As long as your speed is 4" (CR 702.178a, 702.179e): the controller
     /// has maximum speed. Graveyard abilities read the card owner's speed.
     HasMaxSpeed,
-    /// "if a [quality] attacked this combat": only objects declared as
-    /// attackers in the current combat phase count, even once removed from
-    /// combat (CR 508.4). Reads last known information once they leave.
-    AttackedThisCombat(CardPredicate),
+    /// "if [N or more] [quality] attacked this combat": counts objects
+    /// declared as attackers in this combat (CR 508.1a), including ones
+    /// since removed from it; creatures put onto the battlefield attacking
+    /// never count (CR 508.4). Reads last known information once they leave.
+    /// `count` defaults to 1 ("a [quality] attacked").
+    AttackedThisCombat {
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_attacker")]
+        count: usize,
+        predicate: CardPredicate,
+    },
     /// "if a [quality] is attacking you": a matching creature's combat
     /// defender is the controller. Attacking your planeswalker or battle is
     /// not attacking you (CR 506.3, 508.1b).
@@ -1384,6 +1423,8 @@ pub enum Condition {
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
+    /// The source Case is solved (CR 720.3b).
+    SourceSolved,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// "This Class is level N" exactly (CR 717.2d); a Class with no level
@@ -1470,11 +1511,12 @@ pub enum Condition {
     SpellManaFrom(CardPredicate),
     /// CR 702.62b: this card is suspended.
     SourceSuspended,
-    /// "if you're the monarch" / "if an opponent is the monarch" (CR 726.1):
-    /// the one monarch, if any, is a player `who` selects relative to the
-    /// controller.
+    /// "if you're the monarch" / "if an opponent is the monarch" / "unless
+    /// that player is the monarch" (CR 726.1): the one monarch, if any, is a
+    /// player `who` selects. Read without an effect frame, only `You`,
+    /// `EachOpponent`, `EachPlayer` and `AttachedController` mean anything.
     Monarch {
-        who: Actor,
+        who: PlayerSelector,
     },
 }
 
@@ -1682,6 +1724,8 @@ pub enum AttackedKind {
     Any,
     /// Only the player who is monarch at declaration (CR 508.3a, 726.1).
     Monarch,
+    /// Only the player the source Aura enchants (CR 508.3a, 303.4).
+    EnchantedPlayer,
 }
 
 impl AttackedKind {
@@ -2002,6 +2046,7 @@ impl Condition {
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -2024,7 +2069,7 @@ impl Condition {
             | Self::HasCitysBlessing
             | Self::Monarch { .. }
             | Self::HasMaxSpeed
-            | Self::AttackedThisCombat(_)
+            | Self::AttackedThisCombat { .. }
             | Self::AttackingYou(_)
             | Self::PermanentLeftThisTurn { .. }
             | Self::WarpedThisTurn { .. }
@@ -2072,6 +2117,7 @@ impl Condition {
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceTapped
             | Self::SourceOnBattlefield
             | Self::SourceSuspended
@@ -2119,7 +2165,7 @@ impl Condition {
             | Self::CastThisTurn {
                 spell: predicate, ..
             }
-            | Self::AttackedThisCombat(predicate)
+            | Self::AttackedThisCombat { predicate, .. }
             | Self::AttackingYou(predicate)
             | Self::DealtCombatDamageBy {
                 source: predicate, ..
@@ -2307,6 +2353,26 @@ impl Whose {
     pub fn matches_owner(self, you: PlayerId, owner: impl FnOnce() -> Option<PlayerId>) -> bool {
         self.owned_by.is_any() || owner().is_some_and(|owner| self.owned_by.includes(you, owner))
     }
+}
+
+/// The characteristic whose greatest value narrows each chooser's pool to its
+/// ties in `Effect::EachPlayerChooses` (CR 101.4, 608.2d).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum GreatestProperty {
+    /// CR 208.1.
+    Power,
+    /// CR 202.3.
+    ManaValue,
 }
 
 /// Which damage a `TriggerCondition::DealsDamage` watches (CR 120.2a, b).
@@ -2773,6 +2839,9 @@ pub enum PlayerSelector {
     /// The player the source Aura enchants, as it is or last existed
     /// ("enchanted player", CR 303.4, 702.5d).
     EnchantedPlayer,
+    /// The controller of the permanent the source is attached to ("that
+    /// player", CR 303.4, 301.5), readable by conditions without a frame.
+    AttachedController,
     /// The owner of the resolving ability's source, as it is or last existed
     /// ("Gandalf's owner", CR 108.3).
     SourceOwner,
@@ -2848,6 +2917,7 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
+            | Self::AttachedController
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::ResolvingController
@@ -2863,7 +2933,9 @@ impl PlayerSelector {
             Self::TriggeringPlayer | Self::TriggeringPlayersOpponents => {
                 read == ContextRead::TriggeringEventValue
             }
-            Self::EnchantedPlayer => read == ContextRead::SourceAttachment,
+            Self::EnchantedPlayer | Self::AttachedController => {
+                read == ContextRead::SourceAttachment
+            }
             Self::SourceOwner | Self::ChosenPlayer => read == ContextRead::SourceObject,
             Self::You
             | Self::EachOpponent
@@ -2910,6 +2982,7 @@ impl PlayerSelector {
             | Self::Accepting
             | Self::Declining
             | Self::EnchantedPlayer
+            | Self::AttachedController
             | Self::SourceOwner
             | Self::ChosenPlayer
             | Self::OwnerOf(_)
@@ -3587,6 +3660,11 @@ pub enum PaymentCost {
     /// `Sacrifice` once X is announced. Unlike a count, the payable values of
     /// X can have gaps.
     SacrificeManaValueX(crate::card::SacrificeCost),
+    /// "Sacrifice a creature with power X or greater" (CR 702.153a casualty,
+    /// 107.3): the announced X is the least power the sacrificed creature
+    /// may have, so the cost is a `Sacrifice` with that `min_power` once X
+    /// is announced.
+    SacrificePowerX(crate::card::SacrificeCost),
     /// "Tap X untapped [predicate] you control" (CR 107.1c, 602.2b): the
     /// announced X is the number tapped, so the cost is a fixed `Tap` once X
     /// is announced. X may be zero.
@@ -3716,7 +3794,7 @@ impl PaymentCost {
             Self::Mana(cost) => cost.x > 0,
             Self::Waterbend { x, .. } => *x > 0,
             Self::LifeValue(value) => matches!(**value, EffectValue::X),
-            Self::BlightX { .. } | Self::SacrificeX(_) => true,
+            Self::BlightX { .. } | Self::SacrificeX(_) | Self::SacrificePowerX(_) => true,
             Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
             _ => false,
         }
@@ -3748,6 +3826,7 @@ impl PaymentCost {
             | Self::RemoveCountersX { .. }
             | Self::SacrificeX(_)
             | Self::SacrificeManaValueX(_)
+            | Self::SacrificePowerX(_)
             | Self::TapX(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
@@ -3952,6 +4031,7 @@ impl PaymentCost {
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
             | Self::SacrificeManaValueX(_)
+            | Self::SacrificePowerX(_)
             | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
@@ -4862,6 +4942,10 @@ pub struct CastWindow {
     /// creature spell this way", CR 702.62a).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keyword: Option<crate::permission::PlayKeyword>,
+    /// "Cast it transformed" (CR 712.8b, 310.11): each card is cast as its
+    /// back face, which a transforming card's own front never offers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub transformed: bool,
 }
 
 impl CastWindow {
@@ -4879,6 +4963,7 @@ impl CastWindow {
             play_lands: false,
             max_casts: None,
             keyword: None,
+            transformed: false,
         }
     }
 
@@ -5133,6 +5218,10 @@ pub enum Effect {
     /// Harness each permanent `what` names (CR 701.64a); one already
     /// harnessed stays so.
     Harness {
+        what: ObjectSelector,
+    },
+    /// Solve each Case `what` names (CR 720.3b); one already solved stays so.
+    Solve {
         what: ObjectSelector,
     },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
@@ -5438,13 +5527,20 @@ pub enum Effect {
         max: Option<EffectValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_power: Option<i32>,
-        /// Keep all ties for greatest power in each chooser's pool (CR 101.4, 608.2d).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        greatest_power: bool,
+        /// Keep all ties for the greatest value in each chooser's pool (CR 101.4, 608.2d).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        greatest: Option<GreatestProperty>,
         /// CR 101.4: each chooser makes a separate choice for each listed type.
         /// The same object may satisfy multiple choices.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        card_types: Vec<CardType>,
+        #[serde(default, skip_serializing_if = "<[CardType]>::is_empty")]
+        card_types: Box<[CardType]>,
+        /// CR 101.4, 205.3i: the same, for each listed subtype (Sundering
+        /// Titan's basic land types). The same object may satisfy several.
+        #[author(default)]
+        /// Boxed cold field: keeps `Effect` under its size ceiling.
+        #[allow(clippy::box_collection)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        subtypes: Option<Box<Vec<String>>>,
         effects: Vec<Effect>,
     },
     /// Name a card, then search the target player's graveyard, hand and
@@ -5830,6 +5926,16 @@ pub enum Effect {
         /// enchant that object or player (CR 303.4g).
         #[serde(skip_serializing_if = "Option::is_none", default)]
         attach_to: Option<AttachHost>,
+        /// "create a [token] that's attacking" (CR 508.4): enters attacking,
+        /// untapped unless `tapped` is also set; its controller chooses the
+        /// defender and it triggers no "whenever attacks" abilities.
+        #[serde(skip_serializing_if = "std::ops::Not::not", default)]
+        attacking: bool,
+        /// "create a [token] that's blocking [that creature]" (CR 509.3g):
+        /// enters blocking the named attacker; still created, not blocking,
+        /// when that creature is no longer attacking.
+        #[serde(skip_serializing_if = "Option::is_none", default)]
+        blocking: Option<ObjectSelector>,
     },
     /// "[what] endures N" (CR 701.63a): its controller puts N +1/+1
     /// counters on it, or else creates an N/N white Spirit `token`. N is read
@@ -5877,10 +5983,21 @@ pub enum Effect {
             skip_serializing_if = "ObjectSelector::is_this"
         )]
         attachment: ObjectSelector,
+        #[author(default = ObjectSelector::This)]
+        #[serde(
+            default = "ObjectSelector::this",
+            skip_serializing_if = "ObjectSelector::is_this"
+        )]
         what: ObjectSelector,
         /// "You may attach": a `Chosen` attachment may be declined.
         #[serde(skip_serializing_if = "std::ops::Not::not", default)]
         optional: bool,
+        /// "Attach this Aura to [player]" without targeting (CR 303.4d):
+        /// the source Aura moves to the player if it can enchant them,
+        /// ignoring hexproof, instead of attaching to `what`. Attaching to
+        /// the player it already enchants does nothing (CR 701.3b).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_player: Option<PlayerSelector>,
     },
     /// "Distribute `count` [kind] counters among any number of tapped
     /// creatures your opponents control": the controller places them one
@@ -5995,6 +6112,10 @@ pub enum Effect {
         count: EffectValue,
     },
     ManifestDread,
+    /// Put the top card of the controller's library onto the battlefield
+    /// face down as a 2/2 creature with ward {2} (CR 701.58a). The permanent
+    /// is `Moved` for what follows.
+    Cloak,
     /// The controller privately splits their library prefix, or reveals it
     /// for an opponent to split. The other player chooses a pile for the
     /// controller's hand. The rest go to the controller's graveyard.
@@ -6247,6 +6368,11 @@ pub enum Effect {
     },
     /// Open and reveal a sealed booster, then choose one card for hand.
     OpenSealedPack,
+    /// Wizards MB2 rulings: create each named card (CR 108.2) as a real card
+    /// owned by the resolving player and put it into their library.
+    Conjure {
+        cards: Vec<String>,
+    },
     /// CR 701.54. Advance the emblem, then choose a bearer if possible.
     RingTemptsYou,
     ChooseRingBearer {
@@ -7422,6 +7548,7 @@ impl PaymentCost {
             Self::Sacrifice(cost)
             | Self::SacrificeX(cost)
             | Self::SacrificeManaValueX(cost)
+            | Self::SacrificePowerX(cost)
             | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
@@ -7480,6 +7607,7 @@ impl PaymentCost {
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
             | Self::SacrificeManaValueX(_)
+            | Self::SacrificePowerX(_)
             | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
@@ -7818,6 +7946,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -7889,6 +8018,7 @@ impl Effect {
             | Self::Repeat { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -7902,6 +8032,7 @@ impl Effect {
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::Earthbend { .. }
             | Self::AddMana { .. }
@@ -8008,6 +8139,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8079,6 +8211,7 @@ impl Effect {
             | Self::EnterRoom { .. }
             | Self::OnNthResolutionThisTurn { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Investigate { .. }
             | Self::Proliferate
@@ -8091,6 +8224,7 @@ impl Effect {
             | Self::CopyTriggeringObject
             | Self::ChangeTarget { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::Fight { .. }
             | Self::ShuffleLibrary
@@ -8200,6 +8334,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8275,6 +8410,7 @@ impl Effect {
             | Self::EnterRoom { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8289,6 +8425,7 @@ impl Effect {
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::CounterUnlessPays { .. }
             | Self::Earthbend { .. }
@@ -8371,6 +8508,7 @@ impl Effect {
             | Effect::Unprepare { what: selector }
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
+            | Effect::Solve { what: selector }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
@@ -8394,9 +8532,14 @@ impl Effect {
             | Effect::RemoveCounters { from: selector, .. }
             | Effect::RemoveAllCounters { from: selector, .. } => f(selector),
             Effect::CreateToken {
-                attach_to: Some(AttachHost::Permanent(host)),
+                attach_to,
+                blocking,
                 ..
-            } => f(host),
+            } => match attach_to {
+                Some(AttachHost::Permanent(host)) => f(host),
+                _ => None,
+            }
+            .or_else(|| blocking.as_ref().and_then(&mut f)),
             Effect::Move {
                 what, attach_to, ..
             } => f(what).or_else(|| match attach_to {
@@ -8450,7 +8593,6 @@ impl Effect {
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
             | Self::CreateEmblem { .. }
-            | Self::CreateToken { .. }
             | Self::Amass { .. }
             | Self::Incubate { .. }
             | Self::Fabricate { .. }
@@ -8468,6 +8610,7 @@ impl Effect {
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8478,6 +8621,7 @@ impl Effect {
             | Self::PutTopCardsInHand { .. }
             | Self::CopyTriggeringObject
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::May { .. }
             | Self::ChooseOne { .. }
@@ -8512,6 +8656,10 @@ impl Effect {
             | Self::GainLife { who, .. }
             | Self::SetLifeTotal { who, .. }
             | Self::BecomeMonarch { player: who, .. }
+            | Self::Attach {
+                to_player: Some(who),
+                ..
+            }
             | Self::ChangeSpeed { player: who, .. }
             | Self::ForPlayer { player: who, .. }
             | Self::GainControl { player: who, .. }
@@ -8548,7 +8696,8 @@ impl Effect {
                 ..
             } => match defender.as_ref() {
                 crate::effect::RequiredDefender::Player(who) => f(who),
-                crate::effect::RequiredDefender::Exact(_) => None,
+                crate::effect::RequiredDefender::Object(_)
+                | crate::effect::RequiredDefender::Exact(_) => None,
             },
             Self::ApplyContinuous { .. }
             | Self::PutCounters { .. }
@@ -8564,6 +8713,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8635,6 +8785,7 @@ impl Effect {
             | Self::OnNthResolutionThisTurn { .. }
             | Self::Scry { .. }
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::Investigate { .. }
@@ -8649,6 +8800,7 @@ impl Effect {
             | Self::CopySpell { .. }
             | Self::ChangeTarget { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::Learn
             | Self::May { .. }
             | Self::ChooseOne { .. }
@@ -8819,6 +8971,7 @@ impl Effect {
             | Self::Connive { .. }
             | Self::Learn
             | Self::ManifestDread
+            | Self::Cloak
             | Self::SeparatePiles { .. }
             | Self::Surveil { .. }
             | Self::PutTopCardsInHand { .. }
@@ -8870,6 +9023,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8889,6 +9043,7 @@ impl Effect {
             | Self::Destroy { .. }
             | Self::Airbend { .. }
             | Self::OpenSealedPack
+            | Self::Conjure { .. }
             | Self::BecomePlotted { .. }
             | Self::AdditionalCombatPhase { .. }
             | Self::AdditionalStep { .. }
@@ -9105,8 +9260,9 @@ impl Effect {
             min: count.clone(),
             max: Some(count),
             max_total_power: None,
-            greatest_power: false,
-            card_types: Vec::new(),
+            greatest: None,
+            card_types: Box::default(),
+            subtypes: None,
             effects,
         }
     }
@@ -9424,6 +9580,8 @@ impl Effect {
             tapped: false,
             base_pt: None,
             attach_to: None,
+            attacking: false,
+            blocking: None,
         }
     }
 
@@ -9440,6 +9598,8 @@ impl Effect {
             tapped: false,
             base_pt: Some(Box::new((power.into(), toughness.into()))),
             attach_to: None,
+            attacking: false,
+            blocking: None,
         }
     }
 
@@ -9759,6 +9919,7 @@ impl Effect {
             attachment: ObjectSelector::This,
             what,
             optional: false,
+            to_player: None,
         }
     }
 
@@ -10378,6 +10539,9 @@ impl TriggerCondition {
             | Self::EntersTheBattlefield { .. }
             | Self::Transforms { .. }
             | Self::TurnedFaceUp { .. }
+            | Self::UnlocksDoor { .. }
+            | Self::FullyUnlocksRoom { .. }
+            | Self::BecomesAttached { .. }
             | Self::ControlChanged { .. }
             | Self::Dies { .. }
             | Self::LeavesTheBattlefield { .. }
@@ -10564,8 +10728,9 @@ mod tests {
                 min: x(),
                 max: None,
                 max_total_power: None,
-                greatest_power: false,
-                card_types: Vec::new(),
+                greatest: None,
+                card_types: Box::default(),
+                subtypes: None,
                 effects: vec![],
             },
             Effect::EachPlayerChooses {
@@ -10578,8 +10743,9 @@ mod tests {
                 min: 0.into(),
                 max: Some(x()),
                 max_total_power: None,
-                greatest_power: false,
-                card_types: Vec::new(),
+                greatest: None,
+                card_types: Box::default(),
+                subtypes: None,
                 effects: vec![],
             },
             Effect::SelectObjects {
@@ -10743,8 +10909,9 @@ mod tests {
                 min: 0.into(),
                 max: None,
                 max_total_power: None,
-                greatest_power: false,
-                card_types: Vec::new(),
+                greatest: None,
+                card_types: Box::default(),
+                subtypes: None,
                 effects: vec![],
             },
         ] {
@@ -10995,6 +11162,8 @@ mod tests {
             tapped: false,
             base_pt,
             attach_to: None,
+            attacking: false,
+            blocking: None,
         };
         let copy = |count, exceptions| Effect::CreateTokenCopy {
             count,
@@ -11100,6 +11269,10 @@ impl crate::walk::Walk for AbilityKey {
         v.node(self);
         self.set.walk(v);
     }
+}
+
+fn is_one_attacker(count: &usize) -> bool {
+    *count == 1
 }
 
 fn is_one_trigger(max: &u8) -> bool {

@@ -311,3 +311,97 @@ fn kappa_cannoneer_triggers_for_itself_and_other_artifacts() {
     assert_eq!(counters(&s), 2);
     let _ = PlayerId(0);
 }
+
+/// Shorikai works while it is not a creature, and its Pilots crew at power +2.
+#[test]
+fn shorikai_loots_for_a_pilot_that_crews_as_power_three() {
+    use crate::support::inspect::{card_of, tapped};
+    use crate::support::play::{activate, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Shorikai, Genesis Engine", "Gray Ogre"]);
+    let shorikai = s.force_permanent_on_battlefield(0, "Shorikai, Genesis Engine");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, shorikai, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(!s.game().characteristics(shorikai).is_creature());
+    assert!(tapped(&s, shorikai));
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "drew two, discarded one"
+    );
+    let pilots = s.battlefield_permanents_named(0, "Pilot Token");
+    assert_eq!(pilots.len(), 1);
+
+    s.game_mut().state.permanents[shorikai]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    for &p in pilots.iter().chain(&ogres) {
+        clear_summoning_sickness(&mut s, p);
+    }
+    let crew = s
+        .game()
+        .characteristics(shorikai)
+        .activated_abilities
+        .iter()
+        .position(|a| {
+            a.costs
+                .contains(&managym::state::ability::PaymentCost::crew(8))
+        })
+        .expect("crew 8");
+    activate(&mut s, shorikai, crew);
+    for &p in pilots.iter().chain(&ogres) {
+        let card = card_of(&s, p);
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert!(s.game().characteristics(shorikai).is_creature());
+}
+
+/// Crew 8 needs total power 8: two Pilots (power 2 + 2 = 6 with Shorikai's
+/// bonus) cannot crew it.
+#[test]
+fn shorikai_two_pilots_cannot_crew_eight() {
+    use crate::support::play::{activate, settle, spend_colorless};
+
+    let mut s = five_color_setup(&["Shorikai, Genesis Engine"]);
+    let shorikai = s.force_permanent_on_battlefield(0, "Shorikai, Genesis Engine");
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, shorikai, 0);
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.game_mut().state.permanents[shorikai]
+            .as_mut()
+            .unwrap()
+            .tapped = false;
+    }
+    let pilots = s.battlefield_permanents_named(0, "Pilot Token");
+    assert_eq!(pilots.len(), 2);
+    for &p in &pilots {
+        clear_summoning_sickness(&mut s, p);
+    }
+    let crew = s
+        .game()
+        .characteristics(shorikai)
+        .activated_abilities
+        .iter()
+        .position(|a| {
+            a.costs
+                .contains(&managym::state::ability::PaymentCost::crew(8))
+        })
+        .expect("crew 8");
+    // Pilots' total power (6) cannot pay crew 8, so the ability is not offered.
+    assert!(!crate::support::inspect::has_action(&s, |a| matches!(
+        a,
+        managym::agent::action::Action::ActivateAbility { ability_index, .. } if *ability_index == crew
+    )));
+    assert!(!s.game().characteristics(shorikai).is_creature());
+}

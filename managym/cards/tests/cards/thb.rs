@@ -1039,3 +1039,573 @@ fn thassas_oracle_counts_a_blue_aura_you_control_on_an_opponents_permanent() {
     settle(&mut s);
     assert!(s.game().is_game_over(), "devotion 3 reaches library size 3");
 }
+
+mod the_akroan_war {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, set_counters,
+        },
+        inspect::{card_of, permanent_of},
+        play::{attack_offers, reach_chapter, resolve_everything, resolve_top, settle, tap},
+    };
+    use managym::{
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    #[test]
+    fn chapter_one_steals_only_while_the_saga_remains() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[ogre].as_ref().unwrap().controller,
+            PlayerId(0)
+        );
+    }
+
+    /// CR 601.2c / 115.1: a mandatory target can't be declined while a legal one exists.
+    #[test]
+    fn chapter_one_offers_only_targets_and_no_decline() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        let actions = &s.action_space().actions;
+        assert!(!actions.is_empty());
+        assert!(actions
+            .iter()
+            .all(|a| matches!(a, managym::agent::action::Action::ChooseTarget { .. })));
+    }
+
+    #[test]
+    fn chapter_two_forces_the_opponents_creatures_including_later_arrivals_until_my_next_turn() {
+        let mut s = five_color_unfunded_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        reach_chapter(&mut s, war, 2);
+        resolve_top(&mut s);
+        let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, late);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert_eq!(
+            attack_offers(&s),
+            vec![Some(AttackTarget::Player(PlayerId(0)))],
+            "no decline is offered"
+        );
+
+        let mut s = five_color_unfunded_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        reach_chapter(&mut s, war, 2);
+        resolve_top(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        settle(&mut s);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert_eq!(attack_offers(&s).len(), 2, "free again after my turn began");
+    }
+
+    /// CR 508.1d: a requirement never obliges paying an attack cost.
+    #[test]
+    fn an_attack_tax_excuses_the_requirement_unless_a_planeswalker_can_be_attacked_free() {
+        let mut s = five_color_unfunded_setup(&[
+            "Lightning Bolt",
+            "Chandra, Chill of Compliance",
+            "The Akroan War",
+            "Summon: Yojimbo",
+            "Gray Ogre",
+            "Plains",
+        ]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let yojimbo = s.force_permanent_on_battlefield(0, "Summon: Yojimbo");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.force_permanent_on_battlefield(1, "Plains");
+        s.force_permanent_on_battlefield(1, "Plains");
+        reach_chapter(&mut s, war, 2);
+        resolve_top(&mut s);
+        reach_chapter(&mut s, yojimbo, 2);
+        resolve_top(&mut s);
+        let mut free = s.clone();
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert!(
+            attack_offers(&s).contains(&None),
+            "paying {{2}} isn't forced"
+        );
+
+        let walker = free.force_permanent_on_battlefield(0, "Chandra, Chill of Compliance");
+        set_counters(&mut free, walker, CounterKind::Loyalty, 3);
+        free.advance_to_active_step(1, StepKind::DeclareAttackers);
+        let offers = attack_offers(&free);
+        assert!(
+            !offers.contains(&None),
+            "an untaxed attack exists, so no decline"
+        );
+        assert!(
+            offers.contains(&Some(AttackTarget::Permanent(card_of(&free, walker)))),
+            "the untaxed planeswalker may be attacked"
+        );
+    }
+
+    /// Removing lore counters triggers nothing; the chapter fires again when
+    /// the counter returns (CR 714.2c).
+    #[test]
+    fn removing_lore_counters_triggers_nothing_and_a_chapter_fires_again() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        set_counters(&mut s, war, CounterKind::Lore, 0);
+        settle(&mut s);
+        assert!(
+            s.game().state.stack_objects.is_empty(),
+            "removal triggers nothing"
+        );
+        let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(second)));
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[second]
+                .as_ref()
+                .unwrap()
+                .controller,
+            PlayerId(0),
+            "chapter I triggered again"
+        );
+    }
+
+    /// If the Saga leaves before chapter I resolves, nothing is stolen.
+    #[test]
+    fn chapter_one_steals_nothing_when_the_saga_has_left() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let war_card = card_of(&s, war);
+        crate::support::game::move_card(
+            &mut s,
+            war_card,
+            managym::state::zone::ZoneType::Graveyard,
+        );
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[ogre].as_ref().unwrap().controller,
+            PlayerId(1)
+        );
+    }
+
+    /// A creature stolen by chapter I and tapped is hit by chapter III as well.
+    #[test]
+    fn chapter_three_hits_a_tapped_creature_stolen_by_chapter_one() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        tap(&mut s, ogre);
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        assert!(permanent_of(&s, ogre_card).is_none(), "2 damage kills it");
+    }
+
+    /// Rulings 7d7307877d24 / b89358e03c67: the Saga is sacrificed only after
+    /// its last chapter resolves, and the stolen creature then returns.
+    #[test]
+    fn the_saga_is_sacrificed_after_chapter_three_and_the_stolen_creature_returns() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Gray Ogre"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (war_card, ogre_card) = (card_of(&s, war), card_of(&s, ogre));
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[ogre].as_ref().unwrap().controller,
+            PlayerId(0)
+        );
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        assert!(permanent_of(&s, war_card).is_none(), "sacrificed");
+        let back = permanent_of(&s, ogre_card).expect("the untapped Ogre survives");
+        assert_eq!(
+            s.game().state.permanents[back].as_ref().unwrap().controller,
+            PlayerId(1)
+        );
+    }
+
+    /// Ruling b89358e03c67: sacrificing The Akroan War is a sacrifice by its
+    /// controller, and a stolen Pirate Peddlers still sees it under that control.
+    #[test]
+    fn a_stolen_pirate_peddlers_grows_when_the_saga_is_sacrificed() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Pirate Peddlers"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let peddlers = s.force_permanent_on_battlefield(1, "Pirate Peddlers");
+        let peddlers_card = card_of(&s, peddlers);
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(peddlers)));
+        resolve_top(&mut s);
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        let back = permanent_of(&s, peddlers_card).expect("untapped, so it survives chapter III");
+        let permanent = s.game().state.permanents[back].as_ref().unwrap();
+        assert_eq!(permanent.controller, PlayerId(1));
+        assert_eq!(permanent.counter_count(CounterKind::PlusOnePlusOne), 1);
+    }
+
+    /// Ruling b89358e03c67: control returns as the Saga leaves, so the Saga
+    /// entering its owner's graveyard is not "your graveyard" for a Moonshadow
+    /// it stole from the opponent.
+    #[test]
+    fn a_stolen_moonshadow_keeps_its_counters_when_the_saga_hits_its_owners_graveyard() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Akroan War", "Moonshadow"]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let moonshadow = s.force_permanent_on_battlefield(1, "Moonshadow");
+        let moonshadow_card = card_of(&s, moonshadow);
+        set_counters(&mut s, moonshadow, CounterKind::MinusOneMinusOne, 6);
+        reach_chapter(&mut s, war, 1);
+        assert!(s.choose_target(Target::Permanent(moonshadow)));
+        resolve_top(&mut s);
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        let back = permanent_of(&s, moonshadow_card).expect("untapped, so it survives");
+        let permanent = s.game().state.permanents[back].as_ref().unwrap();
+        assert_eq!(permanent.controller, PlayerId(1));
+        assert_eq!(permanent.counter_count(CounterKind::MinusOneMinusOne), 6);
+    }
+
+    #[test]
+    fn chapter_three_has_each_tapped_creature_deal_its_power_to_itself() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "The Akroan War",
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+        ]);
+        let war = s.force_permanent_on_battlefield(0, "The Akroan War");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let (ogre_card, giant_card) = (card_of(&s, ogre), card_of(&s, giant));
+        tap(&mut s, ogre);
+        tap(&mut s, giant);
+        reach_chapter(&mut s, war, 3);
+        resolve_everything(&mut s);
+        assert!(
+            permanent_of(&s, ogre_card).is_none(),
+            "2 damage kills the Ogre"
+        );
+        assert!(
+            permanent_of(&s, giant_card).is_none(),
+            "3 damage kills the Giant"
+        );
+        assert_eq!(
+            s.game().state.permanents[wurm].as_ref().unwrap().damage,
+            0,
+            "untapped"
+        );
+    }
+}
+
+mod elspeth_conquers_death {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::{can_cast, card_of, counters_of, zone_of},
+        play::{
+            choose_mode, next_precombat_main_of, reach_chapter, resolve_everything, resolve_top,
+        },
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    /// Chapter I: mana value 3 or greater only.
+    #[test]
+    fn exiles_a_permanent_with_mana_value_three_or_greater() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Elspeth Conquers Death",
+            "Gray Ogre",
+            "Sol Ring",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Elspeth Conquers Death");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        reach_chapter(&mut s, saga, 1);
+        let mut probe = s.clone();
+        assert!(
+            !probe.choose_target(Target::Permanent(ring)),
+            "mana value 1"
+        );
+        let card = card_of(&s, ogre);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// Chapter II taxes opposing noncreature spells through the opponent's
+    /// next turn, even after the Saga is gone; creature spells are untouched.
+    #[test]
+    fn taxes_opposing_noncreature_spells_after_the_saga_leaves() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Elspeth Conquers Death", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Elspeth Conquers Death");
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        let saga_card = card_of(&s, saga);
+        move_card(&mut s, saga_card, ZoneType::Graveyard);
+        next_precombat_main_of(&mut s, 1);
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let ogre = crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(1, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, bolt), "{{R}} no longer pays for Bolt");
+        s.set_player_mana_pool(1, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, bolt));
+        s.set_player_mana_pool(1, "RRR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            can_cast(&s, ogre),
+            "creature spells cost their printed price"
+        );
+    }
+
+    /// Ruling 0442975e49c4: cost increases apply before reductions, so with
+    /// the {2} tax and a {1} generic reduction Lightning Bolt costs {1}{R}
+    /// (reducing first would leave {R} to be taxed up to {2}{R}).
+    #[test]
+    fn tax_applies_before_a_generic_reduction() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Elspeth Conquers Death",
+            "Artist's Talent",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Elspeth Conquers Death");
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        next_precombat_main_of(&mut s, 1);
+        let talent = s.force_permanent_on_battlefield(1, "Artist's Talent");
+        s.set_player_mana_pool(1, "2R");
+        crate::support::play::activate(&mut s, talent, 0);
+        crate::support::play::settle(&mut s);
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(1, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, bolt), "{{R}} cannot pay {{1}}{{R}}");
+        s.set_player_mana_pool(1, "1R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, bolt), "tax {{2}} then reduction {{1}}");
+    }
+
+    /// Chapter III returns a creature or planeswalker card and either counter
+    /// kind is the controller's choice for either type.
+    #[test]
+    fn returns_a_creature_with_a_chosen_counter() {
+        for (mode, kind) in [(0, CounterKind::PlusOnePlusOne), (1, CounterKind::Loyalty)] {
+            let mut s =
+                five_color_setup(&["Lightning Bolt", "Elspeth Conquers Death", "Gray Ogre"]);
+            let saga = s.force_permanent_on_battlefield(0, "Elspeth Conquers Death");
+            let dead = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            reach_chapter(&mut s, saga, 3);
+            assert!(s.choose_target(Target::GraveyardCard(dead)));
+            resolve_top(&mut s);
+            choose_mode(&mut s, mode);
+            resolve_everything(&mut s);
+            let back = crate::support::inspect::permanent_of(&s, dead).expect("returned");
+            assert_eq!(counters_of(&s, back, kind), 1);
+        }
+    }
+}
+
+mod kiora_bests_the_sea_god {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{keywords, permanent_named, tapped},
+        play::{reach_chapter, resolve_top, tap},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            game_object::{PlayerId, Target},
+        },
+    };
+
+    #[test]
+    fn chapter_one_makes_a_hexproof_kraken() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Kiora Bests the Sea God"]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        reach_chapter(&mut s, saga, 1);
+        resolve_top(&mut s);
+        let kraken = permanent_named(&s, "Kraken Token");
+        assert!(keywords(&s, kraken).has(Keyword::Hexproof));
+        let _ = set_counters;
+    }
+
+    /// Chapter II taps every nonland permanent, leaves lands alone, and the
+    /// frozen permanents skip exactly one untap step.
+    #[test]
+    fn chapter_two_taps_and_freezes_nonland_permanents() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Kiora Bests the Sea God",
+            "Gray Ogre",
+            "Sol Ring",
+            "Plains",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let plains = s.force_permanent_on_battlefield(1, "Plains");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        tap(&mut s, plains);
+        reach_chapter(&mut s, saga, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        assert!(tapped(&s, ogre) && tapped(&s, ring));
+        assert!(!tapped(&s, mine), "only the target's permanents");
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert!(
+            tapped(&s, ogre) && tapped(&s, ring),
+            "frozen through the untap step"
+        );
+        assert!(!tapped(&s, plains), "the land untaps");
+    }
+
+    /// Already-tapped permanents don't untap next turn; the freeze outlives
+    /// the Saga; later arrivals untap as normal.
+    #[test]
+    fn chapter_two_freeze_rulings() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Kiora Bests the Sea God", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        tap(&mut s, ogre);
+        reach_chapter(&mut s, saga, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        let saga_card = crate::support::inspect::card_of(&s, saga);
+        crate::support::game::move_card(
+            &mut s,
+            saga_card,
+            managym::state::zone::ZoneType::Graveyard,
+        );
+        let late = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        assert!(tapped(&s, ogre), "already tapped, so it doesn't untap");
+        assert!(!tapped(&s, late), "later arrivals untap as normal");
+    }
+
+    /// Chapter II targets the player, so a hexproof permanent is tapped too.
+    #[test]
+    fn chapter_two_taps_a_hexproof_permanent_of_the_target_player() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "Kiora Bests the Sea God",
+            "Slippery Bogle",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
+        reach_chapter(&mut s, saga, 2);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        assert!(tapped(&s, bogle));
+    }
+
+    /// Chapter III steals any permanent and untaps it.
+    #[test]
+    fn chapter_three_gains_control_and_untaps() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Kiora Bests the Sea God", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Kiora Bests the Sea God");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        tap(&mut s, ogre);
+        reach_chapter(&mut s, saga, 3);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(
+            s.game().state.permanents[ogre].as_ref().unwrap().controller,
+            PlayerId(0)
+        );
+        assert!(!tapped(&s, ogre));
+    }
+}
+
+/// Woe Strider enters with a 0/1 Goat, and sacrificing another creature scries.
+#[test]
+fn woe_strider_makes_a_goat_that_can_be_sacrificed_to_scry() {
+    use crate::support::play::{activate_named, cast, pay_rest, settle};
+
+    let mut s = crate::support::game::five_color_setup(&["Woe Strider"]);
+    cast(&mut s, "Woe Strider");
+    pay_rest(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Goat Token").len(), 1);
+    activate_named(&mut s, "Woe Strider", 0);
+    settle(&mut s);
+    assert!(
+        s.battlefield_permanents_named(0, "Goat Token").is_empty(),
+        "sacrificed as cost"
+    );
+}
+
+/// Escape: cast from the graveyard it enters with two +1/+1 counters, a
+/// hard cast gets none, and it cannot sacrifice itself ("another creature").
+#[test]
+fn woe_strider_escapes_with_counters_only_when_escaped_and_cannot_sacrifice_itself() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::{can_cast, counters_of, permanent_named};
+    use crate::support::play::{cast, cast_card, pay_rest, resolve_everything, select_card};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&[
+        "Woe Strider",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Forest",
+    ]);
+    cast(&mut s, "Woe Strider");
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let hard = permanent_named(&s, "Woe Strider");
+    assert_eq!(counters_of(&s, hard, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.game().characteristics(hard).pt(), (3, 2));
+
+    let mut s = five_color_setup(&[
+        "Woe Strider",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Forest",
+    ]);
+    let strider = plant_in_graveyard(&mut s, 0, "Woe Strider");
+    for name in ["Gray Ogre", "Hill Giant", "Craw Wurm", "Forest"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, strider));
+    cast_card(&mut s, strider);
+    for card in crate::support::inspect::offered_cards(&s) {
+        select_card(&mut s, card);
+    }
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    let escaped = permanent_named(&s, "Woe Strider");
+    assert_eq!(counters_of(&s, escaped, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(s.game().characteristics(escaped).pt(), (5, 4));
+    // The Goat is the only "another creature": the cost never takes Strider.
+    crate::support::play::activate_named(&mut s, "Woe Strider", 0);
+    crate::support::play::settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Goat Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Woe Strider").len(), 1);
+}

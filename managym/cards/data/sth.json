@@ -201,6 +201,51 @@
     "text_box": "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard."
   },
   {
+    "key": "sth.nomads_en_kor",
+    "scryfall_id": "b3a03c68-0ebe-488a-8e6c-7cbf7a448416",
+    "name": "Nomads en-Kor",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Nomad", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "Replacement": {
+                    "replace": "ModifyDamage",
+                    "source": {"Matching": {}},
+                    "recipient": "This",
+                    "transform": {"RedirectNext": {"amount": 1, "to": "Selected"}}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{0}: The next 1 damage that would be dealt to this creature this turn is dealt to target creature you control instead."
+  },
+  {
     "key": "sth.shock",
     "scryfall_id": "f9b2ff2a-6dfe-4635-8da2-22d525e82b94",
     "name": "Shock",

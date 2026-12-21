@@ -408,6 +408,36 @@
     "text_box": "Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}"
   },
   {
+    "key": "eld.embereth_shieldbreaker",
+    "scryfall_id": "13b553f1-8107-42a8-841a-91adf71cff72",
+    "name": "Embereth Shieldbreaker",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 1,
+    "inset": {
+      "Adventure": {
+        "name": "Battle Display",
+        "mana_cost": "{R}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Destroy", "what": "Target"}]
+          }
+        ],
+        "text_box": "Destroy target artifact. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    }
+  },
+  {
     "key": "eld.epic_downfall",
     "scryfall_id": "63da83fe-fa59-40cb-a42e-e1b14b650bc8",
     "name": "Epic Downfall",
@@ -1610,6 +1640,22 @@
     }
   },
   {
+    "key": "eld.stonecoil_serpent",
+    "scryfall_id": "b34bf7fd-9fe3-43e2-8cfe-7ce7cff08afe",
+    "name": "Stonecoil Serpent",
+    "mana_cost": "{X}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Snake"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["reach", "trample"],
+    "statics": [{"Protection": "Multicolored"}],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Reach, trample, protection from multicolored\nThis creature enters with X +1/+1 counters on it."
+  },
+  {
     "key": "eld.syr_alin_the_lions_claw",
     "scryfall_id": "4cddb2d2-d813-4b83-a592-380ba4edf54f",
     "name": "Syr Alin, the Lion's Claw",
@@ -1759,6 +1805,80 @@
       }
     ],
     "text_box": "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\n{T}: Add {G}{G}. You gain 2 life.\nWhenever a nontoken creature you control enters, put a +1/+1 counter on it and draw a card."
+  },
+  {
+    "key": "eld.the_royal_scions",
+    "scryfall_id": "6a7111f3-01a6-4311-bc08-036a1fba60f5",
+    "name": "The Royal Scions",
+    "mana_cost": "{1}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Will", "Rowan"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"AddKeywords": ["trample", "first_strike"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -8}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 4},
+          {
+            "effect": "If",
+            "condition": {"if": "Compare", "left": "CardsDrawnThisWay", "op": "Ge", "right": 4},
+            "then": [
+              {
+                "effect": "WhenYouDo",
+                "program": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                    "what": {
+                      "select": "Target",
+                      "players": "AnyPlayer",
+                      "zones": ["Battlefield"],
+                      "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Draw a card, then discard a card.\n+1: Target creature gets +2/+0 and gains first strike and trample until end of turn.\n−8: Draw four cards. When you do, The Royal Scions deals damage to any target equal to the number of cards in your hand."
   },
   {
     "key": "eld.thrill_of_possibility",

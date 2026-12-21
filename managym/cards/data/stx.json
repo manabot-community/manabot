@@ -102,6 +102,58 @@
     "text_box": "You may pay {1}{B} rather than pay this spell's mana cost.\nIf the {1}{B} cost was paid, an opponent draws a card.\nExile target creature or planeswalker."
   },
   {
+    "key": "stx.blade_historian",
+    "scryfall_id": "a46d64ec-aca4-428e-bce6-66cd755c8cc3",
+    "name": "Blade Historian",
+    "mana_cost": "{R/W}{R/W}{R/W}{R/W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"attacking": true, "card_type": "Creature"}
+          }
+        },
+        "modifications": [{"AddKeywords": ["double_strike"]}]
+      }
+    ],
+    "text_box": "Attacking creatures you control have double strike."
+  },
+  {
+    "key": "stx.bookwurm",
+    "scryfall_id": "57d230fc-d382-40b4-bdbd-5fe880fa16bf",
+    "name": "Bookwurm",
+    "mana_cost": "{7}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 3}, {"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{2}{G}",
+        "effects": [
+          {"effect": "Move", "library_end": {"FromTop": 3}, "what": "This", "to": "Library"}
+        ]
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, you gain 3 life and draw a card.\n{2}{G}: Put this card from your graveyard into your library third from the top."
+  },
+  {
     "key": "stx.burrog_befuddler",
     "scryfall_id": "6040c573-cd8c-4593-8ade-d9922482035c",
     "name": "Burrog Befuddler",
@@ -364,6 +416,48 @@
     "text_box": "Return target spell or permanent with mana value 1 or greater to its owner's hand.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.dragonsguard_elite",
+    "scryfall_id": "658ec634-3eb2-4967-b938-d20d31ab77e3",
+    "name": "Dragonsguard Elite",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              {
+                "when": "CopiesSpell",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            ]
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{G}{G}",
+        "effects": [
+          {"effect": "PutCountersFrom", "from": "This", "on": "This", "kind": "plus_one_plus_one"}
+        ]
+      }
+    ],
+    "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, put a +1/+1 counter on this creature.\n{4}{G}{G}: Double the number of +1/+1 counters on this creature."
+  },
+  {
     "key": "stx.elite_spellbinder",
     "scryfall_id": "9d3a7998-ccac-45ad-a4e9-3a2cb057f63b",
     "name": "Elite Spellbinder",
@@ -605,6 +699,73 @@
     "text_box": "Igneous Inspiration deals 3 damage to any target.\nLearn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
   },
   {
+    "key": "stx.killian_ink_duelist",
+    "scryfall_id": "23ef4f09-2aa1-4a03-b2e2-66d1522f1e46",
+    "name": "Killian, Ink Duelist",
+    "mana_cost": "{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink", "menace"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "Any"},
+        "target": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Lifelink\nMenace (This creature can't be blocked except by two or more creatures.)\nSpells you cast that target a creature cost {2} less to cast."
+  },
+  {
+    "key": "stx.leonin_lightscribe",
+    "scryfall_id": "2a465d7b-398c-444b-9eae-331ea2513f6d",
+    "name": "Leonin Lightscribe",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              {
+                "when": "CopiesSpell",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, creatures you control get +1/+1 until end of turn."
+  },
+  {
     "key": "stx.lorehold_command",
     "scryfall_id": "e4f0885f-1049-4a19-853d-f4e6d4bec29e",
     "name": "Lorehold Command",
@@ -811,6 +972,92 @@
       }
     ],
     "text_box": "When this creature enters, learn. (You may reveal a Lesson card you own from outside the game and put it into your hand, or discard a card to draw a card.)"
+  },
+  {
+    "key": "stx.quandrix_apprentice",
+    "scryfall_id": "0291c909-bb87-47cb-9b06-5e409e654f15",
+    "name": "Quandrix Apprentice",
+    "mana_cost": "{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "Casts",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              },
+              {
+                "when": "CopiesSpell",
+                "who": "You",
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            ]
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 3},
+              "predicate": {"card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ],
+              "if_declined": [
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, look at the top three cards of your library. You may reveal a land card from among them and put that card into your hand. Put the rest on the bottom of your library in any order."
+  },
+  {
+    "key": "stx.quandrix_cultivator",
+    "scryfall_id": "e3ca9ff7-0dcf-4ecc-879c-957d290ad7f5",
+    "name": "Quandrix Cultivator",
+    "mana_cost": "{1}{G/U}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Turtle", "Druid"],
+    "power": 3,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {
+                    "supertype": "basic",
+                    "any_of": [{"subtype": "Forest"}, {"subtype": "Island"}]
+                  },
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for a basic Forest or Island card, put it onto the battlefield, then shuffle."
   },
   {
     "key": "stx.rise_of_extus",

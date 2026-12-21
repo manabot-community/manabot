@@ -459,6 +459,7 @@ class PermanentRestriction(str, Enum):
     CANT_BE_SACRIFICED = "cant_be_sacrificed"
     CANT_BE_BEAMED_UP = "cant_be_beamed_up"
     CANT_BLOCK_ALONE = "cant_block_alone"
+    CANT_TURN_FACE_UP = "cant_turn_face_up"
 
 
 class RestrictionView(ProtocolModel):
@@ -533,8 +534,10 @@ class LegacyPermanentView(ProtocolModel):
     loyalty_activated_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    further_loyalty_activations_this_turn: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     once_each_turn_used: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     granted_firebending: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    toxic: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     name: str | None

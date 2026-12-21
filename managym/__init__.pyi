@@ -1223,7 +1223,7 @@ class Permanent:
     exhausted_abilities: int
     power_up_activations: int
     phased_out: bool
-    # Designations held, by lowercase name (harnessed, suspected, prepared, monstrous, ring_bearer).
+    # Designations held, by lowercase name (harnessed, suspected, prepared, monstrous, ring_bearer, solved).
     designations: list[str]
     # Mana types last noted by the permanent's linked ability, lowercase (e.g. blue, colorless).
     noted_mana_types: list[str]
@@ -1233,12 +1233,15 @@ class Permanent:
     chosen_modes: list[int]
     attacked_permanent: int | None
     loyalty_activated_this_turn: bool
+    # Loyalty activations beyond the first this turn (CR 606.3).
+    further_loyalty_activations_this_turn: int
     counters_put_this_turn: list[str]
     opponent_counters_put_this_turn: list[str]
     targeted_this_turn: bool
     opponent_targeted_this_turn: bool
     once_each_turn_used: int
     granted_firebending: int
+    toxic: int
     chosen: str | None
     temp_subtypes: List[str]
     # Counters other than +1/+1 by kind (stun, fire, double_strike, quest, finality, conqueror, lore, minus_one_minus_one, age, ice, ...).

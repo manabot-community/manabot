@@ -168,7 +168,7 @@ impl Game {
                 .ok_or_else(|| AgentError(format!("missing starting permanent {name}")))?;
             self.state
                 .place_object(object, player, ZoneType::Battlefield);
-            self.install_permanent(object, player, Default::default(), 0, false);
+            self.install_permanent(object, player, Default::default(), 0, false, false);
         }
         for key in &start.tokens {
             if default_content_pack().token_id(key).is_none() {
@@ -179,7 +179,7 @@ impl Game {
                 .ok_or_else(|| AgentError(format!("cannot create starting token {key}")))?;
             self.state
                 .place_object(object, player, ZoneType::Battlefield);
-            self.install_permanent(object, player, Default::default(), 0, false);
+            self.install_permanent(object, player, Default::default(), 0, false, false);
         }
         while let Some(object) = self.state.zones.top(ZoneType::Library, player) {
             self.state.place_object(object, player, ZoneType::Hand);
@@ -288,6 +288,10 @@ impl Game {
             HistoryReads::closed(closed_order)
         };
 
+        let pool_has_rooms = !disclosure.is_open()
+            || objects
+                .iter()
+                .any(|object| object.retained_definition().1.is_room_card());
         let pool_morph_or_suspend = !disclosure.is_open()
             || objects.iter().any(|object| {
                 let (_, printed) = object.retained_definition();
@@ -334,6 +338,7 @@ impl Game {
         Ok(Self {
             pool_history_reads,
             pool_morph_or_suspend,
+            pool_has_rooms,
             derived: Default::default(),
             payment_cache: Default::default(),
             staged_announced: Default::default(),
@@ -348,10 +353,17 @@ impl Game {
                 players,
                 disclosure,
                 minimum_deck_size: player_configs.minimum_deck_size,
-                sealed_packs: player_configs
+                created_cards: player_configs
                     .sealed_packs
                     .as_ref()
-                    .map(|source| super::game::SealedPackState::new(source.clone()).map(Box::new))
+                    .map(|source| {
+                        super::game::SealedPackState::new(source.clone()).map(|packs| {
+                            Box::new(super::game::CreatedCards {
+                                sealed_packs: Some(packs),
+                                conjured: None,
+                            })
+                        })
+                    })
                     .transpose()?,
                 format: player_configs.format.clone(),
                 zones,

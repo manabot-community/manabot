@@ -228,6 +228,35 @@
     "text_box": "Target creature gets +2/+2 until end of turn. You gain 2 life."
   },
   {
+    "key": "rix.ravenous_chupacabra",
+    "scryfall_id": "02551196-ecea-472f-9547-3c9658d0489e",
+    "name": "Ravenous Chupacabra",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Horror"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, destroy target creature an opponent controls."
+  },
+  {
     "key": "rix.reckless_rage",
     "scryfall_id": "0e4b97a3-8f6f-461e-aa55-ab752752f539",
     "name": "Reckless Rage",

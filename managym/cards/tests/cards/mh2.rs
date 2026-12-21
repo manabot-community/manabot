@@ -334,6 +334,7 @@ fn carth_modifiers_stack_and_the_combined_payment_is_replaced_once() {
                     multiplier: 2,
                     additional: 1,
                     who: managym::state::ability::Actor::AnyPlayer,
+                    players: false,
                 },
             );
         }
@@ -1732,7 +1733,7 @@ fn mine_collapse_sacrifices_a_mountain_on_your_turn_instead_of_paying() {
         inspect::zone_of,
         play::{cast, settle},
     };
-    use managym::state::{game_object::Target, zone::ZoneType};
+    use managym::state::game_object::Target;
     let mut s = five_color_unfunded_setup(&["Mine Collapse", "Hill Giant"]);
     let mountain = s.force_permanent_on_battlefield(0, "Mountain");
     let mountain_card = s.game().state.permanents[mountain].as_ref().unwrap().object;
@@ -3089,6 +3090,41 @@ fn dress_down_stops_entry_triggers_but_allows_later_keyword_grants() {
     }
 }
 
+/// Dress Down only stops creatures' entry triggers and abilities; Tibalt,
+/// Cosmic Impostor is a planeswalker, so its entry-time emblem (CR 614.12,
+/// not a triggered ability) is still created and keeps its exiled cards playable.
+#[test]
+fn tibalt_still_gets_its_emblem_under_dress_down() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::{can_cast, permanent_of, zone_of},
+        play::{activate, cast_profiles, command, settle},
+    };
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Valki, God of Lies", "Dress Down", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Dress Down");
+    let tibalt = move_to_hand(&mut s, "Valki, God of Lies");
+    let top = pin_library_top(&mut s, 0, &["Hill Giant"])[0];
+    s.set_player_mana_pool(0, "BBBBBBR");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(cast_profiles(&mut s, tibalt).contains(&SpellProfile::BackFace));
+    command(&mut s, |action| {
+        matches!(action, Action::CastSpell { object, profile, .. }
+            if *object == tibalt && *profile == SpellProfile::BackFace)
+    });
+    settle(&mut s);
+    let walker = permanent_of(&s, tibalt).expect("Tibalt on the battlefield");
+    assert_eq!(s.zone_size(0, ZoneType::Command), 1);
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    let top = crate::support::inspect::now(&s, top);
+    assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "WWWW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, top));
+}
+
 #[test]
 fn blazing_rootwalla_casts_during_cleanup_and_pumps_once() {
     use crate::support::{
@@ -3898,6 +3934,80 @@ mod hard_evidence_persist_tests {
     }
 }
 
+/// Barbed Spike: enters with a Thopter and attaches to it (1/1 flier becomes
+/// 2/1); the Thopter is still created when the Equipment is destroyed in response.
+#[test]
+fn barbed_spike_makes_and_equips_a_thopter() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Barbed Spike"]);
+    enter_and_settle(&mut s, "Barbed Spike");
+    let [thopter] = s.battlefield_permanents_named(0, "Thopter Token")[..] else {
+        panic!("one Thopter");
+    };
+    assert_eq!(s.game().characteristics(thopter).pt(), (2, 1));
+    let spike = s.battlefield_permanents_named(0, "Barbed Spike")[0];
+    assert!(crate::support::inspect::permanent(&s, spike)
+        .attached_to
+        .is_some());
+}
+
+/// Barbed Spike: one resolution of the enters trigger both creates the Thopter
+/// and attaches, so the next priority window already sees a 2/1 equipped Thopter.
+#[test]
+fn barbed_spike_creates_and_attaches_in_a_single_resolution() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent,
+        play::{cast, resolve_top},
+    };
+    let mut s = five_color_setup(&["Barbed Spike"]);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Barbed Spike");
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Thopter Token")
+        .is_empty());
+    resolve_top(&mut s);
+    assert!(s.game().state.stack_objects.is_empty());
+    let [thopter] = s.battlefield_permanents_named(0, "Thopter Token")[..] else {
+        panic!("one Thopter");
+    };
+    assert_eq!(s.game().characteristics(thopter).pt(), (2, 1));
+    let spike = s.battlefield_permanents_named(0, "Barbed Spike")[0];
+    assert_eq!(
+        permanent(&s, spike).attached_object(),
+        Some(permanent(&s, thopter).object)
+    );
+}
+
+/// Barbed Spike: destroyed before its enters trigger resolves, it still makes
+/// the Thopter, which stays unequipped.
+#[test]
+fn barbed_spike_destroyed_before_its_trigger_resolves_still_makes_a_thopter() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::permanent,
+        play::settle,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Barbed Spike"]);
+    s.set_player_mana_pool(0, "1W");
+    crate::support::play::cast(&mut s, "Barbed Spike");
+    crate::support::play::resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    let spike = s.battlefield_permanents_named(0, "Barbed Spike")[0];
+    let object = permanent(&s, spike).object;
+    move_card(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    settle(&mut s);
+    let [thopter] = s.battlefield_permanents_named(0, "Thopter Token")[..] else {
+        panic!("one Thopter");
+    };
+    assert_eq!(s.game().characteristics(thopter).pt(), (1, 1));
+    assert!(permanent(&s, thopter).attached_to.is_none());
+}
+
 /// Silverbluff Bridge is an indestructible artifact land that enters tapped
 /// and taps for {U} or {R}.
 #[test]
@@ -4269,4 +4379,127 @@ mod master_of_death {
         assert_eq!(zone_of(&s, now(&s, master)), Some(ZoneType::Graveyard));
         s.assert_life(0, 20);
     }
+}
+
+mod asmoranomardicadaistinaculdacar {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{activate, cast, castable_with_pool, enter_and_settle, select_card, settle},
+    };
+    use managym::state::game_object::Target;
+
+    const ASMO: &str = "Asmoranomardicadaistinaculdacar";
+
+    /// No mana cost makes it uncastable until a card has been discarded this
+    /// turn; then {B/R} (either color) casts it.
+    #[test]
+    fn casts_for_one_black_or_red_only_after_a_discard_this_turn() {
+        let mut s = five_color_setup(&[ASMO, "Faithless Looting", "Gray Ogre"]);
+        let asmo = force_new_card_in_hand(&mut s, 0, ASMO);
+        for pool in ["R", "B", "BBBBBBBB"] {
+            assert!(
+                !castable_with_pool(&mut s, pool, asmo),
+                "no discard yet: {pool}"
+            );
+        }
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Faithless Looting");
+        settle(&mut s);
+        let asmo = force_new_card_in_hand(&mut s, 0, ASMO);
+        assert!(
+            !castable_with_pool(&mut s, "G", asmo),
+            "green cannot pay {{B/R}}"
+        );
+        assert!(castable_with_pool(&mut s, "B", asmo));
+        assert!(castable_with_pool(&mut s, "R", asmo));
+    }
+
+    #[test]
+    fn sacrificing_two_foods_makes_the_target_creature_hit_itself_for_six() {
+        let mut s = five_color_setup(&[ASMO, "Unlucky Cabbage Merchant", "Gray Ogre"]);
+        let asmo = s.force_permanent_on_battlefield(0, ASMO);
+        crate::support::game::clear_summoning_sickness(&mut s, asmo);
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        activate(&mut s, asmo, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        for food in s.battlefield_permanents_named(0, "Food Token") {
+            let card = s.game().state.permanents[food].as_ref().unwrap().object;
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+    /// The target creature is the damage source, so its lifelink applies to the
+    /// damage it deals itself (CR 120.3f).
+    #[test]
+    fn the_targeted_creature_is_the_source_so_its_lifelink_applies() {
+        let mut s = five_color_setup(&[ASMO, "Unlucky Cabbage Merchant", "Vampire Nighthawk"]);
+        let asmo = s.force_permanent_on_battlefield(0, ASMO);
+        crate::support::game::clear_summoning_sickness(&mut s, asmo);
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        enter_and_settle(&mut s, "Unlucky Cabbage Merchant");
+        let nighthawk = s.force_permanent_on_battlefield(1, "Vampire Nighthawk");
+        activate(&mut s, asmo, 0);
+        assert!(s.choose_target(Target::Permanent(nighthawk)));
+        for food in s.battlefield_permanents_named(0, "Food Token") {
+            let card = s.game().state.permanents[food].as_ref().unwrap().object;
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Vampire Nighthawk")
+            .is_empty());
+        s.assert_life(1, 20 + 6);
+    }
+}
+
+#[test]
+fn the_underworld_cookbook_makes_food_by_discarding_and_returns_any_creature_card() {
+    use crate::support::game::{five_color_unfunded_setup, move_to_hand, plant_in_graveyard};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{activate, select_card, settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["The Underworld Cookbook", "Gray Ogre"]);
+    let book = s.force_permanent_on_battlefield(0, "The Underworld Cookbook");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.allow_priority_floats();
+    activate(&mut s, book, 0);
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+
+    let mut s = five_color_unfunded_setup(&["The Underworld Cookbook", "Gray Ogre"]);
+    let book = s.force_permanent_on_battlefield(0, "The Underworld Cookbook");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "4");
+    s.allow_priority_floats();
+    activate(&mut s, book, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+}
+
+#[test]
+fn thought_monitor_costs_one_less_per_artifact_and_draws_two() {
+    use crate::support::game::{five_color_unfunded_setup, move_to_hand};
+    use crate::support::play::{castable_with_pool, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Thought Monitor", "Voltaic Key"]);
+    s.allow_priority_floats();
+    let monitor = move_to_hand(&mut s, "Thought Monitor");
+    assert!(castable_with_pool(&mut s, "6U", monitor));
+    assert!(!castable_with_pool(&mut s, "5U", monitor));
+    s.force_permanent_on_battlefield(0, "Voltaic Key");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable_with_pool(&mut s, "5U", monitor));
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::cast_card(&mut s, monitor);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
 }

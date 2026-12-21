@@ -172,6 +172,12 @@ pub enum FrameCompletion {
     Ability(PublicId),
     /// The committed manifest payment reveals this exact appearance when paid.
     TurnFaceUp(#[serde(serialize_with = "crate::state::game_object::exact")] ObjectId),
+    /// CR 116.2k: the paid special action unlocks this Room's door.
+    UnlockDoor {
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        object: ObjectId,
+        door: crate::state::permanent::RoomDoor,
+    },
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
     /// A land play finishes after its entry choices and move commit (CR 116.2a).
@@ -215,6 +221,8 @@ pub enum FrameCompletion {
     ManaOutput(Box<PendingManaOutput>),
     /// An iteration child returns to its interrupted scope.
     Frame(Box<EffectFrame>),
+    /// Resume after the face-down entry, retaining its move result.
+    Manifested(Box<EffectFrame>),
     /// After this connive finishes, choose from the remaining permanents (CR 701.50c).
     Connive {
         #[serde(skip_serializing_if = "is_one")]
@@ -261,6 +269,7 @@ impl FrameCompletion {
     pub(super) fn root(&self) -> &Self {
         match self {
             Self::Frame(parent)
+            | Self::Manifested(parent)
             | Self::Selection(parent)
             | Self::Pass(parent)
             | Self::Connive { frame: parent, .. }
@@ -275,6 +284,7 @@ impl FrameCompletion {
         match self {
             Self::Ability(id) => Some(*id),
             Self::Frame(parent)
+            | Self::Manifested(parent)
             | Self::Selection(parent)
             | Self::Pass(parent)
             | Self::Connive { frame: parent, .. }
@@ -290,6 +300,7 @@ impl FrameCompletion {
             Self::Priority
             | Self::Ability(_)
             | Self::TurnFaceUp(_)
+            | Self::UnlockDoor { .. }
             | Self::TakeCompanion(_)
             | Self::Continue
             | Self::PlayLand { .. }
@@ -302,6 +313,7 @@ impl FrameCompletion {
             | Self::Activated { .. }
             | Self::ManaOutput(_)
             | Self::Frame(_)
+            | Self::Manifested(_)
             | Self::Connive { .. }
             | Self::Selection(_)
             | Self::Pass(_)
@@ -316,6 +328,7 @@ impl FrameCompletion {
             Self::Continue => *self = completion,
             Self::StateBased { next } => next.then(completion),
             Self::Frame(frame)
+            | Self::Manifested(frame)
             | Self::ResolutionPayment(frame)
             | Self::Event { frame, .. }
             | Self::Connive { frame, .. } => frame.completion.then(completion),
@@ -946,7 +959,7 @@ fn queue_reads(queue: &VecDeque<Effect>, matches: fn(&dyn std::any::Any) -> bool
 
 /// Drawn duplicates remain interchangeable unless a later instruction
 /// refers to the cards drawn this way.
-fn reads_moved(queue: &VecDeque<Effect>) -> bool {
+pub(super) fn reads_moved(queue: &VecDeque<Effect>) -> bool {
     queue_reads(queue, |node| {
         matches!(
             node.downcast_ref::<ObjectSelector>(),
@@ -1026,6 +1039,9 @@ pub struct CastOffer {
     /// The keyword each spell cast this way is recorded with.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub keyword: Option<crate::state::permission::PlayKeyword>,
+    /// Each card is cast as its transformed back face (CR 712.8b).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub transformed: bool,
 }
 
 /// Where a [`CastOffer`]'s candidates come from.
@@ -1083,6 +1099,7 @@ impl CastOffer {
             spending: None,
             play_lands: false,
             keyword: None,
+            transformed: false,
         }
     }
 }
@@ -1290,6 +1307,9 @@ pub enum SelectionOrigin {
     Library,
     Hand,
     Other,
+    /// CR 502.3: the active player chooses which permanents untap under an
+    /// untap limit (Winter Orb).
+    UntapLimit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1322,13 +1342,18 @@ pub struct SelectionWalk {
     pub min: crate::state::ability::EffectValue,
     pub max: Option<crate::state::ability::EffectValue>,
     pub max_total_power: Option<i32>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub greatest_power: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greatest: Option<crate::state::ability::GreatestProperty>,
     /// CR 101.4: one choice for each card type, with overlapping eligibility.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub card_types: Vec<crate::state::card::CardType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card_type: Option<crate::state::card::CardType>,
+    /// CR 101.4, 205.3i: one choice for each subtype, with overlapping eligibility.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subtypes: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtype: Option<String>,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub next_type: usize,
     /// Players still to choose, in order.
@@ -2164,6 +2189,7 @@ impl SuspendedResolution {
         fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
             match completion {
                 FrameCompletion::Frame(parent)
+                | FrameCompletion::Manifested(parent)
                 | FrameCompletion::Selection(parent)
                 | FrameCompletion::Pass(parent)
                 | FrameCompletion::ResolutionPayment(parent)
@@ -2188,6 +2214,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Priority
                 | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::UnlockDoor { .. }
                 | FrameCompletion::TakeCompanion(_)
                 | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
@@ -2229,6 +2256,7 @@ impl SuspendedResolution {
         ) {
             match completion {
                 FrameCompletion::Frame(parent)
+                | FrameCompletion::Manifested(parent)
                 | FrameCompletion::Selection(parent)
                 | FrameCompletion::Pass(parent)
                 | FrameCompletion::ResolutionPayment(parent)
@@ -2249,6 +2277,7 @@ impl SuspendedResolution {
                 | FrameCompletion::Priority
                 | FrameCompletion::Ability(_)
                 | FrameCompletion::TurnFaceUp(_)
+                | FrameCompletion::UnlockDoor { .. }
                 | FrameCompletion::TakeCompanion(_)
                 | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
@@ -2419,9 +2448,23 @@ impl Game {
 
     /// The power a total-power limit counts for `object` (zero off the battlefield).
     fn selection_power(&self, object: ObjectId) -> i32 {
-        self.state
-            .permanent_of(object)
-            .map_or(0, |id| self.characteristics(id).power)
+        self.selection_value(object, crate::state::ability::GreatestProperty::Power)
+    }
+
+    fn selection_value(
+        &self,
+        object: ObjectId,
+        property: crate::state::ability::GreatestProperty,
+    ) -> i32 {
+        use crate::state::ability::GreatestProperty;
+        match (property, self.state.permanent_of(object)) {
+            (GreatestProperty::Power, Some(id)) => self.characteristics(id).power,
+            (GreatestProperty::ManaValue, Some(id)) => self.permanent_mana_value(id),
+            (GreatestProperty::ManaValue, None) => {
+                i32::from(self.state[object].mana_value_with_x(0))
+            }
+            (GreatestProperty::Power, None) => 0,
+        }
     }
 
     /// Open the next chooser's selection in an "each player chooses" walk.
@@ -2434,11 +2477,13 @@ impl Game {
         effects: Vec<Effect>,
         frame: &mut EffectFrame,
     ) -> Option<Decision> {
+        let has_categories = !walk.card_types.is_empty() || !walk.subtypes.is_empty();
         while let Some(&player) = walk.waiting.first() {
             let first_choice = walk.next_type == 0;
             walk.card_type = walk.card_types.get(walk.next_type).copied();
+            walk.subtype = walk.subtypes.get(walk.next_type).cloned();
             walk.next_type += 1;
-            if walk.next_type >= walk.card_types.len() {
+            if walk.next_type >= walk.card_types.len().max(walk.subtypes.len()) {
                 walk.waiting.remove(0);
                 walk.next_type = 0;
             }
@@ -2464,22 +2509,29 @@ impl Game {
             } else {
                 self.select(&walk.from, frame)
                     .into_iter()
-                    .filter(|object| !walk.card_types.is_empty() || !walk.chosen.contains(object))
+                    .filter(|object| has_categories || !walk.chosen.contains(object))
                     .filter(|&object| {
                         !walk.own
-                            || self
+                            || match self
                                 .state
                                 .permanent_of(object)
                                 .and_then(|id| self.state.permanents[id].as_ref())
-                                .is_some_and(|permanent| permanent.controller == player)
+                            {
+                                Some(permanent) => permanent.controller == player,
+                                // A card in a public zone is its owner's own.
+                                None => self.state[object].owner == player,
+                            }
                     })
                     .collect()
             };
-            let mut pool = if let Some(card_type) = walk.card_type {
+            let category = walk
+                .card_type
+                .map(CardPredicate::card_type)
+                .or_else(|| walk.subtype.as_deref().map(CardPredicate::subtype));
+            let mut pool = if let Some(predicate) = category {
                 if first_choice {
                     walk.unchosen.extend(&pool);
                 }
-                let predicate = CardPredicate::card_type(card_type);
                 pool.into_iter()
                     .filter(|&object| {
                         self.object_matches_predicate(object, &predicate, Asker::Frame(frame))
@@ -2488,17 +2540,17 @@ impl Game {
             } else {
                 pool
             };
-            if walk.greatest_power {
-                // Compact ties in offer order, reading each creature's power once.
+            if let Some(property) = walk.greatest {
+                // Compact ties in offer order, reading each object's value once.
                 let mut greatest = i32::MIN;
                 let mut ties = 0;
                 for index in 0..pool.len() {
-                    let power = self.selection_power(pool[index]);
-                    if power > greatest {
-                        greatest = power;
+                    let value = self.selection_value(pool[index], property);
+                    if value > greatest {
+                        greatest = value;
                         ties = 0;
                     }
-                    if power == greatest {
+                    if value == greatest {
                         pool[ties] = pool[index];
                         ties += 1;
                     }
@@ -2550,7 +2602,7 @@ impl Game {
             }
             if min > 0 {
                 walk.chosen.extend(pool);
-            } else if walk.card_types.is_empty() {
+            } else if !has_categories {
                 walk.unchosen.extend(pool);
             }
         }
@@ -2566,10 +2618,11 @@ impl Game {
             mut chosen,
             mut unchosen,
             card_types,
+            subtypes,
             ..
         } = walk;
         let mut seen = std::collections::HashSet::new();
-        if !card_types.is_empty() {
+        if !card_types.is_empty() || !subtypes.is_empty() {
             chosen.retain(|object| seen.insert(*object));
             seen.clear();
         }
@@ -2986,6 +3039,12 @@ impl Game {
                         frame = *parent;
                         continue;
                     }
+                    FrameCompletion::Manifested(mut parent) => {
+                        parent.moved = frame.moved;
+                        parent.moved_from = frame.moved_from;
+                        frame = *parent;
+                        continue;
+                    }
                     FrameCompletion::Frame(parent) | FrameCompletion::Pass(parent) => {
                         frame = *parent;
                         continue;
@@ -3023,7 +3082,10 @@ impl Game {
                         continue;
                     }
                     FrameCompletion::ResolutionPayment(parent) => {
-                        if !matches!(parent.completion, FrameCompletion::TurnFaceUp(_)) {
+                        if !matches!(
+                            parent.completion,
+                            FrameCompletion::TurnFaceUp(_) | FrameCompletion::UnlockDoor { .. }
+                        ) {
                             self.record_public_resolution_payment(frame.controller, &frame.spent);
                         }
                         frame = *parent;
@@ -3160,6 +3222,17 @@ impl Game {
                             self.process_game_events();
                         }
                         self.complete_announcement(Announcement::TurnFaceUp);
+                        self.state.priority_mut().on_non_pass_action();
+                        return Ok(());
+                    }
+                    FrameCompletion::UnlockDoor { object, door } => {
+                        if let Ok(permanent) = self.lookup_current_permanent(object) {
+                            if self.unlock_door(permanent, door) {
+                                self.state.invalidate_all();
+                                self.process_game_events();
+                            }
+                        }
+                        self.complete_announcement(Announcement::UnlockDoor);
                         self.state.priority_mut().on_non_pass_action();
                         return Ok(());
                     }
@@ -3887,6 +3960,7 @@ impl Game {
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::CollectEvidence { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -3907,6 +3981,7 @@ impl Game {
                         .map(|object| Action::SelectCard { player, object })
                         .collect();
                     if matches!(payment.current(), Some(CostComponent::SacrificePower { power }) if *power <= 0)
+                        || matches!(payment.current(), Some(component @ CostComponent::CollectEvidence { .. }) if component.check_graveyard_threshold().is_ok())
                     {
                         actions.push(Action::PayCost { player });
                     }
@@ -5055,6 +5130,7 @@ impl Game {
                         | CostComponent::Tap(..)
                         | CostComponent::Exile { .. }
                         | CostComponent::ExileFromGraveyard { .. }
+                        | CostComponent::CollectEvidence { .. }
                         | CostComponent::RemoveCounters {
                             choosing_from: None,
                             ..
@@ -5065,8 +5141,7 @@ impl Game {
                 )
             ) =>
             {
-                let candidates = self.payment_object_choices(payment, &suspended.frame);
-                if !candidates.contains(object) {
+                if !self.can_select_payment_object(payment, &suspended.frame, *object) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("object cannot pay this cost".into()));
                 }
@@ -5268,6 +5343,17 @@ impl Game {
                         if power > 0 {
                             *self.state.suspended_decision_mut() = Some(suspended);
                             return Err(AgentError("more power is owed".into()));
+                        }
+                        let Decision::Payment(payment) = suspended.decision else {
+                            unreachable!()
+                        };
+                        self.advance_resolution_payment(payment, suspended.frame);
+                        return Ok(());
+                    }
+                    Some(component @ CostComponent::CollectEvidence { .. }) => {
+                        if let Err(msg) = component.check_graveyard_threshold() {
+                            *self.state.suspended_decision_mut() = Some(suspended);
+                            return Err(AgentError(msg.into()));
                         }
                         let Decision::Payment(payment) = suspended.decision else {
                             unreachable!()
@@ -5640,7 +5726,13 @@ impl Game {
                     .filter(|other| *other != object)
                     .collect();
                 self.forget_public_library_prefix(player, looked_len);
-                let manifest = self.manifest_batch(object, player, LibraryDeparture::Inspected);
+                let bind = reads_moved(&suspended.frame.queue);
+                let manifest = self.face_down_batch(
+                    object,
+                    ZoneEntry::manifested(player),
+                    LibraryDeparture::Inspected,
+                    bind,
+                );
                 let milled = others.into_iter().map(|other| {
                     self.zone_move_proposal(
                         other,
@@ -5654,7 +5746,11 @@ impl Game {
                 suspended.frame.batch = Some(self.event_batch(EventBinding::None, milled));
                 self.run_frame(EffectFrame {
                     batch: Some(manifest),
-                    completion: FrameCompletion::Frame(Box::new(suspended.frame)),
+                    completion: if bind {
+                        FrameCompletion::Manifested(Box::new(suspended.frame))
+                    } else {
+                        FrameCompletion::Frame(Box::new(suspended.frame))
+                    },
                     ..EffectFrame::new(player, Vec::new())
                 });
                 Ok(())
@@ -6535,7 +6631,16 @@ impl Game {
         let mut candidates = Vec::new();
         for object in objects {
             let definition = &self.state[object];
-            for profile in definition.spell_profiles() {
+            let profiles = if offer.transformed {
+                // A modal back is cast as itself, never transformed (CR 712.8b).
+                if definition.modal_back {
+                    continue;
+                }
+                vec![SpellProfile::BackFace]
+            } else {
+                definition.spell_profiles().collect()
+            };
+            for profile in profiles {
                 let Some(cast) = offer.cast_choices(definition, profile) else {
                     continue;
                 };
@@ -6846,7 +6951,7 @@ impl Game {
         }
         if let Some(mut walk) = walk {
             walk.chosen.extend(selected);
-            if walk.card_types.is_empty() {
+            if walk.card_types.is_empty() && walk.subtypes.is_empty() {
                 walk.unchosen.extend(unselected);
             }
             let mut frame = suspended.frame;

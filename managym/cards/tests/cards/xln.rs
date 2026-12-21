@@ -1235,3 +1235,80 @@ mod kitesail_freebooter {
         assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
     }
 }
+
+mod rampaging_ferocidon {
+    use crate::support::{
+        game::{clear_hand, five_color_setup},
+        play::{enter_and_settle, settle},
+    };
+
+    /// Life gain is prevented, but the rest of the entering creature's ETB
+    /// still resolves, and Ferocidon pings the creature's controller.
+    #[test]
+    fn prevents_life_gain_and_pings_entering_creatures_controller() {
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Kitchen Finks"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        clear_hand(&mut s, 0);
+        enter_and_settle(&mut s, "Kitchen Finks");
+        settle(&mut s);
+        s.assert_life(0, 19);
+    }
+
+    /// It does not trigger for itself ("another creature").
+    #[test]
+    fn does_not_ping_for_its_own_entry() {
+        let mut s = five_color_setup(&["Rampaging Ferocidon"]);
+        enter_and_settle(&mut s, "Rampaging Ferocidon");
+        s.assert_life(0, 20);
+    }
+
+    /// Persist returning Finks is another creature entering: a second ping.
+    #[test]
+    fn a_returning_persist_creature_pings_again() {
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Kitchen Finks", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+        crate::support::play::bolt(&mut s, finks);
+        settle(&mut s);
+        s.assert_life(0, 19);
+    }
+
+    /// Gaining life is prevented, but the drain's life loss still happens.
+    #[test]
+    fn a_drain_still_makes_the_opponent_lose_life() {
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Siege Rhino"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        clear_hand(&mut s, 0);
+        enter_and_settle(&mut s, "Siege Rhino");
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 19);
+    }
+
+    /// Ruling 2017-09-29: setting life higher than the current total is a life gain, so it does nothing.
+    #[test]
+    fn setting_life_higher_does_not_change_it() {
+        use crate::support::play::{cast, spend_colorless};
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Rampaging Ferocidon", "Providence"]);
+        s.force_permanent_on_battlefield(0, "Rampaging Ferocidon");
+        s.game_mut().scenario_set_life(PlayerId(0), 4);
+        cast(&mut s, "Providence");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 4);
+    }
+
+    /// Ruling 2017-09-29: a creature entering simultaneously with Ferocidon still triggers it.
+    #[test]
+    fn a_creature_entering_with_it_triggers_it() {
+        let mut s = five_color_setup(&["Genesis Wave", "Rampaging Ferocidon", "Gray Ogre"]);
+        crate::support::cards::resolve_genesis_wave_into(
+            &mut s,
+            &["Rampaging Ferocidon", "Gray Ogre"],
+            4,
+        );
+        settle(&mut s);
+        s.assert_life(0, 19);
+    }
+}

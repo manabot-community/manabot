@@ -160,6 +160,38 @@
     "text_box": "When this creature enters, you become the monarch.\nWhenever an opponent attacks you while you're the monarch, this creature deals damage to that player equal to the number of cards in their hand."
   },
   {
+    "key": "cmr.fall_from_favor",
+    "scryfall_id": "e709a18f-b99d-4fa1-ae5c-7f22abd02c0a",
+    "name": "Fall from Favor",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}, {"effect": "BecomeMonarch"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "Attached",
+        "kind": "DoesntUntap",
+        "unless": {"if": "Monarch", "who": "AttachedController"}
+      }
+    ],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature and you become the monarch.\nEnchanted creature doesn't untap during its controller's untap step unless that player is the monarch."
+  },
+  {
     "key": "cmr.hullbreacher",
     "scryfall_id": "4df8aabc-7fcb-4b7b-980b-18f499e6c170",
     "name": "Hullbreacher",

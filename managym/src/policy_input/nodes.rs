@@ -44,6 +44,7 @@ words!(EventWord {
     EntersTransformed,
     EntersBackFace,
     TurnsFaceUp,
+    UnlocksDoor,
     Draw,
     EntersBlocking,
     Connive,

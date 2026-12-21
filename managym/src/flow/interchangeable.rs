@@ -304,12 +304,12 @@ impl<'a> ReferenceCensus<'a> {
     fn walk_game_state(&mut self, state: &GameState) {
         let GameState {
             procedure,
-            sealed_packs: _,      // physical card ids only
-            format: _,            // immutable starting rules without object ids
-            disclosure: _,        // decklist visibility enum, no ids
+            created_cards: _, // physical card ids and definitions only, no object ids
+            format: _,        // immutable starting rules without object ids
+            disclosure: _,    // decklist visibility enum, no ids
             minimum_deck_size: _, // event deck floor, no ids
-            cards: _,             // immutable physical card roster
-            objects: _,           // object storage
+            cards: _,         // immutable physical card roster
+            objects: _,       // object storage
             permanents,
             object_to_permanent: _, // storage index
             object_lki: _,          // vouched history (departed objects)
@@ -403,6 +403,7 @@ impl<'a> ReferenceCensus<'a> {
                     ability_history,
                     loyalty_activated_this_turn: _,
                     noted_mana_types: _,
+                    further_loyalty_activations_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
                 for set in ability_history.iter().flat_map(|h| h.ability_sets()) {
@@ -531,6 +532,11 @@ impl<'a> ReferenceCensus<'a> {
                 Affected::Object(object) => self.mark_object(*object),
             }
             self.mark_opt_object(*source_object);
+            if let Modification::Replacement(replacement) = modification {
+                if let Some((dest, _)) = replacement.redirection() {
+                    self.mark_object(dest);
+                }
+            }
             if let Some(target) = modification.required_defender() {
                 self.mark_attack_target(target);
             }
@@ -566,6 +572,7 @@ impl<'a> ReferenceCensus<'a> {
             drawn_this_turn,
             entered_this_turn: _, // gated in `same_permanent_state_cheap`
             damage_pairs,
+            damage_controllers,
             combat_hit_sources,
             attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
@@ -627,6 +634,13 @@ impl<'a> ReferenceCensus<'a> {
         }
         if reads.reads(HistoryReads::DAMAGE_PAIRS) {
             damage_pairs.visit_objects(|obj| self.mark_object(obj));
+        }
+        if reads.reads(HistoryReads::DAMAGE_CONTROLLERS) {
+            if let Some(controllers) = damage_controllers {
+                for &(_, recipient) in controllers.iter() {
+                    self.mark_object(recipient);
+                }
+            }
         }
         if reads.reads(HistoryReads::COMBAT_HITS) {
             for hit in combat_hit_sources {
@@ -1125,8 +1139,13 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_permanent(*creature);
                 self.mark_permanent(*target);
             }
+            GameEvent::PermanentAttached { attachment, host } => {
+                self.mark_permanent(*attachment);
+                self.mark_permanent(*host);
+            }
             GameEvent::PermanentTransformed { permanent }
             | GameEvent::PermanentTurnedFaceUp { permanent }
+            | GameEvent::DoorUnlocked { permanent, .. }
             | GameEvent::ControlChanged { permanent, .. } => self.mark_permanent(*permanent),
             GameEvent::BlocksAssigned(assignments) => {
                 for assignment in assignments {
@@ -1724,7 +1743,9 @@ impl<'a> ReferenceCensus<'a> {
             | FrameCompletion::Continue
             | FrameCompletion::PlayLand { .. }
             | FrameCompletion::EndTurn => {}
-            FrameCompletion::TurnFaceUp(object) => self.mark_object(*object),
+            FrameCompletion::TurnFaceUp(object) | FrameCompletion::UnlockDoor { object, .. } => {
+                self.mark_object(*object)
+            }
             FrameCompletion::TakeCompanion(card) => {
                 self.mark_object(self.game.state.object_of(*card))
             }
@@ -1746,6 +1767,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_opt_object(*source_after_cost);
             }
             FrameCompletion::Frame(frame)
+            | FrameCompletion::Manifested(frame)
             | FrameCompletion::Selection(frame)
             | FrameCompletion::Pass(frame)
             | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
@@ -1910,6 +1932,7 @@ impl<'a> ReferenceCensus<'a> {
             resolved_spell: _,
             adventure_player: _,
             rebound: _,
+            exile_return,
             profile: _,
             prepared: _,
             shuffle_library: _,
@@ -1954,12 +1977,14 @@ impl<'a> ReferenceCensus<'a> {
             EntryFace::Front
             | EntryFace::Transformed
             | EntryFace::ModalBack
-            | EntryFace::FaceDown => {}
+            | EntryFace::FaceDown
+            | EntryFace::Cloaked => {}
             EntryFace::Melded { partner, result: _ } => self.mark_card(*partner),
         }
         self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
         self.mark_opt_attack_target(*attack_target);
         self.mark_opt_object(*blocked_attacker);
+        self.mark_opt_object(*exile_return);
     }
 
     fn walk_decision(&mut self, decision: &Decision, is_current: bool) {
@@ -1995,6 +2020,9 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 for candidate in candidates {
                     self.mark_object(candidate.source());
+                    if let Some((dest, _)) = candidate.redirect_destination() {
+                        self.mark_object(dest);
+                    }
                 }
             }
             Decision::EnterAttacking {
@@ -2292,6 +2320,7 @@ impl<'a> ReferenceCensus<'a> {
                         spending: _,
                         play_lands: _,
                         keyword: _,
+                        transformed: _,
                     },
                 spends,
             } => {
@@ -2456,6 +2485,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         ability_history,
         loyalty_activated_this_turn,
         noted_mana_types,
+        further_loyalty_activations_this_turn,
     } = left;
     let Permanent {
         chosen: r_chosen,
@@ -2483,6 +2513,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         ability_history: r_ability_history,
         loyalty_activated_this_turn: r_loyalty_activated,
         noted_mana_types: r_noted,
+        further_loyalty_activations_this_turn: r_further_loyalty,
     } = right;
 
     // Keyword counters carry timestamps that order layer 6 effects (CR 613.7c).
@@ -2509,6 +2540,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && ability_history == r_ability_history
         && loyalty_activated_this_turn == r_loyalty_activated
         && noted_mana_types == r_noted
+        && further_loyalty_activations_this_turn == r_further_loyalty
 }
 
 /// This turn's once-each-turn activations of `object`, without the source.
@@ -2580,6 +2612,7 @@ fn same_characteristics_ignoring_own_grantor(
         abilities_lost: l_abilities_lost,
         exempt_sbas: l_exempt_sbas,
         power: l_power,
+        base_power: l_base_power,
         toughness: l_toughness,
         source_history_reads: l_history_reads,
         details: l_details,
@@ -2596,6 +2629,7 @@ fn same_characteristics_ignoring_own_grantor(
         abilities_lost: r_abilities_lost,
         exempt_sbas: r_exempt_sbas,
         power: r_power,
+        base_power: r_base_power,
         toughness: r_toughness,
         source_history_reads: r_history_reads,
         details: r_details,
@@ -2611,6 +2645,7 @@ fn same_characteristics_ignoring_own_grantor(
         || l_abilities_lost != r_abilities_lost
         || l_exempt_sbas != r_exempt_sbas
         || l_power != r_power
+        || l_base_power != r_base_power
         || l_toughness != r_toughness
         || l_history_reads != r_history_reads
     {
@@ -3641,6 +3676,7 @@ impl Game {
             ability_history,
             loyalty_activated_this_turn,
             noted_mana_types,
+            further_loyalty_activations_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
         let has_settled_entry = settled_entry != (false, &[], 0, None, None, None);
@@ -3672,6 +3708,9 @@ impl Game {
         }
         if has_settled_entry {
             std::hash::Hash::hash(&settled_entry, &mut hasher);
+        }
+        if *further_loyalty_activations_this_turn > 0 {
+            hasher.word(u64::from(*further_loyalty_activations_this_turn));
         }
         Some((PermanentFingerprint(hasher.0), perm.object))
     }

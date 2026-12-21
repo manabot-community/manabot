@@ -1,5 +1,125 @@
 [
   {
+    "key": "unf.comet_stellar_pup",
+    "scryfall_id": "a76fa8d4-923d-4afc-ba47-ba10fc0fe46e",
+    "name": "Comet, Stellar Pup",
+    "mana_cost": "{2}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Comet"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 0}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "RollDie", "sides": 6},
+          {
+            "effect": "If",
+            "condition": {
+              "AllOf": [
+                {"if": "Compare", "left": "DieResult", "op": "Ge", "right": 1},
+                {"if": "Compare", "left": "DieResult", "op": "Le", "right": 2}
+              ]
+            },
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "loyalty", "amount": 2},
+              {"effect": "CreateToken", "token": "token.squirrel_1_1_g", "count": 2},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "CreatedThisWay",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "Compare", "left": "DieResult", "op": "Eq", "right": 3},
+            "then": [
+              {"effect": "RemoveCounters", "from": "This", "count": 1, "chosen": "loyalty"},
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Graveyard"},
+                "predicate": {"max_mana_value": 2},
+                "min": 1,
+                "max": 1,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+              }
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "AllOf": [
+                {"if": "Compare", "left": "DieResult", "op": "Ge", "right": 4},
+                {"if": "Compare", "left": "DieResult", "op": "Le", "right": 5}
+              ]
+            },
+            "then": [
+              {
+                "effect": "ChooseOne",
+                "options": [
+                  [
+                    {
+                      "effect": "DealDamage",
+                      "amount": {
+                        "value": "Property",
+                        "of": "This",
+                        "property": {"Counters": "loyalty"}
+                      },
+                      "what": {
+                        "select": "Chosen",
+                        "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                      }
+                    }
+                  ],
+                  [
+                    {
+                      "effect": "DealDamage",
+                      "amount": {
+                        "value": "Property",
+                        "of": "This",
+                        "property": {"Counters": "loyalty"}
+                      },
+                      "what": {"Players": "You"}
+                    }
+                  ],
+                  [
+                    {
+                      "effect": "DealDamage",
+                      "amount": {
+                        "value": "Property",
+                        "of": "This",
+                        "property": {"Counters": "loyalty"}
+                      },
+                      "what": {"Players": "EachOpponent"}
+                    }
+                  ]
+                ]
+              },
+              {"effect": "RemoveCounters", "from": "This", "count": 2, "chosen": "loyalty"}
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {"if": "Compare", "left": "DieResult", "op": "Eq", "right": 6},
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "loyalty", "amount": 1},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"ExtraLoyaltyActivations": 2},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "0: Roll a six-sided die.\n1 or 2 — [+2], then create two 1/1 green Squirrel creature tokens. They gain haste until end of turn.\n3 — [−1], then return a card with mana value 2 or less from your graveyard to your hand.\n4 or 5 — Comet deals damage equal to the number of loyalty counters on him to a creature or player, then [−2].\n6 — [+1], and you may activate Comet's loyalty ability two more times this turn."
+  },
+  {
     "key": "unf.saw_in_half",
     "scryfall_id": "05e6a7bc-a35a-4e68-99a0-be264553b5de",
     "name": "Saw in Half",

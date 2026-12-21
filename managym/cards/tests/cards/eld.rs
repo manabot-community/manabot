@@ -3951,3 +3951,325 @@ fn gingerbrute_stays_blocked_when_evasion_is_activated_after_the_block() {
     assert!(combat.blocked.contains(&brute), "still blocked");
     assert_eq!(combat.attacker_to_blockers[&brute], vec![ogre]);
 }
+
+/// Stonecoil Serpent enters with X +1/+1 counters (CR 107.3, CR 614.1c) and
+/// has protection from multicolored (CR 702.16a, CR 105.2b): a multicolored
+/// spell cannot target it but a monocolored one can.
+#[test]
+fn stonecoil_serpent_enters_with_x_counters_and_is_protected_from_multicolored_sources() {
+    use crate::support::inspect::observed;
+    for x in [0, 3] {
+        let mut s =
+            five_color_unfunded_setup(&["Stonecoil Serpent", "Terminate", "Lightning Bolt"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Stonecoil Serpent");
+        s.set_player_mana_pool(0, "3");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, x);
+        settle(&mut s);
+        if x == 0 {
+            assert_eq!(
+                zone_of(&s, crate::support::inspect::now(&s, card)),
+                Some(ZoneType::Graveyard)
+            );
+            continue;
+        }
+        let serpent = permanent_named(&s, "Stonecoil Serpent");
+        assert_eq!(counters_of(&s, serpent, CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(observed(&s, serpent).protection_from, ["multicolored"]);
+        s.set_player_mana_pool(0, "BR");
+        let helix = force_new_card_in_hand(&mut s, 0, "Terminate");
+        // The Serpent is the only creature, so a multicolored spell has no legal target.
+        assert!(!castable(&mut s, helix));
+    }
+    let mut s = five_color_setup(&["Stonecoil Serpent", "Lightning Bolt"]);
+    let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(crate::support::inspect::offered_targets(&s).contains(&Target::Permanent(serpent)));
+}
+
+/// CR 702.16b/e: protection from multicolored means multicolored creatures
+/// can't block it, and damage multicolored sources deal to it is prevented.
+#[test]
+fn stonecoil_serpent_cant_be_blocked_by_and_takes_no_damage_from_multicolored_creatures() {
+    use crate::support::game::{clear_summoning_sickness, set_counters};
+    use crate::support::play::attack_with;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Stonecoil Serpent", "Kitchen Finks", "Bear Cub"]);
+    let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
+    set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
+    clear_summoning_sickness(&mut s, serpent);
+    let finks = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, serpent);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    let blockers: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::DeclareBlocker {
+                blocker,
+                attacker: Some(target),
+                ..
+            } if *target == serpent => Some(*blocker),
+            _ => None,
+        })
+        .collect();
+    assert!(blockers.contains(&cub), "a monocolored creature may block");
+    assert!(!blockers.contains(&finks), "multicolored can't block it");
+}
+
+/// CR 702.16c/d: protection from multicolored means a multicolored Aura
+/// can't stay attached (it goes to the graveyard) and a multicolored
+/// Equipment becomes unattached (it stays on the battlefield); a
+/// monocolored Aura is unaffected.
+#[test]
+fn stonecoil_serpent_loses_multicolored_auras_and_equipment_but_keeps_monocolored_ones() {
+    use crate::support::inspect::card_of;
+    use managym::state::game_object::AttachmentTarget;
+
+    let mut s = five_color_setup(&[
+        "Stonecoil Serpent",
+        "Unflinching Courage",
+        "Cranial Ram",
+        "Pacifism",
+    ]);
+    let serpent = s.force_permanent_on_battlefield(0, "Stonecoil Serpent");
+    crate::support::game::set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
+    let serpent_card = card_of(&s, serpent);
+    let [multi_aura, equipment, mono_aura] = ["Unflinching Courage", "Cranial Ram", "Pacifism"]
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(0, name);
+            s.game_mut().state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(serpent_card));
+            id
+        });
+    let multi_aura_card = card_of(&s, multi_aura);
+    let mono_aura_card = card_of(&s, mono_aura);
+    s.pass_priority();
+    assert_eq!(zone_of(&s, multi_aura_card), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, equipment).attached_to, None);
+    assert_eq!(
+        zone_of(&s, card_of(&s, equipment)),
+        Some(ZoneType::Battlefield)
+    );
+    assert_eq!(zone_of(&s, mono_aura_card), Some(ZoneType::Battlefield));
+}
+
+#[test]
+fn stonecoil_serpent_blocking_a_multicolored_attacker_takes_no_damage() {
+    use crate::support::game::{clear_summoning_sickness, set_counters};
+    use crate::support::play::attack_with;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Stonecoil Serpent", "Kitchen Finks"]);
+    let finks = s.force_permanent_on_battlefield(0, "Kitchen Finks");
+    clear_summoning_sickness(&mut s, finks);
+    let serpent = s.force_permanent_on_battlefield(1, "Stonecoil Serpent");
+    set_counters(&mut s, serpent, CounterKind::PlusOnePlusOne, 3);
+    s.advance_to_step(StepKind::DeclareAttackers);
+    attack_with(&mut s, finks);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    choose(&mut s, |a| {
+        matches!(a, Action::DeclareBlocker {
+            blocker, attacker: Some(target), ..
+        } if *blocker == serpent && *target == finks)
+    });
+    s.advance_to_step(StepKind::EndOfCombat);
+    assert_eq!(
+        s.game().state.permanents[serpent].as_ref().unwrap().damage,
+        0
+    );
+}
+
+#[test]
+fn the_royal_scions_loyalty_abilities() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        inspect::keywords,
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword, game_object::PlayerId, permanent::CounterKind, target::Target,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["The Royal Scions", "Gray Ogre"]);
+    let scions = enter_battlefield(&mut s, "The Royal Scions");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+
+    // +1: draw then discard (hand size unchanged).
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    activate(&mut s, scions, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.zones.size(ZoneType::Hand, PlayerId(0)), hand);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // +1: +2/+0, first strike and trample until end of turn.
+    activate(&mut s, scions, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+    assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // -8: draw four, then damage equal to the cards in hand to any target.
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    let life = s.life(1);
+    activate(&mut s, scions, 2);
+    crate::support::play::settle_targeting_opponent(&mut s);
+    let in_hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) as i32;
+    assert_eq!(s.life(1), life - in_hand);
+}
+
+/// The Royal Scions -8 (rulings b7fec7ba39f9, 9db8f9f9e067): the ability has no
+/// target when it goes on the stack; the reflexive trigger picks its target
+/// after the four cards are drawn, and not at all if fewer than four were.
+#[test]
+fn the_royal_scions_last_ability_targets_only_after_drawing_four() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, set_counters},
+        play::activate,
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Royal Scions", "Gray Ogre"]);
+    let scions = enter_battlefield(&mut s, "The Royal Scions");
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+    let life = s.life(1);
+    activate(&mut s, scions, 2);
+    let ability = s
+        .game()
+        .state
+        .stack_objects
+        .last()
+        .expect("ability on stack");
+    assert!(
+        ability.targets().is_empty(),
+        "no target when put on the stack"
+    );
+    s.pass_priority();
+    s.pass_priority();
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert_eq!(
+        s.game().state.zones.size(ZoneType::Hand, PlayerId(0)),
+        hand + 4,
+        "the target is picked after the draw"
+    );
+    crate::support::play::settle_targeting_opponent(&mut s);
+    assert_eq!(s.life(1), life - (hand as i32 + 4));
+}
+
+/// The Royal Scions -8 (ruling 83941166f856): drawing five with Quantum Riddler
+/// still counts as having drawn four or more, and the reflexive trigger
+/// happens once.
+#[test]
+fn the_royal_scions_reflexive_trigger_happens_once_when_riddler_draws_five() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, settle_targeting_opponent},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["The Royal Scions", "Quantum Riddler"]);
+    s.force_permanent_on_battlefield(0, "Quantum Riddler");
+    let scions = s.force_permanent_on_battlefield(0, "The Royal Scions");
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let life = s.life(1);
+    activate(&mut s, scions, 2);
+    settle_targeting_opponent(&mut s);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(0)) as i32;
+    assert_eq!(hand, 5, "Riddler turns four draws into five");
+    assert_eq!(s.life(1), life - hand, "damage dealt exactly once");
+}
+
+#[test]
+fn the_royal_scions_deals_no_damage_when_fewer_than_four_cards_are_drawn() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType},
+    };
+
+    // Narset, Parter of Veils: its opponent can't draw more than one card each turn.
+    let mut s = five_color_setup(&["The Royal Scions", "Narset, Parter of Veils"]);
+    let narset = s.force_permanent_on_battlefield(0, "Narset, Parter of Veils");
+    set_counters(&mut s, narset, CounterKind::Loyalty, 5);
+    s.advance_to_active_step(1, StepKind::Main);
+    let scions = s.force_permanent_on_battlefield(1, "The Royal Scions");
+    set_counters(&mut s, scions, CounterKind::Loyalty, 8);
+    let hand = s.game().state.zones.size(ZoneType::Hand, PlayerId(1));
+    let life = s.life(0);
+    activate(&mut s, scions, 2);
+    settle(&mut s);
+    let drawn = s.game().state.zones.size(ZoneType::Hand, PlayerId(1)) - hand;
+    assert!(drawn < 4, "Narset caps the draws, drew {drawn}");
+    assert_eq!(s.life(0), life, "no reflexive trigger, so no damage");
+}
+
+/// CR 715.4: Battle Display destroys the artifact and exiles its card
+/// on resolution; the creature is then castable from exile.
+#[test]
+fn embereth_shieldbreaker_battle_display_destroys_an_artifact_then_the_creature_casts_from_exile() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{cast_profile, cast_profiles, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Embereth Shieldbreaker", "Sol Ring"]);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = crate::support::inspect::card_of(&s, ring);
+    let card = force_new_card_in_hand(&mut s, 0, "Embereth Shieldbreaker");
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert_eq!(
+        cast_profiles(&mut s, card),
+        vec![SpellProfile::Front, SpellProfile::Adventure]
+    );
+    cast_profile(&mut s, card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Front]);
+}

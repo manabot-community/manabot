@@ -2144,3 +2144,111 @@ mod emrakul_the_aeons_torn {
         assert_eq!(s.game().state.turn.extra_turns.len(), 1);
     }
 }
+
+/// Vengevine returns from the graveyard on the second creature spell cast
+/// this turn, not the first or the third.
+#[test]
+fn vengevine_returns_on_the_second_creature_spell() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{cast, pay_rest, resolve_top, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = crate::support::game::five_color_setup(&["Vengevine", "Gray Ogre", "Hill Giant"]);
+    let vine = plant_in_graveyard(&mut s, 0, "Vengevine");
+    cast(&mut s, "Gray Ogre");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, vine),
+        Some(ZoneType::Graveyard),
+        "first creature spell"
+    );
+    cast(&mut s, "Hill Giant");
+    pay_rest(&mut s);
+    crate::support::play::resolve_everything(&mut s);
+    assert_eq!(
+        zone_of(&s, vine),
+        Some(ZoneType::Battlefield),
+        "second creature spell"
+    );
+}
+
+mod vengevine {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard, Scenario},
+        inspect::zone_of,
+        play::{cast, pay_rest, resolve_everything},
+    };
+    use managym::state::{game_object::ObjectId, zone::ZoneType};
+
+    fn cast_and_resolve(s: &mut Scenario, name: &str) {
+        s.set_player_mana_pool(0, "RRRRRRR");
+        cast(s, name);
+        pay_rest(s);
+        resolve_everything(s);
+    }
+
+    fn vine_in_graveyard(s: &mut Scenario) -> ObjectId {
+        plant_in_graveyard(s, 0, "Vengevine")
+    }
+
+    /// 2020-08-07: only the second creature spell triggers it; a third does
+    /// not bring it back again.
+    #[test]
+    fn the_third_creature_spell_does_not_trigger() {
+        let mut s = five_color_setup(&["Vengevine", "Gray Ogre", "Hill Giant"]);
+        let vine = vine_in_graveyard(&mut s);
+        cast_and_resolve(&mut s, "Gray Ogre");
+        cast_and_resolve(&mut s, "Hill Giant");
+        assert_eq!(zone_of(&s, vine), Some(ZoneType::Battlefield));
+        let back = move_card(&mut s, vine, ZoneType::Graveyard);
+        cast_and_resolve(&mut s, "Gray Ogre");
+        assert_eq!(zone_of(&s, back), Some(ZoneType::Graveyard));
+    }
+
+    /// 2020-08-07: noncreature spells are not counted.
+    #[test]
+    fn noncreature_spells_do_not_count() {
+        let mut s = five_color_setup(&["Vengevine", "Gray Ogre", "Sol Ring"]);
+        let vine = vine_in_graveyard(&mut s);
+        cast_and_resolve(&mut s, "Sol Ring");
+        cast_and_resolve(&mut s, "Sol Ring");
+        cast_and_resolve(&mut s, "Gray Ogre");
+        assert_eq!(zone_of(&s, vine), Some(ZoneType::Graveyard));
+    }
+
+    /// 2020-08-07: spells cast before it reached the graveyard still count
+    /// toward the turn's total.
+    #[test]
+    fn counts_creature_spells_from_before_it_was_in_the_graveyard() {
+        let mut s = five_color_setup(&["Vengevine", "Gray Ogre", "Hill Giant"]);
+        cast_and_resolve(&mut s, "Gray Ogre");
+        let vine = vine_in_graveyard(&mut s);
+        cast_and_resolve(&mut s, "Hill Giant");
+        assert_eq!(zone_of(&s, vine), Some(ZoneType::Battlefield));
+    }
+
+    /// 2020-08-07: it must already be in the graveyard when the second
+    /// spell is cast, and still there when the trigger resolves.
+    #[test]
+    fn must_be_in_the_graveyard_when_cast_and_when_the_trigger_resolves() {
+        let mut s = five_color_setup(&["Vengevine", "Gray Ogre", "Hill Giant"]);
+        cast_and_resolve(&mut s, "Gray Ogre");
+        cast_and_resolve(&mut s, "Hill Giant");
+        let late = vine_in_graveyard(&mut s);
+        assert_eq!(zone_of(&s, late), Some(ZoneType::Graveyard));
+
+        let mut s = five_color_setup(&["Vengevine", "Gray Ogre", "Hill Giant"]);
+        let vine = vine_in_graveyard(&mut s);
+        cast_and_resolve(&mut s, "Gray Ogre");
+        s.set_player_mana_pool(0, "RRRRRRR");
+        cast(&mut s, "Hill Giant");
+        pay_rest(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let exiled = move_card(&mut s, vine, ZoneType::Exile);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    }
+}

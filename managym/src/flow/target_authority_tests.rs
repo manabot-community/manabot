@@ -5162,3 +5162,131 @@ fn ring_bearer_follows_the_exact_appearance_until_control_changes() {
     assert!(matches(&game, object));
     assert!(!matches(&game, buried));
 }
+
+/// CR 608.2b rechecks "power less than or equal to this creature's power" at
+/// resolution against live power, and CR 608.2h reads the source's last known
+/// power once it has left the battlefield.
+#[test]
+fn power_at_most_source_tracks_live_candidate_power_and_source_lki() {
+    use crate::state::predicate::SourceRelation;
+    let (mut game, _, _, Target::Permanent(source), _) = fixture() else {
+        unreachable!()
+    };
+    let mut ogre = || {
+        game.scenario_force_battlefield(PlayerId(0), "Gray Ogre", true)
+            .unwrap()
+    };
+    let (small, big) = (ogre(), ogre());
+    for (id, power) in [(small, -1), (big, 1)] {
+        let affected = game.affected_permanent(id).unwrap();
+        game.apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            Modification::ModifyPt {
+                power,
+                toughness: 0,
+            },
+            EffectDuration::EndOfTurn,
+        );
+    }
+    let predicate = |relation| CardPredicate {
+        source_relation: Some(relation),
+        ..Default::default()
+    };
+    let source_object = game.permanent_object(source).unwrap();
+    let matches = |game: &Game, relation, id| {
+        let candidate = game.permanent_object(id).unwrap();
+        game.object_matches_predicate(
+            candidate,
+            &predicate(relation),
+            Asker::Source(source_object),
+        )
+    };
+    // Source power 2: 1 and 2 qualify for at-most; only 1 for less-than.
+    for (relation, expected) in [
+        (SourceRelation::PowerAtMostSource, [true, true, false]),
+        (SourceRelation::PowerLessThanSource, [true, false, false]),
+    ] {
+        assert_eq!(
+            [small, source, big].map(|id| matches(&game, relation, id)),
+            expected
+        );
+    }
+    // The source leaves; its last known power 2 still bounds the candidates.
+    game.move_object(source_object, ZoneType::Graveyard);
+    let relation = SourceRelation::PowerAtMostSource;
+    assert_eq!(
+        [small, big].map(|id| matches(&game, relation, id)),
+        [true, false]
+    );
+}
+
+#[test]
+fn casualty_x_menu_matches_scan_at_power_and_announcement_limits() {
+    use crate::flow::{game::CastChoices, play::XAnnouncements};
+    use crate::state::{
+        card::{AdditionalCost, SacrificeCost},
+        permanent::CounterKind,
+    };
+
+    let (mut game, bolt, ..) = fixture();
+    let spell = game.move_object(bolt, ZoneType::Hand);
+    let player = game.state[spell].owner;
+    game.scenario_force_battlefield(player, "Mountain", true)
+        .unwrap();
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let sacrifice = SacrificeCost {
+        count: 1,
+        predicate: CardPredicate::creature(),
+        another: false,
+        attached_to_source: false,
+    };
+    let casualty = AdditionalCost::Casualty {
+        cost: PaymentCost::SacrificePowerX(sacrifice.clone()),
+        exceptions: vec![],
+    };
+    let mut cast = CastChoices::default();
+    cast.announced_costs.record_additional(0, &casualty, 1);
+    game.state[spell].additional_costs = vec![casualty];
+    let check = |game: &Game, expected: Vec<u8>| {
+        let values = |request| {
+            game.legal_x_values(player, spell, &cast, request)
+                .collect::<Vec<_>>()
+        };
+        let menu = values(XAnnouncements::Menu);
+        assert_eq!(menu, values(XAnnouncements::Scan(0..=u8::MAX)));
+        assert_eq!(menu, expected);
+    };
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::MinusOneMinusOne, 3);
+    check(&game, vec![]);
+    game.state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::MinusOneMinusOne, -3);
+    let mut power = 2;
+    for (min, next) in [(3, 2), (0, 2), (0, 4), (1, 24), (0, 255)] {
+        game.state[spell].x_min = min;
+        game.state.permanents[ogre]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::PlusOnePlusOne, next - power);
+        power = next;
+        check(&game, (min..=power as u8).collect());
+    }
+
+    // The only creature big enough for high X must pay the other sacrifice.
+    game.scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let mut large = sacrifice;
+    large.predicate.min_power = Some(5);
+    game.state[spell]
+        .additional_costs
+        .push(AdditionalCost::Pay(PaymentCost::Sacrifice(large)));
+    check(&game, vec![0, 1, 2]);
+}

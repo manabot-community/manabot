@@ -605,11 +605,19 @@ impl CostComponent {
                 cost.count = usize::from(x);
                 vec![Self::Sacrifice(cost, Toward::Printed)]
             }
+            // CR 702.153a: the cast's announced X is the least power of the
+            // creature sacrificed.
+            PaymentCost::SacrificePowerX(cost) if let Some(x) = cast_x => {
+                let mut cost = cost.clone();
+                cost.predicate.min_power = Some(i32::from(x));
+                vec![Self::Sacrifice(cost, Toward::Casualty)]
+            }
             // Fixed to a count once X is announced (`with_announced_x`).
             PaymentCost::RemoveCounters { .. }
             | PaymentCost::RemoveCountersX { .. }
             | PaymentCost::SacrificeX(_)
             | PaymentCost::SacrificeManaValueX(_)
+            | PaymentCost::SacrificePowerX(_)
             | PaymentCost::TapX(_)
             | PaymentCost::ExileFromGraveyardX { .. }
             | PaymentCost::DiscardX => Vec::new(),
@@ -1724,7 +1732,7 @@ impl Game {
             BeholdTypeOption::Type(name) => {
                 payment.owed[0] = CostComponent::Behold {
                     predicate: Box::new(CardPredicate {
-                        subtype: Some(name.to_owned()),
+                        subtype: Some(name.into()),
                         ..(**predicate).clone()
                     }),
                     remaining: *count,
@@ -1873,9 +1881,11 @@ impl Game {
             | CostComponent::ExileFromGraveyardSymbols { predicate, .. }
             | CostComponent::ExileFromGraveyardCardTypes { predicate, .. } => self
                 .graveyard_exile_matches(player, source, None, predicate)
+                .filter(unreserved_graveyard_cards(receipt))
                 .collect(),
             CostComponent::CollectEvidence { .. } => self
-                .graveyard_exile_matches(player, source, None, &CardPredicate::default())
+                .graveyard_objects(player)
+                .filter(unreserved_graveyard_cards(receipt))
                 .collect(),
             CostComponent::Behold { predicate, .. } => self
                 .behold_candidates(player, source, predicate)
@@ -2091,20 +2101,20 @@ impl Game {
                 receipt.contribute(paid, How::Exiled, Toward::Printed);
                 true
             }
+            // CR 701.59a, CR 601.2h: the chosen cards leave together when
+            // the payment finishes, so they stay in the graveyard until then.
             CostComponent::ExileFromGraveyard { remaining, .. } => {
-                let Some(exiled) = self
-                    .latest_appearance(object)
-                    .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
-                else {
-                    return false;
-                };
-                receipt.contribute(
-                    exiled.arrival.into_id(),
-                    How::Exiled,
-                    Toward::GraveyardExile,
-                );
+                receipt.contribute(object, How::Exiled, Toward::GraveyardExile);
                 *remaining -= 1;
                 *remaining == 0
+            }
+            // CR 701.59a: each card exiled adds its mana value; the payer
+            // finishes with `PayCost` once the total reaches the threshold.
+            CostComponent::CollectEvidence { value, .. } => {
+                let gained = u16::from(self.object_mana_value(object));
+                receipt.contribute(object, How::Exiled, Toward::GraveyardExile);
+                *value = value.saturating_add(gained);
+                false
             }
             CostComponent::Reveal(_) => {
                 self.reveal_hand_cards(player, &[object]);
@@ -2242,8 +2252,16 @@ impl Game {
             CostComponent::RemoveCounters { .. } => {
                 self.counter_costs_payable(std::slice::from_ref(component), frame, receipt, None)
             }
-            CostComponent::ExileFromGraveyard { remaining, .. } => {
-                objects().len() >= usize::from(*remaining)
+            CostComponent::ExileFromGraveyard {
+                remaining,
+                predicate,
+            } => {
+                let count = usize::from(*remaining);
+                self.graveyard_exile_matches(player, source, None, predicate)
+                    .filter(unreserved_graveyard_cards(receipt))
+                    .take(count)
+                    .count()
+                    == count
             }
             CostComponent::ExileFromGraveyardSymbols {
                 color,
@@ -2257,9 +2275,12 @@ impl Game {
                     .sum();
                 available + u32::from(*symbols) >= u32::from(*min_symbols)
             }
-            CostComponent::CollectEvidence { min_value, value } => {
-                self.has_evidence(objects(), min_value.saturating_sub(*value))
-            }
+            CostComponent::CollectEvidence { min_value, value } => self.has_evidence(
+                self.graveyard_objects(player)
+                    .filter(unreserved_graveyard_cards(receipt)),
+                *min_value,
+                *value,
+            ),
             CostComponent::ExileFromGraveyardCardTypes {
                 min_types, types, ..
             } => {
@@ -2336,24 +2357,14 @@ impl Game {
                         return false;
                     }
                 }
-                CostComponent::ExileFromGraveyard {
-                    predicate,
-                    remaining,
-                } => {
-                    let count = usize::from(*remaining);
-                    if self
-                        .graveyard_exile_matches(payment.player, source, None, predicate)
-                        .take(count)
-                        .count()
-                        < count
-                    {
-                        return false;
-                    }
-                }
-                CostComponent::CollectEvidence { min_value, value } => {
-                    if !self.has_evidence(
-                        self.graveyard_objects(payment.player),
-                        min_value.saturating_sub(*value),
+                CostComponent::ExileFromGraveyard { .. }
+                | CostComponent::CollectEvidence { .. } => {
+                    if !self.can_pay_component(
+                        payment.player,
+                        source,
+                        resolving,
+                        component,
+                        &payment.receipt,
                     ) {
                         return false;
                     }
@@ -2396,6 +2407,41 @@ impl Game {
         (source, frame)
     }
 
+    pub(super) fn can_select_payment_object(
+        &self,
+        payment: &PaymentProgress,
+        resolving: &EffectFrame,
+        object: ObjectId,
+    ) -> bool {
+        let Some(component) = payment.current() else {
+            return false;
+        };
+        let source = payment.entry.or_else(|| resolving.source_ref());
+        let predicate = match component {
+            CostComponent::CollectEvidence { .. } => None,
+            CostComponent::ExileFromGraveyard { predicate, .. } => Some(predicate),
+            _ => {
+                return self
+                    .payment_object_choices(payment, resolving)
+                    .contains(&object)
+            }
+        };
+        // Reserved cards stay in their owner's graveyard until the whole cost commits.
+        self.state.zones.zone_of(object) == Some(ZoneType::Graveyard)
+            && self.state.objects.card_id(object).is_some()
+            && self.state[object].owner == payment.player
+            && predicate.is_none_or(|p| self.graveyard_exile_filter(source, None, p)(&object))
+            && !reserved_graveyard_exiles(&payment.receipt).any(|paid| paid == object)
+            && self.can_pay_remaining_tail(payment, resolving)
+            && self.can_pay_component(
+                payment.player,
+                source,
+                resolving,
+                component,
+                &payment.receipt,
+            )
+    }
+
     /// The objects that can pay `payment`'s front object cost (sacrifice,
     /// exile, counter removal, behold), empty when the payment cannot finish.
     pub(crate) fn payment_object_choices(
@@ -2414,17 +2460,27 @@ impl Game {
             return self.sacrifice_power_choices(payment.player, *power, &payment.receipt);
         }
         let (source, frame) = self.resolution_payment_frame(payment, resolving);
+        let objects = || {
+            self.cost_objects(
+                payment.player,
+                source,
+                &frame,
+                component,
+                &payment.receipt,
+                &payment.owed,
+            )
+        };
+        if let CostComponent::CollectEvidence { min_value, value } = component {
+            let cards = objects();
+            if self.has_evidence(cards.iter().copied(), *min_value, *value) {
+                return cards;
+            }
+            return Vec::new();
+        }
         if !self.can_pay_component(payment.player, source, &frame, component, &payment.receipt) {
             return Vec::new();
         }
-        self.cost_objects(
-            payment.player,
-            source,
-            &frame,
-            component,
-            &payment.receipt,
-            &payment.owed,
-        )
+        objects()
     }
 
     /// Whether `payment` can finish after choosing `branch` of its front
@@ -2499,9 +2555,12 @@ impl Game {
         }
         let counters = self.removed_counter_events(payment.player, &payment.receipt);
         debug_assert!(counters.is_ok());
+        let exiles = self.reserved_exile_proposals(&payment.receipt);
+        debug_assert!(exiles.is_ok());
         let cost_events: Vec<_> = counters
             .unwrap_or_default()
             .into_iter()
+            .chain(exiles.unwrap_or_default())
             .chain(
                 payment
                     .receipt
@@ -2522,7 +2581,10 @@ impl Game {
         frame.times_paid += i32::from(payment.times_paid);
         frame.prepend_effects(payment.if_paid.into_iter());
         if cost_events.is_empty() {
-            if !matches!(frame.completion, FrameCompletion::TurnFaceUp(_)) {
+            if !matches!(
+                frame.completion,
+                FrameCompletion::TurnFaceUp(_) | FrameCompletion::UnlockDoor { .. }
+            ) {
                 self.record_public_resolution_payment(payment.player, &payment.receipt);
             }
             self.run_frame(frame);
@@ -4272,8 +4334,13 @@ impl Game {
         needed
     }
 
-    fn has_evidence(&self, cards: impl IntoIterator<Item = ObjectId>, needed: u16) -> bool {
-        self.evidence_shortfall(cards, needed) == 0
+    fn has_evidence(
+        &self,
+        cards: impl IntoIterator<Item = ObjectId>,
+        min_value: u16,
+        reserved: u16,
+    ) -> bool {
+        reserved >= min_value || self.evidence_shortfall(cards, min_value - reserved) == 0
     }
 
     /// `color` mana symbols in the mana cost of the graveyard card `object`
@@ -5275,6 +5342,16 @@ impl Game {
         receipt.contribute(object, How::Tapped, paid.toward);
         Ok(())
     }
+}
+
+/// Index the receipt once, preserving the graveyard's iteration order.
+fn unreserved_graveyard_cards(receipt: &PaymentReceipt) -> impl Fn(&ObjectId) -> bool {
+    let mut reserved = SmallVec::<[ObjectId; 64]>::new();
+    if !receipt.contributions().is_empty() {
+        reserved.extend(reserved_graveyard_exiles(receipt));
+        reserved.sort_unstable();
+    }
+    move |object| reserved.is_empty() || reserved.binary_search(object).is_err()
 }
 
 /// The cards forage exiles from a graveyard (CR 701.61a).

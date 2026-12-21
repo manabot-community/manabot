@@ -57,6 +57,22 @@ enum Entry {
 const ENTRIES: [Entry; 3] = [Entry::Spell, Entry::Activated, Entry::Triggered];
 
 #[test]
+fn conjured_cards_have_deck_origin_on_their_first_move() {
+    let configs: Vec<_> = ["a", "b"]
+        .into_iter()
+        .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 20)])))
+        .collect();
+    let mut game = Game::new_capturing(configs, 17, true);
+    game.conjure_into_library(PlayerId(0), &["Black Lotus".into(), "Time Walk".into()]);
+    let moves = &game.card_capture.as_ref().unwrap().moves;
+    assert_eq!(moves.len(), 2);
+    for (movement, name) in moves.iter().zip(["Black Lotus", "Time Walk"]) {
+        assert_eq!(movement.object.name, name);
+        assert_eq!(movement.object.origin, "deck");
+    }
+}
+
+#[test]
 fn this_selects_only_a_live_unphased_source_for_an_activation() {
     let player = PlayerId(0);
     let (mut game, _, _) = fixture(player);
@@ -5435,6 +5451,7 @@ fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
             multiplier,
             additional,
             who: crate::state::ability::Actor::AnyPlayer,
+            players: false,
         }];
     }
 }
@@ -10946,7 +10963,12 @@ fn full_board_with_four_of_each_emblem_per_seat() {
                 .count()
         );
         for id in game.iter_battlefield_permanents(seat) {
-            assert_eq!(game.object_pt(game.permanent_object(id).unwrap()), (18, 18));
+            // Ajani and Vivien each grant +2/+2, and Gideon grants +1/+1.
+            let expected = 2 + 4 * (2 + 2 + 1);
+            assert_eq!(
+                game.object_pt(game.permanent_object(id).unwrap()),
+                (expected, expected)
+            );
         }
     }
 }
@@ -12448,13 +12470,14 @@ fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
             min: 1.into(),
             max: Some(1.into()),
             max_total_power: None,
-            greatest_power: false,
-            card_types: vec![
+            greatest: None,
+            card_types: Box::new([
                 CardType::Artifact,
                 CardType::Creature,
                 CardType::Enchantment,
                 CardType::Planeswalker,
-            ],
+            ]),
+            subtypes: None,
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachOpponent,
                 what: ObjectSelector::Unselected,
@@ -12696,21 +12719,37 @@ fn inline_mana_split_commits_the_complete_replaced_output_once() {
 fn monarch_condition_reads_the_crown_relative_to_the_controller() {
     let (me, them) = (PlayerId(0), PlayerId(1));
     let (mut game, _, _) = fixture(me);
-    let holds = |game: &Game, who: Actor| {
+    let holds = |game: &Game, who: crate::state::ability::PlayerSelector| {
         game.check_condition(&crate::state::ability::Condition::Monarch { who }, me, None)
     };
-    for who in [Actor::You, Actor::Opponent, Actor::AnyPlayer] {
-        assert!(!holds(&game, who), "no monarch yet: {who:?}");
+    for who in [
+        crate::state::ability::PlayerSelector::You,
+        crate::state::ability::PlayerSelector::EachOpponent,
+        crate::state::ability::PlayerSelector::EachPlayer,
+    ] {
+        assert!(!holds(&game, who.clone()), "no monarch yet: {who:?}");
     }
     game.become_monarch(me);
-    assert!(holds(&game, Actor::You));
-    assert!(!holds(&game, Actor::Opponent));
-    assert!(holds(&game, Actor::AnyPlayer));
+    assert!(holds(&game, crate::state::ability::PlayerSelector::You));
+    assert!(!holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachOpponent
+    ));
+    assert!(holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachPlayer
+    ));
     let revision = game.state.revisions();
     game.become_monarch(them);
-    assert!(!holds(&game, Actor::You));
-    assert!(holds(&game, Actor::Opponent));
-    assert!(holds(&game, Actor::AnyPlayer));
+    assert!(!holds(&game, crate::state::ability::PlayerSelector::You));
+    assert!(holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachOpponent
+    ));
+    assert!(holds(
+        &game,
+        crate::state::ability::PlayerSelector::EachPlayer
+    ));
     assert_ne!(
         game.state.revisions(),
         revision,
@@ -12734,7 +12773,9 @@ fn monarch_condition_gates_a_static_layer_effect_as_the_crown_moves() {
     let object = game.permanent_object(source).unwrap();
     game.state[object].statics = vec![StaticAbility::continuous(
         StaticScope::This,
-        Some(Condition::Monarch { who: Actor::You }),
+        Some(Condition::Monarch {
+            who: crate::state::ability::PlayerSelector::You,
+        }),
         vec![Modification::AddTypes(vec![CardType::Artifact])],
     )];
     assert!(!game.characteristics(source).types.is_artifact());

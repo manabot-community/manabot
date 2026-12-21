@@ -241,6 +241,82 @@
     "text_box": "Flying\nWhenever a player casts their second spell each turn, this creature connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
   },
   {
+    "key": "snc.ob_nixilis_the_adversary",
+    "scryfall_id": "80226520-6b0a-48ea-a868-a29eb3fbd403",
+    "notes": [
+      "Casualty X (CR 702.153a): the optional additional cost is to sacrifice a creature with power X or greater, X announced as the spell is cast. Paying it triggers the copy as you cast, and the copy is a token spell (CR 707.10f) that is nonlegendary with starting loyalty X (CR 707.9b)."
+    ],
+    "name": "Ob Nixilis, the Adversary",
+    "mana_cost": "{1}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Nixilis"],
+    "loyalty": 3,
+    "additional_costs": [
+      {
+        "Casualty": {
+          "cost": {"cost": "SacrificePowerX", "predicate": {"card_type": "Creature"}},
+          "exceptions": ["Nonlegendary", {"SetLoyalty": "X"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "EachOpponent",
+            "effects": [
+              {
+                "effect": "OptionalPayment",
+                "cost": "Discard",
+                "if_declined": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+              }
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtypes_any": ["Demon", "Devil"]
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "GainLife", "amount": 2}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.devil_1_1_r_dies_damage", "count": 1}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "who": {"Target": {"players": "AnyPlayer"}}, "count": 7},
+          {"effect": "LoseLife", "player": "Target", "amount": 7}
+        ]
+      }
+    ],
+    "text_box": "Casualty X. The copy isn't legendary and has starting loyalty X. (As you cast this spell, you may sacrifice a creature with power X. When you do, copy this spell. The copy becomes a token.)\n+1: Each opponent loses 2 life unless they discard a card. If you control a Demon or Devil, you gain 2 life.\n−2: Create a 1/1 red Devil creature token with \"When this token dies, it deals 1 damage to any target.\"\n−7: Target player draws seven cards and loses 7 life."
+  },
+  {
     "key": "snc.raffine_scheming_seer",
     "scryfall_id": "716a44b4-f6b0-4f14-a270-6442aed3251f",
     "name": "Raffine, Scheming Seer",
@@ -297,6 +373,25 @@
     ],
     "statics": [{"Ward": {"Mana": "{1}"}}],
     "text_box": "Flying, ward {1}\nWhenever you attack, target attacking creature connives X, where X is the number of attacking creatures. (Draw X cards, then discard X cards. Put a +1/+1 counter on that creature for each nonland card discarded this way.)"
+  },
+  {
+    "key": "snc.raffines_informant",
+    "scryfall_id": "4e64ff87-2099-4360-94f6-164277b7b514",
+    "name": "Raffine's Informant",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Connive", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
   },
   {
     "key": "snc.raffines_tower",
@@ -386,6 +481,76 @@
       }
     ],
     "text_box": "Blitz—{2}{B}{B}, Pay 2 life. (If you cast this spell for its blitz cost, it gains haste and \"When this creature dies, draw a card.\" Sacrifice it at the beginning of the next end step.)\nYou may cast this card from your graveyard using its blitz ability."
+  },
+  {
+    "key": "snc.titan_of_industry",
+    "scryfall_id": "5b6f03c1-9e9d-4a0c-af3b-9753b440cd9f",
+    "name": "Titan of Industry",
+    "mana_cost": "{4}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["reach", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Artifact", "Enchantment"]
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Destroy", "what": "Target"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+                    "effects": [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "Target",
+                        "effects": [{"effect": "GainLife", "amount": 5}]
+                      }
+                    ]
+                  }
+                ],
+                [{"effect": "CreateToken", "token": "token.rhino_warrior_4_4_g", "count": 1}],
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": {
+                      "select": "Chosen",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "kind": "shield",
+                    "amount": 1
+                  }
+                ]
+              ],
+              "min": 2,
+              "up_to": 2
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Reach, trample\nWhen this creature enters, choose two —\n• Destroy target artifact or enchantment.\n• Target player gains 5 life.\n• Create a 4/4 green Rhino Warrior creature token.\n• Put a shield counter on a creature you control."
   },
   {
     "key": "snc.unlicensed_hearse",

@@ -1133,3 +1133,336 @@ mod unlicensed_hearse {
         assert_eq!(s.game().object_pt(card), (0, 0));
     }
 }
+
+mod raffines_informant {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, pin_top},
+        inspect::counters_of,
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    fn connives_over(drawn: &str) -> i32 {
+        let mut s = five_color_setup(&["Raffine's Informant", drawn]);
+        clear_hand(&mut s, 0);
+        pin_top(&mut s, &[drawn]);
+        enter_and_settle(&mut s, "Raffine's Informant");
+        settle(&mut s);
+        let informant = s.battlefield_permanents_named(0, "Raffine's Informant")[0];
+        counters_of(&s, informant, CounterKind::PlusOnePlusOne)
+    }
+
+    /// Discarding a nonland card earns the counter; a land does not.
+    #[test]
+    fn counter_only_for_a_nonland_discard() {
+        assert_eq!(connives_over("Gray Ogre"), 1);
+        assert_eq!(connives_over("Forest"), 0);
+    }
+}
+
+const OB_NIXILIS: &str = "Ob Nixilis, the Adversary";
+
+/// Cast Ob Nixilis with 1BR, declining casualty or paying it by sacrificing
+/// Craw Wurm (power 6) for `x`.
+fn cast_ob_nixilis(s: &mut Scenario, casualty_x: Option<usize>) {
+    use crate::support::play::{cast_owned, choose};
+    s.set_player_mana_pool(0, "1BR");
+    cast_owned(s, OB_NIXILIS);
+    match casualty_x {
+        None => choose(s, |a| matches!(a, Action::Decline { .. })),
+        Some(x) => {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+            choose(
+                s,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+            );
+            let wurm = s.battlefield_permanents_named(0, "Craw Wurm")[0];
+            crate::support::play::select_card(s, card_of(s, wurm));
+        }
+    }
+}
+
+fn loyalties(s: &Scenario) -> Vec<i32> {
+    use managym::state::permanent::CounterKind;
+    let mut found: Vec<_> = s
+        .battlefield_permanents_named(0, OB_NIXILIS)
+        .into_iter()
+        .map(|id| crate::support::inspect::counters_of(s, id, CounterKind::Loyalty))
+        .collect();
+    found.sort();
+    found
+}
+
+/// CR 702.153a, 707.9b: casualty X offers X up to the sacrificed creature's
+/// power; the copy is cast-copied as a token with starting loyalty X and
+/// isn't legendary, so it and the original coexist (XMage
+/// `testVariableCasualtyOnCreature`).
+#[test]
+fn ob_nixilis_casualty_x_copies_with_that_starting_loyalty_and_no_legend_rule() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, Some(6));
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "spell and casualty trigger"
+    );
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "copy above the original"
+    );
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [3, 6]);
+}
+
+#[test]
+fn ob_nixilis_declined_casualty_makes_one_legendary_walker() {
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, None);
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [3]);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+}
+
+/// CR 702.153a: casualty triggers only when its cost was paid, so declining
+/// leaves the spell alone on the stack (no phantom trigger), and paying leaves
+/// the cast unkicked: casualty is not kicker (CR 702.33).
+#[test]
+fn ob_nixilis_casualty_triggers_only_when_paid_and_never_kicks() {
+    for paid in [false, true] {
+        let mut s = five_color_setup(&["Ob Nixilis, the Adversary", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        cast_ob_nixilis(&mut s, paid.then_some(6));
+        let stack = &s.game().state.stack_objects;
+        assert_eq!(stack.len(), if paid { 2 } else { 1 });
+        assert!(stack.iter().all(|object| !object.kicked()));
+    }
+}
+
+/// CR 702.153a, 707.10: the copy is not cast, so it never triggers casualty
+/// again; one payment makes exactly one copy.
+#[test]
+fn ob_nixilis_casualty_copy_does_not_copy_itself() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, Some(4));
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "original and copy");
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "no copy of the copy");
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [3, 4]);
+}
+
+/// CR 702.153a: a creature with power below zero is below every X, so it
+/// cannot be sacrificed and casualty is not offered.
+#[test]
+fn ob_nixilis_casualty_is_not_offered_for_a_negative_power_creature() {
+    use crate::support::play::cast_owned;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[OB_NIXILIS, "Wall of Stone"]);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+    crate::support::game::set_counters(&mut s, wall, CounterKind::MinusOneMinusOne, 1);
+    s.set_player_mana_pool(0, "1BR");
+    cast_owned(&mut s, OB_NIXILIS);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Wall of Stone").len(), 1);
+}
+
+/// X may be less than the sacrificed creature's power (CR 702.153a), down to
+/// zero: a zero-loyalty copy dies to state-based actions.
+#[test]
+fn ob_nixilis_casualty_x_can_underpay_down_to_a_zero_loyalty_copy() {
+    use crate::support::play::settle;
+    for (x, expected) in [(0, vec![3]), (2, vec![2, 3])] {
+        let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        cast_ob_nixilis(&mut s, Some(x));
+        settle(&mut s);
+        assert_eq!(loyalties(&s), expected);
+    }
+}
+
+/// CR 702.153a: casualty may be paid only once per cast, even with several
+/// creatures to sacrifice (XMage `testCanOnlyPayCasualtyOnce`).
+#[test]
+fn ob_nixilis_casualty_is_paid_at_most_once_with_two_creatures() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_ob_nixilis(&mut s, Some(2));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "spell and one trigger"
+    );
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [2, 3]);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Craw Wurm").len()
+            + s.battlefield_permanents_named(0, "Gray Ogre").len(),
+        1
+    );
+}
+
+/// CR 707.9b, 707.2: the "except it's not legendary" exception becomes part of
+/// the casualty copy's copiable values, so a Clever Impersonator copying that
+/// copy is nonlegendary too and the legend rule leaves all three in play.
+#[test]
+fn clever_impersonator_copying_the_casualty_copy_stays_nonlegendary() {
+    use crate::support::play::{cast_owned, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm", "Clever Impersonator"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, Some(5));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, OB_NIXILIS)
+        .into_iter()
+        .find(|id| {
+            crate::support::inspect::counters_of(
+                &s,
+                *id,
+                managym::state::permanent::CounterKind::Loyalty,
+            ) == 5
+        })
+        .expect("casualty copy");
+    assert!(!s.game().characteristics(copy).is_legendary);
+    s.set_player_mana_pool(0, "2UU");
+    cast_owned(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(copy)));
+    settle(&mut s);
+    let walkers = s.battlefield_permanents_named(0, OB_NIXILIS);
+    assert_eq!(loyalties(&s), [3, 5, 5]);
+    let legendary = walkers
+        .iter()
+        .filter(|id| s.game().characteristics(**id).is_legendary)
+        .count();
+    assert_eq!(legendary, 1);
+}
+
+/// +1: the opponent loses 2 life unless they discard; a Devil or Demon you
+/// control gains you 2. -2 makes the Devil; -7 draws seven and loses seven.
+#[test]
+fn ob_nixilis_loyalty_abilities_compose_with_the_devil_it_makes() {
+    use crate::support::{
+        game::planeswalker_with_loyalty,
+        play::{activate, choose, resolve_top, settle},
+    };
+    for discard in [false, true] {
+        let mut s = five_color_setup(&[OB_NIXILIS, "Gray Ogre"]);
+        let walker = planeswalker_with_loyalty(&mut s, OB_NIXILIS, 3);
+        crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        activate(&mut s, walker, 0);
+        resolve_top(&mut s);
+        choose(&mut s, |a| {
+            if discard {
+                matches!(a, Action::SelectCard { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (20, if discard { 20 } else { 18 }));
+    }
+    let mut s = five_color_setup(&[OB_NIXILIS]);
+    let walker = planeswalker_with_loyalty(&mut s, OB_NIXILIS, 7);
+    activate(&mut s, walker, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Devil Token").len(), 1);
+    // With the Devil out, +1 also gains 2 life.
+    s.game_mut().state.permanents[walker]
+        .as_mut()
+        .unwrap()
+        .loyalty_activated_this_turn = false;
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (22, 18));
+}
+
+mod titan_of_industry {
+    use crate::support::{
+        game::{five_color_setup, move_card, Scenario},
+        inspect::{card_of, counters_of, library_card, zone_of},
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    fn enter(s: &mut Scenario, modes: [usize; 2]) {
+        let titan = library_card(s, 0, "Titan of Industry");
+        move_card(s, titan, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::Modal);
+        for mode in modes {
+            choose_mode(s, mode);
+        }
+    }
+
+    /// Modes 3 and 4 target nothing: a 4/4 Rhino Warrior, and a shield
+    /// counter on a creature you control.
+    #[test]
+    fn untargeted_modes_make_a_rhino_and_shield_a_creature() {
+        let mut s = five_color_setup(&["Titan of Industry"]);
+        enter(&mut s, [2, 3]);
+        settle(&mut s);
+        let rhinos = s.battlefield_permanents_named(0, "Rhino Warrior Token");
+        assert_eq!(rhinos.len(), 1);
+        assert_eq!(s.game().characteristics(rhinos[0]).pt(), (4, 4));
+        let titan = s.battlefield_permanents_named(0, "Titan of Industry")[0];
+        let shields = counters_of(&s, titan, CounterKind::Shield)
+            + counters_of(&s, rhinos[0], CounterKind::Shield);
+        assert_eq!(shields, 1);
+    }
+
+    /// Modes 1 and 2: destroy an artifact or enchantment, and a chosen
+    /// player gains 5 life. The ruling that a missing sole target makes the
+    /// whole trigger fizzle is covered by the mode 2 pairing below.
+    #[test]
+    fn destroys_a_permanent_and_gains_five_life() {
+        let mut s = five_color_setup(&["Titan of Industry", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        enter(&mut s, [0, 1]);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(0), 25);
+    }
+
+    /// Pairing a targeted mode with an untargeted one: if the only target
+    /// is illegal on resolution, the whole trigger does nothing.
+    #[test]
+    fn a_missing_sole_target_fizzles_the_whole_trigger() {
+        let mut s = five_color_setup(&["Titan of Industry", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        enter(&mut s, [0, 2]);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        move_card(&mut s, ring_card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Rhino Warrior Token")
+            .is_empty());
+    }
+}
