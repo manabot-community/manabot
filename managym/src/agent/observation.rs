@@ -1301,7 +1301,9 @@ impl ContinuousEffectData {
 
 impl<'de> serde::Deserialize<'de> for PermanentData {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        super::observation_json::WirePermanentData::deserialize(deserializer).map(Into::into)
+        super::observation_json::WirePermanentData::deserialize(deserializer)?
+            .try_into()
+            .map_err(serde::de::Error::custom)
     }
 }
 
@@ -2545,11 +2547,7 @@ impl Observation {
                     .map(|d| d.name().to_string())
                     .collect()
             },
-            noted_mana_types: permanent
-                .noted_mana_types
-                .names()
-                .map(str::to_string)
-                .collect(),
+            noted_mana_types: permanent.noted_mana_types,
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,

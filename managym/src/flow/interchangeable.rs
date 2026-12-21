@@ -3692,8 +3692,11 @@ impl Game {
             | u64::from(has_settled_entry) << 8
             | u64::from(*phased_out) << 9;
         hasher.word(flags);
-        hasher.word(u64::from(designations.bits()) << 24 | u64::from(*class_level) << 16);
-        std::hash::Hash::hash(noted_mana_types, &mut hasher);
+        hasher.word(
+            u64::from(designations.bits()) << 24
+                | u64::from(*class_level) << 16
+                | u64::from(noted_mana_types.bits()),
+        );
         hasher.word(u64::from(obj.definition_id.0));
         hasher.word((obj.owner.0 as u64) << 32 | controller.0 as u64);
         std::hash::Hash::hash(&obj.kind(), &mut hasher);

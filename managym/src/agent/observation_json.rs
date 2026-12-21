@@ -1400,10 +1400,12 @@ impl From<WireCardData> for CardData {
     }
 }
 
-impl From<WirePermanentData> for PermanentData {
-    fn from(w: WirePermanentData) -> Self {
+impl TryFrom<WirePermanentData> for PermanentData {
+    type Error = String;
+
+    fn try_from(w: WirePermanentData) -> Result<Self, Self::Error> {
         let card = w.card;
-        Self {
+        Ok(Self {
             chosen: w.chosen,
             front_mana_value: w.front_mana_value,
             back_face_up: w.back_face_up,
@@ -1431,7 +1433,7 @@ impl From<WirePermanentData> for PermanentData {
             power_up_activations: w.power_up_activations,
             phased_out: w.phased_out,
             designations: w.designations,
-            noted_mana_types: w.noted_mana_types,
+            noted_mana_types: crate::state::mana::ManaTypeSet::from_names(&w.noted_mana_types)?,
             class_level: w.class_level,
             chosen_modes: w.chosen_modes,
             once_each_turn_used: w.once_each_turn_used,
@@ -1491,7 +1493,7 @@ impl From<WirePermanentData> for PermanentData {
                 },
                 |c| c.characteristics,
             ),
-        }
+        })
     }
 }
 
@@ -1555,7 +1557,7 @@ impl Serialize for PermanentData {
             power_up_activations: self.power_up_activations,
             phased_out: self.phased_out,
             designations: self.designations.clone(),
-            noted_mana_types: self.noted_mana_types.clone(),
+            noted_mana_types: self.noted_mana_types.names().map(str::to_owned).collect(),
             class_level: self.class_level,
             chosen_modes: self.chosen_modes.clone(),
             once_each_turn_used: self.once_each_turn_used,

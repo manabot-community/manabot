@@ -890,13 +890,16 @@ fn jeweled_amulet_round_trips_public_mana_notes_in_type_order() {
         .as_mut()
         .unwrap()
         .noted_mana_types = notes;
-    let restored: Observation = serde_json::from_str(&observe(&s)).unwrap();
+    let json = observe(&s);
+    assert!(json.contains(r#""noted_mana_types":["white","colorless"]"#));
+    let restored: Observation = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored.to_json(), json);
     let row = restored
         .opponent_permanents
         .iter()
         .find(|p| p.id == permanent(&s, amulet).id.0 as i32)
         .unwrap();
-    assert_eq!(row.noted_mana_types, ["white", "colorless"]);
+    assert_eq!(row.noted_mana_types, notes);
 }
 
 /// The noted type survives snapshot restore and an in-memory fork.

@@ -195,6 +195,22 @@ impl ManaTypeSet {
         self.is_empty()
     }
 
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    pub fn from_names(names: &[String]) -> Result<Self, String> {
+        let mut types = Self::EMPTY;
+        for name in names {
+            let index = Self::ANY
+                .names()
+                .position(|candidate| candidate == name)
+                .ok_or_else(|| format!("unknown mana type {name:?}"))?;
+            types.insert(Self::bit(index));
+        }
+        Ok(types)
+    }
+
     /// Lowercase type names in W/U/B/R/G/C order (CR 106.1b).
     pub fn names(self) -> impl Iterator<Item = &'static str> {
         const NAMES: [&str; 6] = ["white", "blue", "black", "red", "green", "colorless"];

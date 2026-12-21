@@ -2227,12 +2227,18 @@ impl PyPermanent {
 
     #[getter]
     fn noted_mana_types(&self) -> Vec<String> {
-        self.data.noted_mana_types.clone()
+        self.data
+            .noted_mana_types
+            .names()
+            .map(str::to_owned)
+            .collect()
     }
 
     #[setter]
-    fn set_noted_mana_types(&mut self, value: Vec<String>) {
-        self.data.noted_mana_types = value;
+    fn set_noted_mana_types(&mut self, value: Vec<String>) -> PyResult<()> {
+        self.data.noted_mana_types =
+            crate::state::mana::ManaTypeSet::from_names(&value).map_err(PyValueError::new_err)?;
+        Ok(())
     }
 
     #[getter]
