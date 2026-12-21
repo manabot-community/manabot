@@ -1301,6 +1301,12 @@ impl Game {
             let object = self.add_object(object);
             created.push(self.state.register_conjured_card(object, card));
             self.remember_conjured_card(player, definition);
+        }
+        // Capture classifies each move by deck membership.
+        self.state.extend_deck(player, &created);
+        for card in created {
+            let object = self.state.object_of(card);
+            let definition = self.state.cards[card].definition;
             self.state.place_object(object, player, ZoneType::Library);
             self.capture_object_move(object, None, Some(ZoneType::Library), player);
             self.emit(GameEvent::CardRevealed {
@@ -1308,7 +1314,6 @@ impl Game {
                 definition,
             });
         }
-        self.state.extend_deck(player, &created);
     }
 
     fn open_sealed_pack(&mut self, player: PlayerId) -> Option<Decision> {
