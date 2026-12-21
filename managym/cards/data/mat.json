@@ -52,6 +52,86 @@
     "text_box": "Choose target permanent card in your graveyard. If it has mana value 3 or less, you may put it onto the battlefield. If you don't put it onto the battlefield, put it into your hand.\nYou gain 3 life."
   },
   {
+    "key": "mat.karn_legacy_reforged",
+    "scryfall_id": "4219b5ea-a252-4d76-a60a-9674340e8ed3",
+    "name": "Karn, Legacy Reforged",
+    "mana_cost": "{5}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "AddMana",
+              "mana": {
+                "mana": "",
+                "classes": [
+                  [{"expiry": "EndOfTurn", "restriction": "ExceptNonartifactSpells"}, "{C}"]
+                ]
+              },
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                },
+                "property": "ManaValue",
+                "aggregate": "Max"
+              },
+              "toughness": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                },
+                "property": "ManaValue",
+                "aggregate": "Max"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Karn's power and toughness are each equal to the greatest mana value among artifacts you control.\nAt the beginning of your upkeep, add {C} for each artifact you control. This mana can't be spent to cast nonartifact spells. Until end of turn, you don't lose this mana as steps and phases end."
+  },
+  {
     "key": "mat.nashi_moons_legacy",
     "scryfall_id": "16d56cd5-f038-4653-987e-d1a5485ac86e",
     "name": "Nashi, Moon's Legacy",
@@ -88,6 +168,5 @@
     ],
     "statics": [{"Ward": {"Mana": "{1}"}}],
     "text_box": "Menace, ward {1}\nWhenever Nashi attacks, exile up to one target legendary or Rat card from your graveyard and copy it. You may cast the copy. (You still pay its costs. A copy of a permanent spell becomes a token.)"
-  },
-  {"key": "mat.karn_legacy_reforged", "scryfall_id": "4219b5ea-a252-4d76-a60a-9674340e8ed3", "name": "Karn, Legacy Reforged", "mana_cost": "{5}", "supertypes": ["Legendary"], "types": ["Artifact", "Creature"], "subtypes": ["Golem"], "power": 0, "toughness": 0, "statics": [{"static": "Continuous", "scope": "This", "characteristic_defining": true, "modifications": [{"SetBasePt": {"power": {"value": "Property", "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Artifact"}}, "property": "ManaValue", "aggregate": "Max"}, "toughness": {"value": "Property", "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Artifact"}}, "property": "ManaValue", "aggregate": "Max"}}}]}], "abilities": [{"Triggered": {"condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"}, "program": [{"effect": "AddMana", "mana": {"mana": "", "classes": [[{"expiry": "EndOfTurn", "restriction": "ExceptNonartifactSpells"}, "{C}"]]}, "amount": {"value": "Objects", "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Artifact"}}}}]}}], "text_box": "Karn's power and toughness are each equal to the greatest mana value among artifacts you control.\nAt the beginning of your upkeep, add {C} for each artifact you control. This mana can't be spent to cast nonartifact spells. Until end of turn, you don't lose this mana as steps and phases end."}
+  }
 ]

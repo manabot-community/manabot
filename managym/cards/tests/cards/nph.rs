@@ -880,3 +880,34 @@ fn batterskull_survives_its_germ_and_equipping_elsewhere_kills_the_germ() {
         .is_empty());
     assert_eq!(observed(&s, ogre).power, 6);
 }
+
+/// Birthing Pod sacrifices a creature and fetches a creature with mana value
+/// one greater, paying life for the Phyrexian mana when no green is available.
+#[test]
+fn birthing_pod_fetches_a_creature_one_mana_value_higher() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, pay_rest, search_select, select_cost_cards},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Pod", "Gray Ogre", "Hill Giant", "Shivan Dragon"]);
+    let pod = s.force_permanent_on_battlefield(0, "Birthing Pod");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().state.players[0].life = 20;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, pod, 0);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    let offered = search_select(&mut s, |name| name == "Hill Giant");
+    assert!(
+        !offered.is_empty() && offered.iter().all(|name| name == "Hill Giant"),
+        "only mana value 4 creatures: {offered:?}"
+    );
+    assert_eq!(s.life(0), 18);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse(""));
+}

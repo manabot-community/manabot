@@ -1,5 +1,53 @@
 [
   {
+    "key": "big.ancient_cornucopia",
+    "scryfall_id": "2f23dffc-c76b-4f01-98c2-67dae3b3114b",
+    "name": "Ancient Cornucopia",
+    "mana_cost": "{2}{G}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"colors_any": ["White", "Blue", "Black", "Red", "Green"]}
+          },
+          "program": [
+            {
+              "effect": "MayOnceEachTurn",
+              "effects": [
+                {
+                  "effect": "GainLife",
+                  "amount": {"value": "Property", "of": "Triggering", "property": "Colors"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast a spell that's one or more colors, you may gain 1 life for each of that spell's colors. Do this only once each turn.\n{T}: Add one mana of any color."
+  },
+  {
     "key": "big.bristlebud_farmer",
     "scryfall_id": "d498c4de-5e80-4baa-9fcb-70f164880c84",
     "name": "Bristlebud Farmer",
@@ -545,6 +593,5 @@
       }
     ],
     "text_box": "Trample\nWhenever this creature or another creature you control with power 4 or greater enters, you gain 3 life and draw a card.\nWhen this creature dies, if it's not a token, create a token that's a copy of it, except it's an artifact in addition to its other types."
-  },
-  {"key": "big.ancient_cornucopia", "scryfall_id": "2f23dffc-c76b-4f01-98c2-67dae3b3114b", "name": "Ancient Cornucopia", "mana_cost": "{2}{G}", "types": ["Artifact"], "abilities": [{"Triggered": {"condition": {"when": "Casts", "who": "You", "predicate": {"colors_any": ["White", "Blue", "Black", "Red", "Green"]}}, "program": [{"effect": "MayOnceEachTurn", "effects": [{"effect": "GainLife", "amount": {"value": "Property", "of": "Triggering", "property": "Colors"}}]}]}}], "activated_abilities": [{"costs": [{"cost": "Object", "what": "This", "how": "Tapped"}], "mana_cost": "{0}", "effects": [{"effect": "ChooseOne", "options": [[{"effect": "AddMana", "mana": "{W}"}], [{"effect": "AddMana", "mana": "{U}"}], [{"effect": "AddMana", "mana": "{B}"}], [{"effect": "AddMana", "mana": "{R}"}], [{"effect": "AddMana", "mana": "{G}"}]]}]}], "text_box": "Whenever you cast a spell that's one or more colors, you may gain 1 life for each of that spell's colors. Do this only once each turn.\n{T}: Add one mana of any color."}
+  }
 ]

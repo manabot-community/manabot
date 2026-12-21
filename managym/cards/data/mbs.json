@@ -140,6 +140,28 @@
     "text_box": "Battle cry (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn.)\nWhenever this creature attacks, create two 1/1 white Soldier creature tokens that are tapped and attacking."
   },
   {
+    "key": "mbs.ichor_wellspring",
+    "scryfall_id": "2d1ea522-a0f6-45a8-8985-6fcca95d60cc",
+    "name": "Ichor Wellspring",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this artifact enters or is put into a graveyard from the battlefield, draw a card."
+  },
+  {
     "key": "mbs.inkmoth_nexus",
     "scryfall_id": "ec50c1c3-885e-47d3-ada7-cc0edbf09df1",
     "name": "Inkmoth Nexus",
@@ -343,6 +365,5 @@
       }
     ],
     "text_box": "Equipped creature gets +2/+2 and has protection from black and from green.\nWhenever equipped creature deals combat damage to a player, that player discards a card and you untap all lands you control.\nEquip {2}"
-  },
-  {"key": "mbs.ichor_wellspring", "scryfall_id": "2d1ea522-a0f6-45a8-8985-6fcca95d60cc", "name": "Ichor Wellspring", "mana_cost": "{2}", "types": ["Artifact"], "abilities": [{"Triggered": {"condition": {"when": "EntersTheBattlefield", "subject": "This"}, "program": [{"effect": "DrawCards", "count": 1}]}}, {"Triggered": {"condition": {"when": "Dies", "subject": "This"}, "program": [{"effect": "DrawCards", "count": 1}]}}], "text_box": "When this artifact enters or is put into a graveyard from the battlefield, draw a card."}
+  }
 ]

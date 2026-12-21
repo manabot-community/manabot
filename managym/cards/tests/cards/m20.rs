@@ -2313,3 +2313,32 @@ fn cavalier_of_thorns_may_decline_to_exile_itself() {
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
 }
+
+/// Mystic Forge casts only artifact and colorless spells from the top of the
+/// library, and `{T}`, pay 1 life exiles the top card.
+#[test]
+fn mystic_forge_casts_artifacts_and_colorless_from_the_top() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{can_cast, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    for (top, castable) in [("Sol Ring", true), ("Gray Ogre", false)] {
+        let mut s = five_color_setup(&["Mystic Forge", "Sol Ring", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Mystic Forge");
+        let [card] = pin_top(&mut s, &[top]).try_into().unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, card), castable, "{top}");
+    }
+
+    let mut s = five_color_setup(&["Mystic Forge", "Gray Ogre"]);
+    let forge = s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let [card] = pin_top(&mut s, &["Gray Ogre"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, forge, 0);
+    settle(&mut s);
+    s.assert_life(0, 19);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}

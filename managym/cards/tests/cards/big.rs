@@ -969,3 +969,39 @@ mod oltec_matterweaver {
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     }
 }
+
+/// Ancient Cornucopia gains 1 life per color of a cast colored spell, at most
+/// once per turn: declining leaves the trigger available, accepting spends it.
+#[test]
+fn ancient_cornucopia_gains_life_once_each_turn_when_accepted() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, target_opponent},
+    };
+
+    let mut s = five_color_setup(&["Ancient Cornucopia", "Lightning Bolt", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Ancient Cornucopia");
+    for (accept, expected) in [(false, 20), (true, 21), (true, 21)] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        for _ in 0..40 {
+            let space = s.action_space();
+            if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            if space.kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+                crate::support::play::pay_or_decline(&mut s, accept);
+            } else {
+                s.pass_priority();
+            }
+        }
+        s.assert_life(0, expected);
+    }
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    cast_card(&mut s, ring);
+    crate::support::play::settle(&mut s);
+    s.assert_life(0, 21);
+}

@@ -154,3 +154,20 @@ fn karn_legacy_reforged_is_as_big_as_the_greatest_artifact() {
     let c = s.game().characteristics(karn);
     assert_eq!((c.power, c.toughness), (5, 5));
 }
+
+/// Karn adds `{C}` for each artifact at upkeep, and the mana survives the
+/// steps that follow until end of turn.
+#[test]
+fn karn_legacy_reforged_upkeep_mana_persists_through_the_turn() {
+    use crate::support::{game::five_color_unfunded_setup, play::settle};
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_unfunded_setup(&["Karn, Legacy Reforged", "Ichor Wellspring"]);
+    s.force_permanent_on_battlefield(0, "Karn, Legacy Reforged");
+    s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    s.advance_to_step(StepKind::Main);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}

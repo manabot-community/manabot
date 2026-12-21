@@ -1295,3 +1295,40 @@ fn teferi_hero_of_dominaria_emblem_exiles_an_opponents_permanent_on_each_draw() 
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Mox Amber adds one mana of a color among legendary creatures its controller
+/// controls, and nothing when the only legend is colorless.
+#[test]
+fn mox_amber_adds_one_mana_of_a_legendary_creatures_color() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::mana::Mana;
+
+    for (legend, expected) in [
+        ("Karn, Legacy Reforged", ""),
+        ("Danitha Capashen, Paragon", "W"),
+    ] {
+        let mut s = five_color_setup(&["Mox Amber", legend]);
+        s.set_player_mana_pool(0, "");
+        let mox = s.force_permanent_on_battlefield(0, "Mox Amber");
+        s.force_permanent_on_battlefield(0, legend);
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if offers_ability(&mut s, mox, 0) {
+            activate(&mut s, mox, 0);
+            settle(&mut s);
+        } else {
+            assert!(
+                expected.is_empty(),
+                "{legend} should offer the mana ability"
+            );
+        }
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse(expected),
+            "{legend}"
+        );
+    }
+}

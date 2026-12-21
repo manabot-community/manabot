@@ -2150,3 +2150,37 @@ fn anim_pakal_gnomes_each_choose_a_different_defender() {
         .iter()
         .any(|d| matches!(d, Some(AttackTarget::Player(_)))));
 }
+
+/// Dusk Rose Reliquary is cast by sacrificing an artifact or creature, exiles
+/// an opponent's creature or artifact, and gives it back when it leaves.
+#[test]
+fn dusk_rose_reliquary_exiles_until_it_leaves_the_battlefield() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, move_and_settle, pay_rest, select_cost_cards, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Dusk Rose Reliquary", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Dusk Rose Reliquary");
+    cast_card(&mut s, card);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    let reliquary = s.battlefield_permanents_named(0, "Dusk Rose Reliquary")[0];
+    let object = s.game().state.permanents[reliquary]
+        .as_ref()
+        .unwrap()
+        .object;
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+}
