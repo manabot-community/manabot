@@ -5566,6 +5566,9 @@ impl Game {
         if !self.activation_costs_payable(player, object, ability) {
             return Err(AgentError("cannot pay activation costs".into()));
         }
+        if let Some(mana) = ability.hand_exile_mana().cloned() {
+            return self.exile_for_hand_mana(player, object, &mana);
+        }
         let copiable_ability = ability
             .effects
             .all_effects()
@@ -5620,6 +5623,27 @@ impl Game {
                 0,
             )
         })
+    }
+
+    /// CR 605.3b: "Exile this card from your hand: Add {R}" is paid and
+    /// resolved on activation. No stack object exists, so no player can
+    /// respond, and the activating player keeps priority.
+    fn exile_for_hand_mana(
+        &mut self,
+        player: PlayerId,
+        object: ObjectId,
+        mana: &crate::state::mana::Mana,
+    ) -> Result<(), AgentError> {
+        let origin = self.mana_origin(object);
+        if self
+            .latest_appearance(object)
+            .and_then(|appearance| self.move_appearance(appearance, ZoneType::Exile))
+            .is_none()
+        {
+            return Err(AgentError("cannot exile the source from hand".into()));
+        }
+        self.state.mana_pool_mut(player).add(mana, Some(origin));
+        Ok(())
     }
 
     pub(super) fn check_loyalty_timing(

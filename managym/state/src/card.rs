@@ -3034,6 +3034,32 @@ impl ActivatedAbilityDefinition {
         mana_output_choices(output)
     }
 
+    /// CR 605.1a, 605.3b: the fixed mana of a hand mana ability whose only
+    /// cost is exiling its own card ("Exile this card from your hand: Add
+    /// {R}"). It is paid and resolved in the activation, with no stack object.
+    pub fn hand_exile_mana(&self) -> Option<&Mana> {
+        let Program::Effects(effects) = &self.effects else {
+            return None;
+        };
+        let [effect] = effects.as_slice() else {
+            return None;
+        };
+        (self.zone == ActivationZone::Hand
+            && self.is_mana_ability()
+            && self.mana_cost.mana_value == 0
+            && self.mana_cost.x == 0
+            && matches!(
+                self.costs.as_slice(),
+                [PaymentCost::Object {
+                    what: ObjectSelector::This,
+                    how: How::Exiled,
+                }]
+            ))
+        .then(|| fixed_mana_output(effect))
+        .flatten()
+        .filter(|mana| mana.total() > 0 && mana.classes().is_empty())
+    }
+
     /// Tapping this permanent is the entire cost and producing mana its only effect.
     pub fn is_simple_mana_tap(&self) -> bool {
         self.pays_inline() && self.taps_source() && !self.mana_tap_needs_decision()

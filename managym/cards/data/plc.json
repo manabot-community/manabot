@@ -167,6 +167,25 @@
     "text_box": "Destroy target creature. It can't be regenerated. Its controller creates a 3/3 green Ape creature token."
   },
   {
+    "key": "plc.simian_spirit_guide",
+    "scryfall_id": "5d7f701c-dcdc-4067-8d00-b4b7aadee9ba",
+    "name": "Simian Spirit Guide",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Ape", "Spirit"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Hand",
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{R}"}]
+      }
+    ],
+    "text_box": "Exile this card from your hand: Add {R}."
+  },
+  {
     "key": "plc.urborg_tomb_of_yawgmoth",
     "scryfall_id": "19e1224f-82cb-4f41-8739-f880cba61bbb",
     "name": "Urborg, Tomb of Yawgmoth",

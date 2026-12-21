@@ -1,7 +1,7 @@
 //! Planar Chaos card behavior.
-use crate::support::game::{five_color_setup, set_counters, until_end_of_turn, Scenario};
+use crate::support::game::{five_color_setup, force_new_card_in_hand, set_counters, until_end_of_turn, Scenario};
 use crate::support::inspect::{card_of, zone_of};
-use crate::support::play::{cast, settle};
+use crate::support::play::{activate_card, cast, settle};
 use managym::state::{
     card::{Keyword, Keywords, ReplacementEffect},
     effect::Modification,
@@ -511,4 +511,15 @@ fn urborg_and_yavimaya_grant_separate_mana_choices_not_additive_mana() {
             "yavimaya {yavimaya}, two lands {two_lands}"
         );
     }
+}
+
+#[test]
+fn simian_spirit_guide_exiles_from_hand_for_red_without_the_stack() {
+    let mut s = five_color_setup(&["Simian Spirit Guide"]);
+    s.set_player_mana_pool(0, "");
+    let guide = force_new_card_in_hand(&mut s, 0, "Simian Spirit Guide");
+    activate_card(&mut s, guide, 0);
+    assert_eq!(zone_of(&s, guide), Some(ZoneType::Exile));
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), 1);
 }
