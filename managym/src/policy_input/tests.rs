@@ -1915,6 +1915,66 @@ fn input_keeps_the_prepared_designation_on_the_phased_out_source() {
 }
 
 #[test]
+fn input_reads_noted_mana_types_with_the_color_vocabulary() {
+    use crate::state::{
+        mana::{Color, ManaTypeSet},
+        player::PlayerConfig,
+    };
+    use std::collections::BTreeMap;
+
+    let owner = PlayerId(0);
+    let deck = BTreeMap::from([("Mountain".into(), 36), ("Gray Ogre".into(), 4)]);
+    let mut game = Game::new(
+        vec![
+            PlayerConfig::new("owner", deck.clone()),
+            PlayerConfig::new("opponent", deck),
+        ],
+        652,
+        false,
+    );
+    game.keep_opening_hands();
+    let [blue, colorless, unnoted] = [(); 3].map(|()| {
+        game.scenario_force_battlefield(owner, "Gray Ogre", true)
+            .unwrap()
+    });
+    for (id, noted) in [(blue, Color::Blue), (colorless, Color::Colorless)] {
+        game.state.permanents[id].as_mut().unwrap().noted_mana_types = ManaTypeSet::of(noted);
+    }
+    game.refresh_priority_actions(owner);
+    let noted_program = |color: Color| {
+        let mut fact = vec![TextTerm::NotedManaType.word()];
+        fact.extend(program(&color).unwrap());
+        fact
+    };
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let noting = |fact: &Vec<(u16, i32)>| {
+            input
+                .nodes
+                .iter()
+                .filter(|node| node.programs.iter().any(|text| text == fact))
+                .count()
+        };
+        assert_eq!(noting(&noted_program(Color::Blue)), 1, "{card_frames}");
+        assert_eq!(noting(&noted_program(Color::Colorless)), 1, "{card_frames}");
+        let any_noted = input
+            .nodes
+            .iter()
+            .filter(|node| {
+                node.programs
+                    .iter()
+                    .any(|text| text.first() == Some(&TextTerm::NotedManaType.word()))
+            })
+            .count();
+        assert_eq!(
+            any_noted, 2,
+            "unnoted permanent carries no fact: {card_frames}"
+        );
+    }
+    let _ = unnoted;
+}
+
+#[test]
 fn input_shows_blockerless_attacker_and_blocker_after_its_attacker_leaves() {
     use crate::{
         flow::{
