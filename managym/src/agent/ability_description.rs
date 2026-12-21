@@ -1,7 +1,7 @@
 //! Human descriptions derived from the same ability/effect definitions that resolve.
 //! Offers, public stack inspection and text capture share this projection. It never
 //! evaluates hidden state or predicts an outcome; unbound quantities remain symbolic.
-use crate::state::ability::{Program, TriggerCarrier, TriggerRuleBody};
+use crate::state::ability::{GreatestProperty, Program, TriggerCarrier, TriggerRuleBody};
 use crate::state::permission::{LeaveStack, PlayCost, PlayDuration, PlayKeyword};
 
 use std::borrow::Cow;
@@ -1897,6 +1897,7 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         }
         Condition::SourceUnprepared => "this is unprepared".into(),
         Condition::SourceHarnessed => "this is harnessed".into(),
+        Condition::SourceSolved => "this is solved".into(),
         Condition::SourceTapped => "this is tapped".into(),
         Condition::SourceSuspended => "this card is suspended".into(),
         Condition::SourceOnBattlefield => "this is on the battlefield".into(),
@@ -3770,6 +3771,10 @@ pub(crate) fn payment_description(cost: &PaymentCost) -> String {
             "{} with mana value X sacrificed",
             predicate_description(&cost.predicate, "permanent")
         ),
+        PaymentCost::SacrificePowerX(cost) => format!(
+            "{} with power X or greater sacrificed",
+            predicate_description(&cost.predicate, "permanent")
+        ),
         PaymentCost::ExileFromGraveyardX { predicate } => format!(
             "X {} exiled from your graveyard",
             predicate_description(predicate, "cards")
@@ -3915,6 +3920,12 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
         ),
         PaymentCost::SacrificeManaValueX(cost) => format!(
             "Sacrifice {}{} with mana value X{}",
+            if cost.another { "another " } else { "a " },
+            predicate_description(&cost.predicate, "permanent"),
+            attached(cost.attached_to_source)
+        ),
+        PaymentCost::SacrificePowerX(cost) => format!(
+            "Sacrifice {}{} with power X or greater{}",
             if cost.another { "another " } else { "a " },
             predicate_description(&cost.predicate, "permanent"),
             attached(cost.attached_to_source)
@@ -4497,6 +4508,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         RingTemptsYou => "The Ring tempts you".into(),
         ChooseRingBearer { what } => format!("Choose {} as your Ring-bearer", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
+        Solve { what } => format!("Solve {}", selector_description(triggering, what)),
         PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
@@ -4844,7 +4856,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             "Starting with you, each player votes for one of {}. For all tied for most votes: {}",
             selector_description(triggering, candidates), effects_description_in(triggering, effects)
         ),
-        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, greatest_power, card_types, effects } => format!(
+        EachPlayerChooses { from, own, starting_with_you, chooser, per_chooser, by_you, min, max, max_total_power, greatest, card_types, subtypes, effects } => format!(
             "{}{} chooses {}{}{} from among {}{}{}{}. Then: {}",
             if *by_you { "You choose for: " } else { "" },
             match (chooser, *starting_with_you) {
@@ -4857,7 +4869,9 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 (min, Some(max)) if min == max => value_description(triggering, min),
                 (_, Some(max)) => format!("up to {}", value_description(triggering, max)),
             },
-            if card_types.is_empty() {
+            if let Some(subtypes) = subtypes.as_ref().filter(|subtypes| !subtypes.is_empty()) {
+                format!(" for each of {}", subtypes.join(", "))
+            } else if card_types.is_empty() {
                 String::new()
             } else {
                 format!(" for each of {}", card_types.iter().map(|&kind| card_type(kind)).collect::<Vec<_>>().join(", "))
@@ -4866,7 +4880,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             selector_description(triggering, from),
             if *own { " they control" } else { "" },
             max_total_power.map_or_else(String::new, |power| format!(" with total power {power} or less")),
-            if *greatest_power { " with the greatest power" } else { "" },
+            match greatest { Some(GreatestProperty::Power) => " with the greatest power", Some(GreatestProperty::ManaValue) => " with the greatest mana value", None => "" },
             effects_description_in(triggering, effects)
         ),
         GainControl { player, what, duration } => format!("{} control of {}{}", if *player == PlayerSelector::You { "You gain".into() } else { format!("{} gains", player_description(triggering, player)) }, selector_description(triggering, what), match duration { EffectDuration::EndOfTurn => " until end of turn", _ => "" }),
@@ -5779,6 +5793,9 @@ fn modification_sentence(
         }
         Modification::LoseAllAbilities => format!("{subject} {loses} all abilities{until}"),
         Modification::Firebending(n) => format!("{subject} {gains} firebending {n}{until}"),
+        Modification::SetLoyalty(loyalty) => {
+            format!("{subject} {has} starting loyalty {}{until}", base(loyalty))
+        }
         Modification::SetBasePt { power, toughness } => {
             let stats = match (power, toughness) {
                 (Some(EffectValue::Fixed(p)), Some(EffectValue::Fixed(t))) => {
@@ -5978,6 +5995,10 @@ fn modification_sentence(
         Modification::ExtraPowerUpActivation => format!(
             "{subject} may activate each power-up ability of their permanents one more time{until}"
         ),
+        Modification::ExtraLoyaltyActivations(extra) => {
+            let times = if *extra == 1 { "time" } else { "times" };
+            format!("{subject} may activate loyalty abilities {extra} more {times} this turn{until}")
+        }
         Modification::ExtraBoastActivation => format!(
             "During their turn, {subject} may activate each boast ability one more time{until}"
         ),
@@ -6101,6 +6122,15 @@ fn modification_sentence(
         Modification::EachCreatureAttacksAndAvoidsController => format!(
             "Each creature attacks each combat if able and attacks a player other than {} if able{until}",
             if affected.is_you() { "you" } else { "the effect's controller" }
+        ),
+        Modification::CreaturesAttackEachCombat => format!(
+            "Creatures {} control attack each combat if able{until}",
+            if affected.is_you() { "you" } else { "the affected player" }
+        ),
+        Modification::AttackTax(cost) => format!(
+            "Creatures can't attack {} unless their controller pays {} for each of them{until}",
+            if affected.is_you() { "you" } else { "the affected player" },
+            cost_description(cost)
         ),
         Modification::NothingCanBeCountered => {
             format!("Spells and abilities can't be countered{until}")
@@ -6258,10 +6288,30 @@ fn continuous_replacement_description(
             multiplier: 1,
             additional,
             who: Actor::AnyPlayer,
+            players,
         } => during(format!(
             "if one or more counters would be put on {} {control}, each gets that many plus {additional} of each of those kinds of counters instead",
-            predicate_description(predicate, "permanents")
+            predicate_description(predicate, if *players { "permanents or players" } else { "permanents" })
         )),
+        ReplacementEffect::ModifyCounters {
+            effects_only: false,
+            kind: None,
+            predicate,
+            multiplier,
+            additional: 0,
+            who: Actor::You,
+            players,
+            ..
+        } if *multiplier > 1 => {
+            let times = match multiplier {
+                2 => "twice".to_string(),
+                n => format!("{n} times"),
+            };
+            during(format!(
+                "if you would put one or more counters on {}, put {times} that many of each of those kinds of counters on it instead",
+                predicate_description(predicate, if *players { "permanents or players" } else { "permanents" })
+            ))
+        }
         ReplacementEffect::MultiplyTokens {
             multiplier,
             controlled_by,

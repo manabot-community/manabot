@@ -1706,6 +1706,157 @@ fn breach_the_multiverse_takes_milled_cards_and_phyrexian_follows_creature_statu
     assert!(s.game().characteristics(factory).has_subtype("Phyrexian"));
 }
 
+/// Chandra, Hope's Beacon: `-X` deals X damage to each of up to two targets
+/// (creatures, planeswalkers, or players); `+1` exiles five and lets you cast
+/// only one instant or sorcery from among them.
+#[test]
+fn chandra_hopes_beacon_minus_x_hits_two_targets_and_plus_one_exiles_five() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Chandra, Hope's Beacon");
+    let chandra = crate::support::inspect::permanent_named(&s, "Chandra, Hope's Beacon");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+
+    // +1: five cards leave the library for exile.
+    let library = s.zone_size(0, ZoneType::Library);
+    activate(&mut s, chandra, 1);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 5);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 5);
+
+    // -X with X = 2: one creature and one player.
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    set_counters(&mut s, chandra, CounterKind::Loyalty, 5);
+    activate(&mut s, chandra, 2);
+    crate::support::play::choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert_ne!(
+        crate::support::inspect::zone_of(&s, ogre_card),
+        Some(ZoneType::Battlefield)
+    );
+}
+
+/// Chandra +1 ruling 0c4e00807b2a: the spell cast from the exiled cards must
+/// be an instant or sorcery, but the exiled card may be a creature card whose
+/// Adventure half is the instant.
+#[test]
+fn chandra_hopes_beacon_plus_one_casts_an_adventure_half_of_an_exiled_creature_card() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{card_of, zone_of},
+        play::{activate, cast_profile, cast_profiles, enter_and_settle, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon", "Bonecrusher Giant", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Chandra, Hope's Beacon");
+    let chandra = crate::support::inspect::permanent_named(&s, "Chandra, Hope's Beacon");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let giant = pin_top(&mut s, &["Bonecrusher Giant"])[0];
+
+    activate(&mut s, chandra, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+
+    // Only the instant Adventure half is offered; the creature half is not.
+    let profiles = cast_profiles(&mut s, giant);
+    assert!(profiles.contains(&SpellProfile::Adventure), "{profiles:?}");
+    assert!(!profiles.contains(&SpellProfile::Front), "{profiles:?}");
+    cast_profile(&mut s, giant, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+}
+
+/// Chandra +1: "You may cast one of them" — casting one exiled card ends the
+/// permission to cast the other exiled cards.
+#[test]
+fn chandra_hopes_beacon_plus_one_permits_casting_only_one_exiled_card() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{card_of, zone_of},
+        play::{activate, cast_profile, cast_profiles, enter_and_settle, settle},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon", "Lightning Bolt", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Chandra, Hope's Beacon");
+    let chandra = crate::support::inspect::permanent_named(&s, "Chandra, Hope's Beacon");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    let bolts = pin_top(&mut s, &["Lightning Bolt", "Lightning Bolt"]);
+    activate(&mut s, chandra, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolts[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, bolts[1]), Some(ZoneType::Exile));
+    assert!(!cast_profiles(&mut s, bolts[1]).is_empty());
+    cast_profile(&mut s, bolts[0], SpellProfile::Front);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_ne!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    assert!(
+        cast_profiles(&mut s, bolts[1]).is_empty(),
+        "the second exiled Bolt can no longer be cast"
+    );
+}
+
+/// Chandra, Hope's Beacon: "Whenever you cast an instant or sorcery spell,
+/// copy it. ... This ability triggers only once each turn." The first Bolt of
+/// the turn is copied (6 damage); the second is not (3 more).
+#[test]
+fn chandra_hopes_beacon_copies_only_the_first_instant_or_sorcery_each_turn() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Chandra, Hope's Beacon");
+
+    for expected_life in [14, 11] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, expected_life);
+    }
+}
+
+/// Chandra, Hope's Beacon +2: "Add two mana in any combination of colors."
+#[test]
+fn chandra_hopes_beacon_plus_two_adds_two_mana() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+
+    let mut s = five_color_setup(&["Chandra, Hope's Beacon"]);
+    let chandra = s.force_permanent_on_battlefield(0, "Chandra, Hope's Beacon");
+    s.set_player_mana_pool(0, "");
+    activate(&mut s, chandra, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+}
+
 mod voldaren_thrillseeker {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, Scenario},

@@ -320,8 +320,9 @@ fn each_player_chooses_over_no_players_does_nothing() {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: None,
-            greatest_power: false,
-            card_types: Vec::new(),
+            greatest: None,
+            card_types: Box::default(),
+            subtypes: None,
             effects: vec![Effect::gain_life(5)],
         }],
     );
@@ -363,8 +364,9 @@ fn players_selector_discards_bind_this_way_without_exporting_nested_choice_resul
                 min: 2.into(),
                 max: Some(2.into()),
                 max_total_power: None,
-                greatest_power: false,
-                card_types: Vec::new(),
+                greatest: None,
+                card_types: Box::default(),
+                subtypes: None,
                 effects: vec![Effect::DiscardCards {
                     what: ObjectSelector::Selected,
                 }],
@@ -515,6 +517,7 @@ fn cr_122_5_and_609_3_move_counters() {
             additional: 0,
             effects_only: true,
             who: Actor::AnyPlayer,
+            players: false,
         },
     );
     let spell = move_to_hand(&mut clamped, "Day of Judgment");

@@ -435,6 +435,7 @@ impl Game {
                 has_no_abilities: !characteristics.has_abilities(None, &definition),
                 has_adventure: self.copiable_printed(object).has_adventure(),
                 is_legendary: characteristics.is_legendary,
+                toxic: u8::try_from(characteristics.toxic_value()).unwrap_or(u8::MAX),
                 token: !definition.is_card(),
                 attacking: permanent.attacking,
                 in_combat: self.permanent_in_combat(permanent_id),

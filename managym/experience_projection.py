@@ -222,6 +222,8 @@ def _serialize_permanent(
         details["prototype_cost"] = _mana_symbols(cost)
     if permanent.loyalty_activated_this_turn:
         details["loyalty_activated_this_turn"] = True
+    if permanent.further_loyalty_activations_this_turn:
+        details["further_loyalty_activations_this_turn"] = int(permanent.further_loyalty_activations_this_turn)
     return {
         **details,
         "id": int(permanent.id),
@@ -236,6 +238,7 @@ def _serialize_permanent(
                 "power_up_activations",
                 "once_each_turn_used",
                 "granted_firebending",
+                "toxic",
                 "class_level",
             )
             if getattr(permanent, field)

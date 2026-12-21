@@ -220,6 +220,40 @@
     "text_box": "Equipped creature gets +1/-1.\nWhenever equipped creature dies, draw two cards.\nEquip {1}"
   },
   {
+    "key": "dst.sundering_titan",
+    "scryfall_id": "3e4bd552-e629-41a4-868f-d656187317b7",
+    "name": "Sundering Titan",
+    "mana_cost": "{8}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Golem"],
+    "power": 7,
+    "toughness": 10,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "LeavesTheBattlefield", "subject": "This"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+              "chooser": "You",
+              "min": 1,
+              "max": 1,
+              "subtypes": ["Plains", "Island", "Swamp", "Mountain", "Forest"],
+              "effects": [{"effect": "Destroy", "what": "Selected"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters or leaves the battlefield, choose a land of each basic land type, then destroy those lands."
+  },
+  {
     "key": "dst.sword_of_fire_and_ice",
     "scryfall_id": "8eb613ee-8b8b-4a34-886c-6592b27672b3",
     "name": "Sword of Fire and Ice",

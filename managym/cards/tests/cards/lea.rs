@@ -3332,6 +3332,281 @@ fn basalt_monolith_untaps_repeatedly_and_pays_automatically() {
     );
 }
 
+/// CR 502.3, 101.2: Winter Orb lets the active player untap one land, chosen
+/// among their tapped lands; nonland permanents untap with it as usual.
+#[test]
+fn winter_orb_untaps_one_chosen_land_and_everything_else() {
+    let mut s = five_color_setup(&["Winter Orb", "Gray Ogre"]);
+    let orb = s.force_permanent_on_battlefield(0, "Winter Orb");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lands: Vec<_> = ["Mountain", "Island", "Forest"]
+        .into_iter()
+        .map(|name| s.force_permanent_on_battlefield(0, name))
+        .collect();
+    for id in lands.iter().copied().chain([ogre]) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    winter_orb_untap_choice(&mut s);
+    let offered = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::SelectCard { .. }))
+        .count();
+    assert_eq!(offered, 3, "each tapped land is offered");
+    let chosen = s.game().permanent_object(lands[1]).unwrap();
+    select_card(&mut s, chosen);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, lands[1]), "the chosen land untaps");
+    assert!(tapped(&s, lands[0]) && tapped(&s, lands[2]));
+    assert!(!tapped(&s, ogre), "nonland permanents untap normally");
+    assert!(!tapped(&s, orb));
+}
+
+/// A tapped Winter Orb applies no limit: it and every land untap together.
+#[test]
+fn winter_orb_tapped_as_the_step_begins_limits_nothing() {
+    let mut s = five_color_setup(&["Winter Orb"]);
+    let orb = s.force_permanent_on_battlefield(0, "Winter Orb");
+    let lands: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Mountain"))
+        .collect();
+    for id in lands.iter().copied().chain([orb]) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, orb));
+    assert!(lands.iter().all(|&id| !tapped(&s, id)));
+}
+
+/// A single tapped land is under the limit, so nothing is asked.
+#[test]
+fn winter_orb_asks_nothing_for_one_tapped_land() {
+    let mut s = five_color_setup(&["Winter Orb"]);
+    s.force_permanent_on_battlefield(0, "Winter Orb");
+    let land = s.force_permanent_on_battlefield(0, "Mountain");
+    s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, land));
+}
+
+/// Position the untap step with Winter Orb asking about tapped lands.
+fn winter_orb_untap_choice(s: &mut Scenario) {
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_until(
+        |s| {
+            s.active_player() == 0
+                && s.current_step() == StepKind::Untap
+                && s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "Winter Orb should ask which land untaps".to_string(),
+    );
+}
+
+/// CR 502.3, 101.2, 122.1d: a land that can't untap (frozen) isn't a choice,
+/// so the one remaining tapped land untaps without a question.
+#[test]
+fn winter_orb_excludes_frozen_lands_from_its_choice() {
+    use managym::state::{
+        card::Restriction,
+        effect::{Affected, EffectDuration, Modification},
+    };
+
+    let mut s = five_color_setup(&["Winter Orb"]);
+    s.force_permanent_on_battlefield(0, "Winter Orb");
+    let frozen = s.force_permanent_on_battlefield(0, "Mountain");
+    let free = s.force_permanent_on_battlefield(0, "Island");
+    for id in [frozen, free] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    let frozen_object = s.game().permanent_object(frozen).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Object(frozen_object)],
+        Modification::Restriction(Restriction::DoesntUntap),
+        EffectDuration::ControllersNextUntapStep,
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_until(
+        |s| {
+            assert!(
+                !s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. })),
+                "Winter Orb offered a choice with one eligible land"
+            );
+            s.active_player() == 0 && s.current_step() == StepKind::Main
+        },
+        "failed to reach player 0 main".to_string(),
+    );
+    assert!(tapped(&s, frozen));
+    assert!(!tapped(&s, free), "no choice was needed");
+}
+
+/// CR 122.1d, 502.3: untapping a stunned land removes a stun counter
+/// instead, so choosing it leaves it tapped and the other land tapped too.
+/// Replay from the suspended choice reproduces the same position.
+#[test]
+fn winter_orb_choosing_a_stunned_land_removes_its_stun_counter() {
+    let mut s = five_color_setup(&["Winter Orb"]);
+    s.force_permanent_on_battlefield(0, "Winter Orb");
+    let stunned = s.force_permanent_on_battlefield(0, "Mountain");
+    let free = s.force_permanent_on_battlefield(0, "Island");
+    for id in [stunned, free] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    crate::support::game::set_counters(&mut s, stunned, CounterKind::Stun, 1);
+    winter_orb_untap_choice(&mut s);
+    let chosen = s.game().permanent_object(stunned).unwrap();
+    s.assert_exact_restore(|s| select_card(s, chosen));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, stunned) && tapped(&s, free));
+    assert_eq!(counters_of(&s, stunned, CounterKind::Stun), 0);
+}
+
+/// CR 502.3, 101.2: an untap limit of zero asks nothing (there is nothing to
+/// choose), keeps every covered tapped land tapped, and untaps the rest.
+#[test]
+fn zero_untap_limit_asks_nothing_and_keeps_matching_permanents_tapped() {
+    use managym::state::{
+        card::StaticAbility,
+        effect::{Affected, EffectDuration, Modification},
+        predicate::CardPredicate,
+    };
+
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let lands: Vec<_> = ["Mountain", "Island"]
+        .into_iter()
+        .map(|name| s.force_permanent_on_battlefield(0, name))
+        .collect();
+    for id in lands.iter().copied().chain([ogre]) {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    let ogre_object = s.game().permanent_object(ogre).unwrap();
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(0),
+        [Affected::Object(ogre_object)],
+        Modification::GrantStatic(Box::new(StaticAbility::UntapLimit {
+            predicate: CardPredicate::land(),
+            max: 0,
+            condition: None,
+        })),
+        EffectDuration::Indefinite,
+    );
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(lands.iter().all(|&id| tapped(&s, id)), "lands stay tapped");
+    assert!(!tapped(&s, ogre), "non-matching permanents untap");
+}
+
+/// Rulings 2016-06-08: Winter Orb has no ability of its own that taps it; only
+/// another effect can. Urza's mana ability taps Winter Orb as a cost, and a
+/// tapped Winter Orb no longer limits the untap step.
+#[test]
+fn winter_orb_has_no_tap_ability_and_urza_can_tap_it_off() {
+    use crate::support::game::five_color_unfunded_setup;
+    use crate::support::play::{cast_card, tap_for_mana};
+    let mut s = five_color_unfunded_setup(&["Winter Orb", "Urza, Lord High Artificer", "Opt"]);
+    let opt = force_new_card_in_hand(&mut s, 0, "Opt");
+    let orb = s.force_permanent_on_battlefield(0, "Winter Orb");
+    let urza = s.force_permanent_on_battlefield(0, "Urza, Lord High Artificer");
+    let lands: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Mountain"))
+        .collect();
+    s.advance_to_active_step(0, StepKind::Main);
+    let orb_object = s.game().permanent_object(orb).unwrap();
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(
+            a,
+            Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+                if *permanent == orb
+        )),
+        "Winter Orb offers no ability of its own"
+    );
+    cast_card(&mut s, opt);
+    tap_for_mana(&mut s, urza);
+    select_card(&mut s, orb_object);
+    assert!(tapped(&s, orb), "Urza's cost tapped Winter Orb");
+    for &id in &lands {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, orb));
+    assert!(
+        lands.iter().all(|&id| !tapped(&s, id)),
+        "a Winter Orb tapped as the step begins limits nothing"
+    );
+}
+
+/// Two untapped Winter Orbs share one limit: the active player is asked once
+/// and untaps a single land.
+#[test]
+fn two_winter_orbs_ask_once_and_untap_one_land() {
+    let mut s = five_color_setup(&["Winter Orb"]);
+    s.force_permanent_on_battlefield(0, "Winter Orb");
+    s.force_permanent_on_battlefield(0, "Winter Orb");
+    let lands: Vec<_> = ["Mountain", "Island", "Forest"]
+        .into_iter()
+        .map(|name| s.force_permanent_on_battlefield(0, name))
+        .collect();
+    for &id in &lands {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    winter_orb_untap_choice(&mut s);
+    let chosen = s.game().permanent_object(lands[2]).unwrap();
+    select_card(&mut s, chosen);
+    assert!(
+        !s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. })),
+        "a second Winter Orb does not ask again"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    let untapped: Vec<_> = lands.iter().map(|&id| !tapped(&s, id)).collect();
+    assert_eq!(untapped, [false, false, true]);
+}
+
+/// Winter Orb limits every player's untap step: the opponent of its
+/// controller untaps only one chosen land.
+#[test]
+fn winter_orb_limits_the_opponents_untap_step() {
+    let mut s = five_color_setup(&["Winter Orb"]);
+    s.force_permanent_on_battlefield(0, "Winter Orb");
+    let lands: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(1, "Mountain"))
+        .collect();
+    for &id in &lands {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    s.advance_until(
+        |s| {
+            s.active_player() == 1
+                && s.current_step() == StepKind::Untap
+                && s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "Winter Orb should ask the opponent which land untaps".to_string(),
+    );
+    let chosen = s.game().permanent_object(lands[0]).unwrap();
+    select_card(&mut s, chosen);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!tapped(&s, lands[0]));
+    assert!(tapped(&s, lands[1]) && tapped(&s, lands[2]));
+}
+
 /// Control Magic: steals the creature but not its Auras/Equipment; control
 /// returns when the Aura leaves.
 #[test]

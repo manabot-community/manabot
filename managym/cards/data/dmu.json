@@ -961,6 +961,73 @@
     "text_box": "Kicker {1}{B} (You may pay an additional {1}{B} as you cast this spell.)\nExile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead."
   },
   {
+    "key": "dmu.the_cruelty_of_gix",
+    "scryfall_id": "3d6e5eb3-25ab-4e9e-96e8-655e0ce74675",
+    "name": "The Cruelty of Gix",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "keywords": ["read_ahead"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "RevealHandDiscardChosen",
+                  "player": {"TargetClause": 0},
+                  "predicate": {
+                    "any_of": [{"card_type": "Creature"}, {"card_type": "Planeswalker"}]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            },
+            {"effect": "LoseLife", "player": "You", "amount": 3}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Read ahead (Choose a chapter and start with that many lore counters. Add one after your draw step. Skipped chapters don't trigger. Sacrifice after III.)\nI — Target opponent reveals their hand. You choose a creature or planeswalker card from it. That player discards that card.\nII — Search your library for a card, put that card into your hand, then shuffle. You lose 3 life.\nIII — Put target creature card from a graveyard onto the battlefield under your control."
+  },
+  {
     "key": "dmu.the_elder_dragon_war",
     "scryfall_id": "0c52c7d4-a350-4518-8c9a-72cf7b14603d",
     "name": "The Elder Dragon War",

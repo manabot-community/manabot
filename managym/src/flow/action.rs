@@ -675,6 +675,9 @@ impl Game {
                         AdditionalCost::Offspring(cost) => {
                             Some(format!("Offspring {}", payment_description(cost)))
                         }
+                        AdditionalCost::Casualty { cost, .. } => {
+                            Some(format!("Casualty: {}", payment_description(cost)))
+                        }
                     },
                 },
                 Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
@@ -3252,6 +3255,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::RingTemptsYou => "RingTemptsYou",
         Effect::ChooseRingBearer { .. } => "ChooseRingBearer",
         Effect::Harness { .. } => "Harness",
+        Effect::Solve { .. } => "Solve",
         Effect::Suspect { .. } => "Suspect",
         Effect::Monstrosity { .. } => "Monstrosity",
         Effect::Connive { .. } => "Connive",

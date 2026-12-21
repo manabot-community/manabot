@@ -129,6 +129,7 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         attached_to: _,
         ability_history: _,
         loyalty_activated_this_turn: _,
+        further_loyalty_activations_this_turn: _,
         keyword_counter_timestamps: _,
     } = permanent;
     vec![
@@ -192,6 +193,10 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         (
             "loyalty_activated_this_turn",
             Seen::Via("PermanentData.loyalty_activated_this_turn"),
+        ),
+        (
+            "further_loyalty_activations_this_turn",
+            Seen::Via("PermanentData.further_loyalty_activations_this_turn"),
         ),
     ]
 }
@@ -320,6 +325,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         permanent(Modification::Legendary),
         permanent(Modification::LoseAllAbilities),
         permanent(Modification::Firebending(2)),
+        permanent(Modification::SetLoyalty(3.into())),
         permanent(Modification::base_pt(Some(4), None)),
         permanent(Modification::pump(2, 1)),
         permanent(Modification::Saddled),
@@ -399,6 +405,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::FirstCoinFlipWins),
         (true, Modification::ReuseExhaustOnceEachTurn),
         (true, Modification::ExtraPowerUpActivation),
+        permanent(Modification::ExtraLoyaltyActivations(2)),
         (true, Modification::ExtraBoastActivation),
         (true, Modification::SeesOpponentsHands),
         (true, Modification::ControlledWhileSearchingLibrary),
@@ -442,6 +449,7 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
                 multiplier: 1,
                 additional: 1,
                 who: Actor::AnyPlayer,
+                players: false,
             }),
         ),
         (true, Modification::DamageCantBePrevented(DamageKind::Any)),
@@ -459,6 +467,8 @@ fn modification_witnesses() -> Vec<(bool, Modification<EffectValue>)> {
         (true, Modification::OpponentEffectsCantCauseDiscard),
         (true, Modification::OpponentEffectsCantCauseSacrifice),
         (true, Modification::EachCreatureAttacksAndAvoidsController),
+        (true, Modification::CreaturesAttackEachCombat),
+        (true, Modification::AttackTax(ManaCost::parse("{2}"))),
         permanent(Modification::replacement(
             ReplacementEffect::EntersWithCounters {
                 tapped_if: None,
@@ -1068,6 +1078,7 @@ effect_variants! {
     RingTemptsYou,
     ChooseRingBearer,
     Harness,
+    Solve,
     Monstrosity,
     Suspect,
     PhaseOut,
@@ -1229,6 +1240,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Selected,
         },
         Effect::Harness {
+            what: ObjectSelector::This,
+        },
+        Effect::Solve {
             what: ObjectSelector::This,
         },
         Effect::Monstrosity {
@@ -1641,8 +1655,9 @@ fn effect_witnesses() -> Vec<Effect> {
             min: 0.into(),
             max: Some(1.into()),
             max_total_power: Some(4),
-            greatest_power: false,
-            card_types: Vec::new(),
+            greatest: None,
+            card_types: Box::default(),
+            subtypes: None,
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachPlayer,
                 what: ObjectSelector::Unselected,
@@ -2271,6 +2286,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceHarnessed => "Condition::SourceHarnessed",
+        Condition::SourceSolved => "Condition::SourceSolved",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceAttacking => "Condition::SourceAttacking",
@@ -2384,6 +2400,7 @@ fn condition_witnesses() -> Vec<Condition> {
         Condition::AllTargetsLegal,
         Condition::target_matches(CardPredicate::creature()),
         Condition::SourceHarnessed,
+        Condition::SourceSolved,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
@@ -2853,6 +2870,20 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "tla",
             "zhao_taps_nonbasic_lands_and_makes_them_mountains_once_he_conquers",
         ),
+        StaticAbility::Toxic(_) => witnessed(
+            "StaticAbility::Toxic",
+            Seen::Via("the permanent's ability text and the damaged player's poison counters"),
+            "Skrelv, Defector Mite",
+            "one",
+            "skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player",
+        ),
+        StaticAbility::UntapLimit { .. } => witnessed(
+            "StaticAbility::UntapLimit",
+            Seen::Actions("the active player picks which tapped land untaps as their untap step begins"),
+            "Winter Orb",
+            "lea",
+            "winter_orb_untaps_one_chosen_land_and_everything_else",
+        ),
         StaticAbility::TriggeredGrant(_) => witnessed(
             "StaticAbility::TriggeredGrant",
             Seen::Via("the granted ability's stack rows and their effects"),
@@ -2964,6 +2995,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "Darkstar Augur",
             "blb",
             "offspring_requires_payment_and_the_ability_on_entry",
+        ),
+        AdditionalCost::Casualty { .. } => witnessed(
+            "AdditionalCost::Casualty",
+            Seen::Actions("the cast offers the casualty sacrifice as a yes-or-no choice that never marks the spell kicked; paying it puts a copy trigger on the stack"),
+            "Ob Nixilis, the Adversary",
+            "snc",
+            "ob_nixilis_casualty_triggers_only_when_paid_and_never_kicks",
         ),
     }
 }
@@ -3301,6 +3339,10 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
         AdditionalCost::Multikicker(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Squad(PaymentCost::Mana(ManaCost::default())),
         AdditionalCost::Offspring(PaymentCost::Mana(ManaCost::default())),
+        AdditionalCost::Casualty {
+            cost: PaymentCost::Mana(ManaCost::default()),
+            exceptions: Vec::new(),
+        },
         AdditionalCost::Pay(PaymentCost::AnyOf(vec![
             PaymentCost::Reveal(CardPredicate::subtype("Merfolk")),
             PaymentCost::Mana(ManaCost::parse("{3}")),
@@ -4169,6 +4211,11 @@ fn permanent_status_reaches_both_viewers() {
         p,
         p.loyalty_activated_this_turn = true,
         loyalty_activated_this_turn
+    );
+    check!(
+        p,
+        p.further_loyalty_activations_this_turn = 1,
+        further_loyalty_activations_this_turn
     );
     check!(p, p.control_differs_from_entry = true, entry_controller_id);
     check!(p, p.tapped = !p.tapped, tapped);

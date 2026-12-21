@@ -1795,3 +1795,117 @@ mod gixs_command_tests {
         assert!(s.game().state.permanents[small].is_some());
     }
 }
+
+#[test]
+fn razorlash_transmogrant_returns_from_the_graveyard_with_a_counter() {
+    use crate::support::inspect::counters_of;
+    use crate::support::play::settle;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Razorlash Transmogrant"]);
+    let card = plant_in_graveyard(&mut s, 0, "Razorlash Transmogrant");
+    s.set_player_mana_pool(0, "4BB");
+    activate_card(&mut s, card, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let body = permanent_named(&s, "Razorlash Transmogrant");
+    assert_eq!(counters_of(&s, body, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().characteristics(body).power, 4);
+}
+
+#[test]
+fn simian_simulacrum_puts_two_counters_on_a_creature_you_control_when_it_enters() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Simian Simulacrum", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "3");
+    cast(&mut s, "Simian Simulacrum");
+    spend_colorless(&mut s);
+    settle_targeting(&mut s, Target::Permanent(ogre));
+    assert_eq!(counters_of(&s, ogre, CounterKind::PlusOnePlusOne), 2);
+}
+
+#[test]
+fn razorlash_transmogrant_cant_block() {
+    let mut s = five_color_setup(&["Razorlash Transmogrant"]);
+    let body = s.force_permanent_on_battlefield(0, "Razorlash Transmogrant");
+    assert_eq!(
+        crate::support::cards::cant_block_sources(&s, body),
+        [None],
+        "its own static restriction, from no other source"
+    );
+}
+
+/// Its graveyard ability costs {4} less while an opponent controls four or
+/// more nonbasic lands, so {B}{B} pays for it; three nonbasic lands leave
+/// the full {4}{B}{B}.
+#[test]
+fn razorlash_transmogrant_costs_four_less_against_four_nonbasic_lands() {
+    use crate::support::inspect::counters_of;
+    use crate::support::play::settle;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Razorlash Transmogrant", "Stomping Ground"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(1, "Stomping Ground");
+    }
+    let card = plant_in_graveyard(&mut s, 0, "Razorlash Transmogrant");
+    s.set_player_mana_pool(0, "BB");
+    activate_card(&mut s, card, 0);
+    settle(&mut s);
+    let body = permanent_named(&s, "Razorlash Transmogrant");
+    assert_eq!(counters_of(&s, body, CounterKind::PlusOnePlusOne), 1);
+}
+
+#[test]
+fn razorlash_transmogrant_is_not_activatable_below_four_nonbasic_lands() {
+    use crate::support::inspect::has_action;
+    use managym::agent::action::Action;
+    for (nonbasic, basic) in [(3, 0), (0, 4)] {
+        let mut s = five_color_setup(&["Razorlash Transmogrant", "Stomping Ground", "Mountain"]);
+        for _ in 0..nonbasic {
+            s.force_permanent_on_battlefield(1, "Stomping Ground");
+        }
+        for _ in 0..basic {
+            s.force_permanent_on_battlefield(1, "Mountain");
+        }
+        plant_in_graveyard(&mut s, 0, "Razorlash Transmogrant");
+        s.set_player_mana_pool(0, "BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !has_action(&s, |a| matches!(a, Action::ActivateCardAbility { .. })),
+            "{nonbasic} nonbasic, {basic} basic"
+        );
+    }
+}
+
+#[test]
+fn unearthed_simian_simulacrum_is_exiled_instead_of_dying() {
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&["Simian Simulacrum", "Lightning Bolt"]);
+    let object = plant_in_graveyard(&mut s, 0, "Simian Simulacrum");
+    s.set_player_mana_pool(0, "2GG");
+    activate_card(&mut s, object, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let body = permanent_named(&s, "Simian Simulacrum");
+    assert!(s.game().characteristics(body).keywords.has(Keyword::Haste));
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    settle_targeting(&mut s, Target::Permanent(body));
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}
+
+#[test]
+fn unearthed_simian_simulacrum_is_exiled_at_the_next_end_step() {
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&["Simian Simulacrum"]);
+    let object = plant_in_graveyard(&mut s, 0, "Simian Simulacrum");
+    s.set_player_mana_pool(0, "2GG");
+    activate_card(&mut s, object, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Battlefield));
+    s.advance_to_step(StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, object), Some(ZoneType::Exile));
+}

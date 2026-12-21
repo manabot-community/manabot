@@ -384,6 +384,10 @@ pub struct BattlefieldFacts {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub has_adventure: bool,
     pub is_legendary: bool,
+    /// Total toxic value (CR 702.164b) when it left, so combat damage it
+    /// dealt simultaneously with leaving still gives poison counters.
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    pub toxic: u8,
     pub token: bool,
     pub attacking: bool,
     pub in_combat: bool,

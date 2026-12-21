@@ -5451,6 +5451,7 @@ fn counter_replacement_drivers(game: &mut Game, player: PlayerId) {
             multiplier,
             additional,
             who: crate::state::ability::Actor::AnyPlayer,
+            players: false,
         }];
     }
 }
@@ -10962,7 +10963,12 @@ fn full_board_with_four_of_each_emblem_per_seat() {
                 .count()
         );
         for id in game.iter_battlefield_permanents(seat) {
-            assert_eq!(game.object_pt(game.permanent_object(id).unwrap()), (18, 18));
+            // Ajani and Vivien each grant +2/+2, and Gideon grants +1/+1.
+            let expected = 2 + 4 * (2 + 2 + 1);
+            assert_eq!(
+                game.object_pt(game.permanent_object(id).unwrap()),
+                (expected, expected)
+            );
         }
     }
 }
@@ -12464,13 +12470,14 @@ fn choose_one_per_card_type_keeps_overlap_and_sacrifices_the_rest_together() {
             min: 1.into(),
             max: Some(1.into()),
             max_total_power: None,
-            greatest_power: false,
-            card_types: vec![
+            greatest: None,
+            card_types: Box::new([
                 CardType::Artifact,
                 CardType::Creature,
                 CardType::Enchantment,
                 CardType::Planeswalker,
-            ],
+            ]),
+            subtypes: None,
             effects: vec![Effect::Sacrifice {
                 who: PlayerSelector::EachOpponent,
                 what: ObjectSelector::Unselected,

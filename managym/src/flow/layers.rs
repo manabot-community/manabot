@@ -1377,6 +1377,7 @@ impl ReadSet {
             | Condition::SourceSuspended
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
+            | Condition::SourceSolved
             | Condition::SourceSaddled { .. }
             | Condition::SourceClassLevel { .. }
             | Condition::SourceClassLevelAtLeast { .. }
@@ -4200,6 +4201,9 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);
                 }
+                Condition::SourceSolved => {
+                    return self.input.game().is_solved(source.object);
+                }
                 Condition::CastFrom { zone, owner } => {
                     return spell
                         .and_then(|spell| spell.cast_origin())
@@ -5220,6 +5224,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::Morph(_)
         | StaticAbility::Suspend { .. }
         | StaticAbility::Ward(_)
+        | StaticAbility::Toxic(_)
         | StaticAbility::Vanishing(_)
         | StaticAbility::Fading(_)
         | StaticAbility::Reconfigure
@@ -5237,6 +5242,7 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::TriggersAdditionalTime(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::UntapLimit { .. }
         | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }

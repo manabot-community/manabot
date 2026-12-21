@@ -43,8 +43,12 @@ use crate::{
         },
     },
     flow::{
-        cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
-        history_reads::HistoryReads, resolution::stacked_trigger_rule, statics::Characteristics,
+        cast_permission::PlayGrant,
+        decision::Decision,
+        game::PendingChoice,
+        history_reads::HistoryReads,
+        resolution::stacked_trigger_rule,
+        statics::{toxic_value, Characteristics},
     },
     permanent_details::projected_activations,
     state::{
@@ -357,6 +361,7 @@ fn designation_term(designation: crate::state::permanent::Designation) -> TextTe
         Designation::Prepared => TextTerm::Prepared,
         Designation::Monstrous => TextTerm::Monstrous,
         Designation::RingBearer => TextTerm::RingBearer,
+        Designation::Solved => TextTerm::Solved,
         Designation::LeftDoorUnlocked => TextTerm::LeftDoorUnlocked,
         Designation::RightDoorUnlocked => TextTerm::RightDoorUnlocked,
     }
@@ -969,6 +974,12 @@ impl Projection<'_> {
                 TextTerm::GrantedFirebending,
                 number(view.firebending.into()),
             ));
+        }
+        let printed_toxic = printed_abilities.map_or(0, |face| toxic_value(&face.statics));
+        let toxic = view.toxic_value();
+        if toxic != printed_toxic {
+            let n = u8::try_from(toxic).unwrap_or(u8::MAX);
+            programs.push(program(&StaticAbility::Toxic(n))?);
         }
         if self.game.cant_be_blocked(permanent) {
             programs.push(program(&Restriction::CantBeBlocked)?);

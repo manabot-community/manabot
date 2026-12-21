@@ -3318,3 +3318,10 @@ mod plague_engineer {
         assert_eq!(monks_after_two_spells("Monk"), 1);
     }
 }
+
+#[test]
+fn white_black_and_black_green_talismans_ping_only_for_colored_mana() {
+    use crate::support::cards::talisman_pings_only_for_colored_mana;
+    talisman_pings_only_for_colored_mana("Talisman of Hierarchy", ["W", "B"]);
+    talisman_pings_only_for_colored_mana("Talisman of Resilience", ["B", "G"]);
+}

@@ -605,11 +605,19 @@ impl CostComponent {
                 cost.count = usize::from(x);
                 vec![Self::Sacrifice(cost, Toward::Printed)]
             }
+            // CR 702.153a: the cast's announced X is the least power of the
+            // creature sacrificed.
+            PaymentCost::SacrificePowerX(cost) if let Some(x) = cast_x => {
+                let mut cost = cost.clone();
+                cost.predicate.min_power = Some(i32::from(x));
+                vec![Self::Sacrifice(cost, Toward::Casualty)]
+            }
             // Fixed to a count once X is announced (`with_announced_x`).
             PaymentCost::RemoveCounters { .. }
             | PaymentCost::RemoveCountersX { .. }
             | PaymentCost::SacrificeX(_)
             | PaymentCost::SacrificeManaValueX(_)
+            | PaymentCost::SacrificePowerX(_)
             | PaymentCost::TapX(_)
             | PaymentCost::ExileFromGraveyardX { .. }
             | PaymentCost::DiscardX => Vec::new(),

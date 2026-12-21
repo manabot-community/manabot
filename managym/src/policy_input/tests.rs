@@ -7115,6 +7115,53 @@ fn departed_power_projects_while_damage_replacements_are_ordered() {
     }
 }
 
+/// With casualty X announced and mana left to choose, the paused payment
+/// frame projects with only known vocabulary tokens.
+#[test]
+fn casualty_announcement_projects_while_the_spell_awaits_mana() {
+    use crate::agent::record_vocabulary::missing_program_tokens;
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Ob Nixilis, the Adversary", "Craw Wurm"]);
+    game.mana_payment[0] = ManaPayment::Manual;
+    game.scenario_force_battlefield(player, "Craw Wurm", true)
+        .unwrap();
+    *game.state.mana_pool_mut(player) = Mana::parse("BBRR").into();
+    let ob = hand_card(&mut game, player, "Ob Nixilis, the Adversary");
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == ob),
+    );
+    step_offer(&mut game, |a| matches!(a, Action::PayCost { .. }));
+    step_offer(&mut game, |a| {
+        matches!(a, Action::ChooseMode { mode: 5, .. })
+    });
+    step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    assert!(game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .all(|a| matches!(a, Action::ChooseMode { .. })));
+
+    for card_frames in [false, true] {
+        project_for_player(&game, player, 64, card_frames)
+            .unwrap()
+            .admit()
+            .unwrap();
+    }
+    let mut frames = game.continuation_frames(player);
+    game.project_effect_execution(player, &mut frames, true)
+        .unwrap();
+    assert!(frames.iter().any(|frame| frame
+        .effect_execution_summary
+        .iter()
+        .any(|line| line.starts_with("Mana already spent"))));
+    for frame in &frames {
+        assert!(missing_program_tokens(&frame.effect_execution).is_empty());
+    }
+}
+
 #[test]
 fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
     use crate::state::{
@@ -12468,6 +12515,159 @@ fn nomads_redirect_target_is_not_interchangeable_with_its_twin() {
         step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
     }
     assert!(!game.interchangeable_permanents(first, second));
+}
+
+/// Winter Orb's suspended untap choice reports the `untap_limit` stage, not
+/// the generic card selection, in both viewers' context and the input.
+#[test]
+fn winter_orb_untap_choice_reports_the_untap_limit_stage() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&["Winter Orb", "Mountain", "Mountain"]);
+    game.scenario_force_battlefield(owner, "Winter Orb", true)
+        .unwrap();
+    for _ in 0..2 {
+        let land = game
+            .scenario_force_battlefield(owner, "Mountain", true)
+            .unwrap();
+        game.state.permanents[land].as_mut().unwrap().tapped = true;
+    }
+    for _ in 0..200 {
+        if game.state.suspended_decision.is_some() {
+            break;
+        }
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert!(game.state.suspended_decision.is_some());
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+    assert_eq!(game.decision_context(owner).unwrap().stage, "untap_limit");
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        assert_eq!(input.viewer, owner);
+        assert!(!ask_text(&input).is_empty());
+    }
+}
+
+/// Toxic (CR 702.164b) projects its effective total to the observation and,
+/// when it differs from the printed total, to the input: stacked grants sum,
+/// and a re-grant after losing all abilities survives the loss.
+#[test]
+fn effective_toxic_reaches_the_observation_and_the_input() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Gray Ogre", "Skrelv, Defector Mite"]);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let skrelv = game
+        .scenario_force_battlefield(player, "Skrelv, Defector Mite", true)
+        .unwrap();
+    // Tapped, so Skrelv's activation is not on offer.
+    game.state.permanents[skrelv].as_mut().unwrap().tapped = true;
+    game.scenario_refresh_priority().unwrap();
+    let ogre_ref = game.permanent_object(ogre).unwrap();
+    let skrelv_ref = game.permanent_object(skrelv).unwrap();
+    let toxic = |game: &Game, name: &str| {
+        let obs = crate::agent::observation::Observation::new(game, &[]);
+        obs.agent_permanents
+            .iter()
+            .chain(&obs.opponent_permanents)
+            .find(|p| p.characteristics.name == name)
+            .unwrap()
+            .toxic
+    };
+    let has_toxic_program = |game: &Game, n: u8, card_frames: bool| {
+        let want = program(&StaticAbility::Toxic(n)).unwrap();
+        admitted_input(game, card_frames)
+            .nodes
+            .iter()
+            .any(|node| node.programs.contains(&want))
+    };
+    let grant = |game: &mut Game, target| {
+        game.apply_continuous(
+            None,
+            player,
+            [Affected::Object(target)],
+            Modification::GrantStatic(Box::new(StaticAbility::Toxic(1))),
+            EffectDuration::EndOfTurn,
+        );
+    };
+
+    // Printed Toxic 1 is the baseline: observed, but not repeated in the input.
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 1);
+    assert_eq!(toxic(&game, "Gray Ogre"), 0);
+    for card_frames in [false, true] {
+        assert!(!has_toxic_program(&game, 1, card_frames));
+    }
+
+    // Two grants stack on a creature without Toxic; one on Skrelv makes 2.
+    grant(&mut game, ogre_ref);
+    grant(&mut game, ogre_ref);
+    grant(&mut game, skrelv_ref);
+    assert_eq!(toxic(&game, "Gray Ogre"), 2);
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 2);
+    for card_frames in [false, true] {
+        assert!(has_toxic_program(&game, 2, card_frames));
+    }
+
+    // Losing all abilities drops printed and earlier grants; a later grant stays.
+    game.apply_continuous(
+        None,
+        player,
+        [Affected::Object(skrelv_ref)],
+        Modification::LoseAllAbilities,
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 0);
+    grant(&mut game, skrelv_ref);
+    assert_eq!(toxic(&game, "Skrelv, Defector Mite"), 1);
+    for card_frames in [false, true] {
+        assert!(has_toxic_program(&game, 1, card_frames));
+    }
+}
+
+/// Sundering Titan asks once per basic land type; the Mountain and Forest
+/// prompts must differ in the input's ask text under both layouts.
+#[test]
+fn sundering_titan_prompts_for_distinct_basic_land_types_differ_in_the_input() {
+    let owner = PlayerId(0);
+    let mut game = priority_fixture(&[
+        "Sundering Titan",
+        "Mountain",
+        "Mountain",
+        "Forest",
+        "Forest",
+    ]);
+    for name in ["Mountain", "Mountain", "Forest", "Forest"] {
+        game.scenario_force_battlefield(PlayerId(1), name, true)
+            .unwrap();
+    }
+    hand_card(&mut game, owner, "Sundering Titan");
+    game.state.mana_pool_mut(owner).add(&Mana::parse("8"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::CastSpell { .. }));
+    let mut asks: [Vec<Vec<(u16, i32)>>; 2] = Default::default();
+    for _ in 0..2 {
+        for _ in 0..40 {
+            if game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+            {
+                break;
+            }
+            step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+        }
+        for (slot, card_frames) in [false, true].into_iter().enumerate() {
+            let input = admitted_input(&game, card_frames);
+            asks[slot].push(ask_text(&input).to_vec());
+        }
+        step_offer(&mut game, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    for layout in &asks {
+        assert!(!layout[0].is_empty());
+        assert_ne!(layout[0], layout[1], "Mountain and Forest prompts differ");
+    }
 }
 
 #[test]

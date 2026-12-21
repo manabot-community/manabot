@@ -3898,6 +3898,34 @@ impl Game {
                 Some(Target::StackSpell(object)),
             );
         }
+        // CR 702.153a: each paid printed casualty copies the spell once, with
+        // the exceptions its card names for the copy (X is the cast's).
+        let casualties: Vec<_> = announced_costs
+            .paid_printed_casualty()
+            .filter_map(|slot| match self.state[object].additional_costs.get(slot) {
+                Some(crate::state::card::AdditionalCost::Casualty { exceptions, .. }) => {
+                    Some(exceptions.clone())
+                }
+                _ => None,
+            })
+            .collect();
+        for exceptions in casualties {
+            let copy = Effect::CopySpell {
+                what: crate::state::ability::ObjectSelector::Triggering,
+                exceptions,
+                targets: crate::state::ability::CopyTargets::MayChooseNew,
+            };
+            let trigger = self.enqueue_inline_trigger(
+                source,
+                caster,
+                InlineTrigger::new(
+                    TriggerCarrier::Condition(TriggerCondition::YouCastThis),
+                    vec![copy],
+                ),
+                Some(Target::StackSpell(object)),
+            );
+            trigger.x = i32::from(cast_x);
+        }
         // CR 702.40a, b: each instance of storm triggers separately, copying
         // the spell once per other spell cast before it this turn.
         for _ in 0..storm {

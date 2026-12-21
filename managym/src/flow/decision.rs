@@ -1307,6 +1307,9 @@ pub enum SelectionOrigin {
     Library,
     Hand,
     Other,
+    /// CR 502.3: the active player chooses which permanents untap under an
+    /// untap limit (Winter Orb).
+    UntapLimit,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -1339,13 +1342,18 @@ pub struct SelectionWalk {
     pub min: crate::state::ability::EffectValue,
     pub max: Option<crate::state::ability::EffectValue>,
     pub max_total_power: Option<i32>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub greatest_power: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub greatest: Option<crate::state::ability::GreatestProperty>,
     /// CR 101.4: one choice for each card type, with overlapping eligibility.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub card_types: Vec<crate::state::card::CardType>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card_type: Option<crate::state::card::CardType>,
+    /// CR 101.4, 205.3i: one choice for each subtype, with overlapping eligibility.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub subtypes: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtype: Option<String>,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
     pub next_type: usize,
     /// Players still to choose, in order.
@@ -2440,9 +2448,23 @@ impl Game {
 
     /// The power a total-power limit counts for `object` (zero off the battlefield).
     fn selection_power(&self, object: ObjectId) -> i32 {
-        self.state
-            .permanent_of(object)
-            .map_or(0, |id| self.characteristics(id).power)
+        self.selection_value(object, crate::state::ability::GreatestProperty::Power)
+    }
+
+    fn selection_value(
+        &self,
+        object: ObjectId,
+        property: crate::state::ability::GreatestProperty,
+    ) -> i32 {
+        use crate::state::ability::GreatestProperty;
+        match (property, self.state.permanent_of(object)) {
+            (GreatestProperty::Power, Some(id)) => self.characteristics(id).power,
+            (GreatestProperty::ManaValue, Some(id)) => self.permanent_mana_value(id),
+            (GreatestProperty::ManaValue, None) => {
+                i32::from(self.state[object].mana_value_with_x(0))
+            }
+            (GreatestProperty::Power, None) => 0,
+        }
     }
 
     /// Open the next chooser's selection in an "each player chooses" walk.
@@ -2455,11 +2477,13 @@ impl Game {
         effects: Vec<Effect>,
         frame: &mut EffectFrame,
     ) -> Option<Decision> {
+        let has_categories = !walk.card_types.is_empty() || !walk.subtypes.is_empty();
         while let Some(&player) = walk.waiting.first() {
             let first_choice = walk.next_type == 0;
             walk.card_type = walk.card_types.get(walk.next_type).copied();
+            walk.subtype = walk.subtypes.get(walk.next_type).cloned();
             walk.next_type += 1;
-            if walk.next_type >= walk.card_types.len() {
+            if walk.next_type >= walk.card_types.len().max(walk.subtypes.len()) {
                 walk.waiting.remove(0);
                 walk.next_type = 0;
             }
@@ -2485,22 +2509,29 @@ impl Game {
             } else {
                 self.select(&walk.from, frame)
                     .into_iter()
-                    .filter(|object| !walk.card_types.is_empty() || !walk.chosen.contains(object))
+                    .filter(|object| has_categories || !walk.chosen.contains(object))
                     .filter(|&object| {
                         !walk.own
-                            || self
+                            || match self
                                 .state
                                 .permanent_of(object)
                                 .and_then(|id| self.state.permanents[id].as_ref())
-                                .is_some_and(|permanent| permanent.controller == player)
+                            {
+                                Some(permanent) => permanent.controller == player,
+                                // A card in a public zone is its owner's own.
+                                None => self.state[object].owner == player,
+                            }
                     })
                     .collect()
             };
-            let mut pool = if let Some(card_type) = walk.card_type {
+            let category = walk
+                .card_type
+                .map(CardPredicate::card_type)
+                .or_else(|| walk.subtype.as_deref().map(CardPredicate::subtype));
+            let mut pool = if let Some(predicate) = category {
                 if first_choice {
                     walk.unchosen.extend(&pool);
                 }
-                let predicate = CardPredicate::card_type(card_type);
                 pool.into_iter()
                     .filter(|&object| {
                         self.object_matches_predicate(object, &predicate, Asker::Frame(frame))
@@ -2509,17 +2540,17 @@ impl Game {
             } else {
                 pool
             };
-            if walk.greatest_power {
-                // Compact ties in offer order, reading each creature's power once.
+            if let Some(property) = walk.greatest {
+                // Compact ties in offer order, reading each object's value once.
                 let mut greatest = i32::MIN;
                 let mut ties = 0;
                 for index in 0..pool.len() {
-                    let power = self.selection_power(pool[index]);
-                    if power > greatest {
-                        greatest = power;
+                    let value = self.selection_value(pool[index], property);
+                    if value > greatest {
+                        greatest = value;
                         ties = 0;
                     }
-                    if power == greatest {
+                    if value == greatest {
                         pool[ties] = pool[index];
                         ties += 1;
                     }
@@ -2571,7 +2602,7 @@ impl Game {
             }
             if min > 0 {
                 walk.chosen.extend(pool);
-            } else if walk.card_types.is_empty() {
+            } else if !has_categories {
                 walk.unchosen.extend(pool);
             }
         }
@@ -2587,10 +2618,11 @@ impl Game {
             mut chosen,
             mut unchosen,
             card_types,
+            subtypes,
             ..
         } = walk;
         let mut seen = std::collections::HashSet::new();
-        if !card_types.is_empty() {
+        if !card_types.is_empty() || !subtypes.is_empty() {
             chosen.retain(|object| seen.insert(*object));
             seen.clear();
         }
@@ -6919,7 +6951,7 @@ impl Game {
         }
         if let Some(mut walk) = walk {
             walk.chosen.extend(selected);
-            if walk.card_types.is_empty() {
+            if walk.card_types.is_empty() && walk.subtypes.is_empty() {
                 walk.unchosen.extend(unselected);
             }
             let mut frame = suspended.frame;

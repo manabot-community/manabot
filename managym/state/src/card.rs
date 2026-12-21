@@ -2092,6 +2092,11 @@ pub enum ReplacementEffect {
         /// the entering permanent's controller (CR 122.6).
         #[serde(default, skip_serializing_if = "Actor::is_any")]
         who: Actor,
+        /// Also replaces counters put on a player (CR 122.1, 614.1a), reading
+        /// `controlled_by` as that player; `predicate` must then be empty.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        players: bool,
     },
     /// "If [who] tap a [predicate] for mana, it produces `multiplier` times as
     /// much of that mana instead" (CR 614.1, Nyxbloom Ancient). Every matching
@@ -3766,6 +3771,8 @@ pub enum SourceQuality {
     OpponentsOf(PlayerId),
     /// Spells that are one or more colors (CR 702.16a).
     ColoredSpells,
+    /// "Protection from multicolored": a source of two or more colors (CR 105.2b).
+    Multicolored,
 }
 
 impl SourceQuality {
@@ -3773,6 +3780,7 @@ impl SourceQuality {
     pub const ALL: &'static [Self] = &[
         Self::Everything,
         Self::Monocolored,
+        Self::Multicolored,
         Self::Color(Color::White),
         Self::Color(Color::Blue),
         Self::Color(Color::Black),
@@ -3805,6 +3813,7 @@ impl SourceQuality {
             Self::OpponentsOf(_) => "your opponents",
             Self::Opponents => "your opponents",
             Self::Monocolored => "monocolored",
+            Self::Multicolored => "multicolored",
             Self::ColoredSpells => "colored spells",
             Self::NotColor(Color::White) => "nonwhite",
             Self::NotColor(Color::Blue) => "nonblue",
@@ -3880,6 +3889,7 @@ impl SourceQuality {
             Self::Opponents => QualityLeaf::Variant("SourceQuality::Opponents".into()),
             Self::ColoredSpells => QualityLeaf::Variant("SourceQuality::ColoredSpells".into()),
             Self::Monocolored => QualityLeaf::Variant("SourceQuality::Monocolored".into()),
+            Self::Multicolored => QualityLeaf::Variant("SourceQuality::Multicolored".into()),
             Self::NotColor(color) => QualityLeaf::Variant(format!("NotColor::{color:?}")),
             Self::ChosenPlayer => QualityLeaf::Variant("SourceQuality::ChosenPlayer".into()),
             Self::Player(_) => QualityLeaf::Variant("SourceQuality::Player".into()),
@@ -4391,6 +4401,18 @@ pub enum StaticAbility {
         scope: StaticScope,
         restriction: Box<BlockRestriction>,
     },
+    /// Toxic N (CR 702.164): combat damage this creature deals to a player
+    /// also gives that player N poison counters; a creature's total toxic
+    /// value sums every instance (CR 702.164b).
+    Toxic(u8),
+    /// "Players can't untap more than N [permanents matching `predicate`]
+    /// during their untap steps" (CR 502.3, 101.2), while `condition` holds.
+    UntapLimit {
+        predicate: CardPredicate,
+        max: u8,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        condition: Option<Condition>,
+    },
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4583,6 +4605,7 @@ impl StaticAbility {
             | Self::Splice { .. }
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
+            | Self::Toxic(_)
             | Self::Vanishing(_)
             | Self::Fading(_)
             | Self::Reconfigure
@@ -4626,6 +4649,7 @@ impl StaticAbility {
             | Self::TriggersAdditionalTime(_)
             | Self::UntapsDuringOtherUntapSteps
             | Self::MayNotUntap
+            | Self::UntapLimit { .. }
             | Self::MayExertAsAttacks { .. }
             | Self::SpellsHaveAssist { .. }
             | Self::CardsInHandHaveMiracle { .. }
@@ -4829,7 +4853,8 @@ impl AdditionalCost {
             | Self::Buyback(cost)
             | Self::Multikicker(cost)
             | Self::Squad(cost)
-            | Self::FlashSurcharge(cost) => Some(cost),
+            | Self::FlashSurcharge(cost)
+            | Self::Casualty { cost, .. } => Some(cost),
             Self::Bargain | Self::Gift(_) | Self::Replicate(_) => None,
         }
     }
@@ -4913,6 +4938,17 @@ pub enum AdditionalCost {
     /// `EffectValue::TimesSquadPaid`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Squad(PaymentCost),
+    /// Printed casualty (CR 702.153a): an optional sacrifice of a creature
+    /// with power `cost`'s threshold ("Casualty N", or `SacrificePowerX` for
+    /// "Casualty X", announced with the spell). Never marks the cast kicked.
+    /// Paying it triggers a copy of the spell as it is cast; `exceptions` are
+    /// the card's own text for the copy ("The copy isn't legendary and has
+    /// starting loyalty X", CR 707.9b).
+    Casualty {
+        cost: PaymentCost,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        exceptions: Vec<crate::effect::CopyException<crate::ability::EffectValue>>,
+    },
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -6082,6 +6118,7 @@ impl AdditionalCost {
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
             Self::Buyback(_) => Some(10),
+            Self::Casualty { .. } => Some(11),
             Self::Pay(_)
             | Self::AnyNumber(_)
             | Self::Replicate(_)
@@ -6108,7 +6145,8 @@ impl AdditionalCost {
             | Self::Buyback(cost)
             | Self::Multikicker(cost)
             | Self::Squad(cost)
-            | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
+            | Self::FlashSurcharge(cost)
+            | Self::Casualty { cost, .. } => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
         }
@@ -6131,7 +6169,8 @@ impl AdditionalCost {
             | Self::Pay(_)
             | Self::AnyNumber(_)
             | Self::Replicate(_)
-            | Self::Squad(_) => false,
+            | Self::Squad(_)
+            | Self::Casualty { .. } => false,
         }
     }
 
@@ -6155,7 +6194,8 @@ impl AdditionalCost {
             | Self::Pay(_)
             | Self::AnyNumber(_)
             | Self::Replicate(_)
-            | Self::Squad(_) => return None,
+            | Self::Squad(_)
+            | Self::Casualty { .. } => return None,
         })
     }
 

@@ -514,6 +514,8 @@ pub struct LegacyPermanentView {
     pub once_each_turn_used: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub further_loyalty_activations_this_turn: u8,
     /// Cast with an optional additional cost such as kicker (CR 118.8).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kicked: bool,
@@ -523,6 +525,9 @@ pub struct LegacyPermanentView {
     /// Firebending granted until end of turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: u32,
+    /// Total toxic value (CR 702.164b).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub toxic: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub temp_subtypes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

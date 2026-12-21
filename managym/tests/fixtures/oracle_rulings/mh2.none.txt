@@ -1,8 +1,9 @@
 mh2.general_ferrous_rokiric
+mh2.hard_evidence
 mh2.harmonic_prodigy
 mh2.kaldra_compleat
 mh2.mine_collapse
-mh2.hard_evidence
 mh2.persist
-mh2.vile_entomber
 mh2.silverbluff_bridge
+mh2.thought_monitor
+mh2.vile_entomber

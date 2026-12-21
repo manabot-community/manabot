@@ -170,6 +170,7 @@ _STAGES = frozenset(
         "name_card",
         "choose_creature_type",
         "as_enters_counter",
+        "untap_limit",
         "discard",
         "select_milled",
         "select_cards",
@@ -675,12 +676,15 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "Saddled": "saddled",
         "Prepared": "prepared",
         "Harnessed": "harnessed",
+        "Solved": "solved",
         "Suspected": "suspected (menace, can't block)",
         "NothingCanBeCountered": "spells and abilities can't be countered",
         "AttackRequirement": "attacks the chosen player if able",
         "EachCreatureAttacksAndAvoidsController": (
             "each creature attacks a player other than the effect's controller if able"
         ),
+        "CreaturesAttackEachCombat": "creatures attack each combat if able",
+        "AttackTax": "creatures can't attack unless their controller pays the attack cost",
         "CantActivateAbilities": "its activated abilities can't be activated",
         "CantActivateNonmanaAbilities": "its nonmana abilities can't be activated",
         "MustBeBlocked": "must be blocked if able",
@@ -713,6 +717,11 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "FirstCoinFlipWins": "wins the first coin flip each turn",
         "ReuseExhaustOnceEachTurn": "may reuse an exhaust ability during their turn",
         "ExtraPowerUpActivation": "may activate each power-up ability one more time",
+        "ExtraLoyaltyActivations": (
+            f"may activate its printed loyalty abilities {effect.amount} more "
+            f"{'time' if effect.amount == 1 else 'times'} each turn"
+        ),
+        "SetLoyalty": f"has starting loyalty {effect.amount}",
         "ExtraBoastActivation": "may activate each boast ability one more time during their turn",
         "SeesOpponentsHands": "sees their opponents' hands",
         "ControlledWhileSearchingLibrary": "is controlled by the source's controller while searching their library",
@@ -1606,6 +1615,10 @@ class _Renderer:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
             if permanent.loyalty_activated_this_turn:
                 optional += "; activated a loyalty ability this turn"
+            if permanent.further_loyalty_activations_this_turn:
+                further = permanent.further_loyalty_activations_this_turn
+                noun = "ability" if further == 1 else "abilities"
+                optional += f"; activated {further} further loyalty {noun} this turn"
             if permanent.once_each_turn_used:
                 optional += (
                     "; once-each-turn abilities used this turn "
@@ -1615,6 +1628,8 @@ class _Renderer:
                 optional += (
                     f"; firebending {permanent.granted_firebending} until end of turn"
                 )
+            if permanent.toxic:
+                optional += f"; toxic {permanent.toxic}"
             if keywords := _keywords(characteristics.keywords):
                 optional += f"; effective keywords {keywords}"
             optional += self._characteristics(permanent)

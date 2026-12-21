@@ -200,6 +200,17 @@ pub struct Characteristics {
     pub(super) details: Arc<CharacteristicDetails>,
 }
 
+/// CR 702.164b sums all instances of Toxic N.
+pub(crate) fn toxic_value(abilities: &[StaticAbility]) -> i32 {
+    abilities
+        .iter()
+        .map(|ability| match ability {
+            StaticAbility::Toxic(n) => i32::from(*n),
+            _ => 0,
+        })
+        .sum()
+}
+
 impl Default for Characteristics {
     fn default() -> Self {
         Self {
@@ -237,6 +248,10 @@ fn default_characteristics_slot() -> &'static Arc<Characteristics> {
 }
 
 impl Characteristics {
+    pub(crate) fn toxic_value(&self) -> i32 {
+        toxic_value(&self.static_abilities)
+    }
+
     #[inline]
     /// Activations (printed or fixed mana taps) that a price can change.
     pub(super) fn has_activations(&self) -> bool {
@@ -645,6 +660,8 @@ pub(super) struct StaticKinds {
     pub(super) trigger_doubler: bool,
     /// Some permanent may be left tapped in its untap step (CR 502.3).
     pub(super) may_not_untap: bool,
+    /// Some permanent limits how many permanents untap (CR 502.3, 101.2).
+    pub(super) untap_limit: bool,
     /// Some creature may be exerted as it attacks (CR 701.43a).
     pub(super) may_exert_as_attacks: bool,
 }
@@ -668,6 +685,7 @@ impl StaticKinds {
             StaticAbility::CardsInHandHaveMiracle { .. } => self.cards_in_hand_have_miracle = true,
             StaticAbility::TriggersAdditionalTime(_) => self.trigger_doubler = true,
             StaticAbility::MayNotUntap => self.may_not_untap = true,
+            StaticAbility::UntapLimit { .. } => self.untap_limit = true,
             StaticAbility::MayExertAsAttacks { .. } => self.may_exert_as_attacks = true,
             StaticAbility::KeywordGrant(grant)
                 if matches!(grant.scope, StaticScope::SpellsYouControl(_)) =>
@@ -2300,6 +2318,19 @@ impl Game {
             && self.player_has(player, &Modification::ReuseExhaustOnceEachTurn)
     }
 
+    /// Further loyalty activations granted to this permanent this turn
+    /// (CR 606.3); each record stacks.
+    pub(crate) fn extra_loyalty_activations(&self, object: ObjectId) -> u8 {
+        self.state
+            .effects
+            .on(object)
+            .filter_map(|effect| match effect.modification {
+                Modification::ExtraLoyaltyActivations(n) => Some(n),
+                _ => None,
+            })
+            .fold(0, u8::saturating_add)
+    }
+
     /// What stretches `player`'s per-object activation limits right now.
     pub(crate) fn activation_limits(&self, player: PlayerId) -> ActivationLimits {
         let active = self.active_player() == player;
@@ -3028,12 +3059,23 @@ impl Game {
         self.has_restriction(attacker, Restriction::AttacksEachCombat)
             || self.required_defender(attacker).is_some()
             || self.attack_requirement_sources(attacker).next().is_some()
+            || self.creatures_attack_each_combat(attacker)
+    }
+
+    /// CR 508.1d, 611.2c: a resolved effect makes the controller's creatures
+    /// attack each combat if able, including ones that enter later.
+    fn creatures_attack_each_combat(&self, attacker: PermanentId) -> bool {
+        self.state.effects.has_attack_requirement()
+            && self
+                .player_effects(self.live_permanent(attacker).controller)
+                .any(|effect| effect.modification == Modification::CreaturesAttackEachCombat)
     }
 
     /// CR 508.1d: satisfy as many requirements as possible without forcing
     /// payment. A required player also satisfies "attacks each combat".
     pub(super) fn attack_requirement(&self, attacker: PermanentId) -> AttackObligation {
-        let mut any = self.has_restriction(attacker, Restriction::AttacksEachCombat);
+        let mut any = self.has_restriction(attacker, Restriction::AttacksEachCombat)
+            || self.creatures_attack_each_combat(attacker);
         let free =
             |target| self.attack_permitted(attacker, target) && self.attack_tax(target).is_none();
         if let Some(target) = self.required_defender(attacker) {
@@ -3570,6 +3612,9 @@ impl Game {
             }),
             Condition::SourceHarnessed => {
                 source_permanent().is_some_and(|p| self.is_harnessed(p.object))
+            }
+            Condition::SourceSolved => {
+                source_permanent().is_some_and(|p| self.is_solved(p.object))
             }
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))

@@ -1379,6 +1379,56 @@
     "text_box": "{T}: Add {C}.\n{T}: Add {G} or {U}. This artifact deals 1 damage to you."
   },
   {
+    "key": "mh1.talisman_of_hierarchy",
+    "scryfall_id": "826f99c7-f534-4183-8f0d-efe1609808ac",
+    "name": "Talisman of Hierarchy",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mh1.talisman_of_resilience",
+    "scryfall_id": "cc25a254-edd2-4817-ab80-7373239da7d2",
+    "name": "Talisman of Resilience",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {B} or {G}. This artifact deals 1 damage to you."
+  },
+  {
     "key": "mh1.unsettled_mariner",
     "scryfall_id": "eaea2e54-ee50-47b9-a2a5-e3353831248c",
     "name": "Unsettled Mariner",

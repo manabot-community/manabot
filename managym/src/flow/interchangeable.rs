@@ -403,6 +403,7 @@ impl<'a> ReferenceCensus<'a> {
                     attached_to,
                     ability_history,
                     loyalty_activated_this_turn: _,
+                    further_loyalty_activations_this_turn: _,
                 } = permanent;
                 self.mark_opt_object(attached_to.and_then(AttachmentTarget::object));
                 for set in ability_history.iter().flat_map(|h| h.ability_sets()) {
@@ -2483,6 +2484,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attached_to,
         ability_history,
         loyalty_activated_this_turn,
+        further_loyalty_activations_this_turn,
     } = left;
     let Permanent {
         chosen: r_chosen,
@@ -2509,6 +2511,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         attached_to: r_attached_to,
         ability_history: r_ability_history,
         loyalty_activated_this_turn: r_loyalty_activated,
+        further_loyalty_activations_this_turn: r_further_loyalty,
     } = right;
 
     // Keyword counters carry timestamps that order layer 6 effects (CR 613.7c).
@@ -2534,6 +2537,7 @@ fn same_permanent_record_cheap(left: &Permanent, right: &Permanent) -> bool {
         && attached_to == r_attached_to
         && ability_history == r_ability_history
         && loyalty_activated_this_turn == r_loyalty_activated
+        && further_loyalty_activations_this_turn == r_further_loyalty
 }
 
 /// This turn's once-each-turn activations of `object`, without the source.
@@ -3668,6 +3672,7 @@ impl Game {
             attached_to,
             ability_history,
             loyalty_activated_this_turn,
+            further_loyalty_activations_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
         let has_settled_entry = settled_entry != (false, &[], 0, None, None, None);
@@ -3698,6 +3703,9 @@ impl Game {
         }
         if has_settled_entry {
             std::hash::Hash::hash(&settled_entry, &mut hasher);
+        }
+        if *further_loyalty_activations_this_turn > 0 {
+            hasher.word(u64::from(*further_loyalty_activations_this_turn));
         }
         Some((PermanentFingerprint(hasher.0), perm.object))
     }

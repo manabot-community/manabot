@@ -3324,6 +3324,165 @@ fn clockwork_percussionist_dying_on_the_opponents_turn_is_playable_on_your_next_
     assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
 }
 
+/// Twitching Doll's mana ability adds a nest counter at once; sacrificing it
+/// makes a Spider for each counter it had (last known information).
+#[test]
+fn twitching_doll_counts_nests_and_makes_spiders_at_sorcery_speed() {
+    use crate::support::play::{activate, choose_mode};
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_unfunded_setup(&["Twitching Doll"]);
+    s.allow_priority_floats();
+    let doll = s.force_permanent_on_battlefield(0, "Twitching Doll");
+    clear_summoning_sickness(&mut s, doll);
+    activate(&mut s, doll, 0);
+    choose_mode(&mut s, 4);
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("G"));
+    assert_eq!(counters_of(&s, doll, CounterKind::Nest), 1);
+    assert!(s.game().state.stack_objects.is_empty());
+
+    s.game_mut().state.permanents[doll].as_mut().unwrap().tapped = false;
+    set_counters(&mut s, doll, CounterKind::Nest, 2);
+    set_counters(&mut s, doll, CounterKind::PlusOnePlusOne, 1);
+    activate(&mut s, doll, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Spider Token").len(), 3);
+    assert!(s
+        .battlefield_permanents_named(0, "Twitching Doll")
+        .is_empty());
+}
+
+#[test]
+fn twitching_doll_without_counters_makes_no_spiders() {
+    use crate::support::play::activate;
+    let mut s = five_color_unfunded_setup(&["Twitching Doll"]);
+    let doll = s.force_permanent_on_battlefield(0, "Twitching Doll");
+    clear_summoning_sickness(&mut s, doll);
+    activate(&mut s, doll, 1);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Spider Token").is_empty());
+}
+
+#[test]
+fn unidentified_hovership_exiles_a_small_creature_and_its_owner_manifests_dread_on_leaving() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast, settle, spend_colorless};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{target::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Unidentified Hovership", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "1WW");
+    cast(&mut s, "Unidentified Hovership");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    let ship = s.battlefield_permanents_named(0, "Unidentified Hovership")[0];
+    let ship_card = card_of(&s, ship);
+    move_card(&mut s, ship_card, ZoneType::Graveyard);
+    for _ in 0..20 {
+        let idle =
+            s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty();
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            if idle {
+                break;
+            }
+            s.pass_priority();
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert_eq!(s.zone_size(1, ZoneType::Battlefield), 1, "manifested dread");
+}
+
+/// Hovership's enters trigger targets a creature with toughness 5 or less: a
+/// creature with toughness 6 or more is not a legal target.
+#[test]
+fn unidentified_hovership_cannot_target_a_creature_with_toughness_six_or_more() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast, pass_until, spend_colorless};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, target::Target},
+    };
+
+    let mut s = five_color_setup(&["Unidentified Hovership", "Gray Ogre"]);
+    let big = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let small = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[big]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 4);
+    s.game_mut().state.permanents[small]
+        .as_mut()
+        .unwrap()
+        .change_counters(CounterKind::PlusOnePlusOne, 3);
+    s.set_player_mana_pool(0, "1WW");
+    cast(&mut s, "Unidentified Hovership");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(!s.choose_target(Target::Permanent(big)), "toughness 6");
+    assert!(s.choose_target(Target::Permanent(small)), "toughness 5");
+}
+
+/// Oracle ruling (2024-09-20): when Hovership's enters trigger happens more
+/// than once (Gandalf the White, CR 603.2d) and exiles creatures of different
+/// owners, each owner manifests dread once when it leaves.
+#[test]
+fn unidentified_hovership_doubled_exile_makes_each_owner_manifest_dread() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast, spend_colorless};
+    use managym::state::target::Target;
+
+    let mut s = five_color_setup(&["Unidentified Hovership", "Gandalf the White", "Gray Ogre"]);
+    let gandalf = s.force_permanent_on_battlefield(0, "Gandalf the White");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let exiled = [card_of(&s, mine), card_of(&s, theirs)];
+    s.set_player_mana_pool(0, "1WW");
+    cast(&mut s, "Unidentified Hovership");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    for card in exiled {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    // Gandalf also doubles the leaves trigger; remove it so one resolution counts.
+    let gandalf_card = card_of(&s, gandalf);
+    move_card(&mut s, gandalf_card, ZoneType::Graveyard);
+    let before = [
+        s.zone_size(0, ZoneType::Battlefield),
+        s.zone_size(1, ZoneType::Battlefield),
+    ];
+    let ship = s.battlefield_permanents_named(0, "Unidentified Hovership")[0];
+    let ship_card = card_of(&s, ship);
+    move_card(&mut s, ship_card, ZoneType::Graveyard);
+    for _ in 0..20 {
+        let idle =
+            s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty();
+        if s.action_space().kind == ActionSpaceKind::Priority {
+            if idle {
+                break;
+            }
+            s.pass_priority();
+        } else {
+            s.step_action(0);
+        }
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Battlefield), before[0] - 1 + 1);
+    assert_eq!(s.zone_size(1, ZoneType::Battlefield), before[1] + 1);
+}
+
 /// Delirium — Balustrade Wurm returns with a finality counter only with four
 /// card types in its owner's graveyard, and only as a sorcery.
 #[test]
@@ -3911,4 +4070,51 @@ mod optimistic_scavenger {
         move_and_settle(&mut s, arena, ZoneType::Battlefield);
         assert_eq!(plus(&s, id), 0);
     }
+}
+
+/// Unidentified Hovership's third ability exiles nothing and manifests no
+/// dread when no card was exiled with it.
+#[test]
+fn unidentified_hovership_leaving_with_nothing_exiled_manifests_no_dread() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::card_of;
+    use crate::support::play::settle;
+
+    let mut s = five_color_setup(&["Unidentified Hovership"]);
+    let ship = s.force_permanent_on_battlefield(0, "Unidentified Hovership");
+    let ship_card = card_of(&s, ship);
+    move_card(&mut s, ship_card, ZoneType::Graveyard);
+    settle(&mut s);
+    for player in [0, 1] {
+        assert_eq!(
+            s.zone_size(player, ZoneType::Battlefield),
+            0,
+            "player {player}"
+        );
+    }
+}
+
+/// If Hovership leaves before its second ability resolves, that ability still
+/// exiles the target, and the leave trigger (already resolved) did nothing.
+#[test]
+fn unidentified_hovership_still_exiles_the_target_after_leaving_first() {
+    use crate::support::game::{five_color_setup, move_card};
+    use crate::support::inspect::{card_of, zone_of};
+    use crate::support::play::{cast, resolve_top, settle, spend_colorless};
+    use managym::{agent::action::ActionSpaceKind, state::target::Target};
+
+    let mut s = five_color_setup(&["Unidentified Hovership", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "1WW");
+    cast(&mut s, "Unidentified Hovership");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    let ship = s.battlefield_permanents_named(0, "Unidentified Hovership")[0];
+    let ship_card = card_of(&s, ship);
+    move_card(&mut s, ship_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
