@@ -1444,7 +1444,7 @@ impl Game {
         } else if self.spell_on_stack(source).is_some() {
             self.spell_targeting_source(controller, &self.state[source])
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
-            let printing = self.recorded_spell_printing(source, spell.profile);
+            let printing = self.state.recorded_spell_printing(source, spell.profile);
             TargetingSource {
                 source_is_spell: true,
                 ..TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
@@ -1514,6 +1514,7 @@ impl Game {
             ),
             Target::StackSpell(object) => {
                 let spell = self.spell_info(object)?;
+                let printing = || self.state.recorded_spell_printing(object, spell.profile);
                 match property {
                     ObjectProperty::ManaValue => {
                         Some(PropertyValue::Number(i32::from(spell.mana_value)))
@@ -1525,22 +1526,14 @@ impl Game {
                     ObjectProperty::ColorsSpent => {
                         Some(PropertyValue::Number(i32::from(spell.spent.colors())))
                     }
-                    ObjectProperty::ManaSymbols(color) => {
-                        Some(PropertyValue::Number(Self::symbols_in(
-                            &self
-                                .recorded_spell_printing(object, spell.profile)
-                                .mana_cost,
-                            color,
-                        )))
-                    }
+                    ObjectProperty::ManaSymbols(color) => Some(PropertyValue::Number(
+                        Self::symbols_in(&printing().mana_cost, color),
+                    )),
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
-                    ObjectProperty::CardTypes => Some(PropertyValue::card_types(
-                        &self.recorded_spell_printing(object, spell.profile).types,
-                    )),
-                    ObjectProperty::Keywords(listed) => Some(PropertyValue::keywords(
-                        self.recorded_spell_printing(object, spell.profile).keywords,
-                        listed,
-                    )),
+                    ObjectProperty::CardTypes => Some(PropertyValue::card_types(&printing().types)),
+                    ObjectProperty::Keywords(listed) => {
+                        Some(PropertyValue::keywords(printing().keywords, listed))
+                    }
                     _ => None,
                 }
             }

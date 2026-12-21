@@ -2545,18 +2545,6 @@ impl Game {
         self.recorded_spell_matches_predicate(object, profile, predicate, asker)
     }
 
-    /// The printed spell `object` was cast as (front face, inset Adventure or
-    /// Omen, or back face) from its retained base.
-    pub(crate) fn recorded_spell_printing(
-        &self,
-        object: ObjectId,
-        profile: SpellProfile,
-    ) -> &crate::state::card::PrintedCharacteristics {
-        let (definition, printing) = self.state.source_base(object);
-        crate::cards::content_pack::default_content_pack()
-            .recorded_spell(definition, printing, profile)
-    }
-
     fn recorded_spell_matches_predicate(
         &self,
         object: ObjectId,
@@ -2572,7 +2560,7 @@ impl Game {
             .objects
             .provenance(object)
             .expect("recorded provenance");
-        let spell = self.recorded_spell_printing(object, profile);
+        let spell = self.state.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(
                 Some(object),
@@ -2630,7 +2618,7 @@ impl Game {
         let predicate = match scope {
             StaticScope::This => return source == Some(target),
             StaticScope::Attached => {
-                return source.and_then(|id| self.attached_permanent(id)) == Some(target)
+                return source.and_then(|id| self.attached_permanent(id)) == Some(target);
             }
             StaticScope::AttachedToThis(predicate)
                 if source.is_some() && self.attached_permanent(target) == source =>
@@ -2640,7 +2628,7 @@ impl Game {
             StaticScope::AttackingEnchantedPlayer => {
                 return source
                     .and_then(|id| self.state.permanents[id].as_ref()?.attached_player())
-                    .is_some_and(|player| self.attacking_player(target, player))
+                    .is_some_and(|player| self.attacking_player(target, player));
             }
             StaticScope::SpellsYouControl(_) => return false,
             StaticScope::Matching {
@@ -3398,7 +3386,7 @@ impl Game {
                     casts.this_turn[controller.0].iter().any(|cast| {
                         cast.object == source
                             && cast.profile != SpellProfile::FaceDown
-                            && self.recorded_spell_printing(cast.object, cast.profile).name
+                            && self.state.recorded_spell_printing(cast.object, cast.profile).name
                                 == **name
                     })
                 });
@@ -3744,26 +3732,17 @@ impl Game {
                 })
             }),
             Condition::ObjectsShareName { of } => frame.is_some_and(|frame| {
-                // Multiple target clauses can name the same object.
-                let mut seen: Vec<(ObjectId, Vec<String>)> = Vec::new();
+                let mut owners = std::collections::BTreeMap::new();
                 self.select(of, frame).into_iter().any(|object| {
-                    if seen.iter().any(|(other, _)| *other == object) {
-                        return false;
-                    }
-                    let name = self.state.permanent_of(object).map_or_else(
-                        || self.state[object].name.clone(),
-                        |permanent| self.layer_view(permanent).name.clone(),
+                    let view = self.state.permanent_of(object).map(|id| self.layer_view(id));
+                    let name = view.as_ref().map_or_else(
+                        || self.state[object].name.as_str(),
+                        |view| view.name.as_str(),
                     );
-                    let names: Vec<String> = name
-                        .split(" // ")
-                        .filter(|half| !half.is_empty())
-                        .map(str::to_owned)
-                        .collect();
-                    let shared = seen
-                        .iter()
-                        .any(|(_, other)| other.iter().any(|half| names.contains(half)));
-                    seen.push((object, names));
-                    shared
+                    // Multiple target clauses can select the same object.
+                    name.split(" // ").filter(|half| !half.is_empty()).any(|half| {
+                        owners.insert(half.to_owned(), object).is_some_and(|other| other != object)
+                    })
                 })
             }),
             Condition::ObjectsShareCardType { of } => frame.is_some_and(|frame| {

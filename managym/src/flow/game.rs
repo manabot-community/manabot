@@ -554,6 +554,18 @@ impl GameState {
             .unwrap_or_else(|_| self.objects.retained_base(source).expect("source printing"))
     }
 
+    /// The printed spell `object` was cast as (front face, inset Adventure or
+    /// Omen, or back face) from its retained base.
+    pub(crate) fn recorded_spell_printing(
+        &self,
+        object: ObjectId,
+        profile: SpellProfile,
+    ) -> &crate::state::card::PrintedCharacteristics {
+        let (definition, printing) = self.source_base(object);
+        crate::cards::content_pack::default_content_pack()
+            .recorded_spell(definition, printing, profile)
+    }
+
     /// The battlefield permanent this appearance is.
     pub fn permanent_of(&self, object: ObjectId) -> Option<PermanentId> {
         self.live(object)?;
@@ -2644,19 +2656,17 @@ impl TrackedState {
             PlayerHistoryFact::SpellsCast,
             HistoryTurn::ThisTurn,
         ));
-        let name = (cast.profile != crate::state::card::SpellProfile::FaceDown)
-            .then(|| {
-                let (definition, printing) = self.state.source_base(cast.object);
-                let pack = crate::cards::content_pack::default_content_pack();
-                let name = &pack.recorded_spell(definition, printing, cast.profile).name;
-                pack.watches_cast_name(name).then(|| name.clone())
-            })
-            .flatten();
-        let casts = self.state.turn.casts_mut();
-        casts.this_turn[player.0].push(cast);
-        if let Some(name) = name {
-            casts.record_name(player, &name);
+        if cast.profile != SpellProfile::FaceDown {
+            let name = &self
+                .state
+                .recorded_spell_printing(cast.object, cast.profile)
+                .name;
+            if crate::cards::content_pack::default_content_pack().watches_cast_name(name) {
+                let name = name.clone();
+                self.state.turn.casts_mut().record_name(player, &name);
+            }
         }
+        self.state.turn.casts_mut().this_turn[player.0].push(cast);
     }
 
     /// `object` was declared as an attacker this turn and this combat.
