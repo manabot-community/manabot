@@ -4118,3 +4118,144 @@ fn unidentified_hovership_still_exiles_the_target_after_leaving_first() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
+
+/// Ghostly Dancers — enters: return an enchantment card from your graveyard to
+/// your hand or unlock a locked door of a Room you control (CR 709.5e); Eerie
+/// makes a 3/1 flying Spirit. Entity Tracker draws on the same Eerie events.
+mod ghostly_dancers {
+    use super::*;
+    use crate::support::{
+        inspect::{library_card, now, zone_of},
+        play::{cast_profile, enter_and_settle},
+    };
+    use managym::state::{
+        card::SpellProfile,
+        permanent::{Designation, RoomDoor},
+    };
+
+    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+    const DECK: [&str; 4] = ["Ghostly Dancers", "Entity Tracker", ANNEX, "Phyrexian Arena"];
+
+    fn spirits(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Spirit Token").len()
+    }
+
+    /// A Room cast as its left door: the right door stays locked.
+    fn half_unlocked_room(s: &mut Scenario) -> PermanentId {
+        let card = move_to_hand(s, ANNEX);
+        cast_profile(s, card, SpellProfile::SplitLeft);
+        settle(s);
+        permanent_of(s, card).unwrap()
+    }
+
+    fn arena_in_graveyard(s: &mut Scenario) -> managym::state::game_object::ObjectId {
+        let arena = library_card(s, 0, "Phyrexian Arena");
+        s.game_mut().move_object(arena, ZoneType::Graveyard);
+        now(s, arena)
+    }
+
+    fn hand_has(s: &Scenario, name: &str) -> bool {
+        s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(0)).any(|o| s.game().state[o].name == name)
+    }
+
+    #[test]
+    fn a_lone_locked_door_is_unlocked_and_fully_unlocking_makes_a_spirit() {
+        let mut s = five_color_setup(&DECK);
+        let room = half_unlocked_room(&mut s);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert!(permanent.has_designation(Designation::LeftDoorUnlocked));
+        assert_eq!(spirits(&s), 1, "fully unlocking a Room triggers Eerie");
+    }
+
+    #[test]
+    fn with_only_a_graveyard_enchantment_it_returns_to_hand() {
+        let mut s = five_color_setup(&DECK);
+        let arena = arena_in_graveyard(&mut s);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        assert!(hand_has(&s, "Phyrexian Arena"));
+        assert_ne!(zone_of(&s, arena), Some(ZoneType::Graveyard));
+        assert_eq!(spirits(&s), 0);
+    }
+
+    #[test]
+    fn with_neither_option_it_does_nothing() {
+        let mut s = five_color_setup(&DECK);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        assert_eq!(spirits(&s), 0);
+        assert!(!hand_has(&s, "Phyrexian Arena"));
+    }
+
+    #[test]
+    fn a_fully_unlocked_room_is_not_a_choice() {
+        let mut s = five_color_setup(&DECK);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        // The Room's own unlock made no Spirit (Dancers was not out yet).
+        assert_eq!(spirits(&s), 0);
+    }
+
+    #[test]
+    fn with_both_options_the_controller_chooses() {
+        let mut s = five_color_setup(&DECK);
+        let room = half_unlocked_room(&mut s);
+        arena_in_graveyard(&mut s);
+        let dancers = library_card(&s, 0, "Ghostly Dancers");
+        s.game_mut().move_object(dancers, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        let modes = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseMode { .. }))
+            .count();
+        assert_eq!(modes, 2, "graveyard return and door unlock are both offered");
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        settle(&mut s);
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert!(!hand_has(&s, "Phyrexian Arena"), "only the chosen branch ran");
+    }
+
+    #[test]
+    fn two_locked_doors_of_an_uncast_room_unlock_one_at_a_time() {
+        let mut s = five_color_setup(&DECK);
+        let card = move_to_hand(&mut s, ANNEX);
+        s.game_mut().move_object(card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let room = permanent_of(&s, card).unwrap();
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        let (left, right) = (
+            permanent.has_designation(RoomDoor::Left.designation()),
+            permanent.has_designation(RoomDoor::Right.designation()),
+        );
+        assert!(left ^ right, "one door unlocked, not both");
+    }
+
+    #[test]
+    fn entity_tracker_draws_for_enchantments_and_full_unlocks_and_has_flash() {
+        let mut s = five_color_setup(&DECK);
+        let tracker = s.force_permanent_on_battlefield(0, "Entity Tracker");
+        assert!(keywords(&s, tracker).has(Keyword::Flash));
+        let hand = |s: &Scenario| s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+        let before = hand(&s);
+        enter_and_settle(&mut s, "Phyrexian Arena");
+        assert_eq!(hand(&s), before + 1);
+        let room = half_unlocked_room(&mut s);
+        let after_cast = hand(&s);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let _ = room;
+        assert_eq!(hand(&s), after_cast + 1, "fully unlocking draws");
+    }
+}

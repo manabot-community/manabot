@@ -3256,6 +3256,7 @@ fn choice_verb(effect: &Effect) -> &'static str {
         Effect::ChooseRingBearer { .. } => "ChooseRingBearer",
         Effect::Harness { .. } => "Harness",
         Effect::Solve { .. } => "Solve",
+        Effect::UnlockDoor { .. } => "UnlockDoor",
         Effect::Suspect { .. } => "Suspect",
         Effect::Monstrosity { .. } => "Monstrosity",
         Effect::Connive { .. } => "Connive",

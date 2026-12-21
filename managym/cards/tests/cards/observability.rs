@@ -1080,6 +1080,7 @@ effect_variants! {
     ChooseRingBearer,
     Harness,
     Solve,
+    UnlockDoor,
     Monstrosity,
     Suspect,
     PhaseOut,
@@ -1245,6 +1246,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
         },
         Effect::Solve {
+            what: ObjectSelector::This,
+        },
+        Effect::UnlockDoor {
             what: ObjectSelector::This,
         },
         Effect::Monstrosity {

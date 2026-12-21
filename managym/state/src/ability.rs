@@ -5224,6 +5224,13 @@ pub enum Effect {
     Solve {
         what: ObjectSelector,
     },
+    /// Unlock a locked door of each Room `what` names (CR 709.5e), firing its
+    /// unlock triggers. A Room reaches the battlefield with a door unlocked
+    /// (CR 709.5a), so a locked Room has one locked door; one with neither
+    /// unlocked loses its left door first. A fully unlocked Room stays so.
+    UnlockDoor {
+        what: ObjectSelector,
+    },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
@@ -7946,6 +7953,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8139,6 +8147,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8334,6 +8343,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8508,6 +8518,7 @@ impl Effect {
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Solve { what: selector }
+            | Effect::UnlockDoor { what: selector }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
@@ -8713,6 +8724,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -9023,6 +9035,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }

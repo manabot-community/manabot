@@ -1269,6 +1269,7 @@ impl TargetAudit {
                 | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
                 | Effect::Solve { .. }
+                | Effect::UnlockDoor { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }

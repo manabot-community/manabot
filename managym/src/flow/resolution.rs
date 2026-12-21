@@ -4,7 +4,7 @@ use crate::state::ability::{
     AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program,
     TriggerCarrier,
 };
-use crate::state::permanent::ValueChoice;
+use crate::state::permanent::{RoomDoor, ValueChoice};
 use crate::state::permission::{PlayDuration, PlayTerms};
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
@@ -3005,10 +3005,10 @@ impl Game {
         // CR 608.2d: a mandatory selection from a zone holding fewer than
         // `min` cards, or a reveal from an empty library, can't be chosen.
         match first {
-            // A search of a library or graveyard may find nothing (CR 701.23a),
-            // so only a hand selection is dropped when it can't be filled.
+            // A search of a library may find nothing (CR 701.23a), so only a
+            // hand or graveyard selection is dropped when it can't be filled.
             Effect::SelectObjects {
-                from: from @ ObjectSelector::Zone(ZoneType::Hand),
+                from: from @ ObjectSelector::Zone(ZoneType::Hand | ZoneType::Graveyard),
                 predicate,
                 slots,
                 min,
@@ -4464,6 +4464,18 @@ impl Game {
             Effect::Harness { what } => {
                 for id in self.selected_permanents(what, frame) {
                     self.harness(id);
+                }
+                None
+            }
+            Effect::UnlockDoor { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    let permanent = self.live_permanent(id);
+                    let locked = [RoomDoor::Left, RoomDoor::Right]
+                        .into_iter()
+                        .find(|door| !permanent.has_designation(door.designation()));
+                    if let Some(door) = locked {
+                        self.unlock_door(id, door);
+                    }
                 }
                 None
             }
