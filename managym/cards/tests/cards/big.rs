@@ -1049,3 +1049,31 @@ fn ancient_cornucopia_counts_colors_and_gains_even_if_the_spell_is_countered() {
     s.assert_life(0, 22);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+/// Ancient Cornucopia counts colors, not colored mana symbols: a {U}{U}
+/// spell is one color and gains 1 life.
+#[test]
+fn ancient_cornucopia_gains_one_life_for_a_monocolor_multi_pip_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Ancient Cornucopia", "Lord of Atlantis"]);
+    s.force_permanent_on_battlefield(0, "Ancient Cornucopia");
+    s.set_player_mana_pool(0, "UU");
+    let lord = force_new_card_in_hand(&mut s, 0, "Lord of Atlantis");
+    cast_card(&mut s, lord);
+    pay_rest(&mut s);
+    for _ in 0..40 {
+        if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty() {
+            break;
+        }
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+            crate::support::play::pay_or_decline(&mut s, true);
+        } else {
+            s.pass_priority();
+        }
+    }
+    s.assert_life(0, 21);
+}

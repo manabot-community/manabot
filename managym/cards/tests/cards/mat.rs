@@ -211,3 +211,21 @@ fn karn_legacy_reforged_counts_on_resolution_and_only_pays_for_artifacts() {
     assert!(!castable(&mut s, wayfinder), "no nonartifact spells");
     assert!(castable(&mut s, artifact));
 }
+
+/// Karn, Legacy Reforged ruling 2023-05-12: its characteristic-defining
+/// power and toughness apply in every zone, counting the other artifacts
+/// its controller has on the battlefield.
+#[test]
+fn karn_legacy_reforged_is_as_big_as_the_greatest_artifact_in_every_zone() {
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Karn, Legacy Reforged", "Ichor Wellspring"]);
+    s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    let mut karn = force_new_card_in_hand(&mut s, 0, "Karn, Legacy Reforged");
+    assert_eq!(s.game().object_pt(karn), (2, 2), "hand");
+    for zone in [ZoneType::Graveyard, ZoneType::Exile, ZoneType::Library] {
+        karn = move_card(&mut s, karn, zone);
+        assert_eq!(s.game().object_pt(karn), (2, 2), "{zone:?}");
+    }
+}

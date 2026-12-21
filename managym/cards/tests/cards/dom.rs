@@ -1316,15 +1316,11 @@ fn mox_amber_adds_one_mana_of_a_legendary_creatures_color() {
         s.force_permanent_on_battlefield(0, legend);
         s.allow_priority_floats();
         s.game_mut().scenario_refresh_priority().unwrap();
-        if offers_ability(&mut s, mox, 0) {
-            activate(&mut s, mox, 0);
-            settle(&mut s);
-        } else {
-            assert!(
-                expected.is_empty(),
-                "{legend} should offer the mana ability"
-            );
-        }
+        // CR 106.5: with only a colorless legend the ability is still
+        // activatable and adds nothing.
+        assert!(offers_ability(&mut s, mox, 0), "{legend}");
+        activate(&mut s, mox, 0);
+        settle(&mut s);
         assert_eq!(
             s.game().state.players[0].mana_pool.mana(),
             &Mana::parse(expected),
@@ -1351,4 +1347,36 @@ fn mox_amber_adds_a_single_mana_of_one_of_several_legendary_colors() {
     activate(&mut s, mox, 0);
     settle(&mut s);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+/// Mox Amber reads legendary planeswalkers as well as creatures, and with no
+/// legend at all it has no color to add.
+#[test]
+fn mox_amber_reads_legendary_planeswalkers_and_needs_a_legend() {
+    use crate::support::{
+        game::{five_color_setup, planeswalker_with_loyalty},
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_setup(&["Mox Amber", "Jace, Telepath Unbound", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "");
+    let mox = s.force_permanent_on_battlefield(0, "Mox Amber");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, mox, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "no legendary permanent, no color (CR 106.5)"
+    );
+    s.game_mut().state.permanents[mox].as_mut().unwrap().tapped = false;
+    planeswalker_with_loyalty(&mut s, "Jace, Telepath Unbound", 5);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, mox, 0), "a legendary planeswalker");
+    activate(&mut s, mox, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse("U"));
 }
