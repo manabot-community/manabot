@@ -148,6 +148,71 @@
     "text_box": "Prevent all combat damage that would be dealt to attacking creatures you control."
   },
   {
+    "key": "lrw.garruk_wildspeaker",
+    "scryfall_id": "ca6f13a2-9243-4ce9-9f71-bed74355b781",
+    "name": "Garruk Wildspeaker",
+    "mana_cost": "{2}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Garruk"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Land"},
+              "min": 2,
+              "max": 2
+            },
+            "effects": [{"effect": "Untap", "what": "Targets"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.beast_3_3_g", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -4}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Untap two target lands.\n−1: Create a 3/3 green Beast creature token.\n−4: Creatures you control get +3/+3 and gain trample until end of turn."
+  },
+  {
     "key": "lrw.heat_shimmer",
     "scryfall_id": "a432470c-7f68-4429-970a-3da8eabcf0b8",
     "name": "Heat Shimmer",

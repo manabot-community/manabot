@@ -1999,6 +1999,101 @@
     "text_box": "Flying\nThe Goose Mother enters with X +1/+1 counters on it.\nWhen The Goose Mother enters, create half X Food tokens, rounded up.\nWhenever The Goose Mother attacks, you may sacrifice a Food. If you do, draw a card."
   },
   {
+    "key": "woe.the_huntsmans_redemption",
+    "scryfall_id": "27003577-e276-4ad5-b3e9-8523b166ad49",
+    "name": "The Huntsman's Redemption",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "CreateToken", "token": "token.beast_3_3_g", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Sacrifice", "what": "Selected"},
+                    {
+                      "effect": "If",
+                      "condition": "Moved",
+                      "then": [
+                        {
+                          "effect": "SelectCards",
+                          "from": {"Zone": "Library"},
+                          "predicate": {
+                            "any_of": [
+                              {"card_type": "Creature"},
+                              {"supertype": "basic", "card_type": "Land"}
+                            ]
+                          },
+                          "max": 1,
+                          "effects": [
+                            {"effect": "Move", "what": "Selected", "to": "Hand"},
+                            "ShuffleLibrary"
+                          ],
+                          "if_declined": ["ShuffleLibrary"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 2
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"AddKeywords": ["trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 3/3 green Beast creature token.\nII — You may sacrifice a creature. If you do, search your library for a creature or basic land card, reveal it, put it into your hand, then shuffle.\nIII — Up to two target creatures each get +2/+2 and gain trample until end of turn."
+  },
+  {
     "key": "woe.torch_the_tower",
     "scryfall_id": "b3d6027c-813f-46df-95b4-e2e305a67620",
     "name": "Torch the Tower",

@@ -2049,6 +2049,11 @@ pub enum ReplacementEffect {
         /// the entering permanent's controller (CR 122.6).
         #[serde(default, skip_serializing_if = "Actor::is_any")]
         who: Actor,
+        /// Also replaces counters put on a player (CR 122.1, 614.1a), reading
+        /// `controlled_by` as that player; `predicate` must then be empty.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        players: bool,
     },
     /// "If [who] tap a [predicate] for mana, it produces `multiplier` times as
     /// much of that mana instead" (CR 614.1, Nyxbloom Ancient). Every matching
@@ -4805,7 +4810,8 @@ impl AdditionalCost {
             | Self::Buyback(cost)
             | Self::Multikicker(cost)
             | Self::Squad(cost)
-            | Self::FlashSurcharge(cost) => Some(cost),
+            | Self::FlashSurcharge(cost)
+            | Self::Casualty { cost, .. } => Some(cost),
             Self::Bargain | Self::Gift(_) | Self::Replicate(_) => None,
         }
     }
@@ -4889,6 +4895,17 @@ pub enum AdditionalCost {
     /// `EffectValue::TimesSquadPaid`.
     #[serde(serialize_with = "serialize_mana_bare")]
     Squad(PaymentCost),
+    /// Printed casualty (CR 702.153a): an optional sacrifice of a creature
+    /// with power `cost`'s threshold ("Casualty N", or `SacrificePowerX` for
+    /// "Casualty X", announced with the spell). Never marks the cast kicked.
+    /// Paying it triggers a copy of the spell as it is cast; `exceptions` are
+    /// the card's own text for the copy ("The copy isn't legendary and has
+    /// starting loyalty X", CR 707.9b).
+    Casualty {
+        cost: PaymentCost,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        exceptions: Vec<crate::effect::CopyException<crate::ability::EffectValue>>,
+    },
 }
 
 /// An alternative cost of casting a spell (CR 118.9): paid rather than the
@@ -6058,6 +6075,7 @@ impl AdditionalCost {
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
             Self::Buyback(_) => Some(10),
+            Self::Casualty { .. } => Some(11),
             Self::Pay(_)
             | Self::AnyNumber(_)
             | Self::Replicate(_)
@@ -6084,7 +6102,8 @@ impl AdditionalCost {
             | Self::Buyback(cost)
             | Self::Multikicker(cost)
             | Self::Squad(cost)
-            | Self::FlashSurcharge(cost) => cost.may_spend_mana(),
+            | Self::FlashSurcharge(cost)
+            | Self::Casualty { cost, .. } => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
             Self::Bargain | Self::Gift(_) => false,
         }
@@ -6107,7 +6126,8 @@ impl AdditionalCost {
             | Self::Pay(_)
             | Self::AnyNumber(_)
             | Self::Replicate(_)
-            | Self::Squad(_) => false,
+            | Self::Squad(_)
+            | Self::Casualty { .. } => false,
         }
     }
 
@@ -6131,7 +6151,8 @@ impl AdditionalCost {
             | Self::Pay(_)
             | Self::AnyNumber(_)
             | Self::Replicate(_)
-            | Self::Squad(_) => return None,
+            | Self::Squad(_)
+            | Self::Casualty { .. } => return None,
         })
     }
 

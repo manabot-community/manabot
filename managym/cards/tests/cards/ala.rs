@@ -299,3 +299,49 @@ fn relic_of_progenitus_targeted_player_chooses_among_several_graveyard_cards() {
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn elspeth_knight_errant_loyalty_abilities() {
+    use crate::support::{
+        game::{clear_summoning_sickness, enter_battlefield, five_color_setup, set_counters},
+        inspect::keywords,
+        play::{activate, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, permanent::CounterKind, target::Target},
+    };
+
+    let mut s = five_color_setup(&["Elspeth, Knight-Errant", "Gray Ogre", "Plains"]);
+    let elspeth = enter_battlefield(&mut s, "Elspeth, Knight-Errant");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let land = s.force_permanent_on_battlefield(0, "Plains");
+    clear_summoning_sickness(&mut s, ogre);
+
+    // +1: Soldier token.
+    activate(&mut s, elspeth, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 1);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    // +1: +3/+3 and flying until end of turn.
+    activate(&mut s, elspeth, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(s.game().characteristics(ogre).pt(), (2, 2), "expired");
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+
+    // -8: emblem grants indestructible to artifacts, creatures, enchantments and lands.
+    assert!(!keywords(&s, ogre).has(Keyword::Indestructible));
+    set_counters(&mut s, elspeth, CounterKind::Loyalty, 8);
+    activate(&mut s, elspeth, 2);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    assert!(keywords(&s, land).has(Keyword::Indestructible));
+}

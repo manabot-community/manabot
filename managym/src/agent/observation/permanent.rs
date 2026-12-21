@@ -94,6 +94,8 @@ pub struct PermanentData {
     /// each turn" options taken.
     pub once_each_turn_used: i32,
     pub loyalty_activated_this_turn: bool,
+    /// Loyalty activations after the first this turn (CR 606.3).
+    pub further_loyalty_activations_this_turn: u8,
     /// Firebending granted until end of turn, summed over grants.
     pub granted_firebending: i32,
     /// Total toxic value (CR 702.164b), effective after layers; zero without Toxic.

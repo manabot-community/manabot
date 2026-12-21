@@ -4433,6 +4433,12 @@ impl Game {
                 }
                 None
             }
+            Effect::Solve { what } => {
+                for id in self.selected_permanents(what, frame) {
+                    self.solve(id);
+                }
+                None
+            }
             Effect::Tap { what } => {
                 self.break_simultaneous_batch();
                 for id in self.selected_permanents(what, frame) {
@@ -5088,7 +5094,7 @@ impl Game {
                             min: count.into(),
                             max: Some(count.into()),
                             max_total_power: None,
-                            greatest_power: false,
+                            greatest: None,
                             card_types: Vec::new(),
                             card_type: None,
                             subtypes: Vec::new(),
@@ -5895,7 +5901,16 @@ impl Game {
                 let mut events = Vec::new();
                 let mut recipients = None;
                 let mut emit = |source, affected_object| {
-                    if let Some(slots) = frame.slots(what) {
+                    if matches!(what, ObjectSelector::Affected) {
+                        // Each source deals the damage to itself (CR 120.3).
+                        if let Some(object) = affected_object {
+                            events.push(damage(
+                                source,
+                                Affected::Object(object),
+                                eval_amount(None, affected_object),
+                            ));
+                        }
+                    } else if let Some(slots) = frame.slots(what) {
                         for slot in slots {
                             let Some(affected) = self.affected_target(slot.target) else {
                                 continue;
@@ -7022,7 +7037,7 @@ impl Game {
                 min,
                 max,
                 max_total_power,
-                greatest_power,
+                greatest,
                 card_types,
                 subtypes,
                 effects,
@@ -7046,7 +7061,7 @@ impl Game {
                         min: bound(min),
                         max: max.as_ref().map(bound),
                         max_total_power: *max_total_power,
-                        greatest_power: *greatest_power,
+                        greatest: *greatest,
                         card_types: card_types.to_vec(),
                         card_type: None,
                         subtypes: subtypes.as_deref().cloned().unwrap_or_default(),

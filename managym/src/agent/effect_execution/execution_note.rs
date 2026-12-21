@@ -468,7 +468,11 @@ impl ExecutionNote for CastChoices {
         for (count, name) in [
             (usize::from(*x), "X ="),
             (usize::from(announced_costs.replicate_count()), "replicated"),
-            (announced_costs.casualty_grants().count(), "casualty"),
+            (
+                announced_costs.casualty_grants().count()
+                    + announced_costs.paid_printed_casualty().count(),
+                "casualty",
+            ),
             (announced_costs.conspire_grants().count(), "conspired"),
         ] {
             if count > 0 {

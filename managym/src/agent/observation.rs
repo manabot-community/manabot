@@ -863,7 +863,7 @@ impl CopyData {
 /// Every name `ContinuousEffectData::modification` takes, as the fact and
 /// shared-effect encoders hash it (`Modification::{name}`). Debug builds check
 /// each written name against this list.
-pub const MODIFICATION_NAMES: [&str; 118] = [
+pub const MODIFICATION_NAMES: [&str; 122] = [
     "SetCreatureTypes",
     "AddTypes",
     "RemoveTypes",
@@ -982,6 +982,10 @@ pub const MODIFICATION_NAMES: [&str; 118] = [
     Restriction::CantBlockAlone.name(),
     Restriction::CantTurnFaceUp.name(),
     "ExtraBoastActivation",
+    "SetLoyalty",
+    "CreaturesAttackEachCombat",
+    "AttackTax",
+    "ExtraLoyaltyActivations",
 ];
 
 impl ContinuousEffectData {
@@ -1135,6 +1139,11 @@ impl ContinuousEffectData {
             Modification::ModifyPt { power, toughness } => {
                 (data.power, data.toughness) = (Some(*power), Some(*toughness));
             }
+            Modification::SetLoyalty(loyalty) => data.amount = Some(*loyalty),
+            Modification::ExtraLoyaltyActivations(extra) => data.amount = Some(i32::from(*extra)),
+            Modification::AttackTax(_) => {
+                data.describe_program(modification, &ObjectSelector::you());
+            }
             Modification::Restriction(kind) => {
                 if let Restriction::MinBlockers(count) = kind {
                     data.amount = Some(i32::from(*count));
@@ -1221,7 +1230,8 @@ impl ContinuousEffectData {
             | Modification::HasAbilitiesOfSource
             | Modification::DamageCantBePrevented(_)
             | Modification::NothingCanBeCountered
-            | Modification::EachCreatureAttacksAndAvoidsController => {}
+            | Modification::EachCreatureAttacksAndAvoidsController
+            | Modification::CreaturesAttackEachCombat => {}
         }
         data
     }
@@ -2527,6 +2537,7 @@ impl Observation {
             class_level: permanent.class_level,
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
+            further_loyalty_activations_this_turn: permanent.further_loyalty_activations_this_turn,
             once_each_turn_used: if turn.ability_uses_this_turn.is_empty() {
                 0
             } else {

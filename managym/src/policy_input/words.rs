@@ -222,8 +222,10 @@ input_words!(TextTerm {
     CitysBlessing => field("citys_blessing"),
     Monarch => field("monarch"),
     RingBearer => field("ring_bearer"),
+    Solved => field("solved"),
     PhyrexianPaidWithLife => field("phyrexian_paid_with_life"),
     RingTemptations => field("ring_temptations"),
+    FurtherLoyaltyActivations => field("further_loyalty_activations_this_turn"),
     LeftDoorUnlocked => field("left_door_unlocked"),
     RightDoorUnlocked => field("right_door_unlocked"),
 });

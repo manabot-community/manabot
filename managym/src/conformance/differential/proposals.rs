@@ -487,6 +487,7 @@ mod tests {
             multiplier: 1,
             additional: 1,
             who: Actor::AnyPlayer,
+            players: false,
         }
     }
 

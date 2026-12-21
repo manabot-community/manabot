@@ -19,7 +19,7 @@ use managym::{
             Ability, Effect, Modes, ObjectSelector, Program, TriggerCondition, TriggerSubject,
         },
         effect::Modification,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         player::ManaPayment,
         zone::ZoneType,
@@ -1329,6 +1329,132 @@ fn aftermath_analyst_returns_only_your_land_cards_tapped() {
     assert!(s
         .battlefield_permanents_named(0, "Aftermath Analyst")
         .is_empty());
+}
+
+const CASE: &str = "Case of the Gateway Express";
+
+/// Each creature you control is its own damage source (CR 120.3): two Ogres
+/// kill a 2/2, one does not.
+#[test]
+fn case_of_the_gateway_express_has_each_creature_deal_one_damage_to_the_target() {
+    use crate::support::{game::clear_summoning_sickness, play::enter_until_target};
+    for (ours, dies) in [(0, false), (1, false), (2, true)] {
+        let mut s = five_color_setup(&[CASE, "Gray Ogre"]);
+        for _ in 0..ours {
+            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, id);
+        }
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_until_target(&mut s, CASE);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+            dies,
+            "{ours} creatures"
+        );
+    }
+}
+
+fn solved(s: &Scenario, case: PermanentId) -> bool {
+    use managym::state::permanent::Designation;
+    s.game().state.permanents[case]
+        .as_ref()
+        .unwrap()
+        .has_designation(Designation::Solved)
+}
+
+fn attack_with_ogres(s: &mut Scenario, attackers: usize) {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let ogres: Vec<_> = (0..attackers)
+        .map(|_| {
+            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(s, id);
+            id
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(s, &ogres);
+    settle(s);
+}
+
+fn attack_then_end_step(attackers: usize) -> (Scenario, PermanentId) {
+    let mut s = five_color_setup(&[CASE, "Gray Ogre", "Clever Impersonator"]);
+    let case = s.force_permanent_on_battlefield(0, CASE);
+    attack_with_ogres(&mut s, attackers);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    (s, case)
+}
+
+/// CR 720.3a: "To solve" is an intervening-if end-step trigger counting
+/// attackers declared this turn; CR 720.3b: solved is a designation and the
+/// static ability reads it.
+#[test]
+fn case_of_the_gateway_express_solves_with_three_attackers_and_pumps_the_team() {
+    let (s, case) = attack_then_end_step(2);
+    assert!(!solved(&s, case), "two attackers do not solve it");
+    let (s, case) = attack_then_end_step(3);
+    assert!(solved(&s, case));
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+}
+
+/// Attackers that died in combat were still declared as attackers.
+#[test]
+fn case_of_the_gateway_express_counts_attackers_that_have_since_left() {
+    let mut s = five_color_setup(&[CASE, "Gray Ogre"]);
+    let case = s.force_permanent_on_battlefield(0, CASE);
+    attack_with_ogres(&mut s, 3);
+    let object = card_of(&s, s.battlefield_permanents_named(0, "Gray Ogre")[0]);
+    move_card(&mut s, object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(solved(&s, case));
+}
+
+/// Solved ends when the Case changes zones (CR 720.3b, 400.7).
+#[test]
+fn case_of_the_gateway_express_is_unsolved_after_leaving_the_battlefield() {
+    let (mut s, case) = attack_then_end_step(3);
+    assert!(solved(&s, case));
+    let object = card_of(&s, case);
+    move_card(&mut s, object, ZoneType::Hand);
+    move_card(&mut s, object, ZoneType::Battlefield);
+    let again = permanent_of(&s, object).expect("it re-entered");
+    assert!(!solved(&s, again));
+}
+
+/// Solving removes nothing: the solved Case keeps its abilities and still
+/// has its solved static pump active.
+#[test]
+fn case_of_the_gateway_express_keeps_its_abilities_when_solved() {
+    let (s, case) = attack_then_end_step(3);
+    assert!(solved(&s, case));
+    assert!(!s.game().characteristics(case).abilities_lost);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+}
+
+/// Solved is a designation, not a copiable value (CR 707.2, 720.3b).
+#[test]
+fn case_of_the_gateway_express_copied_enters_unsolved_and_solves_on_its_own() {
+    let (mut s, case) = attack_then_end_step(3);
+    assert!(solved(&s, case), "the original solves first");
+
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "2UU");
+    let spell = crate::support::play::cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(case)));
+    settle(&mut s);
+    let copy = permanent_of(&s, spell).expect("the copy entered");
+    assert_eq!(s.game().characteristics(copy).name, CASE);
+    assert!(!solved(&s, copy), "solved is not copied");
+    assert!(solved(&s, case));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert!(!solved(&s, copy), "no creatures attacked this turn");
 }
 
 mod axebane_ferox {

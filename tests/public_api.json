@@ -2892,6 +2892,9 @@
           "first_strike_participant": {
             "kind": "attribute"
           },
+          "further_loyalty_activations_this_turn": {
+            "kind": "attribute"
+          },
           "granted_firebending": {
             "kind": "attribute"
           },

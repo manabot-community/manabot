@@ -1268,6 +1268,7 @@ impl TargetAudit {
                 | Effect::SetClassLevel(_)
                 | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
+                | Effect::Solve { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
@@ -2723,6 +2724,7 @@ fn conditional_replacements_wrap_only_ambient_ones() {
                     matches!(
                         **effect,
                         ReplacementEffect::ModifyDamage { .. }
+                            | ReplacementEffect::ModifyCounters { .. }
                             | ReplacementEffect::Skip { .. }
                             | ReplacementEffect::EntersAttacking { .. }
                             | ReplacementEffect::DrawInstead { .. }
@@ -3194,6 +3196,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Tasha Yar, Out of Time",
             "Teferi, Hero of Dominaria",
             "Test of Priorities",
+            "The Eternal Wanderer",
             "The Fire Crystal",
             "Through the Breach",
             "Touch the Spirit Realm",
@@ -3230,6 +3233,8 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Summon: Fenrir",
             "Summon: G.F. Cerberus",
             "Summon: G.F. Cerberus",
+            "Summon: Good King Mog XII",
+            "Summon: Good King Mog XII",
             "Teach by Example",
             "The Clone Saga",
             "The Mirari Conjecture",
@@ -3259,6 +3264,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Esper Terra",
             "Foggy Swamp Visions",
             "Mardu Siegebreaker",
+            "The Eternal Wanderer",
             "Will Riker, First in the Field",
         ],
     ),

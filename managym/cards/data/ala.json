@@ -78,6 +78,57 @@
     "text_box": "Create two 1/1 red Goblin creature tokens."
   },
   {
+    "key": "ala.elspeth_knight_errant",
+    "scryfall_id": "44c52e52-2b1c-4ca8-ab6d-20d97a342704",
+    "name": "Elspeth, Knight-Errant",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Elspeth"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.soldier_1_1_w", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"ModifyPt": {"power": 3, "toughness": 3}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"AddKeywords": ["flying"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -8}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.elspeth_knight_errant"}]
+      }
+    ],
+    "text_box": "+1: Create a 1/1 white Soldier creature token.\n+1: Target creature gets +3/+3 and gains flying until end of turn.\n−8: You get an emblem with \"Artifacts, creatures, enchantments, and lands you control have indestructible.\""
+  },
+  {
     "key": "ala.relic_of_progenitus",
     "scryfall_id": "90c41192-64ef-43aa-9af0-75f0d3f56688",
     "name": "Relic of Progenitus",

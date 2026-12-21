@@ -866,6 +866,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Sacrifice(sacrifice()),
         SacrificeX(sacrifice()),
         SacrificeManaValueX(sacrifice()),
+        SacrificePowerX(sacrifice()),
         TapX(tap()),
         ExileFromGraveyardX { predicate: creature() },
         DiscardX,
@@ -918,6 +919,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Legendary,
         AddKeywords(Keywords::of(&[Keyword::Haste])),
         SetBasePt { power: Some(1), toughness: Some(1) },
+        SetLoyalty(3),
     );
     witnesses!(out, Modification;
         SetName("Mountain".into()),
@@ -942,6 +944,8 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         LoyaltyAtInstantSpeed(predicate()),
         CantCast(predicate()),
         CantDrawMoreThan(1),
+        ExtraLoyaltyActivations(2),
+        AttackTax(ManaCost::parse("{2}")),
         OpponentEffectsCantCauseDiscard,
         OpponentEffectsCantCauseSacrifice,
         CantCastMoreThan { spells: predicate(), each_turn: 1 },
@@ -960,9 +964,10 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         // Other modifications are projected as fact rows or their own fields.
         ; omit Copy, StateBasedActionDoesntApply, SetCreatureTypes, SwitchPt, AddSubtypes,
             BecomeCreature, Nonlegendary, Legendary, AddKeywords, LoseAllAbilities, LoseNonManaAbilities,
-            Firebending, SetBasePt, ModifyPt, Saddled, LoseKeywords,
+            Firebending, SetBasePt, SetLoyalty, ModifyPt, Saddled, LoseKeywords,
             KeepUnspentMana,
             MaxHandSize, DamageCantBePrevented, SourcesDamageCantBePrevented, NothingCanBeCountered, EachCreatureAttacksAndAvoidsController,
+            CreaturesAttackEachCombat,
             AdditionalLandPlay,
             UnlimitedLandPlays,
             NextCreatureCastFlash, NextSpellFree, NextSpellHasStorm, CreatureRule, BlockRestriction,
@@ -1037,7 +1042,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AsTransforms(TransformAction::CreateEmblem { emblem: "emblem.sephiroth".into() }),
         ModifyCounters {
             controlled_by: managym_state::ability::Actor::You,
-            effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer
+            effects_only: true, kind: Some(counter), predicate: creature(), multiplier: 2, additional: 1, who: Actor::AnyPlayer, players: false
         },
         MultiplyTokens { controlled_by: Actor::You, multiplier: 2 },
         Regenerate,
@@ -1110,6 +1115,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Buyback,
                     Squad,
                     AnyNumber,
+                    Casualty,
                 ]
                 .into_iter()
                 .enumerate()

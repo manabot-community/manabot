@@ -13,7 +13,7 @@
 
 use super::history_reads::{HistoryReads, PlayerHistoryFact};
 use crate::flow::spell_program::SpellProgram;
-use crate::state::ability::AbilityKey;
+use crate::state::ability::{AbilityKey, AbilitySet};
 use crate::state::card::{EntryScope, ManaPaymentAssist, ReplacementEffect};
 use crate::state::stack_object::TargetAnswers;
 use std::{borrow::Cow, collections::HashSet, ops::RangeInclusive, sync::Arc};
@@ -2879,12 +2879,41 @@ impl Game {
         };
         let limit = u8::try_from(target_limit.min(cost_limit)).unwrap_or(u8::MAX);
         let min = spell.x_min;
+        // For casualty X (CR 702.153a), increasing X only removes eligible
+        // sacrifices when neither mana value nor another payment depends on X.
+        let casualty_only = || {
+            let mut payments = cast
+                .announced_costs
+                .printed_payments(spell)
+                .filter(|cost| cost.announces_x());
+            matches!(payments.next(), Some(PaymentCost::SacrificePowerX(_)))
+                && payments.next().is_none()
+                && spell.mana_cost.as_ref().is_none_or(|cost| cost.x == 0)
+                && spell.replicate().is_none()
+        };
         let (candidates, checked) = match request {
-            XAnnouncements::Menu if spell.payment_costs().any(PaymentCost::announces_x) => {
-                let (mut low, mut high) = (min, limit);
-                if min > limit || !payable(min) {
+            XAnnouncements::Menu => {
+                let required_x = spell.payment_costs().any(PaymentCost::announces_x);
+                if !required_x && !casualty_only() {
+                    (min..=limit, false)
+                } else if min > limit || !payable(min) {
                     (RangeInclusive::new(1, 0), true)
                 } else {
+                    let (mut low, mut high) = (min, limit);
+                    // Creature power is usually small. Bracket the first failure
+                    // before bisecting instead of probing the entire byte range.
+                    if !required_x {
+                        let mut step = 4u8;
+                        while low < high {
+                            let probe = low.saturating_add(step).min(high);
+                            if !payable(probe) {
+                                high = probe - 1;
+                                break;
+                            }
+                            low = probe;
+                            step = step.saturating_mul(2);
+                        }
+                    }
                     while low < high {
                         let mid = low + (high - low).div_ceil(2);
                         if payable(mid) {
@@ -2896,7 +2925,6 @@ impl Game {
                     (min..=low, true)
                 }
             }
-            XAnnouncements::Menu => (min..=limit, false),
             XAnnouncements::Scan(range) => {
                 (min.max(*range.start())..=limit.min(*range.end()), false)
             }
@@ -5190,7 +5218,13 @@ impl Game {
         ability: &EffectiveActivation,
         limits: ActivationLimits,
     ) -> bool {
+        let mut limits = limits;
         let key = self.activation_key(permanent, ability);
+        // CR 606.3 / CR 607.5: a granted extra activation covers only abilities the
+        // permanent has as printed, not ones another effect supplied.
+        if ability.loyalty_cost().is_some() && matches!(key.set, AbilitySet::Printed(_)) {
+            limits.extra_loyalty = self.extra_loyalty_activations(permanent.object);
+        }
         // CR 702.142a: only creatures get the extra boast activation.
         let extra_boast = ability.restrictions.boast
             && limits.extra_boast

@@ -1154,6 +1154,11 @@ impl Game {
             .is_some_and(|permanent| permanent.has_designation(Designation::Harnessed))
     }
 
+    pub(super) fn is_solved(&self, source: ObjectId) -> bool {
+        self.permanent_of_object(source)
+            .is_some_and(|permanent| permanent.has_designation(Designation::Solved))
+    }
+
     /// CR 717.2d: a Class's level; a Class with no level set is level 1.
     pub fn class_level(&self, source: ObjectId) -> u8 {
         self.permanent_of_object(source)
@@ -1226,6 +1231,12 @@ impl Game {
         }
         self.state
             .edit_permanent(id, |p| p.set_designation(Designation::Harnessed, true));
+    }
+
+    /// CR 720.3b: solving an already solved Case does nothing.
+    pub(crate) fn solve(&mut self, id: PermanentId) {
+        self.state
+            .edit_permanent(id, |p| p.set_designation(Designation::Solved, true));
     }
 
     /// CR 701.60a, 701.60c: a suspected permanent has menace and can't block,

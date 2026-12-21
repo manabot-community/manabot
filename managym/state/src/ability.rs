@@ -1420,6 +1420,8 @@ pub enum Condition {
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
+    /// The source Case is solved (CR 720.3b).
+    SourceSolved,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// "This Class is level N" exactly (CR 717.2d); a Class with no level
@@ -2041,6 +2043,7 @@ impl Condition {
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -2111,6 +2114,7 @@ impl Condition {
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
+            | Self::SourceSolved
             | Self::SourceTapped
             | Self::SourceOnBattlefield
             | Self::SourceSuspended
@@ -2346,6 +2350,26 @@ impl Whose {
     pub fn matches_owner(self, you: PlayerId, owner: impl FnOnce() -> Option<PlayerId>) -> bool {
         self.owned_by.is_any() || owner().is_some_and(|owner| self.owned_by.includes(you, owner))
     }
+}
+
+/// The characteristic whose greatest value narrows each chooser's pool to its
+/// ties in `Effect::EachPlayerChooses` (CR 101.4, 608.2d).
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    crate::walk::Walk,
+)]
+pub enum GreatestProperty {
+    /// CR 208.1.
+    Power,
+    /// CR 202.3.
+    ManaValue,
 }
 
 /// Which damage a `TriggerCondition::DealsDamage` watches (CR 120.2a, b).
@@ -3630,6 +3654,11 @@ pub enum PaymentCost {
     /// `Sacrifice` once X is announced. Unlike a count, the payable values of
     /// X can have gaps.
     SacrificeManaValueX(crate::card::SacrificeCost),
+    /// "Sacrifice a creature with power X or greater" (CR 702.153a casualty,
+    /// 107.3): the announced X is the least power the sacrificed creature
+    /// may have, so the cost is a `Sacrifice` with that `min_power` once X
+    /// is announced.
+    SacrificePowerX(crate::card::SacrificeCost),
     /// "Tap X untapped [predicate] you control" (CR 107.1c, 602.2b): the
     /// announced X is the number tapped, so the cost is a fixed `Tap` once X
     /// is announced. X may be zero.
@@ -3759,7 +3788,7 @@ impl PaymentCost {
             Self::Mana(cost) => cost.x > 0,
             Self::Waterbend { x, .. } => *x > 0,
             Self::LifeValue(value) => matches!(**value, EffectValue::X),
-            Self::BlightX { .. } | Self::SacrificeX(_) => true,
+            Self::BlightX { .. } | Self::SacrificeX(_) | Self::SacrificePowerX(_) => true,
             Self::AnyOf(parts) | Self::All(parts) => parts.iter().any(Self::announces_x),
             _ => false,
         }
@@ -3791,6 +3820,7 @@ impl PaymentCost {
             | Self::RemoveCountersX { .. }
             | Self::SacrificeX(_)
             | Self::SacrificeManaValueX(_)
+            | Self::SacrificePowerX(_)
             | Self::TapX(_)
             | Self::ExileFromGraveyardX { .. }
             | Self::DiscardX
@@ -3995,6 +4025,7 @@ impl PaymentCost {
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
             | Self::SacrificeManaValueX(_)
+            | Self::SacrificePowerX(_)
             | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
@@ -5183,6 +5214,10 @@ pub enum Effect {
     Harness {
         what: ObjectSelector,
     },
+    /// Solve each Case `what` names (CR 720.3b); one already solved stays so.
+    Solve {
+        what: ObjectSelector,
+    },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
@@ -5486,9 +5521,9 @@ pub enum Effect {
         max: Option<EffectValue>,
         #[serde(skip_serializing_if = "Option::is_none")]
         max_total_power: Option<i32>,
-        /// Keep all ties for greatest power in each chooser's pool (CR 101.4, 608.2d).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        greatest_power: bool,
+        /// Keep all ties for the greatest value in each chooser's pool (CR 101.4, 608.2d).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        greatest: Option<GreatestProperty>,
         /// CR 101.4: each chooser makes a separate choice for each listed type.
         /// The same object may satisfy multiple choices.
         #[serde(default, skip_serializing_if = "<[CardType]>::is_empty")]
@@ -7498,6 +7533,7 @@ impl PaymentCost {
             Self::Sacrifice(cost)
             | Self::SacrificeX(cost)
             | Self::SacrificeManaValueX(cost)
+            | Self::SacrificePowerX(cost)
             | Self::ReturnToHand(cost) => {
                 (cost.another || cost.attached_to_source) && read == ContextRead::SourceObject
             }
@@ -7556,6 +7592,7 @@ impl PaymentCost {
             | Self::Sacrifice(_)
             | Self::SacrificeX(_)
             | Self::SacrificeManaValueX(_)
+            | Self::SacrificePowerX(_)
             | Self::TapX(_)
             | Self::ReturnToHand(_)
             | Self::RemoveCounters { .. }
@@ -7894,6 +7931,7 @@ impl Effect {
             | Self::Unattach { .. }
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8084,6 +8122,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8276,6 +8315,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8447,6 +8487,7 @@ impl Effect {
             | Effect::Unprepare { what: selector }
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
+            | Effect::Solve { what: selector }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
@@ -8649,6 +8690,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8956,6 +8998,7 @@ impl Effect {
             | Self::SetClassLevel(_)
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
+            | Self::Solve { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -9190,7 +9233,7 @@ impl Effect {
             min: count.clone(),
             max: Some(count),
             max_total_power: None,
-            greatest_power: false,
+            greatest: None,
             card_types: Box::default(),
             subtypes: None,
             effects,
@@ -10657,7 +10700,7 @@ mod tests {
                 min: x(),
                 max: None,
                 max_total_power: None,
-                greatest_power: false,
+                greatest: None,
                 card_types: Box::default(),
                 subtypes: None,
                 effects: vec![],
@@ -10672,7 +10715,7 @@ mod tests {
                 min: 0.into(),
                 max: Some(x()),
                 max_total_power: None,
-                greatest_power: false,
+                greatest: None,
                 card_types: Box::default(),
                 subtypes: None,
                 effects: vec![],
@@ -10838,7 +10881,7 @@ mod tests {
                 min: 0.into(),
                 max: None,
                 max_total_power: None,
-                greatest_power: false,
+                greatest: None,
                 card_types: Box::default(),
                 subtypes: None,
                 effects: vec![],

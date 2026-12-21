@@ -514,6 +514,8 @@ pub struct LegacyPermanentView {
     pub once_each_turn_used: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub further_loyalty_activations_this_turn: u8,
     /// Cast with an optional additional cost such as kicker (CR 118.8).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kicked: bool,

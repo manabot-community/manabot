@@ -361,6 +361,7 @@ fn designation_term(designation: crate::state::permanent::Designation) -> TextTe
         Designation::Prepared => TextTerm::Prepared,
         Designation::Monstrous => TextTerm::Monstrous,
         Designation::RingBearer => TextTerm::RingBearer,
+        Designation::Solved => TextTerm::Solved,
         Designation::LeftDoorUnlocked => TextTerm::LeftDoorUnlocked,
         Designation::RightDoorUnlocked => TextTerm::RightDoorUnlocked,
     }
