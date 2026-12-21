@@ -783,10 +783,10 @@ impl Projection<'_> {
                 self.nodes[node].programs.push(vec![term.word()]);
             }
             for index in perm.noted_mana_types.iter() {
-                self.nodes[node].programs.push(vec![
-                    TextTerm::NotedManaType.word(),
-                    (TokenKind::Integer as u16, index as i32),
-                ]);
+                let color = program(&Color::COLORS_OR_COLORLESS[index])?;
+                let mut fact = vec![TextTerm::NotedManaType.word()];
+                fact.extend(color);
+                self.nodes[node].programs.push(fact);
             }
             if perm.class_level > 0 {
                 self.nodes[node].programs.push(vec![

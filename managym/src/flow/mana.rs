@@ -6339,6 +6339,13 @@ impl Game {
         else {
             return Ok(None);
         };
+        // Which mana is spent is the player's when the paid object reads the
+        // colors spent on it (CR 106.1a, Forge #9167).
+        if self.paying().is_some_and(|(payer, payment, _)| {
+            payer == player && self.payment_reads_spent_colors(payment)
+        }) {
+            return Ok(None);
+        }
         // Whether convoke, improvise or delve may pay part of this mana step.
         let helped = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::Payment(progress)) if !progress.can_decline() => false,
@@ -8109,7 +8116,12 @@ impl Game {
                 let Some(CostComponent::Mana { cost, .. }) = progress.owed.first() else {
                     return false;
                 };
-                if progress.player != player || progress.waterbends() {
+                if progress.player != player
+                    || progress.waterbends()
+                    || self
+                        .paying()
+                        .is_some_and(|(_, payment, _)| self.payment_reads_spent_colors(payment))
+                {
                     return false;
                 }
                 cost
