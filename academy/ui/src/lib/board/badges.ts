@@ -211,7 +211,8 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
     });
   }
   if (p.noted_mana_types?.length) {
-    badges.push({ kind: 'status', label: `Noted: ${p.noted_mana_types.join('/')}`, detail: `noted mana ${p.noted_mana_types.join(', ')}` });
+    const noted = p.noted_mana_types.map(type => type.charAt(0).toUpperCase() + type.slice(1));
+    badges.push({ kind: 'status', label: `Noted: ${noted.join('/')}`, detail: `noted mana ${p.noted_mana_types.join(', ')}` });
   }
   if (p.colors != null) {
     const colors = p.colors;

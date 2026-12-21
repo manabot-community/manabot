@@ -723,7 +723,11 @@ fn jeweled_amulet_funds_a_spell_with_the_noted_type_in_both_payment_modes() {
         assert!(castable(&mut s, bolt), "{payment:?}: the Amulet pays {{R}}");
         cast_card(&mut s, bolt);
         pay_rest(&mut s);
-        assert_eq!(counters_of(&s, amulet, CounterKind::Charge), 0, "{payment:?}");
+        assert_eq!(
+            counters_of(&s, amulet, CounterKind::Charge),
+            0,
+            "{payment:?}"
+        );
     }
 }
 

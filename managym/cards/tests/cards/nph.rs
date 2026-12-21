@@ -958,7 +958,10 @@ fn birthing_pod_reads_token_x_and_copy_mana_values() {
     let mut s = five_color_setup(&cards);
     s.force_permanent_on_battlefield(0, "Birthing Pod");
     s.game_mut()
-        .create_token("token.construct_1_1_c", managym::state::game_object::PlayerId(0))
+        .create_token(
+            "token.construct_1_1_c",
+            managym::state::game_object::PlayerId(0),
+        )
         .unwrap();
     let offered = pod_offers(&mut s, "token");
     assert!(

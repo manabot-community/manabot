@@ -1378,5 +1378,8 @@ fn mox_amber_reads_legendary_planeswalkers_and_needs_a_legend() {
     assert!(offers_ability(&mut s, mox, 0), "a legendary planeswalker");
     activate(&mut s, mox, 0);
     settle(&mut s);
-    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse("U"));
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("U")
+    );
 }

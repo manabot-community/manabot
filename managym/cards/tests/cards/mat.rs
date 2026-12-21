@@ -188,9 +188,11 @@ fn karn_legacy_reforged_counts_on_resolution_and_only_pays_for_artifacts() {
         "Ichor Wellspring",
         "Mox Amber",
         "Changeling Wayfinder",
+        "Fire Nation Cadets",
     ]);
     s.force_permanent_on_battlefield(0, "Karn, Legacy Reforged");
     s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    let cadets = s.force_permanent_on_battlefield(0, "Fire Nation Cadets");
     s.advance_to_active_step(1, StepKind::Main);
     s.advance_to_active_step(0, StepKind::Upkeep);
     assert_eq!(
@@ -210,6 +212,17 @@ fn karn_legacy_reforged_counts_on_resolution_and_only_pays_for_artifacts() {
     let artifact = force_new_card_in_hand(&mut s, 0, "Ichor Wellspring");
     assert!(!castable(&mut s, wayfinder), "no nonartifact spells");
     assert!(castable(&mut s, artifact));
+    // Ruling: the mana also pays for activated abilities of nonartifacts.
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(crate::support::play::offers_ability(&mut s, cadets, 0));
+    crate::support::play::activate(&mut s, cadets, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        1,
+        "{{2}} paid from the restricted pool"
+    );
 }
 
 /// Karn, Legacy Reforged ruling 2023-05-12: its characteristic-defining

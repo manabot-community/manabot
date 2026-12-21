@@ -92,9 +92,12 @@ describe('effective battlefield state', () => {
   });
 
   it('shows the mana types a permanent has noted', () => {
-    const [badge] = board(creature({ noted_mana_types: ['Blue'] }));
+    const [badge] = board(creature({ noted_mana_types: ['blue'] }));
     expect(badge.label).toBe('Noted: Blue');
-    expect(badgeReading(badge)).toBe('noted mana Blue');
+    expect(badgeReading(badge)).toBe('noted mana blue');
+    const [both] = board(creature({ noted_mana_types: ['blue', 'colorless'] }));
+    expect(both.label).toBe('Noted: Blue/Colorless');
+    expect(badgeReading(both)).toBe('noted mana blue, colorless');
     expect(board(creature({ noted_mana_types: [] }))).toEqual([]);
   });
 
