@@ -10947,7 +10947,12 @@ fn full_board_with_four_of_each_emblem_per_seat() {
                 .count()
         );
         for id in game.iter_battlefield_permanents(seat) {
-            assert_eq!(game.object_pt(game.permanent_object(id).unwrap()), (18, 18));
+            // Ajani and Vivien each grant +2/+2, and Gideon grants +1/+1.
+            let expected = 2 + 4 * (2 + 2 + 1);
+            assert_eq!(
+                game.object_pt(game.permanent_object(id).unwrap()),
+                (expected, expected)
+            );
         }
     }
 }

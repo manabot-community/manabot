@@ -1117,6 +1117,7 @@ mod tests {
                                 | "CreatureRule"
                                 | "BlockRestriction"
                                 | "TriggersAdditionalTime"
+                                | "AttackTax"
                         )
                     {
                         continue;

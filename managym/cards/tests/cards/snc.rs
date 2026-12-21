@@ -1210,7 +1210,7 @@ fn ob_nixilis_declined_casualty_makes_one_legendary_walker() {
 #[test]
 fn ob_nixilis_casualty_triggers_only_when_paid_and_never_kicks() {
     for paid in [false, true] {
-        let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+        let mut s = five_color_setup(&["Ob Nixilis, the Adversary", "Craw Wurm"]);
         s.force_permanent_on_battlefield(0, "Craw Wurm");
         cast_ob_nixilis(&mut s, paid.then_some(6));
         let stack = &s.game().state.stack_objects;

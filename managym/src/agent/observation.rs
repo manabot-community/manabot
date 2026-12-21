@@ -887,7 +887,6 @@ pub const MODIFICATION_NAMES: [&str; 122] = [
     "LoseAllAbilities",
     "Firebending",
     "SetBasePt",
-    "SetLoyalty",
     "ModifyPt",
     "CantBeBlocked",
     "CantBlock",
@@ -946,14 +945,11 @@ pub const MODIFICATION_NAMES: [&str; 122] = [
     "CantLoseAndOpponentsCantWin",
     "NextSpellCost",
     "EachCreatureAttacksAndAvoidsController",
-    "CreaturesAttackEachCombat",
-    "AttackTax",
     "SetChosenColor",
     "AddChosenColor",
     "FirstCoinFlipWins",
     "ReuseExhaustOnceEachTurn",
     "ExtraPowerUpActivation",
-    "ExtraLoyaltyActivations",
     "SeesOpponentsHands",
     "PayLifeForMana",
     "SpendAnyManaToCast",
@@ -986,6 +982,10 @@ pub const MODIFICATION_NAMES: [&str; 122] = [
     Restriction::CantBlockAlone.name(),
     Restriction::CantTurnFaceUp.name(),
     "ExtraBoastActivation",
+    "SetLoyalty",
+    "CreaturesAttackEachCombat",
+    "AttackTax",
+    "ExtraLoyaltyActivations",
 ];
 
 impl ContinuousEffectData {
