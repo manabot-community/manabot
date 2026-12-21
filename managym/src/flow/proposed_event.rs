@@ -5377,7 +5377,9 @@ impl Game {
         let Some(affected_controller) = self.damage_target_controller(target) else {
             return Vec::new();
         };
-        let applies = |source, controller, effect: &ReplacementEffect| {
+        // A record attached to the damaged player is "this" recipient too
+        // (CR 615.7, Bandage).
+        let applies_to = |attached_player: bool, source, controller, effect: &ReplacementEffect| {
             let ReplacementEffect::ModifyDamage {
                 source: dealer,
                 recipient,
@@ -5390,13 +5392,18 @@ impl Game {
             kind.includes(combat)
                 && self.damage_transform_applies(transform, source, target)
                 && self.damage_source_matches(dealer, controller, source, damage_source)
-                && self.damage_recipient_matches(
+                && (self.damage_recipient_matches(
                     recipient,
                     controller,
                     source,
                     target,
                     affected_controller,
-                )
+                ) || (attached_player
+                    && matches!(recipient, DamageRecipient::This)
+                    && matches!(target, ProposedDamageTarget::Player(_))))
+        };
+        let applies = |source, controller, effect: &ReplacementEffect| {
+            applies_to(false, source, controller, effect)
         };
         let mut out: Vec<_> = self.matching_replacements(None, &applies).collect();
         let damaged_object = match target {
@@ -5425,7 +5432,7 @@ impl Game {
                         affected_controller,
                     ))
                 },
-                &applies,
+                |source, controller, effect| applies_to(true, source, controller, effect),
             ));
         }
         let Some(object) = damaged_object else {
@@ -6297,9 +6304,7 @@ impl Game {
                             (*amount).min(i32::try_from(*remaining).unwrap_or(i32::MAX));
                         *amount -= prevented;
                         if let Some(effect) = identity.effect {
-                            self.state
-                                .effects
-                                .spend_prevention(effect, prevented as u32);
+                            self.state.spend_prevention(effect, prevented as u32);
                         }
                     }
                 }

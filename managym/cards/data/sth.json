@@ -18,19 +18,6 @@
           "Replacement": {
             "replace": "ModifyDamage",
             "source": {"Matching": {}},
-            "recipient": {"Matching": {"players": "You"}},
-            "transform": {"PreventNextAmount": 1}
-          }
-        },
-        "duration": "EndOfTurn"
-      },
-      {
-        "effect": "ApplyContinuous",
-        "affected": "Target",
-        "modification": {
-          "Replacement": {
-            "replace": "ModifyDamage",
-            "source": {"Matching": {}},
             "recipient": "This",
             "transform": {"PreventNextAmount": 1}
           }

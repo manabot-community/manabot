@@ -279,7 +279,8 @@ mod imperial_seal {
         cast_owned(&mut s, "Imperial Seal");
         spend_colorless(&mut s);
         for object in library(&s, 0) {
-            s.game_mut().move_object(object, managym::state::zone::ZoneType::Graveyard);
+            s.game_mut()
+                .move_object(object, managym::state::zone::ZoneType::Graveyard);
         }
         resolve_top(&mut s);
         settle(&mut s);

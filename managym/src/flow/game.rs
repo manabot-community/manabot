@@ -1489,6 +1489,26 @@ impl TrackedState {
         self.state
             .effects
             .deplete_redirection(timestamp, moved, |effect| removed.add_effect(effect));
+        self.note_shield_removed(removed);
+    }
+
+    /// CR 615.7: spend a finite prevention shield without a blanket
+    /// `DerefMut` invalidation.
+    pub(super) fn spend_prevention(
+        &mut self,
+        timestamp: crate::state::game_object::Timestamp,
+        prevented: u32,
+    ) {
+        use super::mana::BoardArithmeticProfile;
+        let mut removed = BoardArithmeticProfile::default();
+        self.state
+            .effects
+            .spend_prevention(timestamp, prevented, |effect| removed.add_effect(effect));
+        self.note_shield_removed(removed);
+    }
+
+    fn note_shield_removed(&mut self, removed: super::mana::BoardArithmeticProfile) {
+        use super::mana::BoardArithmeticProfile;
         // ModifyDamage contributes no BoardFeatures. Its payment reads are
         // still covered as soon as the remaining profile subsumes them.
         if removed != BoardArithmeticProfile::default() {

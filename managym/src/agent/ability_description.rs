@@ -6180,6 +6180,9 @@ fn continuous_replacement_description(
             }
             text
         }
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventNextAmount(amount), recipient: DamageRecipient::This, .. } => {
+            format!("Prevent the next {amount} damage that would be dealt to {}{until}", subject.to_lowercase())
+        }
         ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventNextAmount(amount), .. } => {
             format!("Prevent the next {amount} damage that would be dealt to {player}{until}")
         }

@@ -12716,7 +12716,8 @@ fn room_offers_one_distinct_program_per_locked_door() {
 #[test]
 fn a_twice_cast_name_repeats_in_the_player_programs() {
     use crate::{
-        cards::tokens::TokenKind, flow::history_reads::PlayerHistoryFact,
+        cards::tokens::TokenKind,
+        flow::history_reads::PlayerHistoryFact,
         state::{ability::HistoryTurn, game_object::PlayerId},
     };
     use std::sync::Arc;

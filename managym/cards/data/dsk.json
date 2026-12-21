@@ -1680,6 +1680,6 @@
       },
       {"effect": "PutCounters", "on": "Remembered", "kind": "plus_one_plus_one", "amount": "X"}
     ],
-    "text_box": "Manifest dread X times. Then put X +1/+1 counters on each of those creatures. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+    "text_box": "Manifest dread X times, then put X +1/+1 counters on each of those creatures. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   }
 ]

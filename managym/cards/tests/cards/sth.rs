@@ -534,6 +534,34 @@ fn bandage_shields_a_creature_but_only_for_one_point() {
 }
 
 #[test]
+fn bandage_is_one_record_and_a_spent_shield_leaves_none() {
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt"]);
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert!(s.game().state.effects.has_replacement());
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 18);
+    // Spending the whole shield ends its record (CR 615.7).
+    assert!(!s.game().state.effects.has_replacement());
+}
+
+#[test]
+fn a_shielded_creature_does_not_shield_its_controller() {
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 17);
+}
+
+#[test]
 fn bandage_expires_at_end_of_turn() {
     let mut s = five_color_setup(&["Bandage", "Lightning Bolt"]);
     cast(&mut s, "Bandage");
