@@ -1,6 +1,7 @@
 //! Derived characteristics and rules questions. `layers::evaluate_board` owns
 //! CR 613 evaluation; this module caches its immutable board and exposes the one
 //! public view. Activation prices and dynamic mana outputs are finalized afterwards.
+use crate::state::stack_object::AdditionalCostKind;
 mod board_features;
 use super::effects::ActivationLock;
 pub(super) use board_features::{BoardFeature, BoardFeatures};
@@ -1106,12 +1107,12 @@ impl Game {
                                          slot: usize| {
                 let permissions = &mut play_rules[controller.0];
                 match ability {
-                    StaticAbility::ScopedBlockRestriction { scope, restriction } => {
+                    StaticAbility::BlockRestriction(rule) if !rule.scope.is_this() => {
                         scoped_block_restrictions.push(ScopedBlockRestriction {
                             source: object_id,
                             controller,
-                            scope: scope.clone(),
-                            restriction: restriction.as_ref().clone(),
+                            scope: rule.scope.clone(),
+                            restriction: rule.restriction.as_ref().clone(),
                         });
                     }
                     StaticAbility::PlayerHas {
@@ -3301,6 +3302,7 @@ impl Game {
                     })
             }),
         };
+        let paid = |kind| announced_costs().is_some_and(|costs| costs.paid_count(kind) > 0);
         let asker = frame
             .filter(|frame| frame.source().is_some())
             .map_or_else(|| Asker::if_present(source), Asker::Frame);
@@ -3524,12 +3526,9 @@ impl Game {
                 })
             }
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
-            Condition::GiftPromised => announced_costs().is_some_and(|costs| costs.gift_promised().is_some()),
-            Condition::Bargained => announced_costs().is_some_and(|costs| costs.was_bargained()),
-            Condition::OffspringPaid => {
-                announced_costs().is_some_and(|costs| costs.was_offspring_paid())
-            }
-            Condition::SquadPaid => announced_costs().is_some_and(|costs| costs.squad_count() > 0),
+            Condition::GiftPromised => paid(AdditionalCostKind::Gift),
+            Condition::OffspringPaid => paid(AdditionalCostKind::Offspring),
+            Condition::AdditionalCostPaid(kind) => paid(*kind),
             Condition::PaidToward(toward) => frame.map_or_else(
                 || {
                     source.is_some_and(|object| match self.spell_on_stack(object) {
@@ -3612,9 +3611,6 @@ impl Game {
             }),
             Condition::SourceHarnessed => {
                 source_permanent().is_some_and(|p| self.is_harnessed(p.object))
-            }
-            Condition::SourceSolved => {
-                source_permanent().is_some_and(|p| self.is_solved(p.object))
             }
             Condition::SourceUnprepared => {
                 source_permanent().is_some_and(|p| !self.is_prepared(p.object))
