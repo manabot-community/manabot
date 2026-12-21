@@ -557,6 +557,48 @@
     "text_box": "Reach\n{2}{R}, Sacrifice an artifact or land: Draw a card."
   },
   {
+    "key": "woe.gruff_triplets",
+    "scryfall_id": "f8760ab9-ac76-4e2e-b82f-0ee2a6dc5634",
+    "name": "Gruff Triplets",
+    "mana_cost": "{3}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Satyr", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"if": "SourceMatches", "none_of": [{"token": true}]},
+          "program": [{"effect": "CreateTokenCopy", "count": 2, "of": "This"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "PutCounters",
+              "on": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "named": "Gruff Triplets",
+                  "card_type": "Creature"
+                }
+              },
+              "kind": "plus_one_plus_one",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Power"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, if it isn't a token, create two tokens that are copies of it.\nWhen this creature dies, put a number of +1/+1 counters equal to its power on each creature you control named Gruff Triplets."
+  },
+  {
     "key": "woe.gumdrop_poisoner",
     "scryfall_id": "5cb01d4d-91c2-41c6-981e-b4135a1e1e36",
     "name": "Gumdrop Poisoner",

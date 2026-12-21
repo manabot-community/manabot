@@ -125,6 +125,26 @@
     "text_box": "Alliance — Whenever another creature you control enters, choose one that hasn't been chosen this turn —\n• Put a +1/+1 counter on this creature.\n• Create a tapped Treasure token.\n• You gain 2 life."
   },
   {
+    "key": "snc.illuminator_virtuoso",
+    "scryfall_id": "52ba20d9-9423-4114-8734-1dac307483c8",
+    "name": "Illuminator Virtuoso",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["double_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BecomesTargeted", "subject": "This", "by": "You", "spell": {}},
+          "program": [{"effect": "Connive", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Double strike\nWhenever this creature becomes the target of a spell you control, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+  },
+  {
     "key": "snc.inspiring_overseer",
     "scryfall_id": "35d9da1d-8678-4252-b0f8-9960795642f0",
     "name": "Inspiring Overseer",

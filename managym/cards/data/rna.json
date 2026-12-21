@@ -307,6 +307,38 @@
     "text_box": "{2}{G}: Adapt 2. (If this creature has no +1/+1 counters on it, put two +1/+1 counters on it.)\nWhenever one or more +1/+1 counters are put on this creature, you may search your library for a card named Growth-Chamber Guardian, reveal it, put it into your hand, then shuffle."
   },
   {
+    "key": "rna.hydroid_krasis",
+    "scryfall_id": "801dd9c6-b159-4e1c-af2c-214c1f573633",
+    "name": "Hydroid Krasis",
+    "mana_cost": "{X}{U}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Jellyfish", "Hydra", "Beast"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["flying", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "GainLife",
+              "amount": {"value": "Arithmetic", "op": "DivDown", "left": "X", "right": 2}
+            },
+            {
+              "effect": "DrawCards",
+              "count": {"value": "Arithmetic", "op": "DivDown", "left": "X", "right": 2}
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "When you cast this spell, you gain half X life and draw half X cards. Round down each time.\nFlying, trample\nThis creature enters with X +1/+1 counters on it."
+  },
+  {
     "key": "rna.judith_the_scourge_diva",
     "scryfall_id": "0a742125-730d-4082-bfd8-5feb7733def4",
     "name": "Judith, the Scourge Diva",

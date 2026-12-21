@@ -3294,3 +3294,39 @@ fn restless_spire_has_first_strike_only_on_its_controllers_turn_and_scries() {
     attack_with(&mut s, land);
     pass_until(&mut s, ActionSpaceKind::Scry);
 }
+
+mod gruff_triplets {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::counters,
+        play::{cast_card, enter_and_settle, settle},
+    };
+    use managym::state::game_object::Target;
+
+    /// A nontoken entry makes two token copies; the copies' own entry
+    /// triggers see tokens and make no more.
+    #[test]
+    fn enters_with_two_token_copies_that_copy_nothing() {
+        let mut s = five_color_setup(&["Gruff Triplets"]);
+        enter_and_settle(&mut s, "Gruff Triplets");
+        assert_eq!(s.battlefield_permanents_named(0, "Gruff Triplets").len(), 3);
+    }
+
+    /// Dying puts counters equal to its power on each creature named Gruff
+    /// Triplets, and only on those.
+    #[test]
+    fn dying_pumps_every_other_triplet_and_nothing_else() {
+        let mut s = five_color_setup(&["Gruff Triplets", "Gray Ogre", "Lightning Bolt"]);
+        let first = s.force_permanent_on_battlefield(0, "Gruff Triplets");
+        let second = s.force_permanent_on_battlefield(0, "Gruff Triplets");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(first)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[first].is_none());
+        assert_eq!(counters(&s, second), 3);
+        assert_eq!(counters(&s, ogre), 0);
+    }
+}

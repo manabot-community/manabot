@@ -946,3 +946,28 @@ mod frilled_mystic {
         assert_eq!(s.life(1), 20, "Lightning Bolt was countered");
     }
 }
+
+mod hydroid_krasis {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters, hand, permanent_named},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+
+    /// The cast trigger gains and draws half X rounded down, and the creature
+    /// enters with X counters.
+    #[test]
+    fn cast_trigger_halves_x_rounding_down() {
+        for (x, half) in [(4, 2), (5, 2)] {
+            let mut s = five_color_setup(&["Hydroid Krasis"]);
+            cast(&mut s, "Hydroid Krasis");
+            choose_mode(&mut s, x);
+            spend_colorless(&mut s);
+            let before = hand(&s, 0).len();
+            settle(&mut s);
+            s.assert_life(0, 20 + half);
+            assert_eq!(hand(&s, 0).len(), before + half as usize, "X={x}");
+            assert_eq!(counters(&s, permanent_named(&s, "Hydroid Krasis")), x as i32);
+        }
+    }
+}
