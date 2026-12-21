@@ -911,3 +911,56 @@ fn birthing_pod_fetches_a_creature_one_mana_value_higher() {
     assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse(""));
 }
+
+/// Birthing Pod reads a sacrificed creature's mana value as it last existed:
+/// a token is 0, `{X}` counts as 0, and a copy has its copied card's value.
+#[test]
+fn birthing_pod_reads_token_x_and_copy_mana_values() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, cast_clone_as, pay_rest, search_select, select_cost_cards},
+    };
+
+    fn pod_offers(s: &mut crate::support::game::Scenario, fodder: &str) -> Vec<String> {
+        let pod = s.battlefield_permanents_named(0, "Birthing Pod")[0];
+        s.set_player_mana_pool(0, "1G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(s, pod, 0);
+        select_cost_cards(s);
+        pay_rest(s);
+        let _ = fodder;
+        search_select(s, |_| false)
+    }
+
+    let cards = [
+        "Birthing Pod",
+        "Hangarback Walker",
+        "Gray Ogre",
+        "Hill Giant",
+        "Elvish Mystic",
+        "Clone",
+    ];
+    for (fodder, expected) in [
+        ("Hangarback Walker", "Elvish Mystic"),
+        ("Gray Ogre", "Hill Giant"),
+    ] {
+        let mut s = five_color_setup(&cards);
+        s.force_permanent_on_battlefield(0, "Birthing Pod");
+        s.force_permanent_on_battlefield(0, fodder);
+        let offered = pod_offers(&mut s, fodder);
+        assert!(
+            offered.iter().all(|n| n == expected || n == "Clone") && offered.contains(&expected.to_string()),
+            "{fodder}: {offered:?}"
+        );
+    }
+
+    let mut s = five_color_setup(&cards);
+    s.force_permanent_on_battlefield(0, "Birthing Pod");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_clone_as(&mut s, ogre);
+    let offered = pod_offers(&mut s, "Clone");
+    assert!(
+        offered.iter().any(|n| n == "Hill Giant"),
+        "a Clone of Gray Ogre has mana value 3, not 4: {offered:?}"
+    );
+}

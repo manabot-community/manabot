@@ -2606,3 +2606,29 @@ fn aetherflux_reservoir_gains_life_per_spell_cast_this_turn() {
     s.assert_life(0, 0);
     assert!(s.game().is_game_over(), "paying 50 life at 50 life loses");
 }
+
+/// Aetherflux Reservoir counts spells when its trigger resolves (so a
+/// response spell raises both gains), includes spells cast before it entered,
+/// and does not trigger on casting itself.
+#[test]
+fn aetherflux_reservoir_counts_spells_when_the_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "4RR");
+    let reservoir = force_new_card_in_hand(&mut s, 0, "Aetherflux Reservoir");
+    cast_card(&mut s, reservoir);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    s.assert_life(0, 26);
+}
