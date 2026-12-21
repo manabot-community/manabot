@@ -242,13 +242,13 @@ fn audit_proposal(
     // Inspect the real replacement loop, including singleton effects that
     // never produce a decision. Do not commit these exploratory proposals.
     loop {
-        let question = game.member_question(
+        let question = game.member_question::<true>(
             0,
             &mut batch.events[0],
             &batch.binding,
             None,
             &[],
-            Some(&mut |pending, raw| {
+            |pending, raw| {
                 rounds += 1;
                 checked.candidates += raw.len();
                 fault = if rounds > MAX_ROUNDS {
@@ -257,7 +257,7 @@ fn audit_proposal(
                     audit_round(pending, raw).err()
                 };
                 fault.is_none()
-            }),
+            },
         );
         let pending = &batch.events[0];
         if let Some(error) = fault {

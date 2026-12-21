@@ -1553,6 +1553,14 @@ impl EffectRecords {
             .is_some_and(|inner| inner.has_additional_trigger)
     }
 
+    #[inline]
+    pub fn on_count(&self, object: ObjectId) -> usize {
+        self.inner
+            .as_ref()
+            .and_then(|inner| inner.by_object.get(&object))
+            .map_or(0, Vec::len)
+    }
+
     /// Records affecting `object`, in timestamp order.
     #[inline]
     pub fn on(&self, object: ObjectId) -> impl DoubleEndedIterator<Item = &ContinuousEffect> {

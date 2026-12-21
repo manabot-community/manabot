@@ -2543,13 +2543,13 @@ impl Game {
             while batch.cursor < batch.events.len() {
                 let member = batch.cursor;
                 let pending = &mut batch.events[member];
-                if let Some(question) = self.member_question(
+                if let Some(question) = self.member_question::<false>(
                     member,
                     pending,
                     &batch.binding,
                     effect_controller,
                     &taken,
-                    None,
+                    |_, _| true,
                 ) {
                     questions.push(question);
                 } else if let ProposedEvent::CreateTokens {
@@ -2631,14 +2631,14 @@ impl Game {
 
     /// Inspect the unfiltered round before choosing or applying a replacement.
     /// Normal play omits the observer. Conformance may stop a bad round.
-    pub(crate) fn member_question(
+    pub(crate) fn member_question<const AUDIT: bool>(
         &mut self,
         member: usize,
         pending: &mut PendingEvent,
         binding: &EventBinding,
         effect_controller: Option<PlayerId>,
         taken: &[ObjectId],
-        mut inspect: Option<&mut dyn FnMut(&PendingEvent, &[ReplacementCandidate]) -> bool>,
+        mut inspect: impl FnMut(&PendingEvent, &[ReplacementCandidate]) -> bool,
     ) -> Option<MemberQuestion> {
         loop {
             // Nothing can replace a prevented event. A shielded or
@@ -2651,12 +2651,9 @@ impl Game {
             let mut candidates = self.collect_replacements(
                 &pending.event,
                 entering.as_ref(),
-                inspect.is_none().then_some(&pending.applied[..]),
+                (!AUDIT).then_some(&pending.applied[..]),
             );
-            if inspect
-                .as_mut()
-                .is_some_and(|inspect| !inspect(pending, &candidates))
-            {
+            if AUDIT && !inspect(pending, &candidates) {
                 return None;
             }
             candidates.retain(|candidate| !pending.applied.contains(&candidate.identity));
@@ -5452,31 +5449,58 @@ impl Game {
             // 616 ordering. With only exact shields, identical records have
             // the same applicability. Keep the first unused identity before
             // validating destinations or cloning the declared effects.
-            let mut records: smallvec::SmallVec<[_; 16]> = self.state.effects.on(object).collect();
-            let exact_shields = || {
-                out.is_empty() && records.len() > 1 && records.iter().all(|record| {
-                    matches!(&record.modification, Modification::Replacement(effect)
-                        if matches!(&**effect, ReplacementEffect::ModifyDamage {
-                            transform: DamageTransform::RedirectNext { to: RedirectTarget::Exact(_), .. }, ..
-                        }))
-                })
-            };
-            if let Some(applied) = applied.filter(|_| exact_shields()) {
-                // Distinct destinations need every offer. Only check an
-                // identity here when it would stand in for another shield.
-                records.dedup_by(|next, kept| {
-                    next.modification == kept.modification
-                        && !applied
-                            .iter()
-                            .any(|id| id.source == object && id.effect == Some(kept.timestamp))
+            let records = self.state.effects.on(object);
+            let frame = |_: &ContinuousEffect| Some((object, affected_controller));
+            let mut count = 0;
+            let mut runs = 0;
+            let mut previous = None;
+            if let Some(applied) = applied.filter(|_| {
+                out.is_empty()
+                    && self.state.effects.on_count(object) > 1
+                    && self.state.effects.on(object).all(|record| {
+                        let Modification::Replacement(effect) = &record.modification else {
+                            return false;
+                        };
+                        if !matches!(
+                            &**effect,
+                            ReplacementEffect::ModifyDamage {
+                                transform: DamageTransform::RedirectNext {
+                                    to: RedirectTarget::Exact(_),
+                                    ..
+                                },
+                                ..
+                            }
+                        ) {
+                            return false;
+                        }
+                        count += 1;
+                        runs += usize::from(previous != Some(effect));
+                        previous = Some(effect);
+                        true
+                    })
+            }) {
+                out.reserve_exact(runs);
+                if runs == count {
+                    out.extend(matching_records(records, frame, applies));
+                    return out;
+                }
+                let mut last_kept: Option<&ContinuousEffect> = None;
+                let distinct = records.filter(|&next| {
+                    if last_kept.is_some_and(|kept| {
+                        next.modification == kept.modification
+                            && !applied
+                                .iter()
+                                .any(|id| id.source == object && id.effect == Some(kept.timestamp))
+                    }) {
+                        return false;
+                    }
+                    last_kept = Some(next);
+                    true
                 });
-                out.reserve_exact(records.len());
+                out.extend(matching_records(distinct, frame, applies));
+            } else {
+                out.extend(matching_records(records, frame, applies));
             }
-            out.extend(matching_records(
-                records.into_iter(),
-                |_| Some((object, affected_controller)),
-                applies,
-            ));
         }
         out
     }
@@ -8316,11 +8340,18 @@ mod tests {
     }
 
     fn damage_choices(game: &mut Game, batch: &mut EventBatch) -> Vec<ReplacementCandidate> {
-        game.member_question(0, &mut batch.events[0], &batch.binding, None, &[], None)
-            .map_or_else(Vec::new, |q| match q.decision {
-                Decision::OrderReplacement { candidates, .. } => candidates,
-                other => panic!("unexpected damage question: {other:?}"),
-            })
+        game.member_question::<false>(
+            0,
+            &mut batch.events[0],
+            &batch.binding,
+            None,
+            &[],
+            |_, _| true,
+        )
+        .map_or_else(Vec::new, |q| match q.decision {
+            Decision::OrderReplacement { candidates, .. } => candidates,
+            other => panic!("unexpected damage question: {other:?}"),
+        })
     }
 
     #[test]
@@ -8628,9 +8659,14 @@ mod tests {
     ) -> (BTreeSet<i32>, usize) {
         let mut game = game.clone();
         let mut batch = batch.clone();
-        let Some(question) =
-            game.member_question(0, &mut batch.events[0], &batch.binding, None, &[], None)
-        else {
+        let Some(question) = game.member_question::<false>(
+            0,
+            &mut batch.events[0],
+            &batch.binding,
+            None,
+            &[],
+            |_, _| true,
+        ) else {
             return (BTreeSet::from([read(&game, &batch.events[0].event)]), 0);
         };
         let Decision::OrderReplacement { candidates, .. } = question.decision else {
