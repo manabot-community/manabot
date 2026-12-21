@@ -39,8 +39,15 @@
       },
       {
         "Triggered": {
-          "condition": {"when": "DealsCombatDamage", "subject": "This", "to": "AnyPlayer", "per": "Object"},
-          "program": [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}]
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
         }
       }
     ],

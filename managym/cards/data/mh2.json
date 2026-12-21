@@ -396,18 +396,40 @@
         "mana_cost": "{B}",
         "effects": [
           {
-            "effect": "ApplyContinuous",
-            "affected": "This",
-            "modification": {"ModifyPt": {"power": "X", "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}}},
-            "duration": "EndOfTurn"
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "ModifyPt": {
+                    "power": "X",
+                    "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
           }
         ]
       }
     ],
+    "statics": [{"static": "Landwalk", "card_type": "Land", "subtype": "Forest"}],
     "replacement_effects": [
-      {"replace": "AddTokens", "predicate": {"token": true}, "token": "token.squirrel_1_1_g", "count": 1, "per_token": true}
+      {
+        "replace": "AddTokens",
+        "predicate": {"token": true},
+        "token": "token.squirrel_1_1_g",
+        "count": 1,
+        "per_token": true
+      }
     ],
-    "text_box": "If one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are created instead.\n{B}, Sacrifice X Squirrels: Chatterfang gets +X/-X until end of turn."
+    "text_box": "Forestwalk\nIf one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are created instead.\n{B}, Sacrifice X Squirrels: Target creature gets +X/-X until end of turn."
   },
   {
     "key": "mh2.damn",

@@ -463,11 +463,15 @@
           {
             "effect": "TargetClause",
             "requirement": {
-              "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Artifact"},
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Artifact"
+              },
               "min": 1,
               "max": 1
             },
-            "effects": [{"effect": "GrantPlay", "what": "Target", "until": "ThisTurn", "terms": {}}]
+            "effects": [{"effect": "GrantPlay", "what": "Target", "until": "ThisTurn"}]
           }
         ]
       }
@@ -986,7 +990,8 @@
       {
         "Triggered": {
           "condition": {"when": "EntersTheBattlefield", "subject": "This"},
-          "program": [{
+          "program": [
+            {
               "effect": "SelectCards",
               "from": {
                 "select": "Each",
@@ -999,13 +1004,15 @@
               "min": 1,
               "max": 1,
               "effects": [{"effect": "Sacrifice", "what": "Selected"}]
-            }]
+            }
+          ]
         }
       },
       {
         "Triggered": {
           "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
-          "program": [{
+          "program": [
+            {
               "effect": "SelectCards",
               "from": {
                 "select": "Each",
@@ -1018,7 +1025,8 @@
               "min": 1,
               "max": 1,
               "effects": [{"effect": "Sacrifice", "what": "Selected"}]
-            }]
+            }
+          ]
         }
       },
       {
@@ -1034,7 +1042,7 @@
         }
       }
     ],
-    "text_box": "Flying\nWhenever Korvold enters or attacks, sacrifice another permanent.\nWhenever you sacrifice a permanent, put a +1/+1 counter on Korvold and you draw a card."
+    "text_box": "Flying\nWhenever Korvold enters or attacks, sacrifice another permanent.\nWhenever you sacrifice a permanent, put a +1/+1 counter on Korvold and draw a card."
   },
   {
     "key": "eld.lovestruck_beast",

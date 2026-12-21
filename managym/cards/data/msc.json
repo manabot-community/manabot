@@ -134,7 +134,9 @@
     "statics": [
       {
         "static": "Continuous",
-        "scope": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}},
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
         "modifications": [{"StateBasedActionDoesntApply": "LegendRule"}]
       }
     ],
@@ -274,6 +276,119 @@
     "text_box": "When Okoye enters, you become the monarch.\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature. Whenever that creature attacks the monarch this turn, it gains double strike and trample until end of turn."
   },
   {
+    "key": "msc.sauron_dino_devotee",
+    "scryfall_id": "6f8f9a5d-514b-491d-a802-3a7629340bca",
+    "name": "Sauron, Dino Devotee",
+    "mana_cost": "{3}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur", "Vampire", "Villain"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "GainLife", "amount": 3}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1,
+                      "another": true
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": {"ClauseTarget": 0},
+                        "kind": "saurian",
+                        "amount": 1
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {"ClauseTarget": 0},
+                        "modification": {"SetCreatureTypes": ["Dinosaur"]},
+                        "duration": {"WhileAffectedHasCounter": "saurian"}
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {"ClauseTarget": 0},
+                        "modification": {"SetColors": ["Green"]},
+                        "duration": {"WhileAffectedHasCounter": "saurian"}
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {"ClauseTarget": 0},
+                        "modification": {"SetBasePt": {"power": 5, "toughness": 5}},
+                        "duration": {"WhileAffectedHasCounter": "saurian"}
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "GainLife", "amount": 3}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1,
+                      "another": true
+                    },
+                    "effects": [
+                      {
+                        "effect": "PutCounters",
+                        "on": {"ClauseTarget": 0},
+                        "kind": "saurian",
+                        "amount": 1
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {"ClauseTarget": 0},
+                        "modification": {"SetCreatureTypes": ["Dinosaur"]},
+                        "duration": {"WhileAffectedHasCounter": "saurian"}
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {"ClauseTarget": 0},
+                        "modification": {"SetColors": ["Green"]},
+                        "duration": {"WhileAffectedHasCounter": "saurian"}
+                      },
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": {"ClauseTarget": 0},
+                        "modification": {"SetBasePt": {"power": 5, "toughness": 5}},
+                        "duration": {"WhileAffectedHasCounter": "saurian"}
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Sauron enters or attacks, choose one —\n• Cure Cancer — You gain 3 life.\n• Turn People into Dinosaurs — Put a saurian counter on another target creature. It's a green Dinosaur with base power and toughness 5/5 for as long as it has a saurian counter on it."
+  },
+  {
     "key": "msc.the_fantasticar",
     "scryfall_id": "ed0beb69-8441-4104-9990-81bd82f81f9a",
     "name": "The Fantasticar",
@@ -338,68 +453,5 @@
       }
     ],
     "text_box": "Flying\nWhenever you cast a noncreature spell, you may have The Fantasticar become an artifact creature until end of turn.\nWhenever you cast your fourth noncreature spell each turn, you may sacrifice The Fantasticar. If you do, create four 4/4 colorless Construct artifact creature tokens with flying and haste."
-  },
-  {
-    "key": "msc.sauron_dino_devotee",
-    "scryfall_id": "6f8f9a5d-514b-491d-a802-3a7629340bca",
-    "name": "Sauron, Dino Devotee",
-    "mana_cost": "{3}{G}{G}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Dinosaur", "Vampire", "Villain"],
-    "power": 4,
-    "toughness": 4,
-    "keywords": ["flying"],
-    "abilities": [
-      {"Triggered": {"condition": {"when": "EntersTheBattlefield", "subject": "This"}, "program": {
-            "Modes": {
-              "modes": [
-                [{"effect": "GainLife", "amount": 3}],
-                [
-                  {
-                    "effect": "TargetClause",
-                    "requirement": {
-                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-                      "min": 1,
-                      "max": 1,
-                      "another": true
-                    },
-                    "effects": [
-                      {"effect": "PutCounters", "on": {"ClauseTarget": 0}, "kind": "saurian", "amount": 1},
-                      {"effect": "ApplyContinuous", "affected": {"ClauseTarget": 0}, "modification": {"SetCreatureTypes": ["Dinosaur"]}, "duration": {"WhileAffectedHasCounter": "saurian"}},
-                      {"effect": "ApplyContinuous", "affected": {"ClauseTarget": 0}, "modification": {"SetColors": ["Green"]}, "duration": {"WhileAffectedHasCounter": "saurian"}},
-                      {"effect": "ApplyContinuous", "affected": {"ClauseTarget": 0}, "modification": {"SetBasePt": {"power": 5, "toughness": 5}}, "duration": {"WhileAffectedHasCounter": "saurian"}}
-                    ]
-                  }
-                ]
-              ]
-            }
-          }}},
-      {"Triggered": {"condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}, "program": {
-            "Modes": {
-              "modes": [
-                [{"effect": "GainLife", "amount": 3}],
-                [
-                  {
-                    "effect": "TargetClause",
-                    "requirement": {
-                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
-                      "min": 1,
-                      "max": 1,
-                      "another": true
-                    },
-                    "effects": [
-                      {"effect": "PutCounters", "on": {"ClauseTarget": 0}, "kind": "saurian", "amount": 1},
-                      {"effect": "ApplyContinuous", "affected": {"ClauseTarget": 0}, "modification": {"SetCreatureTypes": ["Dinosaur"]}, "duration": {"WhileAffectedHasCounter": "saurian"}},
-                      {"effect": "ApplyContinuous", "affected": {"ClauseTarget": 0}, "modification": {"SetColors": ["Green"]}, "duration": {"WhileAffectedHasCounter": "saurian"}},
-                      {"effect": "ApplyContinuous", "affected": {"ClauseTarget": 0}, "modification": {"SetBasePt": {"power": 5, "toughness": 5}}, "duration": {"WhileAffectedHasCounter": "saurian"}}
-                    ]
-                  }
-                ]
-              ]
-            }
-          }}}
-    ],
-    "text_box": "Flying\nWhenever Sauron enters or attacks, choose one —\n• Cure Cancer — You gain 3 life.\n• Turn People into Dinosaurs — Put a saurian counter on another target creature. It's a green Dinosaur with base power and toughness 5/5 for as long as it has a saurian counter on it."
   }
 ]

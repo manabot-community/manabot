@@ -460,7 +460,14 @@
             "when": "OnceEachTurn",
             "condition": {"when": "CommitsCrime", "who": "You"}
           },
-          "program": [{"effect": "CreateToken", "token": "token.zombie_rogue_2_2_ub", "count": 2, "tapped": true}]
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.zombie_rogue_2_2_ub",
+              "count": 2,
+              "tapped": true
+            }
+          ]
         }
       }
     ],
@@ -474,13 +481,10 @@
             "predicate": {"any_of": [{"subtype": "Skeleton"}, {"subtype": "Zombie"}]}
           }
         },
-        "modifications": [
-          {"ModifyPt": {"power": 1, "toughness": 1}},
-          {"AddKeywords": ["menace"]}
-        ]
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}, {"AddKeywords": ["menace"]}]
       }
     ],
-    "text_box": "Ward\u2014{2}, Pay 2 life.\nSkeletons and Zombies you control get +1/+1 and have menace.\nWhenever you commit a crime, create two tapped 2/2 blue and black Zombie Rogue creature tokens. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+    "text_box": "Ward—{2}, Pay 2 life.\nSkeletons and Zombies you control get +1/+1 and have menace.\nWhenever you commit a crime, create two tapped 2/2 blue and black Zombie Rogue creature tokens. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
   },
   {
     "key": "otj.gold_rush",

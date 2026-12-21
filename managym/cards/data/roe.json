@@ -385,11 +385,7 @@
           "program": [
             {
               "effect": "TargetClause",
-              "requirement": {
-                "spec": {"zones": ["Battlefield"]},
-                "min": 1,
-                "max": 1
-              },
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
               "effects": [{"effect": "Destroy", "what": "Target"}]
             }
           ]
@@ -434,7 +430,7 @@
         }
       }
     ],
-    "text_box": "When you cast this spell, destroy target permanent.\nIndestructible, annihilator 4\nWhen Ulamog is put into a graveyard from anywhere, its owner shuffles their graveyard into their library."
+    "text_box": "When you cast this spell, destroy target permanent.\nIndestructible\nAnnihilator 4\nWhen Ulamog is put into a graveyard from anywhere, its owner shuffles their graveyard into their library."
   },
   {
     "key": "roe.vengevine",

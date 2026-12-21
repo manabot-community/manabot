@@ -493,7 +493,12 @@
                   "min": 1,
                   "max": 1,
                   "effects": [
-                    {"effect": "BecomeCopy", "what": "This", "of": "Selected", "duration": "EndOfTurn"}
+                    {
+                      "effect": "BecomeCopy",
+                      "what": "This",
+                      "of": "Selected",
+                      "duration": "EndOfTurn"
+                    }
                   ]
                 }
               ]

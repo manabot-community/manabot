@@ -278,7 +278,7 @@
     "subtypes": ["Human", "Artificer"],
     "power": 3,
     "toughness": 5,
-    "keywords": ["menace", "haste"],
+    "keywords": ["haste", "menace"],
     "abilities": [
       {
         "Triggered": {
@@ -289,9 +289,9 @@
               "requirement": {
                 "spec": {
                   "zones": ["Battlefield"],
-                  "card_type": "Creature",
                   "whose": {"controlled_by": "You"},
-                  "none_of": [{"token": true}]
+                  "none_of": [{"token": true}],
+                  "card_type": "Creature"
                 },
                 "max": 1,
                 "another": true
@@ -314,7 +314,6 @@
                         "kind": "energy",
                         "count": {"value": "Property", "of": "Remembered", "property": "ManaValue"}
                       },
-                      "if_paid": [],
                       "if_declined": [{"effect": "Sacrifice", "what": "Remembered"}]
                     }
                   ]

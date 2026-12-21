@@ -306,9 +306,29 @@
               "effect": "If",
               "condition": {
                 "if": "Compare",
-                "left": {"value": "Objects", "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}, "card_type": "Land"}}},
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Land"
+                    }
+                  }
+                },
                 "op": "Gt",
-                "right": {"value": "Objects", "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Land"}}}
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  }
+                }
               },
               "then": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
             },
@@ -316,7 +336,12 @@
               "effect": "If",
               "condition": {
                 "if": "Compare",
-                "left": {"value": "Player", "who": "EachOpponent", "quantity": "LifeTotal", "aggregate": "Max"},
+                "left": {
+                  "value": "Player",
+                  "who": "EachOpponent",
+                  "quantity": "LifeTotal",
+                  "aggregate": "Max"
+                },
                 "op": "Gt",
                 "right": {"value": "Player", "who": "You", "quantity": "LifeTotal"}
               },
@@ -326,9 +351,29 @@
               "effect": "If",
               "condition": {
                 "if": "Compare",
-                "left": {"value": "Objects", "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}, "card_type": "Creature"}}},
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Creature"
+                    }
+                  }
+                },
                 "op": "Gt",
-                "right": {"value": "Objects", "of": {"select": "Each", "clause": {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "card_type": "Creature"}}}
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  }
+                }
               },
               "then": [{"effect": "CreateToken", "token": "token.fish", "count": 2}]
             },
@@ -336,7 +381,12 @@
               "effect": "If",
               "condition": {
                 "if": "Compare",
-                "left": {"value": "Player", "who": "EachOpponent", "quantity": "CardsInHand", "aggregate": "Max"},
+                "left": {
+                  "value": "Player",
+                  "who": "EachOpponent",
+                  "quantity": "CardsInHand",
+                  "aggregate": "Max"
+                },
                 "op": "Gt",
                 "right": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
               },

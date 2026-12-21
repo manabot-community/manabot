@@ -4563,6 +4563,7 @@ fn chatterfang_sacrifices_other_squirrels_for_plus_x_minus_x() {
     s.set_player_mana_pool(0, "B");
     activate(&mut s, fang, 0);
     choose_mode(&mut s, 2);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(fang)));
     let fang_object = s.game().state.permanents[fang].as_ref().unwrap().object;
     for _ in 0..2 {
         let card = offered_cards(&s)

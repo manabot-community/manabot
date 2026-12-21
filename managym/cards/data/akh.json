@@ -214,7 +214,7 @@
         }
       }
     ],
-    "text_box": "Indestructible, haste\nHazoret the Fervent can't attack or block unless you have one or fewer cards in hand.\n{2}{R}, Discard a card: Hazoret the Fervent deals 2 damage to each opponent."
+    "text_box": "Indestructible, haste\nHazoret can't attack or block unless you have one or fewer cards in hand.\n{2}{R}, Discard a card: Hazoret deals 2 damage to each opponent."
   },
   {
     "key": "akh.regal_caracal",
