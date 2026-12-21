@@ -131,7 +131,7 @@ pub struct GameState {
     pub(crate) sealed_packs: Option<Box<SealedPackState>>,
     /// CR 108.2: cards an effect conjured into the game, per owner. Cold-boxed;
     /// `None` until the first conjure so unaffected games hash and size as before.
-    pub(crate) conjured_cards: Option<Box<[Vec<CardId>; 2]>>,
+    pub(crate) conjured_cards: Option<Box<[Vec<CardDefId>; 2]>>,
     pub format: Option<std::sync::Arc<crate::state::player::FormatRules>>,
     pub procedure: GameProcedure,
     pub disclosure: crate::state::player::DecklistDisclosure,
@@ -1597,13 +1597,14 @@ impl TrackedState {
         card: crate::state::game_object::Card,
     ) {
         let owner = card.owner;
+        let definition = card.definition;
         let id = self.state.cards.insert_created(object, card);
         let deck = &mut self.state.players[owner.0].deck;
         *deck = deck.iter().copied().chain([id]).collect();
         self.state
             .conjured_cards
             .get_or_insert_with(Default::default)[owner.0]
-            .push(id);
+            .push(definition);
         self.note_write();
     }
 

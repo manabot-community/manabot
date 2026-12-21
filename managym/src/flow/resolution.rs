@@ -1289,6 +1289,7 @@ impl From<CounterDestination> for CounterFate {
 impl Game {
     fn conjure_into_library(&mut self, player: PlayerId, names: &[String]) {
         use crate::state::game_object::Card;
+        self.remember_decklist(player, &[]);
         for name in names {
             let id = self.state.id_gen_mut().next_id();
             let Some(object) = default_content_pack().instantiate(name, player, id) else {
@@ -1298,6 +1299,7 @@ impl Game {
             let definition = card.definition;
             let object = self.add_object(object);
             self.state.register_conjured_card(object, card);
+            self.remember_conjured_card(player, definition);
             self.state.place_object(object, player, ZoneType::Library);
             self.capture_object_move(object, None, Some(ZoneType::Library), player);
             self.emit(GameEvent::CardRevealed {

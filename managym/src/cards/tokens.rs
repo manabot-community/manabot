@@ -376,7 +376,7 @@ fn definition_programs_of(
 /// Fields whose strings name a card or face (a back face, a meld partner, the
 /// meld pair and its result). They are written as definition references, so a
 /// printed name never reaches the policy as text.
-const CARD_NAME_FIELDS: [&str; 4] = ["back_face", "partner", "fronts", "result"];
+const CARD_NAME_FIELDS: [&str; 5] = ["back_face", "partner", "fronts", "result", "cards"];
 
 enum StringField {
     Named(&'static str),

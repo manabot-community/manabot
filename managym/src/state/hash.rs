@@ -324,7 +324,7 @@ struct CanonicalMatchState<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sealed_packs: Option<&'a crate::flow::game::SealedPackState>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    conjured_cards: Option<&'a [Vec<crate::state::game_object::CardId>; 2]>,
+    conjured_cards: Option<&'a [Vec<crate::state::card::CardDefId>; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<&'a crate::state::player::FormatRules>,
     procedure: &'a crate::flow::game::GameProcedure,
