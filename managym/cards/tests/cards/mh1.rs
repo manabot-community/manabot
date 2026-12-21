@@ -3313,7 +3313,7 @@ mod plague_engineer {
     /// enters as 0/0 but nobody checks state-based actions before the trigger
     /// attaches the Equipment (CR 704.3), so +1/+1 keeps it alive.
     #[test]
-    fn cori_steel_cutters_monk_dies_under_the_engineer() {
+    fn cori_steel_cutters_monk_survives_under_the_engineer() {
         assert_eq!(monks_after_two_spells("Elf"), 1);
         assert_eq!(monks_after_two_spells("Monk"), 1);
     }
