@@ -1521,6 +1521,115 @@
     "text_box": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"
   },
   {
+    "key": "mh2.sanctum_weaver",
+    "scryfall_id": "4d42e22d-f60e-40c5-b069-5e1708f3bebc",
+    "name": "Sanctum Weaver",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Dryad"],
+    "power": 0,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{W}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{G}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add X mana of any one color, where X is the number of enchantments you control."
+  },
+  {
     "key": "mh2.scion_of_draco",
     "scryfall_id": "3e7da55c-7f05-46b2-aa3c-17f8d5df46bb",
     "name": "Scion of Draco",

@@ -473,3 +473,45 @@ mod academy_rector {
         assert!(s.battlefield_permanents_named(0, "Fastbond").is_empty());
     }
 }
+
+mod opposition {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::tapped,
+        play::{activate, offers_ability, pay_rest, select_card, settle},
+    };
+    use managym::state::game_object::Target;
+
+    /// Tapping an untapped creature, even a summoning-sick one, is the cost;
+    /// the target artifact, creature or land becomes tapped.
+    #[test]
+    fn taps_a_sick_creature_to_tap_an_opposing_permanent() {
+        let mut s = five_color_setup(&["Opposition", "Gray Ogre", "Forest"]);
+        let opp = s.force_permanent_on_battlefield(0, "Opposition");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let land = s.force_permanent_on_battlefield(1, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, opp, 0);
+        assert!(s.choose_target(Target::Permanent(land)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, mine));
+        assert!(tapped(&s, land));
+        assert!(!tapped(&s, theirs));
+        let _ = select_card;
+    }
+
+    /// A tapped creature cannot pay the cost.
+    #[test]
+    fn needs_an_untapped_creature() {
+        let mut s = five_color_setup(&["Opposition", "Gray Ogre"]);
+        let opp = s.force_permanent_on_battlefield(0, "Opposition");
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(offers_ability(&mut s, opp, 0));
+        s.game_mut().state.permanents[mine].as_mut().unwrap().tapped = true;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_ability(&mut s, opp, 0));
+    }
+}

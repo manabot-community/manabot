@@ -283,6 +283,32 @@
     "text_box": "Shock deals 2 damage to any target."
   },
   {
+    "key": "sth.tortured_existence",
+    "scryfall_id": "1754b92b-d6f9-4503-af01-dee03f72a048",
+    "name": "Tortured Existence",
+    "mana_cost": "{B}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "DiscardMatching", "card_type": "Creature"}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "text_box": "{B}, Discard a creature card: Return target creature card from your graveyard to your hand."
+  },
+  {
     "key": "sth.wall_of_tears",
     "scryfall_id": "4638d815-fb86-490c-84d6-777a1c6131d6",
     "name": "Wall of Tears",

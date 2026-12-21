@@ -1252,6 +1252,62 @@
     "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type."
   },
   {
+    "key": "neo.shigeki_jukai_visionary",
+    "scryfall_id": "52a16623-7e6d-405b-95db-bf18aeea3f49",
+    "name": "Shigeki, Jukai Visionary",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Snake", "Druid"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Returned"}
+        ],
+        "mana_cost": "{1}{G}",
+        "effects": [
+          {"effect": "Reveal", "what": {"LibraryTop": 4}},
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 4},
+            "predicate": {"card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+            ],
+            "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{X}{X}{G}{G}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "none_of": [{"supertype": "legendary"}]
+              },
+              "min": 1,
+              "max": 1,
+              "max_x": true
+            },
+            "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}{G}, {T}, Return Shigeki to its owner's hand: Reveal the top four cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest into your graveyard.\nChannel — {X}{X}{G}{G}, Discard this card: Return X target nonlegendary cards from your graveyard to your hand."
+  },
+  {
     "key": "neo.sokenzan_crucible_of_defiance",
     "scryfall_id": "aa548dcd-c1dd-492d-a69f-c65dfeef0633",
     "name": "Sokenzan, Crucible of Defiance",

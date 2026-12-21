@@ -1015,3 +1015,48 @@ fn two_dream_halls_offer_one_alternative_cost() {
         .count();
     assert_eq!(offers, 1);
 }
+
+mod tortured_existence {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{activate, offers_ability, pay_rest, select_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Targets are chosen before the discard cost is paid (CR 602.2b), so the
+    /// discarded creature card is never a candidate; the graveyard card returns.
+    #[test]
+    fn discards_a_creature_card_to_return_another_from_the_graveyard() {
+        let mut s = five_color_setup(&["Tortured Existence", "Gray Ogre", "Craw Wurm"]);
+        let te = s.force_permanent_on_battlefield(0, "Tortured Existence");
+        clear_hand(&mut s, 0);
+        let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, te, 0);
+        assert!(!s.choose_target(Target::GraveyardCard(discarded)));
+        assert!(s.choose_target(Target::GraveyardCard(wurm)));
+        pay_rest(&mut s);
+        if s.game().pending_choice.is_some() {
+            select_card(&mut s, discarded);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Hand));
+        let _ = now;
+    }
+
+    /// With no creature card in hand the cost cannot be paid.
+    #[test]
+    fn needs_a_creature_card_to_discard_and_one_to_return() {
+        let mut s = five_color_setup(&["Tortured Existence", "Craw Wurm"]);
+        let te = s.force_permanent_on_battlefield(0, "Tortured Existence");
+        clear_hand(&mut s, 0);
+        plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_ability(&mut s, te, 0));
+        force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+        assert!(offers_ability(&mut s, te, 0));
+    }
+}

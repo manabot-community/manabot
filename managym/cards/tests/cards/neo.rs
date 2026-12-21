@@ -2548,3 +2548,58 @@ fn kaito_shizuki_phases_back_in_with_the_same_loyalty_and_does_not_phase_out_aga
         "no second phase-out trigger"
     );
 }
+
+mod shigeki_jukai_visionary {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, pin_library_top, plant_in_graveyard, ready},
+        inspect::{now, zone_of},
+        play::{activate, activate_card, choose_mode, pay_rest, select_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Returning Shigeki is a cost; of the top four a land enters tapped and
+    /// the rest go to the graveyard.
+    #[test]
+    fn reveals_four_puts_a_land_onto_the_battlefield_and_mills_the_rest() {
+        let mut s = five_color_setup(&["Shigeki, Jukai Visionary", "Forest", "Gray Ogre", "Craw Wurm", "Mountain"]);
+        let shigeki = s.force_permanent_on_battlefield(0, "Shigeki, Jukai Visionary");
+        ready(&mut s, "Shigeki, Jukai Visionary");
+        let top = pin_library_top(&mut s, 0, &["Forest", "Gray Ogre", "Craw Wurm", "Mountain"]);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shigeki, 0);
+        pay_rest(&mut s);
+        settle(&mut s);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Battlefield));
+        for &o in &top[1..] {
+            assert_eq!(zone_of(&s, o), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Shigeki, Jukai Visionary").len(), 0);
+        let _ = now;
+    }
+
+    /// Channel: X target nonlegendary cards from the graveyard return to hand;
+    /// a legendary card is not a candidate.
+    #[test]
+    fn channel_returns_x_nonlegendary_cards() {
+        let mut s = five_color_setup(&["Shigeki, Jukai Visionary", "Gray Ogre", "Craw Wurm", "Teval, Arbiter of Virtue"]);
+        clear_hand(&mut s, 0);
+        let shigeki = crate::support::game::force_new_card_in_hand(&mut s, 0, "Shigeki, Jukai Visionary");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        let teval = plant_in_graveyard(&mut s, 0, "Teval, Arbiter of Virtue");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_card(&mut s, shigeki, 1);
+        choose_mode(&mut s, 2);
+        assert!(!s.choose_target(Target::GraveyardCard(teval)));
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(wurm)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, teval), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, shigeki), Some(ZoneType::Graveyard));
+    }
+}

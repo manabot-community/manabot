@@ -4503,3 +4503,31 @@ fn thought_monitor_costs_one_less_per_artifact_and_draws_two() {
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
 }
+
+mod sanctum_weaver {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, ready},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    /// It adds one mana of a single color for each enchantment you control,
+    /// itself included: three enchantments pay {2}{R}, one does not.
+    #[test]
+    fn adds_a_mana_for_each_enchantment_you_control() {
+        let mut s = five_color_unfunded_setup(&["Sanctum Weaver", "Seal of Fire", "Tortured Existence", "Gray Ogre"]);
+        let weaver = s.force_permanent_on_battlefield(0, "Sanctum Weaver");
+        ready(&mut s, "Sanctum Weaver");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        assert!(!castable(&mut s, ogre));
+        s.force_permanent_on_battlefield(0, "Seal of Fire");
+        s.force_permanent_on_battlefield(0, "Tortured Existence");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(castable(&mut s, ogre));
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, weaver));
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+}
