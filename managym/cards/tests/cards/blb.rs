@@ -11,6 +11,7 @@ use crate::support::{
         select_card, selection_command, settle, spend_colorless,
     },
 };
+use managym::state::stack_object::AdditionalCostKind;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -1579,7 +1580,10 @@ fn offspring_requires_payment_and_the_ability_on_entry() {
                     }
                 });
                 assert_eq!(
-                    top_spell(s).announced_costs.was_offspring_paid(),
+                    top_spell(s)
+                        .announced_costs
+                        .paid_count(AdditionalCostKind::Offspring)
+                        > 0,
                     case != Declined
                 );
                 resolve_top(s);

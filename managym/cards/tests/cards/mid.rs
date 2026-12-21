@@ -1146,8 +1146,8 @@ fn cr_611_2c_sungold_sentinel_binds_each_named_color_when_it_resolves() {
     for color in [Color::Red, Color::Blue] {
         assert!(abilities.contains(&StaticAbility::HexproofFrom(SourceQuality::Color(color))));
         assert!(abilities.iter().any(|a| matches!(a,
-            StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(p))
-                if p.colors_any == vec![color] && p.source_relation.is_none())));
+            StaticAbility::BlockRestriction(rule) if matches!(rule.restriction.as_ref(), BlockRestriction::CantBeBlockedBy(p)
+                if p.colors_any == vec![color] && p.source_relation.is_none()))));
     }
     assert_eq!(
         abilities
@@ -1221,7 +1221,7 @@ fn cr_509_1b_sungold_sentinel_bound_red_cant_be_blocked_by_red_creatures_only() 
     use crate::support::play::{attack_with, pass_until};
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::{
-        card::{BlockRestriction, StaticAbility},
+        card::{BlockRestriction, StaticAbility, StaticBlockRestriction},
         effect::Modification,
         mana::Color,
     };
@@ -1237,7 +1237,7 @@ fn cr_509_1b_sungold_sentinel_bound_red_cant_be_blocked_by_red_creatures_only() 
         &mut s,
         sentinel,
         Modification::GrantStatic(Box::new(StaticAbility::BlockRestriction(
-            BlockRestriction::CantBeBlockedBy(restriction),
+            StaticBlockRestriction::this(BlockRestriction::CantBeBlockedBy(restriction)),
         ))),
     );
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);

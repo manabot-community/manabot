@@ -3,6 +3,7 @@
 /// Ghyrson Starn answers exactly 1 damage from another source you control
 /// with 2 more to the same recipient (Weftstalker Ardent pings once per
 /// entering creature; Ghyrson's own 2 damage does not recurse).
+use managym::state::stack_object::AdditionalCostKind;
 #[test]
 fn ghyrson_starn_adds_two_to_exactly_one_damage() {
     use crate::support::{game::five_color_setup, play::enter_and_settle};
@@ -163,7 +164,12 @@ fn sicarian_infiltrator_draws_for_each_arrival_including_spell_copies() {
         if copy {
             copy_creature_spell(&mut s, spell);
         }
-        assert_eq!(top_spell(&s).announced_costs.squad_count() as usize, count);
+        assert_eq!(
+            top_spell(&s)
+                .announced_costs
+                .paid_count(AdditionalCostKind::Squad) as usize,
+            count
+        );
         let before = hand(&s, 0).len();
         settle(&mut s);
         let bodies = (1 + count) * (1 + usize::from(copy));

@@ -11010,6 +11010,33 @@ fn effect_value_reads_chosen_type_before_entry() {
 }
 
 #[test]
+fn distinct_exiled_types_follow_the_resolution_source() {
+    use super::EffectFrame;
+    use crate::state::ability::LinkedExile;
+
+    let controller = PlayerId(0);
+    let (mut game, target, source) = fixture(controller);
+    let source = game.permanent_object(source).unwrap();
+    let mut exile = EffectFrame::new(
+        controller,
+        vec![Effect::exile_linked(
+            ObjectSelector::Triggering,
+            LinkedExile::WithSource,
+        )],
+    );
+    exile.bind_source(Some(source), Some(source));
+    exile.context = Some(Target::Permanent(target));
+    game.run_frame(exile);
+
+    let count =
+        ObjectSelector::ExiledWithSource.property(ObjectProperty::CardTypes, Aggregate::Distinct);
+    let mut frame = EffectFrame::new(controller, vec![]);
+    assert_eq!(game.effect_value(&count, &frame), 0);
+    frame.bind_source(Some(source), Some(source));
+    assert_eq!(game.effect_value(&count, &frame), 1);
+}
+
+#[test]
 fn effect_value_respects_resolution_and_static_bindings() {
     use super::{GameValueEnv, TriggeringContext, ValueNeeds};
     use crate::flow::value::{assert_read_availability, read_value};
