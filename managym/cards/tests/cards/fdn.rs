@@ -6478,8 +6478,11 @@ fn sphinx_flashbacked_approach_gains_life_and_is_exiled_without_winning() {
     let sphinx = s.force_permanent_on_battlefield(0, "Sphinx of Forgotten Lore");
     clear_summoning_sickness(&mut s, sphinx);
     let approach = move_from_library(&mut s, 0, "Approach of the Second Sun", ZoneType::Graveyard);
-    std::sync::Arc::make_mut(&mut s.game_mut().state.turn.casts)
-        .record_name(PlayerId(0), "Approach of the Second Sun");
+    crate::support::play::cast(&mut s, "Approach of the Second Sun");
+    crate::support::play::spend_colorless(&mut s);
+    resolve_top(&mut s);
+    s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+    s.assert_life(0, 27);
     pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
     attack_with(&mut s, sphinx);
     assert!(s.choose_target(Target::GraveyardCard(approach)));
@@ -6493,7 +6496,7 @@ fn sphinx_flashbacked_approach_gains_life_and_is_exiled_without_winning() {
     );
     resolve_top(&mut s);
     assert!(s.game().winner_index().is_none());
-    s.assert_life(0, 27);
+    s.assert_life(0, 34);
     assert_eq!(zone_of(&s, approach), Some(ZoneType::Exile));
 }
 

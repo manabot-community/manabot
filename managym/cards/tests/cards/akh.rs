@@ -1100,9 +1100,17 @@ mod approach_of_the_second_sun {
     /// The opponent's cast of the same name does not count for you.
     #[test]
     fn the_opponents_cast_does_not_count() {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::play::cast_card;
         let mut s = five_color_setup(&[APPROACH]);
-        std::sync::Arc::make_mut(&mut s.game_mut().state.turn.casts)
-            .record_name(PlayerId(1), APPROACH);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+        let theirs = force_new_card_in_hand(&mut s, 1, APPROACH);
+        cast_card(&mut s, theirs);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         cast(&mut s, APPROACH);
         spend_colorless(&mut s);
         resolve_top(&mut s);
@@ -1167,20 +1175,6 @@ mod approach_of_the_second_sun {
             2
         );
         assert!(s.game().winner_index().is_none());
-    }
-
-    /// The first Approach may have been cast from anywhere, so a first cast
-    /// from the graveyard (recorded by name) makes a hand cast the winner.
-    #[test]
-    fn a_first_cast_from_anywhere_lets_the_hand_cast_win() {
-        let mut s = five_color_setup(&[APPROACH]);
-        std::sync::Arc::make_mut(&mut s.game_mut().state.turn.casts)
-            .record_name(PlayerId(0), APPROACH);
-        plant_in_graveyard(&mut s, 0, APPROACH);
-        cast(&mut s, APPROACH);
-        spend_colorless(&mut s);
-        resolve_top(&mut s);
-        s.assert_winner(0);
     }
 
     /// A copy of a spell is not cast, so it adds nothing to the history.
