@@ -2348,3 +2348,25 @@ fn ulamog_the_infinite_gyre_cast_trigger_is_independent_and_the_legend_rule_stil
     resolve_everything(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, ULAMOG).len(), 1);
 }
+
+#[test]
+fn countering_ulamog_shuffles_it_away_but_leaves_the_cast_trigger() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    const ULAMOG: &str = "Ulamog, the Infinite Gyre";
+    let mut s = five_color_setup(&[ULAMOG, "Counterspell"]);
+    let victim = s.force_permanent_on_battlefield(1, "Island");
+    let island = card_of(&s, victim);
+    s.set_player_mana_pool(0, "11");
+    s.set_player_mana_pool(1, "UU");
+    let spell = cast(&mut s, ULAMOG);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    crate::counter_pending_spell(&mut s, spell, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, island), Some(ZoneType::Graveyard));
+}

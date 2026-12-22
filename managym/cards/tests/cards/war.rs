@@ -1115,6 +1115,37 @@ fn bolass_citadel_casts_permanents_for_their_mana_value_in_life() {
 }
 
 #[test]
+fn bolass_citadel_offers_both_faces_of_a_creature_land_on_top() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{current_object, permanent_of},
+        play::{castable, choose},
+    };
+    use managym::{agent::action::Action, state::card::SpellProfile};
+
+    let mut s = five_color_unfunded_setup(&["Bolas's Citadel", "Witch Enchanter"]);
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    let top = pin_top(&mut s, &["Witch Enchanter"])[0];
+    let life = s.life(0);
+    assert!(castable(&mut s, top));
+
+    let mut land = s.clone();
+    choose(
+        &mut land,
+        |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == top),
+    );
+    settle(&mut land);
+    assert!(permanent_of(&land, top).is_some());
+    assert_eq!(current_object(&land, top).name, "Witch-Blessed Meadow");
+
+    cast_card(&mut s, top);
+    settle(&mut s);
+    assert!(permanent_of(&s, top).is_some());
+    assert_eq!(current_object(&s, top).name, "Witch Enchanter");
+    assert_eq!(s.life(0), life - 4);
+}
+
+#[test]
 fn bolass_citadel_charges_for_the_adventure_then_the_creature_costs_mana() {
     use crate::support::{
         game::{five_color_unfunded_setup, pin_top},
@@ -1199,6 +1230,7 @@ fn crucible_dreadhorde_arcanist_casts_during_resolution_using_last_known_power()
     for (spell, power, leaves) in [
         ("Lightning Bolt", 1, false),
         ("Lightning Bolt", 1, true),
+        ("Lightning Strike", 2, false),
         ("Lightning Strike", 2, true),
     ] {
         let mut s = five_color_setup(&["Dreadhorde Arcanist", spell, "Consider"]);
@@ -2718,4 +2750,109 @@ fn tolsimir_friend_to_wolves_fights_only_when_the_target_and_wolf_remain() {
     settle(&mut s);
     assert_eq!(s.life(0), 23);
     assert_eq!(permanent(&s, ogre).damage, 0);
+}
+
+/// CR 400.7 and 603.7c. Only the second cast can return the new object.
+#[test]
+fn feather_tracks_the_new_target_when_recasting_from_exile() {
+    use managym::{
+        flow::cast_permission::PlayGrant,
+        state::{game_object::PlayerId, permission::PlayDuration},
+    };
+    for own in [false, true] {
+        let mut s = five_color_setup(&["Feather, the Redeemed", "Lightning Bolt", "Bear Cub"]);
+        let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+        let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+        let bolt = bolt_at(&mut s, Target::Permanent(cub));
+        resolve_everything(&mut s);
+        let exiled = now(&s, bolt);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+            exiled,
+            PlayerId(0),
+            PlayDuration::ThisTurn,
+            Default::default(),
+        ));
+        cast_card(&mut s, exiled);
+        if own {
+            assert!(s.choose_target(Target::Permanent(feather)));
+        } else {
+            target_opponent(&mut s);
+        }
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, bolt)),
+            Some(if own {
+                ZoneType::Exile
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, bolt)),
+            Some(if own {
+                ZoneType::Hand
+            } else {
+                ZoneType::Graveyard
+            })
+        );
+    }
+}
+
+#[test]
+fn feather_returns_the_whole_split_card_after_fire() {
+    use crate::support::play::{cast_profile, choose};
+    use managym::{agent::action::Action, state::card::SpellProfile};
+    let mut s = five_color_setup(&["Feather, the Redeemed", "Fire // Ice"]);
+    let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+    let card = force_new_card_in_hand(&mut s, 0, "Fire // Ice");
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::Permanent(feather)));
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    pay_rest(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Hand));
+    assert_eq!(s.game().state[now(&s, card)].name, "Fire // Ice");
+}
+
+#[test]
+fn feather_and_adventure_offer_different_exile_outcomes() {
+    use crate::support::play::{cast_profile, castable, choose_replacement};
+    use managym::state::card::SpellProfile;
+    let mut returns = 0;
+    for pick in 0..2 {
+        let mut s = five_color_setup(&["Feather, the Redeemed", "Bonecrusher Giant"]);
+        let feather = s.force_permanent_on_battlefield(0, "Feather, the Redeemed");
+        let card = force_new_card_in_hand(&mut s, 0, "Bonecrusher Giant");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(feather)));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        choose_replacement(&mut s, pick);
+        resolve_everything(&mut s);
+        let exiled = now(&s, card);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        let on_adventure = castable(&mut s, exiled);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert_eq!(
+            zone_of(&s, now(&s, card)),
+            Some(if on_adventure {
+                ZoneType::Exile
+            } else {
+                ZoneType::Hand
+            })
+        );
+        if !on_adventure {
+            returns += 1;
+        }
+    }
+    assert_eq!(returns, 1);
 }

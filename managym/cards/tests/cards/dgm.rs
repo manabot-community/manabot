@@ -1012,7 +1012,9 @@ fn varolz_sets_x_to_zero_and_excludes_cards_without_mana_costs() {
     use crate::support::{game::plant_in_graveyard, inspect::counters};
     use managym::state::game_object::Target;
 
-    let mut s = five_color_unfunded_setup(&[VAROLZ, "Wildwood Scourge", "Dryad Arbor"]);
+    let asmo = "Asmoranomardicadaistinaculdacar";
+    let mut s = five_color_unfunded_setup(&[VAROLZ, "Wildwood Scourge", "Dryad Arbor", asmo]);
+    let asmo = plant_in_graveyard(&mut s, 0, asmo);
     let varolz = s.force_permanent_on_battlefield(0, VAROLZ);
     let hydra = plant_in_graveyard(&mut s, 0, "Wildwood Scourge");
     s.game_mut().state[hydra].power = Some(-2);
@@ -1021,7 +1023,7 @@ fn varolz_sets_x_to_zero_and_excludes_cards_without_mana_costs() {
     s.game_mut().mana_payment[0] = ManaPayment::Auto;
     s.set_player_mana_pool(0, "G");
     s.game_mut().scenario_refresh_priority().unwrap();
-    for excluded in [arbor, opponent] {
+    for excluded in [arbor, asmo, opponent] {
         assert!(!s
             .action_space()
             .actions
@@ -1187,6 +1189,10 @@ fn varolz_scavenge_printed_alone_requires_a_legal_target_through_resolution() {
     command(&mut s, |a| scavenge_offer(a, ogre));
     assert!(s.choose_target(Target::Permanent(lion)));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    let mut unopposed = s.clone();
+    resolve_top(&mut unopposed);
+    assert_eq!(counters(&unopposed, lion), 2);
+
     s.pass_priority();
     cast_card(&mut s, bolt);
     assert!(s.choose_target(Target::Permanent(lion)));

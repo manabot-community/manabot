@@ -6513,12 +6513,11 @@ impl PrintedCharacteristics {
     pub fn cloaked() -> &'static Arc<Self> {
         static CLOAKED: std::sync::LazyLock<Arc<PrintedCharacteristics>> =
             std::sync::LazyLock::new(|| {
-                Arc::new(PrintedCharacteristics {
-                    statics: vec![StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
-                        "{2}",
-                    )))],
-                    ..(**PrintedCharacteristics::face_down()).clone()
-                })
+                let mut face = (**PrintedCharacteristics::face_down()).clone();
+                face.add_static(StaticAbility::Ward(PaymentCost::Mana(ManaCost::parse(
+                    "{2}",
+                ))));
+                Arc::new(face)
             });
         &CLOAKED
     }

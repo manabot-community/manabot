@@ -227,6 +227,24 @@ pub(super) fn valid_slug(value: &str) -> bool {
 }
 
 impl Status {
+    pub(super) fn validate_scenario(
+        &self,
+        modules: &HashMap<String, TestModule>,
+    ) -> Result<bool, String> {
+        if let Self::OutOfScope { reason } = self {
+            if !matches!(
+                reason.as_str(),
+                "multiplayer"
+                    | "table procedure"
+                    | "unmodeled casual variant"
+                    | "upstream engine internals"
+            ) {
+                return Err(format!("invalid scenario scope reason {reason:?}"));
+            }
+        }
+        self.validate(modules)
+    }
+
     /// A valid status returns true only for a test ignored with a bug reference.
     pub(super) fn validate(&self, modules: &HashMap<String, TestModule>) -> Result<bool, String> {
         match self {

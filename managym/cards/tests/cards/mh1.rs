@@ -3288,6 +3288,23 @@ mod plague_engineer {
         assert_eq!(pt(&s, ogre), (2, 2));
     }
 
+    #[test]
+    fn opposing_one_toughness_creatures_die_together() {
+        let mut s = five_color_setup(&["Plague Engineer", "Llanowar Elves"]);
+        for player in 0..2 {
+            for _ in 0..2 {
+                s.force_permanent_on_battlefield(player, "Llanowar Elves");
+            }
+        }
+        cast(&mut s, "Plague Engineer");
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose_entry_value(&mut s, "Elf");
+        crate::support::play::settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 2);
+        assert_eq!(s.zone_size(1, managym::state::zone::ZoneType::Graveyard), 2);
+    }
+
     fn monks_after_two_spells(chosen: &str) -> usize {
         use crate::support::play::settle;
         let mut s = five_color_setup(&["Plague Engineer", "Cori-Steel Cutter", "Raging Goblin"]);

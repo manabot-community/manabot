@@ -1729,15 +1729,23 @@ fn crucible_bonecrusher_triggers_once_for_repeated_target() {
 }
 
 #[test]
-fn crucible_borrower_without_a_target_offers_neither_face_for_two_islands() {
-    use crate::support::game::{five_color_unfunded_setup, move_to_hand};
+fn brazen_borrower_faces_require_enough_mana_and_a_legal_adventure_target() {
     use crate::support::play::cast_profiles;
+    use managym::state::card::SpellProfile::{Adventure, Front};
 
-    let mut s = five_color_unfunded_setup(&["Brazen Borrower"]);
-    s.force_permanent_on_battlefield(0, "Island");
-    s.force_permanent_on_battlefield(0, "Island");
+    let mut s = five_color_unfunded_setup(&["Brazen Borrower", "Hill Giant"]);
     let borrower = move_to_hand(&mut s, "Brazen Borrower");
+    s.force_permanent_on_battlefield(0, "Island");
+    let mut without_target = s.clone();
+    without_target.force_permanent_on_battlefield(0, "Island");
+    assert!(cast_profiles(&mut without_target, borrower).is_empty());
+
+    s.force_permanent_on_battlefield(1, "Hill Giant");
     assert!(cast_profiles(&mut s, borrower).is_empty());
+    s.force_permanent_on_battlefield(0, "Island");
+    assert_eq!(cast_profiles(&mut s, borrower), [Adventure]);
+    s.force_permanent_on_battlefield(0, "Island");
+    assert_eq!(cast_profiles(&mut s, borrower), [Front, Adventure]);
 }
 
 #[test]
@@ -3009,7 +3017,7 @@ fn robber_of_the_rich_attacking_a_planeswalker_compares_its_controllers_hand() {
 /// after Robber leaves the battlefield.
 #[test]
 fn robber_of_the_rich_permission_returns_when_another_rogue_attacks_later() {
-    let (mut s, robber, cards) = robber_attacks(&["Lightning Bolt", "Gray Ogre"], false);
+    let (mut s, robber, cards) = robber_attacks(&["Lightning Bolt", "Faerie Mastermind"], false);
     let card = crate::support::inspect::card_of(&s, robber);
     crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
     s.advance_to_active_step(0, StepKind::Upkeep);
@@ -3018,12 +3026,19 @@ fn robber_of_the_rich_permission_returns_when_another_rogue_attacks_later() {
     s.advance_to_active_step(0, StepKind::Draw);
     s.set_player_mana_pool(0, "5");
     assert!(!can_cast(&s, cards[0]), "no Rogue has attacked this turn");
-    let second = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+    let second = s.force_permanent_on_battlefield(0, "Faerie Mastermind");
     crate::support::game::clear_summoning_sickness(&mut s, second);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     crate::support::play::attack_with(&mut s, second);
     s.set_player_mana_pool(0, "5");
     assert!(can_cast(&s, cards[0]));
+    let before = s.life(1);
+    cast_card(&mut s, cards[0]);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), before - 3);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
 }
 
 /// Oracle ruling: the trigger does nothing if the defender no longer has more
@@ -4503,6 +4518,34 @@ fn emry_lurker_of_the_loch_keeps_the_casting_timing_of_the_artifact() {
     s.advance_to_active_step(0, StepKind::Main);
     s.set_player_mana_pool(0, "1");
     assert!(castable(&mut s, ring), "the main phase is");
+}
+
+#[test]
+fn once_upon_a_time_can_pay_or_cast_free_and_take_a_creature() {
+    use crate::support::{game::pin_top, play::resolve_top};
+    for paid in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Once Upon a Time", "Gray Ogre"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Once Upon a Time");
+        let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::Decline { .. })
+            } else {
+                matches!(a, Action::PayCost { .. })
+            }
+        });
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            if paid { 0 } else { 2 }
+        );
+        resolve_top(&mut s);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
 }
 
 /// Mystical Dispute: needs a spell to target.

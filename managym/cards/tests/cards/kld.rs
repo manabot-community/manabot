@@ -2725,3 +2725,13 @@ fn aetherflux_reservoir_counts_a_countered_spell() {
     settle(&mut s);
     s.assert_life(0, 23);
 }
+
+#[test]
+fn unlicensed_disintegration_without_an_artifact_leaves_an_indestructible_target_and_life_intact() {
+    let (s, card) = unlicensed_disintegration(false, true);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, card),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
+    s.assert_life(1, 20);
+}
