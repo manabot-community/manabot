@@ -394,6 +394,32 @@
     "text_box": "{T}, Sacrifice this artifact: Add three mana of any one color."
   },
   {
+    "key": "lea.blue_elemental_blast",
+    "scryfall_id": "20d666ef-39bf-4fbf-8201-5f1056539da2",
+    "name": "Blue Elemental Blast",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Counter",
+              "what": {"select": "Target", "zones": ["Stack"], "colors_any": ["Red"]}
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "colors_any": ["Red"]}
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target blue spell.\n• Destroy target blue permanent."
+  },
+  {
     "key": "lea.channel",
     "scryfall_id": "c1862c47-71cc-45a3-8805-a5ddc62e55ea",
     "name": "Channel",

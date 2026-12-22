@@ -4841,3 +4841,26 @@ fn beza_the_bounding_spring_rewards_each_deficit_independently() {
         assert_eq!(s.zone_size(0, ZoneType::Hand), behind as usize);
     }
 }
+
+/// Fell is a sorcery that destroys any creature, black or not.
+#[test]
+fn fell_destroys_a_black_creature_at_sorcery_speed() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{card_of, zone_of},
+        play::{cast, castable, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Fell", "Typhoid Rats", "Gray Ogre"]);
+    let rats = s.force_permanent_on_battlefield(1, "Typhoid Rats");
+    let rats_card = card_of(&s, rats);
+    cast(&mut s, "Gray Ogre");
+    crate::support::play::spend_colorless(&mut s);
+    let fell = move_to_hand(&mut s, "Fell");
+    assert!(!castable(&mut s, fell));
+    settle(&mut s);
+    cast(&mut s, "Fell");
+    assert!(s.choose_target(Target::Permanent(rats)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rats_card), Some(ZoneType::Graveyard));
+}

@@ -2214,3 +2214,48 @@ fn dusk_rose_reliquary_exiles_nothing_if_it_leaves_before_its_ability_resolves()
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
+
+/// Dreadmaw's Ire targets an attacking creature, which gets +2/+2 and trample and destroys an
+/// artifact the damaged player controls when it deals combat damage to that player.
+#[test]
+fn dreadmaws_ire_pumps_an_attacker_and_destroys_the_defenders_artifact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, keywords, pt_modifications, zone_of},
+        play::{attack_with, cast, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Dreadmaw's Ire", "Gray Ogre", "Sol Ring"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let mine = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let theirs = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let (mine, theirs) = (card_of(&s, mine), card_of(&s, theirs));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Dreadmaw's Ire");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(pt_modifications(&s, ogre), (2, 2));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
+}
+
+/// A creature that isn't attacking is not a legal target.
+#[test]
+fn dreadmaws_ire_cannot_target_a_creature_that_is_not_attacking() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Dreadmaw's Ire", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ire = crate::support::game::move_to_hand(&mut s, "Dreadmaw's Ire");
+    let _ = ogre;
+    assert!(!crate::support::play::castable(&mut s, ire));
+}

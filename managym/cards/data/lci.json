@@ -164,6 +164,61 @@
     "text_box": "Flying, lifelink\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it until this creature leaves the battlefield."
   },
   {
+    "key": "lci.dreadmaws_ire",
+    "scryfall_id": "062e00a1-f1dc-4089-b640-800ab781c590",
+    "name": "Dreadmaw's Ire",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "attacking": true,
+          "card_type": "Creature"
+        },
+        "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["trample"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "GrantTriggered": {
+            "Triggered": {
+              "condition": {
+                "when": "DealsCombatDamage",
+                "subject": "This",
+                "to": "AnyPlayer",
+                "per": "Object"
+              },
+              "program": [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Target",
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Artifact"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, target attacking creature gets +2/+2 and gains trample and \"Whenever this creature deals combat damage to a player, destroy target artifact that player controls.\""
+  },
+  {
     "key": "lci.dusk_rose_reliquary",
     "scryfall_id": "a5f231ef-4167-4b0a-b54c-a098b2eb2f6f",
     "name": "Dusk Rose Reliquary",

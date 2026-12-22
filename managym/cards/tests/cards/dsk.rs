@@ -4505,3 +4505,74 @@ fn patchwork_beastie_stays_in_combat_when_delirium_ends() {
     let combat = s.game().state.combat.as_ref().expect("still in combat");
     assert!(combat.attackers().any(|a| a == beastie));
 }
+
+/// Betrayer's Bargain's additional cost is announced before targets (CR 601.2b):
+/// sacrifice a creature or enchantment, or pay {2}.
+fn bargain_on_ogre(
+    sacrifice: bool,
+    victim: &str,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+    managym::state::game_object::ObjectId,
+    Option<managym::state::game_object::ObjectId>,
+) {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::card_of,
+        play::{cast_card, choose_mode, pass_until, select_card},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Betrayer's Bargain", victim, "Hill Giant", "Lightning Bolt"]);
+    let target = s.force_permanent_on_battlefield(1, victim);
+    let fodder = sacrifice.then(|| s.force_permanent_on_battlefield(0, "Hill Giant"));
+    let fodder_card = fodder.map(|f| card_of(&s, f));
+    let bargain = force_new_card_in_hand(&mut s, 0, "Betrayer's Bargain");
+    cast_card(&mut s, bargain);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, usize::from(!sacrifice));
+    }
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose_mode(&mut s, usize::from(!sacrifice));
+    }
+    if let Some(card) = fodder_card {
+        select_card(&mut s, card);
+    }
+    let target_card = card_of(&s, target);
+    (s, bargain, target_card, fodder_card)
+}
+
+#[test]
+fn betrayers_bargain_deals_five_and_exiles_the_creature_instead_of_the_graveyard() {
+    use crate::support::{inspect::zone_of, play::settle};
+    use managym::state::zone::ZoneType;
+    for sacrifice in [false, true] {
+        let (mut s, _, target, fodder) = bargain_on_ogre(sacrifice, "Gray Ogre");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
+        if let Some(fodder) = fodder {
+            assert_eq!(zone_of(&s, fodder), Some(ZoneType::Graveyard));
+        }
+        s.assert_zone_size(1, ZoneType::Graveyard, 0);
+    }
+}
+
+/// [2024-09-20] A creature that survives the 5 damage and dies later this turn
+/// is still exiled.
+#[test]
+fn betrayers_bargain_exiles_a_survivor_that_dies_later_this_turn() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{bolt, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let (mut s, _, target, _) = bargain_on_ogre(false, "Muldrotha, the Gravetide");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Battlefield));
+    let perm = crate::support::inspect::permanent_of(&s, target).unwrap();
+    bolt(&mut s, perm);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
+}

@@ -760,6 +760,20 @@
     "text_box": "As an additional cost to cast this spell, forage or pay {B}. (To forage, exile three cards from your graveyard or sacrifice a Food.)\nDestroy target creature or planeswalker."
   },
   {
+    "key": "blb.fell",
+    "scryfall_id": "c96ac326-de44-470b-a592-a4c2a052c091",
+    "name": "Fell",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Destroy target creature."
+  },
+  {
     "key": "blb.fountainport",
     "scryfall_id": "658cfcb7-81b7-48c6-9dd2-1663d06108cf",
     "name": "Fountainport",

@@ -71,3 +71,65 @@ mod voq_torchbearer {
         assert!(keywords(&s, voq[0]).has(Keyword::Menace));
     }
 }
+
+/// Deliver from Chaos exiles the target and creates Borgs equal to its mana value.
+#[test]
+fn deliver_from_chaos_creates_borgs_equal_to_mana_value() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for (name, borgs) in [("Gray Ogre", 3), ("Mox Pearl", 0)] {
+        let mut s = five_color_setup(&["Deliver from Chaos", name]);
+        let target = s.force_permanent_on_battlefield(1, name);
+        let card = card_of(&s, target);
+        cast(&mut s, "Deliver from Chaos");
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(s.battlefield_permanents_named(0, "Borg Token").len(), borgs);
+    }
+}
+
+/// [2026-10-07] With an illegal target the spell fizzles and creates no Borgs.
+#[test]
+fn deliver_from_chaos_with_an_illegal_target_creates_no_borgs() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Deliver from Chaos", "Gray Ogre"]);
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, target);
+    cast(&mut s, "Deliver from Chaos");
+    assert!(s.choose_target(Target::Permanent(target)));
+    s.game_mut().move_object(card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Borg Token").len(), 0);
+}
+
+/// [2026-10-07] The count is the exiled permanent's mana value as it last existed on the
+/// battlefield, so a Clone copying a four-mana creature makes four Borgs.
+#[test]
+fn deliver_from_chaos_uses_the_battlefield_mana_value_of_a_copy() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, cast_clone_as, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Deliver from Chaos", "Clone", "Hill Giant", "Serra Angel"]);
+    let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+    let _ = card_of(&s, angel);
+    cast_clone_as(&mut s, angel);
+    settle(&mut s);
+    let clone = s.battlefield_permanents_named(0, "Serra Angel")[0];
+    cast(&mut s, "Deliver from Chaos");
+    assert!(s.choose_target(Target::Permanent(clone)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Borg Token").len(), 5);
+}
