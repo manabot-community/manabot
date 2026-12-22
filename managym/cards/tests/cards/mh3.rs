@@ -2966,21 +2966,27 @@ fn ocelot_pride_token_copies_trigger_their_enters_abilities() {
 
 const PHELIA: &str = "Phelia, Exuberant Shepherd";
 
-/// Attacks: exile another target nonland permanent; it returns at the next end
-/// step under its owner's control, and Phelia grows only when that is you.
-fn phelia_flickers(victim_side: usize) -> (Scenario, PermanentId, ObjectId) {
-    use crate::support::{
-        game::clear_summoning_sickness,
-        play::{attack_with, settle},
-    };
-    let mut s = five_color_setup(&[PHELIA, "Gray Ogre"]);
+fn phelia_targets_ogre(victim_side: usize) -> (Scenario, PermanentId, ObjectId) {
+    let mut s = five_color_setup(&[
+        PHELIA,
+        "Gray Ogre",
+        "Bear Cub",
+        "Stifle",
+        "Ephemerate",
+        "Infernal Grasp",
+    ]);
     let phelia = s.force_permanent_on_battlefield(0, PHELIA);
     clear_summoning_sickness(&mut s, phelia);
     let victim = s.force_permanent_on_battlefield(victim_side, "Gray Ogre");
     let card = card_of(&s, victim);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, phelia);
+    attack_with_group(&mut s, &[phelia]);
     assert!(s.choose_target(Target::Permanent(victim)));
+    (s, phelia, card)
+}
+
+fn phelia_flickers(victim_side: usize) -> (Scenario, PermanentId, ObjectId) {
+    let (mut s, phelia, card) = phelia_targets_ogre(victim_side);
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     s.advance_to_active_step(0, StepKind::End);
@@ -3003,33 +3009,77 @@ fn phelia_returns_an_opponents_permanent_without_growing() {
     assert_eq!(s.game().characteristics(phelia).pt(), (2, 2));
 }
 
-/// Ruling 2024-06-07: the exiled card returns at the end step even if Phelia
-/// has left the battlefield.
+/// Ruling 2024-06-07 and CR 400.7. The return survives the source, but
+/// the counter cannot follow Phelia through exile.
 #[test]
 fn phelia_leaving_still_returns_the_exiled_card_at_the_end_step() {
-    use crate::support::{
-        game::{clear_summoning_sickness, move_card},
-        play::{attack_with, settle},
-    };
-    let mut s = five_color_setup(&[PHELIA, "Gray Ogre"]);
-    let phelia = s.force_permanent_on_battlefield(0, PHELIA);
-    clear_summoning_sickness(&mut s, phelia);
-    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    let card = card_of(&s, victim);
+    for (spell, mana) in [("Ephemerate", "W"), ("Infernal Grasp", "BB")] {
+        for respond in [true, false] {
+            let (mut s, phelia, card) = phelia_targets_ogre(0);
+            let original = s.game().permanent_object(phelia).unwrap();
+            if !respond {
+                settle(&mut s);
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            }
+            s.set_player_mana_pool(0, mana);
+            cast(&mut s, spell);
+            assert!(s.choose_target(Target::Permanent(phelia)));
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+            if spell == "Ephemerate" {
+                let new = permanent_named(&s, PHELIA);
+                assert_ne!(s.game().permanent_object(new), Some(original));
+                assert_eq!(s.game().characteristics(new).pt(), (2, 2));
+            } else {
+                assert!(s.battlefield_permanents_named(0, PHELIA).is_empty());
+            }
+        }
+    }
+}
+
+#[test]
+fn stifling_phelias_first_return_leaves_only_that_card_exiled() {
+    let (mut s, phelia, ogre) = phelia_targets_ogre(0);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::End);
+    let ability = Target::StackAbility(s.game().state.stack_objects.last().unwrap().id());
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Stifle");
+    assert!(s.choose_target(ability));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let card = card_of(&s, cub);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
-    attack_with(&mut s, phelia);
-    assert!(s.choose_target(Target::Permanent(victim)));
+    attack_with_group(&mut s, &[phelia]);
+    assert!(s.choose_target(Target::Permanent(cub)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
-    let phelia_card = card_of(&s, phelia);
-    move_card(&mut s, phelia_card, ZoneType::Graveyard);
     s.advance_to_active_step(0, StepKind::End);
     settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    assert_eq!(s.game().characteristics(phelia).pt(), (3, 3));
 }
 
 const TAMIYO_STUDENT: &str = "Tamiyo, Inquisitive Student";
 const TAMIYO_SCHOLAR: &str = "Tamiyo, Seasoned Scholar";
+
+#[test]
+fn tamiyo_investigates_on_attack() {
+    let mut s = five_color_setup(&[TAMIYO_STUDENT]);
+    let student = s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
+    clear_summoning_sickness(&mut s, student);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[student]);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    assert_eq!(permanent_named(&s, TAMIYO_STUDENT), student);
+}
 
 /// Drawing a third card in a turn exiles Tamiyo and returns her as a
 /// planeswalker with her printed loyalty (CR 712.14).
@@ -3061,14 +3111,8 @@ fn tamiyo_inquisitive_student_transforms_on_the_third_draw_of_a_turn() {
 fn tamiyo_seasoned_scholar_minus_seven_draws_half_the_library_and_lifts_the_hand_limit() {
     use managym::state::permanent::CounterKind;
     let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest"]);
-    s.force_permanent_on_battlefield(0, TAMIYO_STUDENT);
-    s.game_mut().draw_cards(PlayerId(0), 3);
-    settle(&mut s);
-    resolve_top(&mut s);
-    settle(&mut s);
-    let walker = permanent_named(&s, TAMIYO_SCHOLAR);
-    crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 7);
-    crate::support::play::next_precombat_main_of(&mut s, 0);
+    let walker = scholar_at_seven(&mut s);
+    crate::support::game::set_counters(&mut s, walker, CounterKind::Loyalty, 8);
     let library_before = s.zone_size(0, ZoneType::Library);
     let hand_before = s.zone_size(0, ZoneType::Hand);
     activate(&mut s, walker, 2);
@@ -3077,6 +3121,9 @@ fn tamiyo_seasoned_scholar_minus_seven_draws_half_the_library_and_lifts_the_hand
     let drawn = (library_before + 1) / 2;
     s.assert_zone_size(0, ZoneType::Hand, hand_before + drawn);
     s.assert_zone_size(0, ZoneType::Library, library_before - drawn);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.assert_zone_size(0, ZoneType::Hand, hand_before + drawn);
 }
 
 /// Tamiyo, Seasoned Scholar on the battlefield with 7 loyalty during player 0's
@@ -3180,6 +3227,8 @@ fn tamiyo_seasoned_scholar_plus_two_shrinks_creatures_attacking_you() {
     use managym::{flow::combat::AttackTarget, state::permanent::CounterKind};
     let mut s = five_color_setup(&[TAMIYO_STUDENT, "Forest", "Gray Ogre"]);
     let walker = scholar_at_seven(&mut s);
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, own);
     let at_player = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let at_walker = s.force_permanent_on_battlefield(1, "Gray Ogre");
     clear_summoning_sickness(&mut s, at_player);
@@ -3188,6 +3237,10 @@ fn tamiyo_seasoned_scholar_plus_two_shrinks_creatures_attacking_you() {
     resolve_top(&mut s);
     settle(&mut s);
     let loyalty = counters_of(&s, walker, CounterKind::Loyalty);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[own]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.assert_life(1, 18);
     s.advance_to_active_step(1, StepKind::DeclareAttackers);
     let tamiyo = s.game().permanent_object(walker).unwrap();
     while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
@@ -6237,11 +6290,27 @@ fn birthing_ritual_puts_a_creature_up_to_one_more_than_the_sacrificed_value() {
     s.advance_to_active_step(0, StepKind::End);
     resolve_top(&mut s);
     select_card(&mut s, lions);
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard {object, ..} if *object == ogre)));
     select_card(&mut s, cub);
     settle(&mut s);
     assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, cub), Some(ZoneType::Battlefield));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Library));
+
+    // Sacrifice the first find on the next turn for a cheaper creature.
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    let next = pin_top(&mut s, &["Savannah Lions"])[0];
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    select_card(&mut s, cub);
+    select_card(&mut s, next);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, cub), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, next), Some(ZoneType::Battlefield));
 }
 
 /// While Birthing Ritual waits on the optional sacrifice, the seven looked-at
