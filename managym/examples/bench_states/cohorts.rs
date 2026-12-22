@@ -79,4 +79,5 @@ cohorts! {
     cube_instants => "cube_instants.rs",
     cube_spell_choices => "cube_spell_choices.rs",
     cube_legendary_combat => "cube_legendary_combat.rs",
+    cube_spell_batches => "cube_spell_batches.rs",
 }
