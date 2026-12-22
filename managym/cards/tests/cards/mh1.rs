@@ -3369,4 +3369,29 @@ mod magmatic_sinkhole {
         s.set_player_mana_pool(0, "R");
         assert!(castable(&mut s, spell));
     }
+
+    /// Delve pays the generic mana and the spell deals 5 damage to the target creature.
+    #[test]
+    fn delved_cast_deals_five_damage() {
+        use crate::support::play::{cast_card, pay_rest, settle};
+        use managym::state::game_object::Target;
+        let mut s = five_color_unfunded_setup(&[
+            "Magmatic Sinkhole",
+            "Craw Wurm",
+            "Bear Cub",
+            "Llanowar Elves",
+        ]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        for _ in 0..4 {
+            plant_in_graveyard(&mut s, 0, "Bear Cub");
+        }
+        plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        let spell = force_new_card_in_hand(&mut s, 0, "Magmatic Sinkhole");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    }
 }

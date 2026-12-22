@@ -1302,6 +1302,26 @@ mod perish {
         assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
     }
+
+    /// "They can't be regenerated": a regeneration shield does not save a green creature.
+    #[test]
+    fn a_regeneration_shield_does_not_save_a_green_creature() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::{card::ReplacementEffect, effect::Modification};
+        let mut s = five_color_setup(&["Perish", "Craw Wurm"]);
+        let wurm_p = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm = card_of(&s, wurm_p);
+        until_end_of_turn(
+            &mut s,
+            wurm_p,
+            Modification::Replacement(Box::new(ReplacementEffect::Regenerate)),
+        );
+        let spell = force_new_card_in_hand(&mut s, 0, "Perish");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
+    }
 }
 
 /// Living Death: both players swap graveyard creatures onto the battlefield.

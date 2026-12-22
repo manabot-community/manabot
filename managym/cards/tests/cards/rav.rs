@@ -1299,4 +1299,20 @@ mod life_from_the_loam {
             .iter()
             .all(|a| matches!(a, Action::ChooseMode { .. } | Action::Decline { .. })));
     }
+
+    /// Rest in Peace exiles the three milled cards, yet Loam still returns to hand.
+    #[test]
+    fn dredge_under_rest_in_peace_exiles_the_milled_cards() {
+        let mut s = five_color_setup(&[LOAM, "Divination", "Rest in Peace"]);
+        let spell_card = spell(&mut s);
+        let loam = loam_in_graveyard(&mut s);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let library = s.zone_size(0, ZoneType::Library);
+        let exile = s.zone_size(0, ZoneType::Exile);
+        resolve(&mut s, spell_card, draw(1), "Dredge");
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), exile + 4);
+        assert_eq!(zone_of(&s, loam), Some(ZoneType::Hand));
+    }
 }

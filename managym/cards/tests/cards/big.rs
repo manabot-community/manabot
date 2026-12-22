@@ -1101,4 +1101,35 @@ mod pest_control {
         assert_eq!(zone_of(&s, elves), Some(ZoneType::Graveyard));
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
     }
+
+    /// Lands are spared even at mana value 0.
+    #[test]
+    fn spares_a_land() {
+        let mut s = five_color_setup(&["Pest Control", "Forest"]);
+        let land = s.force_permanent_on_battlefield(0, "Forest");
+        let land_card = card_of(&s, land);
+        let spell = force_new_card_in_hand(&mut s, 0, "Pest Control");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, land_card), Some(ZoneType::Battlefield));
+    }
+
+    /// Cycling {2}: discard from hand, draw a card.
+    #[test]
+    fn cycling_draws_a_card() {
+        use crate::support::{game::five_color_unfunded_setup, play::choose};
+        use managym::agent::action::Action;
+        let mut s = five_color_unfunded_setup(&["Pest Control", "Forest"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Pest Control");
+        s.set_player_mana_pool(0, "2");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
 }

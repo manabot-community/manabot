@@ -4889,4 +4889,19 @@ mod might_of_the_meek {
             before + 1
         );
     }
+
+    /// Controlling a Mouse adds +1/+0 to the target as well.
+    #[test]
+    fn a_mouse_adds_plus_one_power() {
+        let mut s = five_color_setup(&["Might of the Meek", "Gray Ogre", "Heartfire Hero"]);
+        s.force_permanent_on_battlefield(0, "Heartfire Hero");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Might of the Meek");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert_eq!(pt_modifications(&s, ogre), (1, 0));
+    }
 }
