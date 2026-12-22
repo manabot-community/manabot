@@ -1049,7 +1049,7 @@ impl TargetAudit {
         };
         let fixed_offsets =
             min == 2 && max == 2 && bullets[..bullets.len() - 1].iter().all(one_clause);
-        for (index, group) in bullets.iter().enumerate().skip(1) {
+        for (index, group) in bullets.iter().enumerate().skip(1).filter(|_| max > 1) {
             let last = index + 1 == bullets.len();
             if group.iter().any(names_a_clause_index) && !(fixed_offsets && last) {
                 self.reject(path, "a later bullet names a target clause by index");
