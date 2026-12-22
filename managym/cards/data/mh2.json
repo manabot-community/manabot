@@ -2248,7 +2248,7 @@
       }
     ],
     "statics": [{"Protection": {"Color": "White"}}],
-    "text_box": "Kicker {B}{B}\nProtection from white\nWhen Tourach enters, if it was kicked, target opponent discards two cards at random.\nWhenever an opponent discards a card, put a +1/+1 counter on Tourach."
+    "text_box": "Kicker {B}{B}\nProtection from white\nWhenever an opponent discards a card, put a +1/+1 counter on Tourach.\nWhen Tourach enters, if it was kicked, target opponent discards two cards at random."
   },
   {
     "key": "mh2.unholy_heat",

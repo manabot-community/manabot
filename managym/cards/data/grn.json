@@ -379,6 +379,6 @@
         "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
       }
     ],
-    "text_box": "Other creatures you control get +1/+1.\nWhen Trostani Discordant enters, create two 1/1 white Soldier creature tokens with lifelink.\nAt the beginning of your end step, each player gains control of all creatures they own."
+    "text_box": "Other creatures you control get +1/+1.\nWhen Trostani enters, create two 1/1 white Soldier creature tokens with lifelink.\nAt the beginning of your end step, each player gains control of all creatures they own."
   }
 ]
