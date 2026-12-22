@@ -5473,7 +5473,13 @@ fn excluded_tap_source<A>(
 
 /// Whether every slot can take a distinct, unreserved candidate.
 fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>], reserved: Option<T>) -> bool {
+    match slots {
+        [] => return true,
+        [only] => return only.iter().any(|&candidate| Some(candidate) != reserved),
+        _ => {}
+    }
     let takes = |candidate| (0..slots.len()).filter(move |&slot| slots[slot].contains(&candidate));
+    let mut remaining = slots.len();
     let mut assigned = vec![None; slots.len()];
     let mut seen = vec![false; slots.len()];
     let mut tried = Vec::new();
@@ -5481,16 +5487,32 @@ fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>], reserved: Option<T>) 
         if Some(candidate) != reserved && !tried.contains(&candidate) {
             tried.push(candidate);
             seen.fill(false);
-            super::matching::augment(candidate, &takes, &mut assigned, &mut seen);
+            if super::matching::augment(candidate, &takes, &mut assigned, &mut seen) {
+                remaining -= 1;
+                if remaining == 0 {
+                    return true;
+                }
+            }
         }
     }
-    assigned.iter().all(Option::is_some)
+    false
 }
 
 #[cfg(test)]
-mod label_tests {
-    use super::CostComponent;
+mod tests {
+    use super::{every_slot_fills, CostComponent};
     use crate::state::predicate::{CardPredicate, SourceRelation};
+
+    #[test]
+    fn remaining_costs_need_distinct_unreserved_objects() {
+        assert!(every_slot_fills(&[], Some(1)));
+        assert!(!every_slot_fills(&[vec![1]], Some(1)));
+        assert!(every_slot_fills(&[vec![1, 2]], Some(1)));
+        // Move 1 to the second slot so 2 can take the first.
+        let slots = [vec![1, 2], vec![1]];
+        assert!(every_slot_fills(&slots, None));
+        assert!(!every_slot_fills(&slots, Some(2)));
+    }
 
     /// CR 118.9: a Dream Halls discard reads differently from a plain discard.
     #[test]
