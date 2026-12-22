@@ -4732,6 +4732,28 @@ mod tyvar_the_pummeler {
         assert!(tapped(&s, tyvar));
         assert!(keywords(&s, tyvar).has(managym::state::card::Keyword::Indestructible));
     }
+
+    /// Tyvar's first ability taps another creature, so it works while Tyvar is
+    /// already tapped (ruling 2024-09-20).
+    #[test]
+    fn the_first_ability_works_while_tyvar_is_already_tapped() {
+        let mut s = five_color_unfunded_setup(&["Tyvar, the Pummeler", "Gray Ogre"]);
+        let tyvar = s.force_permanent_on_battlefield(0, "Tyvar, the Pummeler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, tyvar);
+        clear_summoning_sickness(&mut s, ogre);
+        s.game_mut().state.permanents[tyvar].as_mut().unwrap().tapped = true;
+        activate(&mut s, tyvar, 0);
+        for _ in 0..6 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.step_action(0);
+        }
+        resolve_everything(&mut s);
+        assert!(tapped(&s, ogre));
+        assert!(keywords(&s, tyvar).has(managym::state::card::Keyword::Indestructible));
+    }
 }
 
 fn exiled_by_valgavoth(s: &Scenario, owner: usize) -> Vec<managym::state::game_object::ObjectId> {
