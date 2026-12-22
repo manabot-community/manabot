@@ -667,3 +667,81 @@ mod force_spike_tests {
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
     }
 }
+
+mod eureka {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::zone_of,
+        play::{cast_card, choose, resolve_top, select_card, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::zone::ZoneType;
+
+    fn cast_eureka(s: &mut Scenario) {
+        let eureka = force_new_card_in_hand(s, 0, "Eureka");
+        s.set_player_mana_pool(0, "2GG");
+        cast_card(s, eureka);
+        resolve_top(s);
+    }
+
+    fn decline(s: &mut Scenario) {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+
+    /// Starting with the caster, each player may put a permanent card onto
+    /// the battlefield; rounds repeat until a whole round puts none (ruling
+    /// 2004-10-04). A put by the caster alone keeps the loop going, so the
+    /// opponent still gets a round after declining the first one, and an
+    /// instant is never offered (ruling 2007-09-16).
+    #[test]
+    fn eureka_runs_full_rounds_starting_with_the_caster() {
+        let mut s = five_color_setup(&["Eureka", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        cast_eureka(&mut s);
+        select_card(&mut s, ogre);
+        // The opponent declines; the caster's put keeps the loop going.
+        decline(&mut s);
+        // Round two: the caster has no permanent card left, so only the
+        // opponent is asked, and now puts a card.
+        select_card(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    }
+
+    /// Only the opponent's put (the second selection of a pass) also keeps
+    /// the loop going: both players' moves count toward the pass.
+    #[test]
+    fn eureka_continues_when_only_the_opponent_puts_a_card() {
+        let mut s = five_color_setup(&["Eureka", "Gray Ogre", "Hill Giant"]);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        let second = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        cast_eureka(&mut s);
+        decline(&mut s);
+        select_card(&mut s, giant);
+        // Round two: the caster is asked again because the opponent put one.
+        select_card(&mut s, ogre);
+        select_card(&mut s, second);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// A round where everyone declines ends the spell.
+    #[test]
+    fn eureka_ends_when_everyone_declines() {
+        let mut s = five_color_setup(&["Eureka", "Gray Ogre", "Hill Giant"]);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        cast_eureka(&mut s);
+        decline(&mut s);
+        decline(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+    }
+}

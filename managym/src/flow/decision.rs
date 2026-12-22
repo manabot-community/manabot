@@ -3108,8 +3108,26 @@ impl Game {
                         if matches!(parent.completion, FrameCompletion::Pass(_))
                             && !frame.moved.is_empty()
                         {
-                            parent.moved = frame.moved;
-                            parent.moved_from = frame.moved_from;
+                            // A pass can hold several selections (each player's
+                            // choice); the loop condition reads all of them.
+                            if parent.moved.is_empty() {
+                                parent.moved = frame.moved;
+                                parent.moved_from = frame.moved_from;
+                            } else {
+                                let mut departed: Vec<ObjectId> = Vec::new();
+                                for d in parent.moved_from.iter().chain(frame.moved_from.iter()) {
+                                    if !departed.contains(&d.object) {
+                                        departed.push(d.object);
+                                    }
+                                }
+                                parent.moved_from =
+                                    departed.into_iter().map(RetainedDeparture::new).collect();
+                                for id in frame.moved {
+                                    if !parent.moved.contains(&id) {
+                                        parent.moved.push(id);
+                                    }
+                                }
+                            }
                         }
                         for binding in frame.remembered.bindings {
                             if !parent.remembered.iter().any(|b| b.object == binding.object) {
