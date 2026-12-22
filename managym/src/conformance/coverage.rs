@@ -1445,8 +1445,9 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     };
     if printed
         .mana_cost
-        .as_ref()
-        .is_some_and(|cost| cost.cost[Color::Colorless as usize] > 0)
+        .iter()
+        .chain(printed.printed.kicker_mana())
+        .any(|cost| cost.cost[Color::Colorless as usize] > 0)
     {
         needs.push(Need::StagePermanent("Wastes"));
     }
@@ -3130,6 +3131,7 @@ mod tests {
             ("mh1.fallen_shinobi", AbilityKind::Activated, 0),
             ("lcc.broadside_bombardiers", AbilityKind::Activated, 0),
             ("ogw.warping_wail", AbilityKind::Spell, 0),
+            ("mh3.sowing_mycospawn", AbilityKind::Triggered, 1),
             ("dis.spell_snare", AbilityKind::Spell, 0),
             ("bok.goryos_vengeance", AbilityKind::Spell, 0),
             ("iko.kinnan_bonder_prodigy", AbilityKind::TriggeredMana, 0),
@@ -3418,7 +3420,7 @@ mod tests {
     fn coverage_credits_entry_replacements_across_faces_and_choices() {
         let root = std::env::temp_dir().join(format!("coverage-modal-{}", std::process::id()));
         let summary = coverage(
-            CoverageScope::Cards("mh3.sink_into_stupor,shm.painters_servant,nph.phyrexian_metamorph,iko.indatha_triome"),
+            CoverageScope::Cards("mh3.sink_into_stupor,shm.painters_servant,nph.phyrexian_metamorph,iko.indatha_triome,woe.horned_loch_whale"),
             24301,
             128,
             DEFAULT_CASE_TIMEOUT_MS,
@@ -3429,7 +3431,7 @@ mod tests {
         .unwrap();
         std::fs::remove_dir_all(root).unwrap();
         assert_eq!(summary.failures, 0, "{summary}");
-        assert_eq!(summary.applied, 4, "{summary}");
+        assert_eq!(summary.applied, 5, "{summary}");
     }
 
     #[test]

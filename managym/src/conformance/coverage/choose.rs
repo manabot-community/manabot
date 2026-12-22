@@ -15,8 +15,11 @@ use crate::{
         turn::StepKind,
     },
     state::{
-        ability::{DayNight, Effect, HistoryTurn, PaymentCost},
-        card::{ActivationZone, CardDefId, Keyword, LoyaltyCost, SpellProfile, ValueChoiceKind},
+        ability::{Condition, DayNight, Effect, HistoryTurn, PaymentCost},
+        card::{
+            ActivationZone, CardDefId, EntryUnless, Keyword, LoyaltyCost, ReplacementEffect,
+            SpellProfile, ValueChoiceKind,
+        },
         effect::Modification,
         game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Color,
@@ -1035,6 +1038,22 @@ impl<'a> Chooser<'a> {
                 || (self.combat.raid
                     && ctx.on_board.is_none()
                     && game.state.turn.current_step_kind() == StepKind::Main))
+        {
+            return -2;
+        }
+        // Exercise conditional tapped entry before followups focus on resolution.
+        if own_card
+            && ctx.followup.is_none()
+            && profile == SpellProfile::Front
+            && game.state.turn.active_player == caster
+            && ctx
+                .pack
+                .definition(ctx.card)
+                .unwrap()
+                .replacement_effects
+                .contains(&ReplacementEffect::EntersTappedUnless(
+                    EntryUnless::Condition(Condition::YourTurn),
+                ))
         {
             return -2;
         }
