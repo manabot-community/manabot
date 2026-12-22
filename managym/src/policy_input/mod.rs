@@ -951,11 +951,11 @@ impl Projection<'_> {
                 // A redirection's destination is as public as a chosen source (CR 614.9).
                 match replacement.redirection() {
                     Some((RedirectTarget::Exact(dest), _)) => {
-                        self.object_edge(node, dest, (EdgeKind::Source, None));
+                        self.object_edge(node, dest, answer(AnswerLabel::Target));
                     }
                     Some((RedirectTarget::ExactPlayer(player), _)) => {
                         let target = self.target(Target::Player(player));
-                        self.edge(node, target, (EdgeKind::Source, None));
+                        self.edge(node, target, answer(AnswerLabel::Target));
                     }
                     _ => {}
                 }

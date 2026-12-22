@@ -2379,6 +2379,8 @@ mod intrude_on_the_mind {
             .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Graveyard))
             .count();
         assert_eq!((exiled, grave), (2, 0));
+        // CR 614.6: exiled cards add no +1/+1 counters, so the 0/0 Thopter dies.
+        assert!(s.battlefield_permanents_named(0, "Thopter Token").is_empty());
     }
 
     /// CR 701.20 (look at fewer cards than asked): a short library splits

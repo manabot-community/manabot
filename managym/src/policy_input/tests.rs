@@ -12782,6 +12782,15 @@ fn harms_way_shield_names_chosen_source_and_destination() {
             !description.contains("the chosen permanent"),
             "{description}"
         );
+        for card_frames in [false, true] {
+            let input = admitted_input(&game, card_frames);
+            // Shock's and Harm's Way's own targets plus the shield's destination.
+            assert_eq!(
+                answers(&input, "target").count(),
+                3,
+                "to_player={to_player} frames={card_frames}: destination edge"
+            );
+        }
     }
 }
 
