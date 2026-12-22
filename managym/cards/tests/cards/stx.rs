@@ -3135,3 +3135,23 @@ fn elite_spellbinder_tax_does_not_follow_the_cascade_hit() {
     assert_eq!(s.life(0), 17);
     assert_eq!(zone_of(&s, elf), Some(ZoneType::Battlefield));
 }
+
+/// Vanishing Verse exiles monocolored permanents only.
+#[test]
+fn vanishing_verse_rejects_colorless_and_multicolored_permanents() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Vanishing Verse", "Gray Ogre", "Sol Ring"]);
+    let colorless = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let mono = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, mono);
+    cast(&mut s, "Vanishing Verse");
+    assert!(!s.choose_target(Target::Permanent(colorless)));
+    assert!(s.choose_target(Target::Permanent(mono)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}

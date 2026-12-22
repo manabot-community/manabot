@@ -201,6 +201,50 @@
     "text_box": "Draw a card for each creature you control.\nFerocious — You gain 4 life for each creature you control with power 4 or greater."
   },
   {
+    "key": "frf.temur_battle_rage",
+    "scryfall_id": "8a1dd786-f4e3-4951-b87b-82442edec016",
+    "name": "Temur Battle Rage",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"AddKeywords": ["double_strike"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "min_power": 4,
+                "card_type": "Creature"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gains double strike until end of turn. Ferocious — If you control a creature with power 4 or greater, that creature also gains trample until end of turn."
+  },
+  {
     "key": "frf.valorous_stance",
     "scryfall_id": "65998e94-15a0-41f1-8288-730b957f81df",
     "name": "Valorous Stance",

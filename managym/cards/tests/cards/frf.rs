@@ -319,3 +319,27 @@ fn monastery_mentor_orders_both_triggers_and_the_new_monk_misses_the_spell() {
     assert_eq!(observed(&s, monk[0]).power, 1);
     assert_eq!(observed(&s, mentor).power, 3);
 }
+
+/// Temur Battle Rage grants double strike, and trample only if a creature with
+/// power 4 or greater is controlled on resolution.
+#[test]
+fn temur_battle_rage_grants_trample_only_with_ferocious() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    for (big, trample) in [(false, false), (true, true)] {
+        let mut s = five_color_setup(&["Temur Battle Rage", "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if big {
+            s.force_permanent_on_battlefield(0, "Craw Wurm");
+        }
+        cast(&mut s, "Temur Battle Rage");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
+        assert_eq!(keywords(&s, ogre).has(Keyword::Trample), trample);
+    }
+}

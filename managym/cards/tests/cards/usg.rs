@@ -1466,3 +1466,36 @@ fn reflecting_pool_and_gaeas_cradle_each_produce_green_with_one_creature() {
     assert_eq!(tapped_for(&mut s, cradle), Mana::parse("G"));
     assert_eq!(tapped_for(&mut s, pool), Mana::parse("G"));
 }
+
+/// Turnabout's type (artifact, creature, land) and then tap-or-untap are both
+/// chosen on resolution, and only the target player's permanents of that type
+/// change.
+#[test]
+fn turnabout_untaps_only_the_chosen_type_of_the_target_player() {
+    use crate::support::play::{cast, choose_mode, pass_until, settle, spend_colorless};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Turnabout", "Plains", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(1, "Plains");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for id in [land, ogre] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    cast(&mut s, "Turnabout");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 3);
+    choose_mode(&mut s, 2);
+    assert_eq!(s.action_space().actions.len(), 2);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let tapped = |s: &crate::support::game::Scenario,
+                  id: managym::state::game_object::PermanentId| {
+        s.game().state.permanents[id].as_ref().unwrap().tapped
+    };
+    assert!(!tapped(&s, land));
+    assert!(tapped(&s, ogre));
+}

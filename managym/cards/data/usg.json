@@ -530,6 +530,102 @@
     "text_box": "{T}: Add {U} for each artifact you control."
   },
   {
+    "key": "usg.turnabout",
+    "scryfall_id": "52000066-a8cd-418f-98d2-30354b959b32",
+    "name": "Turnabout",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChooseOne",
+        "options": [
+          [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "Tap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "Untap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "Tap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "Untap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "Tap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Land"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "Untap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Land"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose artifact, creature, or land. Tap all untapped permanents of the chosen type target player controls, or untap all tapped permanents of that type that player controls."
+  },
+  {
     "key": "usg.voltaic_key",
     "scryfall_id": "1aa4baf7-4693-4c55-af04-2fa5d901d701",
     "name": "Voltaic Key",

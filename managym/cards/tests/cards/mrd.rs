@@ -782,3 +782,20 @@ fn bonesplitter_equips_for_one_and_gives_plus_two_power() {
     settle(&mut s);
     assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
 }
+
+/// Shrapnel Blast sacrifices an artifact as a cost and deals five damage.
+#[test]
+fn shrapnel_blast_sacrifices_an_artifact_and_deals_five() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Shrapnel Blast", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Shrapnel Blast");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 15);
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+}

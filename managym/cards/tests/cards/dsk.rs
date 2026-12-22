@@ -4744,3 +4744,40 @@ fn ghost_vacuum_spirit_draws_for_welcoming_vampire_and_blink_restores_printed_st
     assert!(!s.game().characteristics(fresh).has_subtype("Spirit"));
     assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
 }
+
+/// Violent Urge gives +1/+0 and first strike, and double strike with delirium.
+#[test]
+fn violent_urge_grants_double_strike_only_with_delirium() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::keywords,
+        play::{cast, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    for delirium in [false, true] {
+        let mut s = five_color_setup(&[
+            "Violent Urge",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Ichor Wellspring",
+            "Mountain",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if delirium {
+            for name in [
+                "Gray Ogre",
+                "Lightning Bolt",
+                "Ichor Wellspring",
+                "Mountain",
+            ] {
+                plant_in_graveyard(&mut s, 0, name);
+            }
+        }
+        cast(&mut s, "Violent Urge");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+        assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+        assert_eq!(keywords(&s, ogre).has(Keyword::DoubleStrike), delirium);
+    }
+}
