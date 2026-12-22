@@ -1064,22 +1064,47 @@ fn inspired_ultimatum_resolves_unless_every_target_is_illegal() {
 
 /// Reconnaissance Mission: cycling {2} draws a card from hand.
 #[test]
-fn reconnaissance_mission_cycles_for_two() {
-    use crate::support::{game::force_new_card_in_hand, play::choose};
-    use managym::{agent::action::Action, state::zone::ZoneType};
+fn reconnaissance_mission_cycles_for_two_or_one_with_zirda() {
+    use crate::support::{game::force_new_card_in_hand, inspect::has_action};
+    for reduced in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Reconnaissance Mission",
+            "Forest",
+            "Zirda, the Dawnwaker",
+        ]);
+        if reduced {
+            s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Reconnaissance Mission");
+        let cycle =
+            |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card);
+        if !reduced {
+            s.set_player_mana_pool(0, "1");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!has_action(&s, cycle));
+        s.set_player_mana_pool(0, if reduced { "1" } else { "2" });
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        choose(&mut s, cycle);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
 
-    let mut s = five_color_unfunded_setup(&["Reconnaissance Mission", "Forest"]);
-    let card = force_new_card_in_hand(&mut s, 0, "Reconnaissance Mission");
-    s.set_player_mana_pool(0, "2");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let hand = s.zone_size(0, ZoneType::Hand);
-    choose(
-        &mut s,
-        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
-    );
+#[test]
+fn zirda_reduces_equip_two_to_one() {
+    let sword = "Sword of Fire and Ice";
+    let mut s = five_color_unfunded_setup(&[sword, "Zirda, the Dawnwaker"]);
+    let zirda = s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+    let equipment = s.force_permanent_on_battlefield(0, sword);
+    assert!(!offers_ability(&mut s, equipment, 0));
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, equipment, 0);
+    assert!(s.choose_target(Target::Permanent(zirda)));
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().characteristics(zirda).pt(), (5, 5));
 }
 
 /// Extinction Event exiles every creature with the chosen mana-value parity;

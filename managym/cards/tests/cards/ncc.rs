@@ -329,6 +329,59 @@ fn lethal_scheme_without_convokers_connives_nothing() {
     s.assert_zone_size(1, ZoneType::Graveyard, 1);
 }
 
+#[test]
+fn lethal_scheme_counts_the_discard_not_the_draw() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        inspect::{counters, hand, now},
+        play::{cast_card, choose, pass_until, pay_rest, resolve_everything, select_card},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::Target;
+
+    for (held, draw) in [("Island", "Hill Giant"), ("Hill Giant", "Island")] {
+        for discard_draw in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                "Lethal Scheme",
+                "Gray Ogre",
+                "Hill Giant",
+                "Swamp",
+                "Swamp",
+                "Swamp",
+                "Island",
+            ]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            for _ in 0..3 {
+                s.force_permanent_on_battlefield(0, "Swamp");
+            }
+            clear_hand(&mut s, 0);
+            let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
+            let old = force_new_card_in_hand(&mut s, 0, held);
+            let new = pin_top(&mut s, &[draw])[0];
+            cast_card(&mut s, scheme);
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(victim)));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
+            );
+            pay_rest(&mut s);
+            pass_until(&mut s, ActionSpaceKind::Discard);
+            let (discard, keep, name) = if discard_draw {
+                (new, old, draw)
+            } else {
+                (old, new, held)
+            };
+            select_card(&mut s, discard);
+            resolve_everything(&mut s);
+            assert!(s.game().state.permanents[victim].is_none());
+            assert_eq!(hand(&s, 0), [now(&s, keep)]);
+            assert_eq!(counters(&s, ogre), if name == "Island" { 0 } else { 1 });
+        }
+    }
+}
+
 /// Lethal Scheme: two creatures told to connive together connive one at a
 /// time, their controller choosing the order (CR 701.50d).
 #[test]
@@ -340,40 +393,56 @@ fn lethal_scheme_offers_the_convokers_controller_the_connive_order() {
     use managym::agent::action::{Action, ActionSpaceKind};
     use managym::state::game_object::Target;
 
-    let mut s = five_color_unfunded_setup(&[
-        "Lethal Scheme",
-        "Gray Ogre",
-        "Hill Giant",
-        "Swamp",
-        "Island",
-    ]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
-    let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    s.force_permanent_on_battlefield(0, "Swamp");
-    s.force_permanent_on_battlefield(0, "Swamp");
-    clear_hand(&mut s, 0);
-    let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
-    pin_top(&mut s, &["Hill Giant", "Island"]);
-    cast_card(&mut s, scheme);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(victim)));
-    for creature in [ogre, giant] {
-        choose(
-            &mut s,
-            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
-        );
-    }
-    pay_rest(&mut s);
-    resolve_top(&mut s);
-    match &s.game().state.suspended_decision.as_ref().unwrap().decision {
-        managym::flow::decision::Decision::ChooseConniver {
-            player, candidates, ..
-        } => {
-            assert_eq!(*player, managym::state::game_object::PlayerId(0));
-            assert_eq!(candidates.len(), 2);
+    for first in 0..2 {
+        let mut s = five_color_unfunded_setup(&[
+            "Lethal Scheme",
+            "Gray Ogre",
+            "Hill Giant",
+            "Swamp",
+            "Island",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Swamp");
+        s.force_permanent_on_battlefield(0, "Swamp");
+        clear_hand(&mut s, 0);
+        let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
+        pin_top(&mut s, &["Hill Giant", "Island"]);
+        cast_card(&mut s, scheme);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        for creature in [ogre, giant] {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+            );
         }
-        other => panic!("expected ChooseConniver, got {other:?}"),
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        match &s.game().state.suspended_decision.as_ref().unwrap().decision {
+            managym::flow::decision::Decision::ChooseConniver {
+                player, candidates, ..
+            } => {
+                assert_eq!(*player, managym::state::game_object::PlayerId(0));
+                assert_eq!(
+                    candidates.as_slice(),
+                    &[
+                        s.game().permanent_object(ogre).unwrap(),
+                        s.game().permanent_object(giant).unwrap()
+                    ]
+                );
+            }
+            other => panic!("expected ChooseConniver, got {other:?}"),
+        }
+        crate::support::play::choose_mode(&mut s, first);
+        crate::support::play::resolve_everything(&mut s);
+        for (index, id) in [ogre, giant].into_iter().enumerate() {
+            assert_eq!(
+                crate::support::inspect::counters(&s, id),
+                if index == first { 1 } else { 0 }
+            );
+        }
     }
 }
 

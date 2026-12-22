@@ -1299,6 +1299,29 @@ mod nowhere_to_run {
     }
 
     #[test]
+    fn hexproof_still_protects_noncreature_lands() {
+        let mut s = five_color_setup(&["Nowhere to Run", "Lotus Field", "Forest", "Beast Within"]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let field = s.force_permanent_on_battlefield(1, "Lotus Field");
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        cast(&mut s, "Beast Within");
+        crate::support::play::spend_colorless(&mut s);
+        let targets = offered_targets(&s);
+        assert!(targets.contains(&Target::Permanent(forest)));
+        assert!(!targets.contains(&Target::Permanent(field)));
+    }
+
+    #[test]
+    fn ward_still_triggers_for_the_enchantment_controllers_creature() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Nowhere to Run", "Hamlet Vanguard"]);
+        s.force_permanent_on_battlefield(1, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Hamlet Vanguard");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(foe)));
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+    }
+
+    #[test]
     fn opposing_hexproof_creatures_become_targetable_but_keep_hexproof() {
         assert!(!bolt("Slippery Bogle", false).0);
         assert!(bolt("Slippery Bogle", true).0);
@@ -3720,6 +3743,50 @@ mod unable_to_scream_layers {
     use super::*;
     use crate::support::play::{activate, cast};
     use managym::state::game_object::Target;
+
+    #[test]
+    fn the_toy_keeps_its_creature_types_and_recovers_when_the_aura_leaves() {
+        let mut s = five_color_setup(&["Unable to Scream", "Llanowar Elves"]);
+        let elf = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        cast(&mut s, "Unable to Scream");
+        assert!(s.choose_target(Target::Permanent(elf)));
+        settle(&mut s);
+        let view = s.game().characteristics(elf);
+        assert!(view.types.is_artifact() && view.types.is_creature());
+        assert!(view.has_subtype("Elf") && view.has_subtype("Druid") && view.has_subtype("Toy"));
+        assert_eq!(view.pt(), (0, 2));
+        assert!(view.mana_abilities.is_empty());
+        let aura = permanent_named(&s, "Unable to Scream");
+        let object = s.game().permanent_object(aura).unwrap();
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        let view = s.game().characteristics(elf);
+        assert!(!view.types.is_artifact() && !view.has_subtype("Toy"));
+        assert_eq!(view.pt(), (1, 1));
+        assert!(!view.mana_abilities.is_empty());
+    }
+
+    #[test]
+    fn eerie_checks_abilities_after_the_aura_attaches() {
+        for silence in [false, true] {
+            let mut s =
+                five_color_setup(&["Unable to Scream", "Optimistic Scavenger", "Gray Ogre"]);
+            let watcher = s.force_permanent_on_battlefield(0, "Optimistic Scavenger");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            cast(&mut s, "Unable to Scream");
+            let target = if silence { watcher } else { ogre };
+            assert!(s.choose_target(Target::Permanent(target)));
+            resolve_top(&mut s);
+            if !silence {
+                assert!(s.choose_target(Target::Permanent(watcher)));
+            }
+            settle(&mut s);
+            assert_eq!(s.game().characteristics(target).pt(), (0, 2));
+            assert_eq!(
+                crate::support::inspect::counters(&s, watcher),
+                if silence { 0 } else { 1 }
+            );
+        }
+    }
 
     fn scream_then(equipment: &str) -> (Scenario, managym::state::game_object::PermanentId) {
         let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre", equipment]);
