@@ -7473,7 +7473,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                     .into();
                 }
                 "iteration" => {
-                    frame.iteration = Some(TargetIteration {
+                    frame.iteration = Some(Box::new(TargetIteration {
                         remaining: vec![ResolutionTarget {
                             target: Target::Permanent(subject),
                             requirement: 0,
@@ -7484,7 +7484,7 @@ fn effect_execution_inputs_separate_results_iteration_and_completion() {
                         effects: vec![Effect::Tap {
                             what: ObjectSelector::Targets,
                         }],
-                    })
+                    }))
                 }
                 "completion" => {
                     frame.completion = FrameCompletion::Event {

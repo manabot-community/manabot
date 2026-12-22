@@ -559,6 +559,7 @@ fn a_shielded_creature_does_not_shield_its_controller() {
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     settle(&mut s);
     s.assert_life(0, 17);
+    assert!(s.game().state.effects.has_replacement());
 }
 
 #[test]
@@ -595,6 +596,7 @@ fn bandage_does_not_prevent_unpreventable_damage() {
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     settle(&mut s);
     s.assert_life(0, 17);
+    assert!(s.game().state.effects.has_replacement());
 }
 
 /// A damage doubler and a Bandage shield both replace the same event

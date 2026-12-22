@@ -439,8 +439,9 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) batch: Option<EventBatch>,
     /// An iteration owns its remaining subjects while one child scope runs.
+    /// Boxed to stay within `TrackedState`'s inline footprint ceiling.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub iteration: Option<TargetIteration>,
+    pub iteration: Option<Box<TargetIteration>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) mana_split: Option<Box<super::resolution::ManaSplit>>,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
@@ -8933,10 +8934,10 @@ mod iteration_tests {
                 division,
             })
             .collect();
-        frame.iteration = Some(TargetIteration {
+        frame.iteration = Some(Box::new(TargetIteration {
             remaining: frame.active_targets().collect(),
             effects: vec![],
-        });
+        }));
         frame
     }
 

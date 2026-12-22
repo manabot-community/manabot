@@ -1670,11 +1670,11 @@ impl<'a> ReferenceCensus<'a> {
         {
             self.mark_object(*source);
         }
-        if let Some(TargetIteration {
-            remaining,
-            effects: _,
-        }) = iteration
-        {
+        if let Some(iteration) = iteration {
+            let TargetIteration {
+                remaining,
+                effects: _,
+            } = iteration.as_ref();
             for ResolutionTarget {
                 target,
                 requirement: _,

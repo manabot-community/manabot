@@ -7649,10 +7649,10 @@ impl Game {
                 None
             }
             Effect::ForEachTarget { effects } => {
-                frame.iteration = Some(TargetIteration {
+                frame.iteration = Some(Box::new(TargetIteration {
                     remaining: frame.active_targets().collect(),
                     effects: effects.clone(),
-                });
+                }));
                 None
             }
         }
