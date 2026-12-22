@@ -1,5 +1,20 @@
 [
   {
+    "key": "m20.aether_gust",
+    "scryfall_id": "783da808-6698-4e55-9fac-430a6effe2b1",
+    "name": "Aether Gust",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {"zones": ["Battlefield", "Stack"], "colors_any": ["Red", "Green"]},
+        "top": true
+      }
+    ],
+    "text_box": "Choose target spell or permanent that's red or green. Its owner puts it on their choice of the top or bottom of their library."
+  },
+  {
     "key": "m20.agent_of_treachery",
     "scryfall_id": "cc6686e6-4535-49be-b0b3-e76464656cd2",
     "name": "Agent of Treachery",

@@ -72,7 +72,7 @@ impl EffectFrame {
     /// its intervening-if reads `Remembered` when it would trigger (CR 603.4).
     pub(crate) fn for_delayed_check(trigger: &DelayedTrigger) -> Self {
         Self {
-            remembered: trigger.remembered.clone(),
+            remembered: trigger.remembered.clone().into(),
             source_identity: Some(trigger.source_identity),
             ..Self::for_stack(trigger.controller, Vec::new(), Vec::new())
         }
@@ -1432,7 +1432,7 @@ impl Game {
         } else if self.spell_on_stack(source).is_some() {
             self.spell_targeting_source(controller, &self.state[source])
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
-            let printing = self.recorded_spell_printing(source, spell.profile);
+            let printing = self.state.recorded_spell_printing(source, spell.profile);
             TargetingSource {
                 source_is_spell: true,
                 ..TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
@@ -1502,6 +1502,7 @@ impl Game {
             ),
             Target::StackSpell(object) => {
                 let spell = self.spell_info(object)?;
+                let printing = || self.state.recorded_spell_printing(object, spell.profile);
                 match property {
                     ObjectProperty::ManaValue => {
                         Some(PropertyValue::Number(i32::from(spell.mana_value)))
@@ -1513,22 +1514,14 @@ impl Game {
                     ObjectProperty::ColorsSpent => {
                         Some(PropertyValue::Number(i32::from(spell.spent.colors())))
                     }
-                    ObjectProperty::ManaSymbols(color) => {
-                        Some(PropertyValue::Number(Self::symbols_in(
-                            &self
-                                .recorded_spell_printing(object, spell.profile)
-                                .mana_cost,
-                            color,
-                        )))
-                    }
+                    ObjectProperty::ManaSymbols(color) => Some(PropertyValue::Number(
+                        Self::symbols_in(&printing().mana_cost, color),
+                    )),
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
-                    ObjectProperty::CardTypes => Some(PropertyValue::card_types(
-                        &self.recorded_spell_printing(object, spell.profile).types,
-                    )),
-                    ObjectProperty::Keywords(listed) => Some(PropertyValue::keywords(
-                        self.recorded_spell_printing(object, spell.profile).keywords,
-                        listed,
-                    )),
+                    ObjectProperty::CardTypes => Some(PropertyValue::card_types(&printing().types)),
+                    ObjectProperty::Keywords(listed) => {
+                        Some(PropertyValue::keywords(printing().keywords, listed))
+                    }
                     _ => None,
                 }
             }
@@ -2516,7 +2509,7 @@ impl Game {
                 Vec::new()
             },
             copiable_ability,
-            remembered: occurrence.remembered,
+            remembered: occurrence.remembered.into(),
             entered_attached_to,
             source_identity: occurrence.source_identity,
             follows_departure: occurrence.follows_departure,
@@ -6364,7 +6357,7 @@ impl Game {
                         frame.context,
                     );
                     trigger.follows_departure = follows_departure;
-                    trigger.remembered = frame.remembered.clone();
+                    trigger.remembered = frame.remembered.to_vec();
                     trigger.departed = departed.clone();
                     trigger.announced_costs = frame.announced_costs.clone();
                     trigger.x = x;
@@ -7604,6 +7597,12 @@ impl Game {
                 );
                 None
             }
+            Effect::Sequence { effects } => {
+                for effect in effects.iter().rev() {
+                    frame.queue.push_front(effect.clone());
+                }
+                None
+            }
             Effect::Simultaneously { effects } => {
                 let mut merged: Option<super::proposed_event::EventBatch> = None;
                 // A repeated instruction happens that many times within the one event.
@@ -7650,10 +7649,10 @@ impl Game {
                 None
             }
             Effect::ForEachTarget { effects } => {
-                frame.iteration = Some(TargetIteration {
+                frame.iteration = Some(Box::new(TargetIteration {
                     remaining: frame.active_targets().collect(),
                     effects: effects.clone(),
-                });
+                }));
                 None
             }
         }
@@ -8350,7 +8349,7 @@ impl Game {
             _ => &[],
         };
         let remembered = match except {
-            Some(Except::Remembered) => frame.remembered.as_slice(),
+            Some(Except::Remembered) => &frame.remembered[..],
             _ => &[],
         };
         let targets = matches!(except, Some(Except::Target))

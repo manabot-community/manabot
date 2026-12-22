@@ -261,6 +261,22 @@ describe('the command zone', () => {
   });
 });
 
+it('lists the spell names cast this game, repeating a name cast twice', () => {
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    names_cast: ['Approach of the Second Sun', 'Approach of the Second Sun'],
+  };
+  const props = {
+    player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+    onactivate: () => {}, onzone: () => {},
+  };
+  expect(render(Plate, { props }).body)
+    .toContain('data-testid="player-names-cast">Cast Approach of the Second Sun, Approach of the Second Sun</span>');
+  expect(render(Plate, { props: { ...props, player: { ...player, names_cast: [] } } }).body)
+    .not.toContain('player-names-cast');
+});
+
 it('shows the monarch and city’s blessing independently', () => {
   const player: PlayerState = {
     id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,

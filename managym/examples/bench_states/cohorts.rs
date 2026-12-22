@@ -76,5 +76,6 @@ cohorts! {
     cube_progression => "cube_progression.rs",
     cube_enchantments => "cube_enchantments.rs",
     cube => "cube.rs",
+    cube_instants => "cube_instants.rs",
     cube_legendary_combat => "cube_legendary_combat.rs",
 }

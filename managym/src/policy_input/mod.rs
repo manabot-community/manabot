@@ -1086,6 +1086,14 @@ impl Projection<'_> {
                         program(&crate::state::stack_object::AnnouncedPrintedCost::Buyback)?,
                     ));
                 }
+                if s.announced_costs.was_evidence_collected() {
+                    self.nodes[node].programs.push(fact(
+                        TextTerm::CastWith,
+                        program(
+                            &crate::state::stack_object::AnnouncedPrintedCost::CollectEvidence,
+                        )?,
+                    ));
+                }
                 if s.flash_cleanup_sacrifice {
                     self.nodes[node].programs.push(fact(
                         TextTerm::CastWith,

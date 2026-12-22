@@ -952,3 +952,27 @@ fn shallow_grave_returns_the_owner_choice_after_traumatize_or_lethal_damage() {
         });
     }
 }
+
+mod worldly_tutor {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, library_top, now, offered_cards},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+
+    #[test]
+    fn puts_a_found_creature_on_top_and_offers_only_creatures() {
+        let mut s = five_color_setup(&["Worldly Tutor", "Gray Ogre", "Sol Ring"]);
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        let ring = library_card(&s, 0, "Sol Ring");
+        cast_owned(&mut s, "Worldly Tutor");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&ogre));
+        assert!(!offered.contains(&ring));
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), now(&s, ogre));
+    }
+}

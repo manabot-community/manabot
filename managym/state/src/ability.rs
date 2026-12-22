@@ -1325,6 +1325,12 @@ pub enum Condition {
     /// other than the resolving spell. A copy of a spell was never cast (CR
     /// 707.10), so for a copy the original counts.
     CastAnotherThisTurn(CardPredicate),
+    /// "if you've cast another spell named X this game" (CR 601.2i, 201.5b):
+    /// a spell with that name other than the resolving one, cast by the
+    /// controller in any turn. A copy was never cast (CR 707.10).
+    CastAnotherNamedThisGame {
+        named: Box<str>,
+    },
     /// "if you've done all four this turn": waterbent, earthbent, firebent
     /// and airbent.
     BentAllFourThisTurn,
@@ -1447,6 +1453,11 @@ pub enum Condition {
     /// Resolution only: two distinct objects selected by `of` share a color
     /// (CR 105.2). Colorless is the absence of a color.
     ObjectsShareColor {
+        of: Box<ObjectSelector>,
+    },
+    /// Resolution only: two distinct objects selected by `of` share a name
+    /// (CR 201.2a); a split card has both its names (CR 709.4a).
+    ObjectsShareName {
         of: Box<ObjectSelector>,
     },
     /// Resolution only: one card type (CR 205.2) is common to every object
@@ -1999,7 +2010,9 @@ impl Condition {
     pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
-            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => of.reads(read),
+            Self::ObjectsShareColor { of }
+            | Self::ObjectsShareName { of }
+            | Self::ObjectsShareCardType { of } => of.reads(read),
             Self::RememberedAttackersAtYou(_) => read == ContextRead::Remembered,
             Self::AttachedTo { attachment, .. } => {
                 (attachment.is_this() && read == ContextRead::SourceAttachment)
@@ -2071,6 +2084,7 @@ impl Condition {
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn { .. }
             | Self::CastAnotherThisTurn(_)
+            | Self::CastAnotherNamedThisGame { .. }
             | Self::FirstSpellOfGame
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
@@ -2093,9 +2107,9 @@ impl Condition {
                 .map(Self::needs)
                 .fold(Needs::default(), Needs::union),
             Self::Not(condition) => condition.needs(),
-            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => {
-                Needs::FRAME.union(of.needs())
-            }
+            Self::ObjectsShareColor { of }
+            | Self::ObjectsShareName { of }
+            | Self::ObjectsShareCardType { of } => Needs::FRAME.union(of.needs()),
             Self::AttachedTo {
                 attachment,
                 predicate,
@@ -2124,7 +2138,8 @@ impl Condition {
             | Self::SourceDealtCombatDamage
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
-            | Self::PutCounterOnSourceThisTurn { .. } => Needs::SOURCE,
+            | Self::PutCounterOnSourceThisTurn { .. }
+            | Self::CastAnotherNamedThisGame { .. } => Needs::SOURCE,
             // Static monarch checks read the attachment directly from the source.
             Self::Monarch {
                 who: PlayerSelector::AttachedController,
@@ -6323,6 +6338,11 @@ pub enum Effect {
     Simultaneously {
         effects: Vec<Effect>,
     },
+    /// Perform `effects` one after another as a single instruction (CR 608.2c),
+    /// so a `Repeat` body can hold more than one step.
+    Sequence {
+        effects: Vec<Effect>,
+    },
     /// Add one mana of each color among matching permanents the controller
     /// controls, using their current colors (CR 105.2, 613.1e).
     AddManaPerColor {
@@ -8051,6 +8071,7 @@ impl Effect {
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
@@ -8239,6 +8260,7 @@ impl Effect {
             | Self::ShuffleIntoLibrary { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::DiscardCards { .. }
@@ -8308,6 +8330,7 @@ impl Effect {
             | Self::ForEachTarget { effects }
             | Self::RepeatWhile { effects, .. }
             | Self::Simultaneously { effects }
+            | Self::Sequence { effects }
             | Self::TargetClause { effects, .. }
             | Self::OwnerPutsIntoLibrary {
                 if_top: effects, ..
@@ -8638,6 +8661,7 @@ impl Effect {
             | Self::NoteManaTypeSpent
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::Discard { .. } => None,
@@ -8822,6 +8846,7 @@ impl Effect {
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
@@ -9135,6 +9160,7 @@ impl Effect {
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }

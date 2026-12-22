@@ -335,6 +335,28 @@
     "text_box": "Flying\nWhenever a player casts their second spell each turn, this creature connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
   },
   {
+    "key": "snc.make_disappear",
+    "scryfall_id": "3f2d6a21-ea77-484b-9e3a-1bd49806f907",
+    "name": "Make Disappear",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Casualty": {
+          "cost": {"cost": "Sacrifice", "predicate": {"min_power": 1, "card_type": "Creature"}}
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{2}"}
+      }
+    ],
+    "text_box": "Casualty 1 (As you cast this spell, you may sacrifice a creature with power 1 or greater. When you do, copy this spell and you may choose a new target for the copy.)\nCounter target spell unless its controller pays {2}."
+  },
+  {
     "key": "snc.ob_nixilis_the_adversary",
     "scryfall_id": "80226520-6b0a-48ea-a868-a29eb3fbd403",
     "notes": [
