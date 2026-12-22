@@ -7118,8 +7118,8 @@ fn tune_the_narrative_draws_and_gains_two_energy() {
 fn wrath_of_the_skies_destroys_up_to_the_energy_paid() {
     for (pay, dies, left) in [(0, false, 3), (2, false, 1), (3, true, 0)] {
         let mut s = five_color_setup(&["Wrath of the Skies", "Gray Ogre", "Plains"]);
-        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        let plains = s.force_permanent_on_battlefield(1, "Plains");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Plains");
         cast(&mut s, "Wrath of the Skies");
         choose_mode(&mut s, 3);
         spend_colorless(&mut s);
@@ -7134,7 +7134,6 @@ fn wrath_of_the_skies_destroys_up_to_the_energy_paid() {
             dies,
             "paid {pay}"
         );
-        let _ = (ogre, plains);
         assert_eq!(s.battlefield_permanents_named(1, "Plains").len(), 1);
     }
 }

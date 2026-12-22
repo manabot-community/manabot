@@ -2756,11 +2756,11 @@ mod quandrix_apprentice {
 mod quandrix_command {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, move_card, plant_in_graveyard, Scenario},
-        inspect::{card_of, library, zone_of},
+        inspect::{card_of, library, now, offered_targets, zone_of},
         play::{cast_card, choose_mode, pay_rest, resolve_top, settle},
     };
     use managym::{
-        agent::{action::Action, observation::Observation},
+        agent::observation::Observation,
         state::{
             game_object::{PlayerId, Target},
             zone::ZoneType,
@@ -2787,15 +2787,7 @@ mod quandrix_command {
         cast_with_modes(&mut s, [0, 3]);
         assert!(s.choose_target(Target::Permanent(lions)));
         assert!(s.choose_target(Target::Player(PlayerId(1))));
-        let offers = s.action_space();
-        assert!(offers.actions.iter().any(|action| matches!(
-            action,
-            Action::ChooseTarget { target: Target::GraveyardCard(card), .. } if *card == theirs
-        )));
-        assert!(offers.actions.iter().all(|action| !matches!(
-            action,
-            Action::ChooseTarget { target: Target::GraveyardCard(card), .. } if *card == ours
-        )));
+        assert!(!offered_targets(&s).contains(&Target::GraveyardCard(ours)));
         assert!(s.choose_target(Target::GraveyardCard(theirs)));
         pay_rest(&mut s);
         resolve_top(&mut s);
@@ -2893,25 +2885,14 @@ mod quandrix_command {
         let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
         cast_card(&mut s, ring);
         pay_rest(&mut s);
-        let lions = force_new_card_in_hand(&mut s, 0, "Brineborn Cutthroat");
-        cast_card(&mut s, lions);
+        let cutthroat = force_new_card_in_hand(&mut s, 0, "Brineborn Cutthroat");
+        cast_card(&mut s, cutthroat);
         pay_rest(&mut s);
         let before = library(&s, 1);
-        let (ring_now, lions_now) = (
-            crate::support::inspect::now(&s, ring),
-            crate::support::inspect::now(&s, lions),
-        );
         cast_with_modes(&mut s, [1, 3]);
-        let offers = s.action_space();
-        assert!(offers.actions.iter().any(|action| matches!(
-            action,
-            Action::ChooseTarget { target: Target::StackSpell(spell), .. } if *spell == ring_now
-        )));
-        assert!(offers.actions.iter().all(|action| !matches!(
-            action,
-            Action::ChooseTarget { target: Target::StackSpell(spell), .. } if *spell == lions_now
-        )));
-        assert!(s.choose_target(Target::StackSpell(ring_now)));
+        let target = Target::StackSpell(now(&s, ring));
+        assert!(!offered_targets(&s).contains(&Target::StackSpell(now(&s, cutthroat))));
+        assert!(s.choose_target(target));
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         pay_rest(&mut s);
         resolve_top(&mut s);

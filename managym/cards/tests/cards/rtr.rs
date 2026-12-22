@@ -1035,25 +1035,6 @@ mod worldspine_wurm {
     }
 }
 
-/// Supreme Verdict destroys every creature and cannot be countered.
-#[test]
-fn supreme_verdict_destroys_all_creatures_and_resists_counterspell() {
-    use crate::support::{
-        game::five_color_setup,
-        inspect::{card_of, zone_of},
-        play::{cast, settle},
-    };
-    use managym::state::zone::ZoneType;
-    let mut s = five_color_setup(&["Supreme Verdict", "Gray Ogre", "Craw Wurm"]);
-    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
-    let (a, b) = (card_of(&s, mine), card_of(&s, theirs));
-    cast(&mut s, "Supreme Verdict");
-    settle(&mut s);
-    assert_eq!(zone_of(&s, a), Some(ZoneType::Graveyard));
-    assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
-}
-
 /// A Counterspell cast at Supreme Verdict does nothing (CR 101.2): the Verdict
 /// still resolves and destroys every creature.
 #[test]

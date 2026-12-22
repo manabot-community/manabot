@@ -616,22 +616,13 @@ impl<'a> TriggerRule<'a> {
 
     /// Target clauses belong to the program selected at placement.
     pub fn target_requirements(self, chosen: Option<&[usize]>) -> Cow<'a, [TargetRequirement]> {
-        match (self.program, chosen) {
-            (Program::Effects(effects), _) => effect_target_requirements(effects),
-            (Program::Modes(modes), Some(chosen)) => {
-                clause_requirements(modes.selected_clauses(chosen))
-            }
-            (Program::Modes(_), None) => Cow::Borrowed(&[]),
-        }
+        clause_requirements(self.target_clauses(chosen))
     }
 
     /// `target_requirements`, borrowed.
     pub fn target_clauses(self, chosen: Option<&[usize]>) -> TargetClauses<'a> {
-        match (self.program, chosen) {
-            (Program::Effects(effects), _) => effect_target_clauses(effects),
-            (Program::Modes(modes), Some(chosen)) => modes.selected_clauses(chosen),
-            (Program::Modes(_), None) => TargetClauses::new(),
-        }
+        self.program
+            .target_clauses_in_modes(chosen.unwrap_or_default())
     }
 
     /// Show the intervening condition alongside the program or its selected bullets.
@@ -4914,14 +4905,14 @@ impl Modes {
         &'a self,
         chosen: &'m [usize],
     ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
-        chosen.iter().flat_map(|&index| &self.modes[index])
+        self.selected_modes(chosen).flatten()
     }
 
     /// Each chosen mode's instructions, one slice per mode (CR 700.2).
     pub fn selected_modes<'a, 'm>(
         &'a self,
         chosen: &'m [usize],
-    ) -> impl Iterator<Item = &'a [Effect]> + use<'a, 'm> {
+    ) -> impl Iterator<Item = &'a [Effect]> + Clone + use<'a, 'm> {
         chosen.iter().map(|&index| self.modes[index].as_slice())
     }
 
@@ -4929,10 +4920,10 @@ impl Modes {
     /// of the modes before it.
     pub fn selected_clauses<'a>(&'a self, chosen: &[usize]) -> TargetClauses<'a> {
         let mut clauses = TargetClauses::new();
-        for &index in chosen {
+        for effects in self.selected_modes(chosen) {
             let before = clauses.len();
             clauses.extend(
-                effect_target_clauses(&self.modes[index])
+                effect_target_clauses(effects)
                     .into_iter()
                     .map(|clause| clause.after(before)),
             );
@@ -4947,8 +4938,8 @@ impl Modes {
     /// (CR 700.2). `None` when every base is zero.
     pub fn requirement_bases(&self, chosen: &[usize]) -> Option<Box<[usize]>> {
         let mut bases = Vec::new();
-        for &mode in chosen {
-            let count = effect_target_clauses(&self.modes[mode]).len();
+        for effects in self.selected_modes(chosen) {
+            let count = effect_target_clauses(effects).len();
             let base = bases.len();
             bases.extend(std::iter::repeat_n(base, count));
         }

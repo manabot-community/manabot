@@ -2582,18 +2582,13 @@ impl Game {
             )
             .requirements(),
             StackObject::ActivatedAbility(ability) => {
-                let clauses = effect_target_clauses(&ability.effects);
-                match ability.requirement_bases.as_deref() {
-                    None => clause_requirements(clauses),
-                    // CR 700.2: each chosen bullet numbers its clauses from zero.
-                    Some(bases) => Cow::Owned(
-                        clauses
-                            .into_iter()
-                            .zip(bases)
-                            .map(|(clause, &base)| clause.after(base).to_requirement())
-                            .collect(),
-                    ),
+                let mut clauses = effect_target_clauses(&ability.effects);
+                if let Some(bases) = ability.requirement_bases.as_deref() {
+                    for (clause, &base) in clauses.iter_mut().zip(bases) {
+                        *clause = clause.after(base);
+                    }
                 }
+                clause_requirements(clauses)
             }
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))

@@ -7,9 +7,8 @@ use strum::VariantArray;
 
 use super::{
     ability::{
-        effect_target_clauses, effect_target_requirements, Ability, Actor, Condition, Effect,
-        EffectValue, ObjectSelector, PaymentCost, PlayerSelector, TargetClauses, TargetRequirement,
-        TargetSpec, Whose,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetClauses, TargetRequirement, TargetSpec, Whose,
     },
     game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
@@ -6319,9 +6318,6 @@ impl PrintedCharacteristics {
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
-        if chosen.is_empty() {
-            return self.target_requirements();
-        }
         self.spell_effects.target_requirements_in_modes(chosen)
     }
 
@@ -6329,12 +6325,12 @@ impl PrintedCharacteristics {
     /// target share the inferred single clause.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         // Modal spells declare no target until their modes are announced.
-        effect_target_requirements(self.spell_effects.in_modes(&[]))
+        self.target_requirements_for_modes(&[])
     }
 
     /// `target_requirements`, borrowed.
     pub fn target_clauses(&self) -> TargetClauses<'_> {
-        effect_target_clauses(self.spell_effects.in_modes(&[]))
+        self.target_clauses_for_modes(&[])
     }
 
     pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {

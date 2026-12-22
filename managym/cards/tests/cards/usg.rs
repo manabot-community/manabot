@@ -1472,6 +1472,7 @@ fn reflecting_pool_and_gaeas_cradle_each_produce_green_with_one_creature() {
 /// change.
 #[test]
 fn turnabout_untaps_only_the_chosen_type_of_the_target_player() {
+    use crate::support::inspect::tapped;
     use crate::support::play::{cast, choose_mode, pass_until, settle, spend_colorless};
     use managym::{
         agent::action::ActionSpaceKind,
@@ -1492,10 +1493,7 @@ fn turnabout_untaps_only_the_chosen_type_of_the_target_player() {
     assert_eq!(s.action_space().actions.len(), 2);
     choose_mode(&mut s, 1);
     settle(&mut s);
-    let tapped = |s: &crate::support::game::Scenario,
-                  id: managym::state::game_object::PermanentId| {
-        s.game().state.permanents[id].as_ref().unwrap().tapped
-    };
+
     assert!(!tapped(&s, land));
     assert!(tapped(&s, ogre));
 }

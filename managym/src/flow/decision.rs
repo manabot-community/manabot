@@ -6903,13 +6903,7 @@ impl Game {
                 }
                 // A lone card placed on the bottom keeps a known position.
                 (LibraryEnd::BottomRandom, _) | (LibraryEnd::Bottom, 1) => {
-                    // CR 401.2: only the player who chose the placement knows it.
-                    let chooser = if end == LibraryEnd::Bottom {
-                        frame.controller
-                    } else {
-                        owner
-                    };
-                    self.place_library_order_for(owner, chooser, &mut objects, end);
+                    self.place_library_order_for(owner, frame.controller, &mut objects, end);
                 }
                 _ => {
                     for object in objects {
