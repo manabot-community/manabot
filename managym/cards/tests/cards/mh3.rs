@@ -7125,6 +7125,26 @@ mod planar_genesis {
         );
         assert!(hand(&s, 0).is_empty());
     }
+
+    /// With no land among the top four, the caster takes a card to hand
+    /// instead and no land enters.
+    #[test]
+    fn without_a_land_a_card_goes_to_hand() {
+        let mut s = five_color_setup(&["Planar Genesis", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Bear Cub", "Bear Cub", "Bear Cub"]);
+        let lands = s.battlefield_permanents_named(0, "Forest").len();
+        let spell = force_new_card_in_hand(&mut s, 0, "Planar Genesis");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), lands);
+        assert_eq!(hand(&s, 0).len(), 1);
+    }
 }
 
 /// Invert Polarity: a won flip hands the spell to its caster (CR 108.4a);

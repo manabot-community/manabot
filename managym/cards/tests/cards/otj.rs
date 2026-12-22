@@ -2512,6 +2512,22 @@ mod highway_robbery {
         play::{pass_until, pay_rest, select_cost_cards},
     };
 
+    #[test]
+    fn sacrificing_a_land_draws_two() {
+        let mut s = five_color_setup(&["Highway Robbery", "Forest"]);
+        clear_hand(&mut s, 0);
+        let spell = in_hand(&mut s, 0, "Highway Robbery");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        s.force_permanent_on_battlefield(0, "Forest");
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert!(s.battlefield_permanents_named(0, "Forest").is_empty());
+    }
+
     fn resolve(pay: bool) -> usize {
         let mut s = five_color_setup(&["Highway Robbery", "Bear Cub"]);
         clear_hand(&mut s, 0);
