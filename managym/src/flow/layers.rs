@@ -2016,11 +2016,12 @@ struct Instruction {
 }
 
 /// Instructions with the same part index, recipients and resolved value within a
-/// controller's immutable layer batch. Applying them still uses each node's origin
-/// and timestamp. Keyword grants read the actual keywords from that node.
+/// controller's immutable layer batch. Keyword grants read the actual keywords
+/// from each node and retain its origin and timestamp.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CreatureInstructions {
     ControlledKeywordGrant,
+    ControlledLegendExemption,
     AttackingController { power: i32, toughness: i32 },
 }
 
@@ -2030,12 +2031,18 @@ impl CreatureInstructions {
             return None;
         };
         match (&plan.scope, modification) {
-            (scope, Modification::AddKeywords(_))
+            (scope, modification)
                 if scope
                     .inclusive_predicate(Whose::controlled_by(Actor::You))
                     .is_some_and(|p| *p == CardPredicate::creature()) =>
             {
-                Some(Self::ControlledKeywordGrant)
+                match modification {
+                    Modification::AddKeywords(_) => Some(Self::ControlledKeywordGrant),
+                    Modification::StateBasedActionDoesntApply(
+                        crate::state::card::StateBasedAction::LegendRule,
+                    ) if plan.condition.is_none() => Some(Self::ControlledLegendExemption),
+                    _ => None,
+                }
             }
             (
                 StaticScope::AttackingYou(p),
@@ -2058,12 +2065,25 @@ impl CreatureInstructions {
 #[derive(Default)]
 struct LayerBatch {
     creature_ranges: [Option<(CreatureInstructions, Range<usize>)>; 2],
+    legend_ranges: [Option<(CreatureInstructions, Range<usize>)>; 2],
+    legend_applied: [bool; 2],
     // Repeated sources commonly ask the same question. A different key
     // simply replaces this answer after reading the board.
     last_threshold: Option<((PlayerId, CardType, usize), bool)>,
 }
 
 impl LayerBatch {
+    // Dependency selection needs every source's full range. Once selected,
+    // repeating the same exemption only sets bits that are already set.
+    fn repeated_exemption(&mut self, range: &Range<usize>) -> bool {
+        for (index, entry) in self.legend_ranges.iter().enumerate() {
+            if entry.as_ref().is_some_and(|(_, shared)| shared == range) {
+                return std::mem::replace(&mut self.legend_applied[index], true);
+            }
+        }
+        false
+    }
+
     fn condition<I: LayerInput>(
         &mut self,
         eval: &Eval<'_, '_, I>,
@@ -2526,7 +2546,10 @@ pub(super) fn evaluate_board<T>(
                         }
                         let slice = &pass.instructions[pass.ranges[slot].clone()];
                         nodes[index].bind_targets(seeds_slice, after_mask, slice);
-                        eval.apply(&nodes[index], slice, Some(&mut pass.granted));
+                        if layer != Layer::Ability || !batch.repeated_exemption(&pass.ranges[slot])
+                        {
+                            eval.apply(&nodes[index], slice, Some(&mut pass.granted));
+                        }
                         // Layer 5 fixes the board-wide colors before a layer 6
                         // ability loss can silence the source (CR 613.6).
                         if layer == Layer::Color {
@@ -4050,7 +4073,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let controller = self.controller_of(source);
         let shared = batch.and_then(|batch| {
             let key = CreatureInstructions::for_plan(plan)?;
-            Some((key, &mut batch.creature_ranges[controller.0]))
+            let ranges = match key {
+                CreatureInstructions::ControlledLegendExemption => &mut batch.legend_ranges,
+                _ => &mut batch.creature_ranges,
+            };
+            Some((key, &mut ranges[controller.0]))
         });
         if let Some((key, slot)) = &shared {
             if let Some((_, range)) = slot.as_ref().filter(|(previous, _)| previous == key) {

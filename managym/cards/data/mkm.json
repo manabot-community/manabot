@@ -513,6 +513,70 @@
     "text_box": "Haste\n{T}, Sacrifice an artifact: Put a +1/+1 counter on each Goblin you control.\nWhenever an artifact is put into a graveyard from the battlefield, you may pay {R}. If you do, create a 1/1 red Goblin creature token. It gains haste until end of turn."
   },
   {
+    "key": "mkm.lazav_wearer_of_faces",
+    "scryfall_id": "32a701da-47d6-4c85-a428-adeb4a20678d",
+    "name": "Lazav, Wearer of Faces",
+    "mana_cost": "{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Shapeshifter", "Detective"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"},
+                {"effect": "Investigate", "token": "token.clue"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Clue"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Matching",
+                    "of": "ExiledWithSource",
+                    "predicate": {"card_type": "Creature"}
+                  },
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {
+                      "effect": "BecomeCopy",
+                      "what": "This",
+                      "of": "Selected",
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever Lazav attacks, exile target card from a graveyard, then investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice a Clue, you may have Lazav become a copy of a creature card exiled with it until end of turn."
+  },
+  {
     "key": "mkm.leyline_of_the_guildpact",
     "scryfall_id": "bf6e59be-f959-4f4a-8c2d-b7c441e88135",
     "name": "Leyline of the Guildpact",

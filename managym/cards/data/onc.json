@@ -50,6 +50,43 @@
     "text_box": "For Mirrodin! (When this Equipment enters, create a 2/2 red Rebel creature token, then attach this to it.)\nWhenever equipped creature and at least one other creature attack, draw a card.\nEquip {1}{W}"
   },
   {
+    "key": "onc.otharri_suns_glory",
+    "scryfall_id": "348e0927-1d8f-4723-879d-f7e95ac60c27",
+    "name": "Otharri, Suns' Glory",
+    "mana_cost": "{3}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phoenix"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "haste", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "experience", "amount": 1},
+            {
+              "effect": "CreateToken",
+              "token": "token.rebel_2_2_r",
+              "count": {"value": "Player", "who": "You", "quantity": {"Counters": "experience"}},
+              "tapped_and_attacking": true
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"subtype": "Rebel"}}, "Printed"]}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{W}{R}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Battlefield", "tapped": true}]
+      }
+    ],
+    "text_box": "Flying, lifelink, haste\nWhenever Otharri attacks, you get an experience counter. Then create a 2/2 red Rebel creature token that's tapped and attacking for each experience counter you have.\n{2}{R}{W}, Tap an untapped Rebel you control: Return this card from your graveyard to the battlefield tapped."
+  },
+  {
     "key": "onc.staff_of_the_storyteller",
     "scryfall_id": "ab1d1461-1625-4163-aacd-a939f4871fad",
     "name": "Staff of the Storyteller",

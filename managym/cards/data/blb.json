@@ -288,6 +288,117 @@
     "text_box": "Whenever you expend 4, this creature gains indestructible until end of turn. (You expend 4 as you spend your fourth total mana to cast spells during a turn.)"
   },
   {
+    "key": "blb.beza_the_bounding_spring",
+    "scryfall_id": "0fc98b72-d268-4ce5-93b4-57c812a24eff",
+    "name": "Beza, the Bounding Spring",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Elk"],
+    "power": 4,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Land"
+                    }
+                  }
+                },
+                "op": "Gt",
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land"
+                    }
+                  }
+                }
+              },
+              "then": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Player",
+                  "who": "EachOpponent",
+                  "quantity": "LifeTotal",
+                  "aggregate": "Max"
+                },
+                "op": "Gt",
+                "right": {"value": "Player", "who": "You", "quantity": "LifeTotal"}
+              },
+              "then": [{"effect": "GainLife", "amount": 4}]
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Creature"
+                    }
+                  }
+                },
+                "op": "Gt",
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              },
+              "then": [{"effect": "CreateToken", "token": "token.fish", "count": 2}]
+            },
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Player",
+                  "who": "EachOpponent",
+                  "quantity": "CardsInHand",
+                  "aggregate": "Max"
+                },
+                "op": "Gt",
+                "right": {"value": "Player", "who": "You", "quantity": "CardsInHand"}
+              },
+              "then": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Beza enters, create a Treasure token if an opponent controls more lands than you. You gain 4 life if an opponent has more life than you. Create two 1/1 blue Fish creature tokens if an opponent controls more creatures than you. Draw a card if an opponent has more cards in hand than you."
+  },
+  {
     "key": "blb.caretakers_talent",
     "scryfall_id": "ad5ea98a-e36e-4ab9-b4da-cc572f3777db",
     "name": "Caretaker's Talent",

@@ -537,6 +537,7 @@ impl CostComponent {
             // Other values are read when the resolving ability starts paying.
             PaymentCost::LifeValue(_)
             | PaymentCost::GenericMana(_)
+            | PaymentCost::RemoveCountersValue { .. }
             | PaymentCost::ObjectManaCost { .. } => Vec::new(),
             PaymentCost::GetCounters { kind, count } => vec![Self::GetCounters(*kind, *count)],
             PaymentCost::Discard => vec![Self::Discard],
@@ -592,7 +593,7 @@ impl CostComponent {
                 from,
                 kind: Some(kind),
                 count,
-            } if from.is_you() && *count > 0 => vec![Self::RemovePlayerCounters(*kind, *count)],
+            } if from.is_you() => vec![Self::RemovePlayerCounters(*kind, *count)],
             PaymentCost::RemoveCounters { from, kind, count } if *count > 0 => {
                 vec![Self::RemoveCounters {
                     from: from.clone(),
@@ -4729,7 +4730,9 @@ impl Game {
         let opponent = PlayerId(1 - player.0);
         for part in &payment.owed {
             if let CostComponent::RemovePlayerCounters(kind, count) = *part {
-                counters.push(Self::player_counter_payment(player, kind, count.into()));
+                if count > 0 {
+                    counters.push(Self::player_counter_payment(player, kind, count.into()));
+                }
             }
             if let CostComponent::OpponentGainsLife(life) = part {
                 if *life > 0 {

@@ -2124,6 +2124,11 @@ pub enum ReplacementEffect {
         #[serde(rename = "token_name")]
         token: String,
         count: i32,
+        /// "That many": `count` of `token` for each token the event creates
+        /// (CR 614.1a), summed over the batch when this applies.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        per_token: bool,
     },
     /// "If one or more tokens matching `predicate` would be created under your
     /// control, that many [`with`] are created instead" (CR 614.1a).
@@ -2786,7 +2791,10 @@ impl ActivatedAbilityDefinition {
         let mut announced = self.clone();
         if x <= 0 {
             announced.costs.retain(|cost| match cost {
-                PaymentCost::TapX(_) | PaymentCost::RemoveCountersX { .. } => false,
+                PaymentCost::TapX(_)
+                | PaymentCost::RemoveCountersX { .. }
+                | PaymentCost::SacrificeX(_)
+                | PaymentCost::ExileFromGraveyardX { .. } => false,
                 PaymentCost::LifeValue(value) => **value != EffectValue::X,
                 _ => true,
             });

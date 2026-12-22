@@ -6104,6 +6104,75 @@ mod cache_tests {
     }
 
     #[test]
+    fn council_of_reeds_exemptions_follow_control_and_functioning_sources() {
+        use crate::state::card::StateBasedAction::LegendRule;
+        let you = PlayerId(0);
+        let opponent = PlayerId(1);
+        let council = "Council of Reeds";
+        let deck = || {
+            [
+                (council.into(), 8),
+                ("Gray Ogre".into(), 8),
+                ("Island".into(), 24),
+            ]
+            .into()
+        };
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("you", deck()),
+                PlayerConfig::new("opponent", deck()),
+            ],
+            418,
+            true,
+        );
+        let mut put = |who, name| game.scenario_force_battlefield(who, name, true).unwrap();
+        let first = put(you, council);
+        let ally = put(you, "Gray Ogre");
+        let last = put(you, council);
+        let enemy = put(opponent, "Gray Ogre");
+        let land = put(you, "Island");
+        let object = game.permanent_object(ally).unwrap();
+        game.state[object].statics.push(StaticAbility::continuous(
+            StaticScope::you_control(CardPredicate::creature()),
+            None,
+            vec![Modification::AddKeywords(Keywords::of(&[Keyword::Flying]))],
+        ));
+        let check = |game: &Game, ours, theirs| {
+            assert_eq!(*game.layer_board(), game.compute_board(None));
+            let exempt = |id| game.characteristics(id).exempt_sbas.contains(LegendRule);
+            assert_eq!(exempt(ally), ours);
+            assert_eq!(exempt(enemy), theirs);
+            assert!(!exempt(land));
+            assert!(game.characteristics(ally).keywords.has(Keyword::Flying));
+            assert!(!game.characteristics(enemy).keywords.has(Keyword::Flying));
+        };
+        check(&game, true, false);
+        let other = game
+            .scenario_force_battlefield(opponent, council, true)
+            .unwrap();
+        check(&game, true, true);
+        game.apply_continuous(
+            None,
+            you,
+            [game.affected_permanent(other).unwrap()],
+            Modification::Control,
+            EffectDuration::Indefinite,
+        );
+        game.refresh_control();
+        check(&game, true, false);
+        for source in [first, other, last] {
+            game.apply_continuous(
+                None,
+                you,
+                [game.affected_permanent(source).unwrap()],
+                Modification::LoseAllAbilities,
+                EffectDuration::Indefinite,
+            );
+            check(&game, source != last, false);
+        }
+    }
+
+    #[test]
     fn static_matching_scope_preserves_ownership_and_another_when_grants_batch() {
         let you = PlayerId(0);
         let opponent = PlayerId(1);

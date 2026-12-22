@@ -6,6 +6,8 @@ use managym_test_support::cards::*;
 mod _40k;
 #[path = "cards/5dn.rs"]
 mod _5dn;
+#[path = "cards/acr.rs"]
+mod acr;
 #[path = "cards/aer.rs"]
 mod aer;
 #[path = "cards/afc.rs"]
