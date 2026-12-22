@@ -2368,12 +2368,13 @@ fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
     };
     use managym::state::card::CardType;
 
-    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 5)]);
-    let in_hand = force_new_card_in_hand(&mut s, 0, GRIST);
-    let in_graveyard = plant_in_graveyard(&mut s, 0, GRIST);
-    let extra = force_new_card_in_hand(&mut s, 0, GRIST);
+    let grist = "Grist, the Hunger Tide";
+    let mut s = crate::support::game::five_color_setup_counts(&[(grist, 5)]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, grist);
+    let in_graveyard = plant_in_graveyard(&mut s, 0, grist);
+    let extra = force_new_card_in_hand(&mut s, 0, grist);
     let exile = move_card(&mut s, extra, managym::state::zone::ZoneType::Exile);
-    let library = crate::support::inspect::library_card(&s, 0, GRIST);
+    let library = crate::support::inspect::library_card(&s, 0, grist);
     for object in [in_hand, in_graveyard, library, exile] {
         let card = &s.game().state[object];
         assert!(card.types.types.contains(&CardType::Creature), "{object:?}");
@@ -2382,7 +2383,7 @@ fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
         assert!(card.subtypes.iter().any(|t| t == "Insect"));
     }
 
-    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    let walker = put_onto_battlefield(&mut s, 0, grist);
     let now = s.game().characteristics(walker);
     assert!(!now.is_creature(), "a planeswalker only on the battlefield");
     assert!(now.types.types.contains(&CardType::Planeswalker));
