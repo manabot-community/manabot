@@ -12,5 +12,4 @@ mh3.tranquil_landscape
 mh3.twisted_landscape
 mh3.warren_soultrader
 mh3.wight_of_the_reliquary
-mh3.thraben_charm
 mh3.tune_the_narrative

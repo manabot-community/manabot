@@ -2883,6 +2883,42 @@ mod quandrix_command {
         assert_eq!(zone_of(&s, ours_card), Some(ZoneType::Exile));
     }
 
+    /// Mode 2 counters only an artifact or enchantment spell, and a 0-card
+    /// shuffle mode still shuffles its target player.
+    #[test]
+    fn counters_an_artifact_spell_but_never_offers_a_creature_spell() {
+        let mut s = five_color_setup(&["Quandrix Command", "Brineborn Cutthroat", "Sol Ring"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        s.set_player_mana_pool(0, "WWWGGUU");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        cast_card(&mut s, ring);
+        pay_rest(&mut s);
+        let lions = force_new_card_in_hand(&mut s, 0, "Brineborn Cutthroat");
+        cast_card(&mut s, lions);
+        pay_rest(&mut s);
+        let before = library(&s, 1);
+        let (ring_now, lions_now) = (
+            crate::support::inspect::now(&s, ring),
+            crate::support::inspect::now(&s, lions),
+        );
+        cast_with_modes(&mut s, [1, 3]);
+        let offers = s.action_space();
+        assert!(offers.actions.iter().any(|action| matches!(
+            action,
+            Action::ChooseTarget { target: Target::StackSpell(spell), .. } if *spell == ring_now
+        )));
+        assert!(offers.actions.iter().all(|action| !matches!(
+            action,
+            Action::ChooseTarget { target: Target::StackSpell(spell), .. } if *spell == lions_now
+        )));
+        assert!(s.choose_target(Target::StackSpell(ring_now)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+        assert_eq!(library(&s, 1).len(), before.len());
+    }
+
     /// CR 608.2b: when the creature target is illegal the other mode still
     /// resolves for its legal targets.
     #[test]
