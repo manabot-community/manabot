@@ -3335,6 +3335,47 @@ mod nethergoyf {
         assert!(permanent_of(&s, goyf).is_some());
     }
 
+    #[test]
+    fn escape_can_leave_or_exile_redundant_artifact_creatures() {
+        for (total, paid, pt) in [(1, 1, (0, 1)), (5, 4, (2, 3)), (5, 5, (0, 1))] {
+            let mut s = crate::support::game::five_color_setup_counts(&[
+                (NAME, 4),
+                ("Juggernaut", 8),
+                ("Bitterblossom", 4),
+            ]);
+            let goyf = plant_in_graveyard(&mut s, 0, NAME);
+            let mut cards: Vec<_> = (0..total)
+                .map(|_| plant_in_graveyard(&mut s, 0, "Juggernaut"))
+                .collect();
+            cards.push(plant_in_graveyard(&mut s, 0, "Bitterblossom"));
+            cast_card(&mut s, goyf);
+            spend_colorless(&mut s);
+            select_card(&mut s, cards[total]);
+            assert!(!finish_offered(&s));
+            for &card in &cards[..paid] {
+                select_card(&mut s, card);
+                assert!(finish_offered(&s));
+            }
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            pay_rest(&mut s);
+            settle(&mut s);
+            for (i, card) in cards.into_iter().enumerate() {
+                let zone = if i < paid || i == total {
+                    ZoneType::Exile
+                } else {
+                    ZoneType::Graveyard
+                };
+                assert_eq!(zone_of(&s, card), Some(zone));
+            }
+            assert_eq!(
+                s.game()
+                    .characteristics(permanent_of(&s, goyf).unwrap())
+                    .pt(),
+                pt
+            );
+        }
+    }
+
     /// A dual-typed card contributes each of its types.
     #[test]
     fn escape_counts_every_type_of_a_multitype_card() {
@@ -6630,7 +6671,7 @@ mod ripples_of_undeath {
     use crate::support::{
         game::{five_color_setup, pin_top},
         inspect::{hand, zone_of},
-        play::{pay_or_decline, pay_rest, select_card, settle},
+        play::{pay_or_decline, pay_rest, settle},
     };
     use managym::flow::turn::StepKind;
     use managym::state::zone::ZoneType;
