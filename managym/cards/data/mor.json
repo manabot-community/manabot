@@ -4,8 +4,13 @@
     "scryfall_id": "a029814e-d84d-43e5-b483-e918871b3333",
     "name": "Ballyrush Banneret",
     "mana_cost": "{1}{W}",
-    "types": ["Creature"],
-    "subtypes": ["Kithkin", "Soldier"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Kithkin",
+      "Soldier"
+    ],
     "power": 2,
     "toughness": 1,
     "statics": [
@@ -13,10 +18,21 @@
         "static": "CostModification",
         "subject": {
           "subject": "Spells",
-          "predicate": {"subtypes_any": ["Kithkin", "Soldier"]},
+          "predicate": {
+            "subtypes_any": [
+              "Kithkin",
+              "Soldier"
+            ]
+          },
           "origin": "Any"
         },
-        "change": {"Reduce": {"amount": {"Generic": 1}}}
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": 1
+            }
+          }
+        }
       }
     ],
     "text_box": "Kithkin spells and Soldier spells you cast cost {1} less to cast."
@@ -26,15 +42,32 @@
     "scryfall_id": "8145fed6-6b51-420a-84cf-4ea5e0aa1883",
     "name": "Bitterblossom",
     "mana_cost": "{1}{B}",
-    "types": ["Enchantment", "Kindred"],
-    "subtypes": ["Faerie"],
+    "types": [
+      "Enchantment",
+      "Kindred"
+    ],
+    "subtypes": [
+      "Faerie"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "condition": {
+            "when": "BeginningOf",
+            "step": "Upkeep",
+            "whose": "You"
+          },
           "program": [
-            {"effect": "LoseLife", "player": "You", "amount": 1},
-            {"effect": "CreateToken", "token": "token.faerie_rogue_1_1_b_flying", "count": 1}
+            {
+              "effect": "LoseLife",
+              "player": "You",
+              "amount": 1
+            },
+            {
+              "effect": "CreateToken",
+              "token": "token.faerie_rogue_1_1_b_flying",
+              "count": 1
+            }
           ]
         }
       }
@@ -44,14 +77,22 @@
   {
     "key": "mor.chameleon_colossus",
     "scryfall_id": "5459f1e6-7019-427d-9e2d-e494b3cd52d2",
-    "notes": ["CR 107.1b floors the bonus, not the creature's power."],
+    "notes": [
+      "CR 107.1b floors the bonus, not the creature's power."
+    ],
     "name": "Chameleon Colossus",
     "mana_cost": "{2}{G}{G}",
-    "types": ["Creature"],
-    "subtypes": ["Shapeshifter"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Shapeshifter"
+    ],
     "power": 4,
     "toughness": 4,
-    "keywords": ["changeling"],
+    "keywords": [
+      "changeling"
+    ],
     "activated_abilities": [
       {
         "mana_cost": "{2}{G}{G}",
@@ -60,7 +101,11 @@
             "effect": "If",
             "condition": {
               "if": "Compare",
-              "left": {"value": "Property", "of": "This", "property": "Power"},
+              "left": {
+                "value": "Property",
+                "of": "This",
+                "property": "Power"
+              },
               "op": "Gt",
               "right": 0
             },
@@ -70,8 +115,16 @@
                 "affected": "This",
                 "modification": {
                   "ModifyPt": {
-                    "power": {"value": "Property", "of": "This", "property": "Power"},
-                    "toughness": {"value": "Property", "of": "This", "property": "Power"}
+                    "power": {
+                      "value": "Property",
+                      "of": "This",
+                      "property": "Power"
+                    },
+                    "toughness": {
+                      "value": "Property",
+                      "of": "This",
+                      "property": "Power"
+                    }
                   }
                 },
                 "duration": "EndOfTurn"
@@ -81,7 +134,13 @@
         ]
       }
     ],
-    "statics": [{"Protection": {"Color": "Black"}}],
+    "statics": [
+      {
+        "Protection": {
+          "Color": "Black"
+        }
+      }
+    ],
     "text_box": "Changeling (This card is every creature type.)\nProtection from black\n{2}{G}{G}: This creature gets +X/+X until end of turn, where X is its power."
   },
   {
@@ -89,19 +148,38 @@
     "scryfall_id": "38bb3e3c-1a7d-4bc4-b69d-6a8e9f1b3fe7",
     "name": "Cloak and Dagger",
     "mana_cost": "{2}",
-    "types": ["Artifact", "Kindred"],
-    "subtypes": ["Rogue", "Equipment"],
+    "types": [
+      "Artifact",
+      "Kindred"
+    ],
+    "subtypes": [
+      "Rogue",
+      "Equipment"
+    ],
     "abilities": [
       {
         "Triggered": {
           "condition": {
             "when": "EntersTheBattlefield",
-            "subject": {"Matching": {"predicate": {"card_type": "Creature", "subtype": "Rogue"}}}
+            "subject": {
+              "Matching": {
+                "predicate": {
+                  "card_type": "Creature",
+                  "subtype": "Rogue"
+                }
+              }
+            }
           },
           "program": [
             {
               "effect": "May",
-              "effects": [{"effect": "Attach", "attachment": "This", "what": "Triggering"}]
+              "effects": [
+                {
+                  "effect": "Attach",
+                  "attachment": "This",
+                  "what": "Triggering"
+                }
+              ]
             }
           ]
         }
@@ -111,15 +189,21 @@
       {
         "equip": true,
         "mana_cost": "{3}",
-        "restrictions": {"sorcery_timing": true},
+        "restrictions": {
+          "sorcery_timing": true
+        },
         "effects": [
           {
             "effect": "Attach",
             "attachment": "This",
             "what": {
               "select": "Target",
-              "zones": ["Battlefield"],
-              "whose": {"controlled_by": "You"},
+              "zones": [
+                "Battlefield"
+              ],
+              "whose": {
+                "controlled_by": "You"
+              },
               "card_type": "Creature"
             }
           }
@@ -130,7 +214,19 @@
       {
         "static": "Continuous",
         "scope": "Attached",
-        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}, {"AddKeywords": ["shroud"]}]
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": 2,
+              "toughness": 0
+            }
+          },
+          {
+            "AddKeywords": [
+              "shroud"
+            ]
+          }
+        ]
       }
     ],
     "text_box": "Equipped creature gets +2/+0 and has shroud. (It can't be the target of spells or abilities.)\nWhenever a Rogue creature enters, you may attach this Equipment to it.\nEquip {3}"
@@ -140,19 +236,34 @@
     "scryfall_id": "0a5e7a59-7322-46eb-9903-00131234b310",
     "name": "Idyllic Tutor",
     "mana_cost": "{2}{W}",
-    "types": ["Sorcery"],
+    "types": [
+      "Sorcery"
+    ],
     "spell_effects": [
       {
         "effect": "SelectCards",
-        "from": {"Zone": "Library"},
-        "predicate": {"card_type": "Enchantment"},
+        "from": {
+          "Zone": "Library"
+        },
+        "predicate": {
+          "card_type": "Enchantment"
+        },
         "max": 1,
         "effects": [
-          {"effect": "Reveal", "what": "Selected"},
-          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {
+            "effect": "Reveal",
+            "what": "Selected"
+          },
+          {
+            "effect": "Move",
+            "what": "Selected",
+            "to": "Hand"
+          },
           "ShuffleLibrary"
         ],
-        "if_declined": ["ShuffleLibrary"]
+        "if_declined": [
+          "ShuffleLibrary"
+        ]
       }
     ],
     "text_box": "Search your library for an enchantment card, reveal it, put it into your hand, then shuffle."
@@ -162,18 +273,35 @@
     "scryfall_id": "993956c9-30d8-41ee-84c2-c06d0512aea4",
     "name": "Kindled Fury",
     "mana_cost": "{R}",
-    "types": ["Instant"],
+    "types": [
+      "Instant"
+    ],
     "spell_effects": [
       {
         "effect": "ApplyContinuous",
-        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
-        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "affected": {
+          "select": "Target",
+          "zones": [
+            "Battlefield"
+          ],
+          "card_type": "Creature"
+        },
+        "modification": {
+          "ModifyPt": {
+            "power": 1,
+            "toughness": 0
+          }
+        },
         "duration": "EndOfTurn"
       },
       {
         "effect": "ApplyContinuous",
         "affected": "Target",
-        "modification": {"AddKeywords": ["first_strike"]},
+        "modification": {
+          "AddKeywords": [
+            "first_strike"
+          ]
+        },
         "duration": "EndOfTurn"
       }
     ],
@@ -184,8 +312,13 @@
     "scryfall_id": "ebe3d840-95af-4664-ace0-625f89f06a41",
     "name": "Kinsbaile Cavalier",
     "mana_cost": "{3}{W}",
-    "types": ["Creature"],
-    "subtypes": ["Kithkin", "Knight"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Kithkin",
+      "Knight"
+    ],
     "power": 2,
     "toughness": 2,
     "statics": [
@@ -193,11 +326,22 @@
         "static": "Continuous",
         "scope": {
           "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"card_type": "Creature", "subtype": "Knight"}
+            "whose": {
+              "controlled_by": "You"
+            },
+            "predicate": {
+              "card_type": "Creature",
+              "subtype": "Knight"
+            }
           }
         },
-        "modifications": [{"AddKeywords": ["double_strike"]}]
+        "modifications": [
+          {
+            "AddKeywords": [
+              "double_strike"
+            ]
+          }
+        ]
       }
     ],
     "text_box": "Knight creatures you control have double strike."
@@ -206,7 +350,9 @@
     "key": "mor.mutavault",
     "scryfall_id": "8ca3c48b-f104-4292-9a4e-2ce87a65893c",
     "name": "Mutavault",
-    "types": ["Land"],
+    "types": [
+      "Land"
+    ],
     "activated_abilities": [
       {
         "mana_cost": "{1}",
@@ -220,7 +366,12 @@
           {
             "effect": "ApplyContinuous",
             "affected": "This",
-            "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+            "modification": {
+              "SetBasePt": {
+                "power": 2,
+                "toughness": 2
+              }
+            },
             "duration": "EndOfTurn"
           },
           {
@@ -232,7 +383,11 @@
         ]
       }
     ],
-    "mana_abilities": [{"mana": "{C}"}],
+    "mana_abilities": [
+      {
+        "mana": "{C}"
+      }
+    ],
     "text_box": "{T}: Add {C}.\n{1}: This land becomes a 2/2 creature with all creature types until end of turn. It's still a land."
   },
   {
@@ -240,11 +395,23 @@
     "scryfall_id": "5a501252-e722-4ebf-bcf7-f53a42745fa7",
     "name": "Negate",
     "mana_cost": "{1}{U}",
-    "types": ["Instant"],
+    "types": [
+      "Instant"
+    ],
     "spell_effects": [
       {
         "effect": "Counter",
-        "what": {"select": "Target", "zones": ["Stack"], "none_of": [{"card_type": "Creature"}]}
+        "what": {
+          "select": "Target",
+          "zones": [
+            "Stack"
+          ],
+          "none_of": [
+            {
+              "card_type": "Creature"
+            }
+          ]
+        }
       }
     ],
     "text_box": "Counter target noncreature spell."
@@ -254,20 +421,34 @@
     "scryfall_id": "d50b5df1-b658-4df0-900e-79c44599b93e",
     "name": "Taurean Mauler",
     "mana_cost": "{2}{R}",
-    "types": ["Creature"],
-    "subtypes": ["Shapeshifter"],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Shapeshifter"
+    ],
     "power": 2,
     "toughness": 2,
-    "keywords": ["changeling"],
+    "keywords": [
+      "changeling"
+    ],
     "abilities": [
       {
         "Triggered": {
-          "condition": {"when": "Casts", "who": "Opponent"},
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent"
+          },
           "program": [
             {
               "effect": "May",
               "effects": [
-                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+                {
+                  "effect": "PutCounters",
+                  "on": "This",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
               ]
             }
           ]
@@ -275,5 +456,102 @@
       }
     ],
     "text_box": "Changeling (This card is every creature type.)\nWhenever an opponent casts a spell, you may put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "mor.vendilion_clique",
+    "scryfall_id": "f53d8540-fb6d-4d4c-b467-ebfbfa53c880",
+    "name": "Vendilion Clique",
+    "mana_cost": "{1}{U}{U}",
+    "supertypes": [
+      "Legendary"
+    ],
+    "types": [
+      "Creature"
+    ],
+    "subtypes": [
+      "Faerie",
+      "Advisor"
+    ],
+    "power": 3,
+    "toughness": 1,
+    "keywords": [
+      "flash",
+      "flying"
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": "This"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "players": "AnyPlayer"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "LookAt",
+              "what": {
+                "select": "ZoneOf",
+                "player": {
+                  "TargetClause": 0
+                },
+                "zone": "Hand"
+              }
+            },
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "ZoneOf",
+                "player": {
+                  "TargetClause": 0
+                },
+                "zone": "Hand"
+              },
+              "predicate": {
+                "none_of": [
+                  {
+                    "card_type": "Land"
+                  }
+                ]
+              },
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Reveal",
+                  "what": "Selected"
+                },
+                {
+                  "effect": "Move",
+                  "what": "Selected",
+                  "to": "Library",
+                  "library_end": "Bottom"
+                },
+                {
+                  "effect": "ForPlayer",
+                  "player": {
+                    "TargetClause": 0
+                  },
+                  "effects": [
+                    {
+                      "effect": "DrawCards",
+                      "count": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flash\nFlying\nWhen this creature enters, look at target player's hand. You may choose a nonland card from it. If you do, that player reveals the chosen card, puts it on the bottom of their library, then draws a card."
   }
 ]
