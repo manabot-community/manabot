@@ -1076,3 +1076,21 @@ fn phantasmal_image_as_steel_hellkite_uses_its_own_combat_damage_to_destroy_at_z
     assert!(s.game().state.permanents[hellkite].is_some());
     assert_eq!(zone_of(&s, walker), Some(ZoneType::Graveyard));
 }
+
+/// CR 702.103d. The Horde checks the announced spell's types.
+#[test]
+fn garruks_horde_allows_only_the_creature_profile_of_bestow() {
+    use crate::support::{
+        game::{force_new_card_in_hand, pin_top},
+        play::cast_profiles,
+    };
+    use managym::state::card::{SpellProfile, TextSwap};
+
+    let name = "Springheart Nantuko";
+    let mut s = five_color_setup(&["Garruk's Horde", name]);
+    s.force_permanent_on_battlefield(0, "Garruk's Horde");
+    let hand = force_new_card_in_hand(&mut s, 0, name);
+    let top = pin_top(&mut s, &[name])[0];
+    assert!(cast_profiles(&mut s, hand).contains(&SpellProfile::Swapped(TextSwap::Bestow)));
+    assert_eq!(cast_profiles(&mut s, top), [SpellProfile::Front]);
+}
