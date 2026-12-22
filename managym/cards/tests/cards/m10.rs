@@ -493,4 +493,51 @@ mod harms_way {
         s.assert_life(1, 17);
         s.assert_life(0, 20);
     }
+
+    /// Ruling 2009-10-01: redirecting 1 of the shield's 2 points from a
+    /// 1-damage source leaves the remaining point for that source's next
+    /// damage this turn.
+    #[test]
+    fn one_damage_redirect_leaves_the_rest_of_the_shield() {
+        use crate::support::inspect::card_of;
+        use crate::support::play::activate;
+
+        let mut s = five_color_setup(&["Goblin Bombardment", "Gray Ogre", "Hill Giant", HARMS_WAY]);
+        let bombardment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let source = card_of(&s, bombardment);
+        activate(&mut s, bombardment, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let fodder = card_of(&s, ogre);
+        select_card(&mut s, fodder);
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        select_card(&mut s, source);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        s.assert_life(0, 19);
+
+        activate(&mut s, bombardment, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        let fodder = card_of(&s, giant);
+        select_card(&mut s, fodder);
+        settle(&mut s);
+        s.assert_life(1, 20);
+        s.assert_life(0, 18);
+    }
 }
