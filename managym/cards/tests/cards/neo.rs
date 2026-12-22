@@ -2761,7 +2761,10 @@ mod tatsunari_toad_rider {
     /// only be blocked by flying or reach creatures this turn.
     #[test]
     fn activation_restricts_blockers_to_flying_or_reach() {
-        use crate::support::{game::clear_summoning_sickness, play::{activate, attack_with}};
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{activate, attack_with},
+        };
         use managym::{agent::action::Action, flow::turn::StepKind, state::game_object::Target};
         let mut s = five_color_setup(&[
             "Tatsunari, Toad Rider",
@@ -2791,7 +2794,11 @@ mod tatsunari_toad_rider {
             .actions
             .iter()
             .filter_map(|a| match a {
-                Action::DeclareBlocker { blocker, attacker: Some(_), .. } => Some(*blocker),
+                Action::DeclareBlocker {
+                    blocker,
+                    attacker: Some(_),
+                    ..
+                } => Some(*blocker),
                 _ => None,
             })
             .collect();
