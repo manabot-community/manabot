@@ -357,7 +357,14 @@ fn temur_battle_rage_checks_ferocious_on_resolution() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     cast(&mut s, "Temur Battle Rage");
     assert!(s.choose_target(Target::Permanent(ogre)));
-    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
     settle(&mut s);
     assert!(keywords(&s, ogre).has(Keyword::Trample));
+    // Ruling 93da9612a286: losing the power-4 creature later keeps the trample.
+    let wurm_object = s.game().state.permanents[wurm].as_ref().unwrap().object;
+    s.game_mut()
+        .move_object(wurm_object, managym::state::zone::ZoneType::Hand);
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert!(keywords(&s, ogre).has(Keyword::DoubleStrike));
 }

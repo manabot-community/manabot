@@ -1575,6 +1575,9 @@ fn siphon_insight_exiles_one_face_down_and_bottoms_the_other() {
         "bottom of the library"
     );
     assert!(can_play_land(&s, top[0]), "the exiled land is playable");
+    // Ruling a3d121f8fb40: normal timing and the land drop still apply.
+    crate::support::play::play_land(&mut s, "Forest");
+    assert!(!can_play_land(&s, top[0]), "the turn's land drop is spent");
     let opponent = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
     assert!(
         !opponent.contains("Hill Giant"),
@@ -1590,7 +1593,10 @@ fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
         game::{five_color_setup, pin_library_top},
         play::{cast, pass_until, select_card, settle, spend_colorless, target_opponent},
     };
-    use managym::agent::action::ActionSpaceKind;
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
     for pick in 0..2 {
         let mut s = five_color_setup(&["Siphon Insight", "Forest", "Hill Giant"]);
         let top = pin_library_top(&mut s, 1, &["Forest", "Hill Giant", "Forest"]);
@@ -1613,6 +1619,18 @@ fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
         let bottomed_def = s.game().state[bottomed].definition_id;
         let seen = knowledge.opponent.as_ref().expect("caster saw the bottom");
         assert!(seen.values().any(|d| *d == bottomed_def), "pick {pick}");
+        // Ruling 0aa7d6e6d41a: only the caster sees the exiled card's identity.
+        let exiled = ["Forest", "Hill Giant", "Forest"][pick];
+        let in_exile = |cards: &[managym::agent::observation::CardData]| {
+            cards
+                .iter()
+                .filter(|c| c.zone == ZoneType::Exile && c.characteristics.name == exiled)
+                .count()
+        };
+        let hero = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(in_exile(&hero.opponent_cards), 1, "pick {pick}");
+        let foe = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(in_exile(&foe.agent_cards), 0, "pick {pick}");
     }
 }
 
