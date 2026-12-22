@@ -2417,3 +2417,42 @@ fn gisa_the_hellraiser_has_ward_and_gives_zombies_menace() {
     let zombie = s.force_permanent_on_battlefield(0, "Hungry Ghoul");
     assert!(crate::support::inspect::keywords(&s, zombie).has(Keyword::Menace));
 }
+
+mod tinybones_the_pickpocket {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
+        play::{
+            attack_with, command, resolve_everything, resolve_top, spend_colorless,
+        },
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::Target,
+    };
+
+    /// Combat damage to a player lets Tinybones's controller cast a nonland
+    /// permanent card from the opponent's graveyard (ruling 2024-04-12: the
+    /// cast happens during resolution).
+    #[test]
+    fn combat_damage_casts_a_permanent_from_the_opponents_graveyard() {
+        let mut s = five_color_setup(&["Tinybones, the Pickpocket", "Gray Ogre"]);
+        let bones = s.force_permanent_on_battlefield(0, "Tinybones, the Pickpocket");
+        clear_summoning_sickness(&mut s, bones);
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, bones);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        s.set_player_mana_pool(0, "RRR");
+        resolve_top(&mut s);
+        command(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == ogre),
+        );
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        s.assert_life(1, 19);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+}

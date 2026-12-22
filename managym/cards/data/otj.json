@@ -1046,6 +1046,55 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1}{U} — Counter target spell.\n+ {3} — Create a token that's a copy of target artifact or creature you control.\n+ {2} — Draw two cards, then discard a card."
   },
   {
+    "key": "otj.tinybones_the_pickpocket",
+    "scryfall_id": "3d3025a2-4a17-4137-ba0b-bd676c6f5f88",
+    "name": "Tinybones, the Pickpocket",
+    "mana_cost": "{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Skeleton", "Rogue"],
+    "power": 1,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}],
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Planeswalker"
+                  ]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "MayCast", "from": {"Objects": "Target"}, "spending": "AnyType"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever Tinybones deals combat damage to a player, you may cast target nonland permanent card from that player's graveyard, and mana of any type can be spent to cast that spell."
+  },
+  {
     "key": "otj.treasure_dredger",
     "scryfall_id": "c88df498-147c-4609-8a94-d8d10a87e37c",
     "name": "Treasure Dredger",
