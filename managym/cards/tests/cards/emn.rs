@@ -1528,6 +1528,35 @@ fn eldritch_evolution_searches_up_to_two_more_mana_value_and_exiles_itself() {
     assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
 }
 
+/// [2016-07-13] No player acts while a spell is being cast: the sacrifice is
+/// paid atomically, so the opponent first gets priority with the creature
+/// already in the graveyard and Eldritch Evolution on the stack.
+#[test]
+fn eldritch_evolution_gives_the_opponent_no_priority_before_the_sacrifice_is_paid() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{can_cast, zone_of},
+        play::{cast, select_cost_cards, spend_colorless},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Eldritch Evolution", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = s.game().permanent_object(ogre).expect("ogre object");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    cast(&mut s, "Eldritch Evolution");
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    // Everything so far was the caster's; the sacrifice is already done.
+    assert_eq!(s.action_space().actions[0].player(), PlayerId(0));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.pass_priority();
+    assert_eq!(s.action_space().actions[0].player(), PlayerId(1));
+    assert!(can_cast(&s, bolt));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+}
+
 /// The sacrifice is a cost: with no creature, it cannot be cast.
 #[test]
 fn eldritch_evolution_requires_a_creature_to_sacrifice() {

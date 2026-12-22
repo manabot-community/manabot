@@ -412,6 +412,108 @@ fn cruel_ultimatum_resolves_both_halves_in_order() {
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
 }
 
+/// [2017-03-14] The halves resolve in order, so the creature returned in the
+/// second half may be one the opponent's sacrifice put into your graveyard:
+/// here the opponent sacrifices your own creature, stolen with Control Magic.
+#[test]
+fn cruel_ultimatum_returns_the_creature_the_opponent_sacrificed() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{now, offered_cards, zone_of},
+        play::{
+            cast, cast_card, pass_until, resolve_top, select_card, settle, spend_colorless,
+            target_opponent,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let select_cost_cards_once = |s: &mut crate::support::game::Scenario| s.step_action(0);
+    let mut s = five_color_setup(&["Cruel Ultimatum", "Control Magic", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = s.game().permanent_object(ogre).expect("ogre object");
+    s.advance_to_active_step(1, StepKind::Main);
+    let control_magic = force_new_card_in_hand(&mut s, 1, "Control Magic");
+    s.set_player_mana_pool(1, "2UU");
+    cast_card(&mut s, control_magic);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    s.advance_to_active_step(0, StepKind::Main);
+    clear_hand(&mut s, 1);
+    for _ in 0..3 {
+        force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    }
+    let decoy = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "UUBBBRR");
+    cast(&mut s, "Cruel Ultimatum");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    // Discard the three Giants; then the graveyard offers both creatures,
+    // including the Ogre the opponent just sacrificed.
+    while !offered_cards(&s).contains(&now(&s, decoy)) {
+        select_cost_cards_once(&mut s);
+    }
+    assert!(offered_cards(&s).contains(&now(&s, decoy)), "a real choice");
+    select_card(&mut s, ogre_card);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, decoy), Some(ZoneType::Graveyard));
+}
+
+/// [2024-04-12] The only target is a player. When the opponent answers with
+/// Veil of Summer (hexproof from black) or Teferi's Protection (protection
+/// from everything), Cruel Ultimatum's target is illegal and none of its
+/// effects happen: nothing is sacrificed, discarded, lost, returned or drawn.
+#[test]
+fn cruel_ultimatum_fizzles_when_the_opponent_protects_themselves() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{
+            cast, cast_card, resolve_everything, settle, spend_colorless, target_opponent,
+        },
+    };
+    use managym::state::zone::ZoneType;
+    for protection in ["Veil of Summer", "Teferi's Protection"] {
+        let mut s = five_color_setup(&[
+            "Cruel Ultimatum",
+            "Veil of Summer",
+            "Teferi's Protection",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_hand(&mut s, 1);
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        }
+        let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Cruel Ultimatum");
+        let library = s.zone_size(0, ZoneType::Library);
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        let answer = force_new_card_in_hand(&mut s, 1, protection);
+        s.set_player_mana_pool(1, if protection == "Veil of Summer" { "G" } else { "2WW" });
+        cast_card(&mut s, answer);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1, "{protection}");
+        // Veil of Summer draws off the opponent's black spell.
+        let hand = if protection == "Veil of Summer" { 4 } else { 3 };
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand, "{protection}");
+        assert_eq!((s.life(0), s.life(1)), (20, 20), "{protection}");
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard), "{protection}");
+        assert_eq!(s.zone_size(0, ZoneType::Library), library, "{protection}");
+    }
+}
+
 /// [2017-03-14] With the opponent at 5 or less and two cards in your library,
 /// Cruel Ultimatum's life loss and your failed third draw are both resolved
 /// before state-based actions, so both players lose and the game is a draw.
