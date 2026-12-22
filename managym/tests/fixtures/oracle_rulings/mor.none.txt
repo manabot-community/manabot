@@ -1,3 +1,4 @@
 mor.chameleon_colossus
 mor.idyllic_tutor
 mor.kinsbaile_cavalier
+mor.vendilion_clique

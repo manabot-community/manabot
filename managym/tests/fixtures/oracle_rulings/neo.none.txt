@@ -6,3 +6,4 @@ neo.kyodai_soul_of_kamigawa
 neo.oni_cult_anvil
 neo.reckoner_bankbuster
 neo.virus_beetle
+neo.tatsunari_toad_rider

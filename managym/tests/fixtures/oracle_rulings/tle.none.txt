@@ -37,3 +37,4 @@ tle.warship_scout
 tle.wolf_cove_villager
 tle.zhao_the_seething_flame
 tle.zukos_offense
+tle.the_duke_rebel_sentry
