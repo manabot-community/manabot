@@ -417,7 +417,7 @@
         ]
       }
     },
-    "text_box": "Choose one —\n• Counter target blue spell.\n• Destroy target blue permanent."
+    "text_box": "Choose one —\n• Counter target red spell.\n• Destroy target red permanent."
   },
   {
     "key": "lea.channel",
