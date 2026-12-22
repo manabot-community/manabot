@@ -1623,7 +1623,10 @@ mod thalia_heretic_cathar {
         let own = move_card(&mut s, own, ZoneType::Battlefield);
         settle(&mut s);
         let own = permanent_of(&s, own).expect("land entered");
-        assert!(!permanent(&s, own).tapped, "own fastland keeps its condition");
+        assert!(
+            !permanent(&s, own).tapped,
+            "own fastland keeps its condition"
+        );
         let theirs = force_new_card_in_hand(&mut s, 1, "Spirebluff Canal");
         let theirs = move_card(&mut s, theirs, ZoneType::Battlefield);
         settle(&mut s);

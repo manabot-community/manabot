@@ -553,7 +553,10 @@ fn riku_of_many_paths_keeps_its_count_when_the_spell_is_countered() {
 /// and timing, so a land can't be played while the spell is on the stack.
 #[test]
 fn riku_of_many_paths_exiled_land_follows_normal_timing() {
-    use crate::support::{game::pin_library_top, inspect::{can_play_land, now}};
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{can_play_land, now},
+    };
     let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Riku of Many Paths"]);
     s.force_permanent_on_battlefield(0, "Riku of Many Paths");
     let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
@@ -2585,7 +2588,9 @@ mod rakdos_the_muscle {
         let library = s.zone_size(1, ZoneType::Library);
         activate(&mut s, rakdos, 0);
         settle_with_target(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Hangarback Walker").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Hangarback Walker")
+            .is_empty());
         assert_eq!(s.zone_size(1, ZoneType::Library), library, "mana value 0");
         assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
     }
@@ -2594,7 +2599,10 @@ mod rakdos_the_muscle {
     /// exiled land is playable in your main phase but not in combat.
     #[test]
     fn an_exiled_land_follows_normal_timing() {
-        use crate::support::{game::pin_library_top, inspect::{can_play_land, now}};
+        use crate::support::{
+            game::pin_library_top,
+            inspect::{can_play_land, now},
+        };
         use managym::flow::turn::StepKind;
         let mut s = five_color_setup(&["Rakdos, the Muscle", "Gray Ogre", "Forest"]);
         let rakdos = s.force_permanent_on_battlefield(0, "Rakdos, the Muscle");
@@ -2640,7 +2648,11 @@ fn satoru_cast_with_mana_does_not_draw() {
     cast(&mut s, "Satoru, the Infiltrator");
     let hand = s.zone_size(0, ZoneType::Hand);
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Satoru, the Infiltrator").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Satoru, the Infiltrator")
+            .len(),
+        1
+    );
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
 
@@ -2695,8 +2707,7 @@ fn satoru_does_not_draw_for_a_free_cast_that_paid_a_cost_increase() {
         }
         let bear = now(&s, pinned[0]);
         if s.action_space().kind == ActionSpaceKind::LookAndSelect
-            || s
-                .action_space()
+            || s.action_space()
                 .actions
                 .iter()
                 .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == bear))

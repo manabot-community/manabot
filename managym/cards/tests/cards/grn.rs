@@ -1041,7 +1041,10 @@ mod trostani_discordant {
     }
 
     /// Player 1 casts Control Magic on `target` during their own turn.
-    fn opponent_steals(s: &mut crate::support::game::Scenario, target: managym::state::game_object::PermanentId) {
+    fn opponent_steals(
+        s: &mut crate::support::game::Scenario,
+        target: managym::state::game_object::PermanentId,
+    ) {
         use crate::support::{game::force_new_card_in_hand, play::cast_card};
         s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
         s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
@@ -1084,7 +1087,9 @@ mod trostani_discordant {
         s.advance_to_active_step(0, StepKind::End);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
-        assert!(s.battlefield_permanents_named(1, "Soldier Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(1, "Soldier Token")
+            .is_empty());
     }
 
     /// Ruling fa5832cc: damage stays marked, so a creature that survived only
@@ -1093,18 +1098,29 @@ mod trostani_discordant {
     fn damage_marked_under_the_anthem_turns_lethal_when_trostani_leaves() {
         use crate::support::play::{cast, settle};
         use managym::state::game_object::Target;
-        let mut s = five_color_setup(&["Trostani Discordant", "Hill Giant", "Lightning Bolt", "Go for the Throat"]);
+        let mut s = five_color_setup(&[
+            "Trostani Discordant",
+            "Hill Giant",
+            "Lightning Bolt",
+            "Go for the Throat",
+        ]);
         let trostani = s.force_permanent_on_battlefield(0, "Trostani Discordant");
         s.force_permanent_on_battlefield(0, "Hill Giant");
         cast(&mut s, "Lightning Bolt");
         let ogre = s.battlefield_permanents_named(0, "Hill Giant")[0];
         assert!(s.choose_target(Target::Permanent(ogre)));
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1, "4/4 survives 3");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Hill Giant").len(),
+            1,
+            "4/4 survives 3"
+        );
         cast(&mut s, "Go for the Throat");
         assert!(s.choose_target(Target::Permanent(trostani)));
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Trostani Discordant").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Trostani Discordant")
+            .is_empty());
         assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     }
 }
