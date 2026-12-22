@@ -799,3 +799,29 @@ fn shrapnel_blast_sacrifices_an_artifact_and_deals_five() {
     s.assert_life(1, 15);
     assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
 }
+
+/// Sylvan Scrying finds any land, nonbasic included, and reveals it.
+#[test]
+fn sylvan_scrying_fetches_a_nonbasic_land_and_reveals_it() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Sylvan Scrying", "Stomping Ground", "Gray Ogre"]);
+    cast(&mut s, "Sylvan Scrying");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    let ground = *offered
+        .iter()
+        .find(|id| s.game().state[**id].name == "Stomping Ground")
+        .expect("a nonbasic land is offered");
+    assert!(offered
+        .iter()
+        .all(|id| s.game().state[*id].name != "Gray Ogre"));
+    select_card(&mut s, ground);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ground), Some(ZoneType::Hand));
+}

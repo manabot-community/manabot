@@ -96,6 +96,28 @@
     "text_box": "Tap an untapped creature you control: Tap target artifact, creature, or land."
   },
   {
+    "key": "uds.replenish",
+    "scryfall_id": "7fd2fe13-bbc0-42b7-bc42-3b51910ce118",
+    "name": "Replenish",
+    "mana_cost": "{3}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_type": "Enchantment"
+          }
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "text_box": "Return all enchantment cards from your graveyard to the battlefield. (Auras with nothing to enchant remain in your graveyard.)"
+  },
+  {
     "key": "uds.rofellos_llanowar_emissary",
     "scryfall_id": "6aa5cc65-f8f1-4f6f-8b4e-2fedccbda684",
     "name": "Rofellos, Llanowar Emissary",

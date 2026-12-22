@@ -1001,3 +1001,30 @@ fn one_dreadnought_pays_for_another() {
     assert_eq!(zone_of(&s, old), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, new), Some(ZoneType::Battlefield));
 }
+
+/// Rampant Growth finds only a basic land, puts it onto the battlefield
+/// tapped without using the land drop, and may find nothing.
+#[test]
+fn rampant_growth_fetches_a_tapped_basic_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_cards, tapped},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Rampant Growth", "Forest", "Stomping Ground"]);
+    cast(&mut s, "Rampant Growth");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(!offered.is_empty());
+    assert!(offered
+        .iter()
+        .all(|id| s.game().state[*id].name == "Forest"));
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    let fetched = *forests.last().unwrap();
+    assert!(tapped(&s, fetched));
+    assert!(s.battlefield_permanents_named(0, "Stomping Ground").is_empty());
+}

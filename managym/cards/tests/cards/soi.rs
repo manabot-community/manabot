@@ -687,3 +687,47 @@ mod thraben_inspector {
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     }
 }
+
+/// Traverse the Ulvenwald fetches a basic land, or a creature or any land
+/// with delirium (four card types in your graveyard).
+#[test]
+fn traverse_the_ulvenwald_upgrades_its_search_with_delirium() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::offered_cards,
+        play::{cast, pass_until, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let names = |s: &crate::support::game::Scenario| -> Vec<String> {
+        offered_cards(s)
+            .iter()
+            .map(|id| s.game().state[*id].name.clone())
+            .collect()
+    };
+    let deck = ["Traverse the Ulvenwald", "Gray Ogre", "Stomping Ground", "Forest"];
+    let mut plain = five_color_setup(&deck);
+    cast(&mut plain, "Traverse the Ulvenwald");
+    spend_colorless(&mut plain);
+    pass_until(&mut plain, ActionSpaceKind::LookAndSelect);
+    let basic = names(&plain);
+    assert!(basic.iter().all(|n| n != "Gray Ogre" && n != "Stomping Ground"));
+
+    let mut delirious = five_color_setup(&[
+        "Traverse the Ulvenwald",
+        "Gray Ogre",
+        "Stomping Ground",
+        "Lightning Bolt",
+        "Sol Ring",
+        "Plains",
+        "Counterspell",
+    ]);
+    for card in ["Lightning Bolt", "Sol Ring", "Plains", "Counterspell"] {
+        plant_in_graveyard(&mut delirious, 0, card);
+    }
+    cast(&mut delirious, "Traverse the Ulvenwald");
+    spend_colorless(&mut delirious);
+    pass_until(&mut delirious, ActionSpaceKind::LookAndSelect);
+    let upgraded = names(&delirious);
+    assert!(upgraded.iter().any(|n| n == "Gray Ogre"), "{upgraded:?}");
+    assert!(upgraded.iter().any(|n| n == "Stomping Ground"), "{upgraded:?}");
+}

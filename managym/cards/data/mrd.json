@@ -356,6 +356,28 @@
     "text_box": "When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nWhen this creature dies, you may draw a card."
   },
   {
+    "key": "mrd.sylvan_scrying",
+    "scryfall_id": "b4ff07b6-be9f-498f-9f36-cbd64f1b10cc",
+    "name": "Sylvan Scrying",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a land card, reveal it, put it into your hand, then shuffle."
+  },
+  {
     "key": "mrd.talisman_of_dominance",
     "scryfall_id": "991037a2-fea2-49f5-8ace-ebbf9f678cff",
     "name": "Talisman of Dominance",

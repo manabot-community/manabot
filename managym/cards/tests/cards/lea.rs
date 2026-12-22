@@ -2250,7 +2250,7 @@ fn animate_dead_moves_its_attachment_to_the_returned_incarnation() {
             .as_ref()
             .unwrap()
             .attached_to,
-        Some(AttachmentTarget::Card(graveyard))
+        Some(AttachmentTarget::GraveyardCard(graveyard))
     );
     let observed = Observation::for_player(s.game(), PlayerId(0));
     let graveyard_row = observed
@@ -3661,4 +3661,24 @@ fn control_magic_steals_until_it_leaves() {
     move_card(&mut s, object, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Regrowth returns any card from your own graveyard, never an opponent's.
+#[test]
+fn regrowth_returns_any_card_type_from_your_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::offered_targets,
+        play::{cast, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Regrowth", "Lightning Bolt", "Gray Ogre"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Regrowth");
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(!offered.contains(&Target::GraveyardCard(theirs)), "{offered:?}");
+    assert!(s.choose_target(Target::GraveyardCard(bolt)), "{offered:?}");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
 }

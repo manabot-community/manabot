@@ -4781,3 +4781,49 @@ fn violent_urge_grants_double_strike_only_with_delirium() {
         assert_eq!(keywords(&s, ogre).has(Keyword::DoubleStrike), delirium);
     }
 }
+
+/// Under the Skin manifests dread, then may return a permanent card (even
+/// the one just milled) to hand, never an instant.
+#[test]
+fn under_the_skin_returns_a_permanent_card_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top, plant_in_graveyard},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Under the Skin", "Gray Ogre", "Lightning Bolt", "Hill Giant"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    pin_library_top(&mut s, 0, &["Hill Giant", "Forest", "Forest"]);
+    cast(&mut s, "Under the Skin");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, offered_cards(&s)[0]);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&ogre));
+    assert!(!offered.contains(&bolt), "instants are not permanent cards");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+}
+
+/// Unnerving Grasp bounces up to one nonland permanent, then manifests dread
+/// even with no target.
+#[test]
+fn unnerving_grasp_resolves_with_no_target_and_still_manifests_dread() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use crate::support::inspect::offered_cards;
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Unnerving Grasp"]);
+    cast(&mut s, "Unnerving Grasp");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, offered_cards(&s)[0]);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents.iter().flatten().filter(|p| p.face_down).count(), 1);
+}

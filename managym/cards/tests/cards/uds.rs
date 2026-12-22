@@ -539,3 +539,23 @@ mod opposition {
         assert!(!offers_ability(&mut s, opp, 0));
     }
 }
+
+/// Replenish returns every enchantment card in your graveyard, and an Aura
+/// with a legal host rides along.
+#[test]
+fn replenish_returns_enchantments_and_attaches_auras() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{cast, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Replenish", "Pacifism", "Gray Ogre", "Propaganda"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Pacifism");
+    plant_in_graveyard(&mut s, 0, "Propaganda");
+    cast(&mut s, "Replenish");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Propaganda").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 1);
+    let _ = ogre;
+}

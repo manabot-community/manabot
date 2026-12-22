@@ -1264,3 +1264,27 @@ fn gau_feral_youth_end_step_damage_needs_a_card_to_leave_your_graveyard() {
     assert!(s.battlefield_permanents_named(0, GAU).is_empty());
     s.assert_life(1, 18);
 }
+
+/// Yuna's Decision: "Find Another Way" returns up to two permanent cards.
+#[test]
+fn yunas_decision_find_another_way_returns_permanent_cards() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Yuna's Decision", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    cast(&mut s, "Yuna's Decision");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    assert!(!s.choose_target(Target::GraveyardCard(bolt)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+}

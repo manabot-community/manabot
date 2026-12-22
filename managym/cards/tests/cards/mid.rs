@@ -1546,3 +1546,57 @@ mod briarbridge_tracker {
         assert_eq!(s.game().characteristics(tracker).pt(), (2, 3));
     }
 }
+
+/// Siphon Insight exiles one of the opponent's top two cards face down, puts
+/// the other on the bottom, and lets the caster play the exiled land.
+#[test]
+fn siphon_insight_exiles_one_face_down_and_bottoms_the_other() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{can_play_land, library, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Siphon Insight", "Forest", "Hill Giant"]);
+    let top = pin_library_top(&mut s, 1, &["Forest", "Hill Giant", "Forest"]);
+    cast(&mut s, "Siphon Insight");
+    spend_colorless(&mut s);
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(library(&s, 1).last(), Some(&top[1]), "bottom of the library");
+    assert!(can_play_land(&s, top[0]), "the exiled land is playable");
+    let opponent = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+    assert!(!opponent.contains("Hill Giant"), "bottomed card stays hidden");
+}
+
+/// An opponent who knew their top card cannot tell whether Siphon Insight
+/// exiled it or put it on the bottom (ruling 1d8c6fa5e32a).
+#[test]
+fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        play::{cast, pass_until, select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    for pick in 0..2 {
+        let mut s = five_color_setup(&["Siphon Insight", "Forest", "Hill Giant"]);
+        let top = pin_library_top(&mut s, 1, &["Forest", "Hill Giant", "Forest"]);
+        let known = s.game().state[top[0]].definition_id;
+        s.game_mut().state.players[1].known_library.own.insert(0, known);
+        cast(&mut s, "Siphon Insight");
+        spend_colorless(&mut s);
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[pick]);
+        settle(&mut s);
+        let knowledge = &s.game().state.players[1].known_library;
+        assert!(knowledge.own.is_empty(), "pick {pick}: {knowledge:?}");
+        assert!(knowledge.public.is_empty(), "pick {pick}");
+    }
+}

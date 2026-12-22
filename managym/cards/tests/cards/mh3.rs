@@ -7096,3 +7096,41 @@ fn ajani_can_decline_transformation_when_only_the_other_cat_dies() {
     settle(&mut s);
     assert_eq!(permanent_named(&s, "Ajani, Nacatl Pariah"), ajani);
 }
+
+/// Tune the Narrative draws a card and gives two energy.
+#[test]
+fn tune_the_narrative_draws_and_gains_two_energy() {
+    let mut s = five_color_setup(&["Tune the Narrative"]);
+    let before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    cast(&mut s, "Tune the Narrative");
+    settle(&mut s);
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), before);
+}
+
+/// Wrath of the Skies gives X energy, then destroys artifacts, creatures and
+/// enchantments with mana value up to the energy paid; lands are untouched.
+#[test]
+fn wrath_of_the_skies_destroys_up_to_the_energy_paid() {
+    for (pay, dies, left) in [(0, false, 3), (2, false, 1), (3, true, 0)] {
+        let mut s = five_color_setup(&["Wrath of the Skies", "Gray Ogre", "Plains"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let plains = s.force_permanent_on_battlefield(1, "Plains");
+        cast(&mut s, "Wrath of the Skies");
+        choose_mode(&mut s, 3);
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(offer_labels(&s).len(), 4, "zero through three");
+        s.step_action(pay);
+        settle(&mut s);
+        assert_eq!(energy_of(&s, 0), left);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+            dies,
+            "paid {pay}"
+        );
+        let _ = (ogre, plains);
+        assert_eq!(s.battlefield_permanents_named(1, "Plains").len(), 1);
+    }
+}
