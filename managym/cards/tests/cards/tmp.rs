@@ -1308,7 +1308,7 @@ mod perish {
 mod living_death {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
-        inspect::{card_of, zone_of},
+        inspect::{card_of, permanent_of, zone_of},
         play::{cast_card, pay_rest, settle},
     };
     use managym::state::zone::ZoneType;
@@ -1328,5 +1328,44 @@ mod living_death {
             zone_of(&s, crate::support::inspect::now(&s, dead)),
             Some(ZoneType::Battlefield)
         );
+    }
+
+    /// Cranial Insertion 3870#q10: Clone returning with the graveyard creatures
+    /// cannot copy any of them (they enter simultaneously); the only creature
+    /// it can copy is the Bear Cub that Banisher Priest's leaving returned
+    /// mid-resolution. Thragtusk's token does not exist yet.
+    #[test]
+    fn clone_returning_with_living_death_copies_only_the_returned_bear_cub() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            inspect::now,
+            play::{enter_until_target, resolve_everything},
+        };
+        use managym::state::target::Target;
+
+        let mut s = five_color_setup(&[
+            "Living Death",
+            "Banisher Priest",
+            "Bear Cub",
+            "Thragtusk",
+            "Clone",
+            "Shivan Dragon",
+            "Serra Angel",
+        ]);
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        s.force_permanent_on_battlefield(0, "Thragtusk");
+        let _ = enter_until_target(&mut s, "Banisher Priest");
+        assert!(s.choose_target(Target::Permanent(cub)));
+        settle(&mut s);
+        let clone = plant_in_graveyard(&mut s, 0, "Clone");
+        plant_in_graveyard(&mut s, 0, "Shivan Dragon");
+        plant_in_graveyard(&mut s, 1, "Serra Angel");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Death");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let permanent = permanent_of(&s, now(&s, clone)).expect("Clone returned");
+        let c = s.game().characteristics(permanent);
+        assert_eq!((c.power, c.toughness), (2, 2), "copied Bear Cub");
     }
 }
