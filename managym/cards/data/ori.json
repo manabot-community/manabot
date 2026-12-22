@@ -587,6 +587,44 @@
     }
   },
   {
+    "key": "ori.pia_and_kiran_nalaar",
+    "scryfall_id": "0dcafa9e-3637-42ca-bdb2-45a2b5da7294",
+    "name": "Pia and Kiran Nalaar",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}],
+        "mana_cost": "{2}{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When Pia and Kiran Nalaar enters, create two 1/1 colorless Thopter artifact creature tokens with flying.\n{2}{R}, Sacrifice an artifact: Pia and Kiran Nalaar deals 2 damage to any target."
+  },
+  {
     "key": "ori.pyromancers_goggles",
     "scryfall_id": "1163ce9f-cf22-422e-a4b5-0240b88e2816",
     "name": "Pyromancer's Goggles",

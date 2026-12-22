@@ -2029,3 +2029,33 @@ fn hangarback_walker_pays_both_x_and_counts_counters_before_a_lethal_batch() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 3);
 }
+
+mod pia_and_kiran_nalaar {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, enter_and_settle, resolve_top, settle, target_opponent},
+    };
+
+    #[test]
+    fn enters_with_two_thopters() {
+        let mut s = five_color_setup(&["Pia and Kiran Nalaar"]);
+        enter_and_settle(&mut s, "Pia and Kiran Nalaar");
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 2);
+    }
+
+    /// Sacrificing an artifact pays for 2 damage to any target.
+    #[test]
+    fn sacrificing_an_artifact_deals_two_damage_to_any_target() {
+        let mut s = five_color_setup(&["Pia and Kiran Nalaar"]);
+        enter_and_settle(&mut s, "Pia and Kiran Nalaar");
+        let pia = s.battlefield_permanents_named(0, "Pia and Kiran Nalaar")[0];
+        s.set_player_mana_pool(0, "2R");
+        let before = s.life(1);
+        activate(&mut s, pia, 0);
+        target_opponent(&mut s);
+        settle(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.life(1), before - 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
+    }
+}
