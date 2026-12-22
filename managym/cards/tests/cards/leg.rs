@@ -884,4 +884,65 @@ mod eureka {
         assert_eq!(zone_of(&s, ogre2), Some(ZoneType::Battlefield));
         assert_eq!(zone_of(&s, giant2), Some(ZoneType::Hand));
     }
+
+    /// Eureka read "starting with you": cast on the opponent's turn (Leyline
+    /// of Anticipation), the caster is asked first, not the active player.
+    #[test]
+    fn eureka_cast_on_the_opponents_turn_asks_the_caster_first() {
+        use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+        let mut s = five_color_setup(&["Eureka", "Leyline of Anticipation", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let giant = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        s.advance_to_active_step(1, StepKind::Main);
+        let eureka = force_new_card_in_hand(&mut s, 0, "Eureka");
+        s.set_player_mana_pool(0, "2GG");
+        s.pass_priority();
+        cast_card(&mut s, eureka);
+        resolve_top(&mut s);
+        assert_eq!(s.game().state.turn.active_player, PlayerId(1));
+        assert_eq!(s.action_space().actions[0].player(), PlayerId(0));
+        assert!(offered_cards(&s).contains(&ogre));
+        select_card(&mut s, ogre);
+        assert_eq!(s.action_space().actions[0].player(), PlayerId(1));
+        assert!(offered_cards(&s).contains(&giant));
+    }
+
+    /// Ruling 2006-10-15: triggers from permanents put onto the battlefield
+    /// go on the stack in APNAP order, so the non-active player's resolves
+    /// first; cards a player did not put stay hidden from the other viewer.
+    #[test]
+    fn eureka_triggers_use_apnap_order_and_keep_unchosen_cards_hidden() {
+        use managym::{agent::observation::Observation, state::game_object::PlayerId};
+
+        let mut s = five_color_setup(&["Eureka", "Wall of Omens", "Hill Giant"]);
+        let mine = force_new_card_in_hand(&mut s, 0, "Wall of Omens");
+        let theirs = force_new_card_in_hand(&mut s, 1, "Wall of Omens");
+        force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        cast_eureka(&mut s);
+        select_card(&mut s, mine);
+        select_card(&mut s, theirs);
+        // Round two: only the opponent still holds a card, and declines.
+        decline(&mut s);
+        let controllers: Vec<_> = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .map(|object| object.controller())
+            .collect();
+        // Bottom to top: the active player's trigger went on first.
+        assert_eq!(controllers, [PlayerId(0), PlayerId(1)]);
+        let hidden = |s: &Scenario| {
+            Observation::for_player(s.game(), PlayerId(0))
+                .opponent_cards
+                .iter()
+                .filter(|card| card.zone == ZoneType::Hand)
+                .count()
+        };
+        assert_eq!(hidden(&s), 0, "opponent's hand stays hidden mid-Eureka");
+        resolve_everything(&mut s);
+        assert_eq!(hidden(&s), 0, "opponent's hand stays hidden afterwards");
+    }
 }
