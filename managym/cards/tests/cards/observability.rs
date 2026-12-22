@@ -2406,7 +2406,6 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
-        Condition::AdditionalCostPaid(AdditionalCostKind::Bargain),
         Condition::AdditionalCostPaid(AdditionalCostKind::CollectEvidence),
         Condition::GiftPromised,
         Condition::OffspringPaid,
