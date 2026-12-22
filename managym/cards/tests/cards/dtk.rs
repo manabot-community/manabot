@@ -784,6 +784,34 @@ fn dromokas_command_prevention_leaves_fight_damage_alone() {
     assert!(s.game().state.permanents[mine].is_none(), "and both die");
 }
 
+/// CR 615.1: the prevention covers damage to permanents, not only players.
+#[test]
+fn dromokas_command_prevents_the_targeted_spells_damage_to_a_creature() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Lightning Bolt", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    spend_colorless(&mut s);
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(bolt));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[foe].is_some(),
+        "bolt damage prevented"
+    );
+}
+
 /// Ruling 2015-02-25 (ef885e29ed03): the sacrifice bullet may target a player
 /// who controls no enchantment.
 #[test]

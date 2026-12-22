@@ -60,7 +60,7 @@
                     "Replacement": {
                       "replace": "ModifyDamage",
                       "source": "Target",
-                      "recipient": {"Matching": {"players": "AnyPlayer"}},
+                      "recipient": {"Matching": {"players": "AnyPlayer", "permanents": {}}},
                       "transform": "PreventAll"
                     }
                   },
