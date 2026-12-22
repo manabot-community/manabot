@@ -6745,3 +6745,41 @@ mod planar_genesis {
         assert!(hand(&s, 0).is_empty());
     }
 }
+
+/// Invert Polarity: a won flip hands the spell to its caster (CR 108.4a);
+/// a lost flip counters it.
+mod invert_polarity {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, cast_owned, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+
+    /// Player 0 casts Gray Ogre, player 1 answers with Invert Polarity on
+    /// `seed`; the Ogre's controller afterwards, if it survived.
+    fn ogre_controller_after(seed: u64) -> Option<usize> {
+        let mut s = five_color_unfunded_setup(&["Gray Ogre", "Invert Polarity"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.set_player_mana_pool(0, "2R");
+        let ogre = cast_owned(&mut s, "Gray Ogre");
+        s.pass_priority();
+        s.game_mut().reseed(seed);
+        s.set_player_mana_pool(1, "UUR");
+        let polarity = force_new_card_in_hand(&mut s, 1, "Invert Polarity");
+        cast_card(&mut s, polarity);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        let _ = spend_colorless;
+        settle(&mut s);
+        (0..2).find(|&p| !s.battlefield_permanents_named(p, "Gray Ogre").is_empty())
+    }
+
+    #[test]
+    fn a_won_flip_takes_the_spell_and_a_lost_flip_counters_it() {
+        let outcomes: Vec<_> = (0..16).map(ogre_controller_after).collect();
+        assert!(outcomes.contains(&Some(1)), "a won flip: caster controls it");
+        assert!(outcomes.contains(&None), "a lost flip counters it");
+        assert!(!outcomes.contains(&Some(0)), "never resolves for its caster");
+    }
+}

@@ -5415,8 +5415,26 @@ impl Game {
                 frame.moved.clear();
                 frame.moved_from = Default::default();
                 let player = self.selected_player(player, frame)?;
+                let permanents = self.selected_permanents(what, frame);
+                if permanents.is_empty() {
+                    // CR 108.4a: a spell's controller on the stack changes
+                    // for as long as it stays there, whatever the duration.
+                    for target in self.select_stack_targets(what, frame) {
+                        let Target::StackSpell(spell) = target else {
+                            continue;
+                        };
+                        let index = self.stack_index_of(target)?;
+                        if let StackObject::Spell(on_stack) =
+                            &mut self.state.stack_objects_mut()[index]
+                        {
+                            on_stack.controller = player;
+                            frame.moved.push(spell);
+                        }
+                    }
+                    return None;
+                }
                 let mut affected = Vec::new();
-                for id in self.selected_permanents(what, frame) {
+                for id in permanents {
                     let permanent = self.live_permanent(id);
                     affected.push(Affected::Object(permanent.object));
                     if permanent.controller != player {

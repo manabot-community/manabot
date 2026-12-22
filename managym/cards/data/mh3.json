@@ -1410,6 +1410,31 @@
     "text_box": "Nonbasic lands are Islands."
   },
   {
+    "key": "mh3.invert_polarity",
+    "scryfall_id": "9458db2e-2013-492d-b086-9cf9dc230294",
+    "name": "Invert Polarity",
+    "mana_cost": "{U}{U}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "FlipCoins", "count": 1},
+      {
+        "effect": "If",
+        "condition": "WonFlip",
+        "then": [
+          {
+            "effect": "GainControl",
+            "player": "You",
+            "what": {"select": "Target", "zones": ["Stack"]},
+            "duration": "Indefinite"
+          },
+          {"effect": "ChangeTarget", "what": "Target", "may_keep": true}
+        ],
+        "otherwise": [{"effect": "Counter", "what": "Target"}]
+      }
+    ],
+    "text_box": "Choose target spell, then flip a coin. If you win the flip, gain control of that spell and you may choose new targets for it. If you lose the flip, counter that spell."
+  },
+  {
     "key": "mh3.malevolent_rumble",
     "scryfall_id": "a178cfe8-f9fa-4255-88d0-54a0bed079f5",
     "name": "Malevolent Rumble",
