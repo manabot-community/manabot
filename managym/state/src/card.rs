@@ -4602,15 +4602,15 @@ impl StaticAbility {
             | Self::SetsLandType(_)
             | Self::HasChosenBasicLandType
             | Self::SpellsHaveCasualty { .. }
-            | Self::Splice { .. }
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
-            | Self::Toxic(_)
             | Self::Vanishing(_)
             | Self::Fading(_)
-            | Self::Reconfigure
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,
             Self::ActivateAbilitiesAsThoughHaste(_)
+            | Self::Toxic(_)
+            | Self::Reconfigure
+            | Self::Splice { .. }
             | Self::HasChosenCreatureType
             | Self::BeginOnBattlefield
             | Self::OpeningHandReveal { .. }

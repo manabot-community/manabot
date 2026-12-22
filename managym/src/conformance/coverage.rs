@@ -2023,7 +2023,7 @@ fn printed_abilities(id: CardDefId) -> impl Iterator<Item = (CoverageKey, Abilit
         Some(InsetSpell::Prepared(_)) => Some(AbilityKind::Prepared),
         _ => None,
     };
-    std::iter::once((AbilityKind::Spell, usize::from(has_spell_program(card))))
+    std::iter::once((AbilityKind::Spell, usize::from(has_spell_program(id))))
         .chain(inset.map(|kind| (kind, 1)))
         .chain([
             (AbilityKind::Activated, card.activated_abilities.len()),
