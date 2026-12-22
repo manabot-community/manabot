@@ -4805,6 +4805,32 @@ fn valgavoth_exiles_opponent_cards_but_not_own_cards_or_tokens() {
     assert_eq!(s.game().state.exile_links[0].exiled_object, exiled[0]);
 }
 
+/// XMage ValgavothTerrorEaterTest: a creature Valgavoth's controller stole with
+/// Control Magic is a card they control, so it dies into its owner's graveyard
+/// unexiled (CR 614.6, 108.3).
+#[test]
+fn valgavoth_does_not_exile_a_creature_its_controller_stole() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&[
+        "Valgavoth, Terror Eater",
+        "Gray Ogre",
+        "Control Magic",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let magic = force_new_card_in_hand(&mut s, 0, "Control Magic");
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, magic);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    crate::support::play::bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(exiled_by_valgavoth(&s, 1).is_empty());
+    assert_eq!(graveyard_len(&s, 1), 1, "the stolen Ogre goes home");
+}
+
 /// The exiled card is played during Valgavoth's controller's turn only, for
 /// life equal to its mana value rather than mana (CR 118.9, 119.4).
 #[test]
