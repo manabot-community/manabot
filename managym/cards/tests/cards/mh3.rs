@@ -7138,3 +7138,23 @@ fn wrath_of_the_skies_destroys_up_to_the_energy_paid() {
         assert_eq!(s.battlefield_permanents_named(1, "Plains").len(), 1);
     }
 }
+
+/// Paying no energy still destroys every artifact, creature and enchantment
+/// with mana value 0, including tokens, while lands survive.
+#[test]
+fn wrath_of_the_skies_paying_zero_destroys_mana_value_zero_permanents() {
+    let mut s = five_color_setup(&["Wrath of the Skies", "Gray Ogre", "Thraben Inspector"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::enter_and_settle(&mut s, "Thraben Inspector");
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    cast(&mut s, "Wrath of the Skies");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    s.step_action(0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Thraben Inspector").len(), 1);
+}

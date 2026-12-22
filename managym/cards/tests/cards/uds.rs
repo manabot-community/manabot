@@ -562,3 +562,29 @@ fn replenish_returns_enchantments_and_attaches_auras() {
     assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 1);
     let _ = ogre;
 }
+
+/// Replenish's Auras are not cast, so hexproof on the only host does not stop
+/// them from entering attached to it.
+#[test]
+fn replenish_aura_attaches_to_a_hexproof_host() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, until_end_of_turn},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{
+        card::{Keyword, Keywords},
+        effect::Modification,
+    };
+    let mut s = five_color_setup(&["Replenish", "Pacifism", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::AddKeywords(Keywords::of(&[Keyword::Hexproof])),
+    );
+    plant_in_graveyard(&mut s, 0, "Pacifism");
+    cast(&mut s, "Replenish");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 1);
+}

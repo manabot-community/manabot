@@ -741,3 +741,43 @@ fn traverse_the_ulvenwald_upgrades_its_search_with_delirium() {
         "{upgraded:?}"
     );
 }
+
+/// Delirium counts card types only: a double-faced card contributes its front
+/// face, and an artifact creature contributes both types.
+#[test]
+fn traverse_the_ulvenwald_counts_card_types_not_cards() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::offered_cards,
+        play::{cast, pass_until, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let offers_creature = |graveyard: &[&str]| -> bool {
+        let mut deck = vec!["Traverse the Ulvenwald", "Gray Ogre", "Forest"];
+        deck.extend_from_slice(graveyard);
+        let mut s = five_color_setup(&deck);
+        for card in graveyard {
+            plant_in_graveyard(&mut s, 0, card);
+        }
+        cast(&mut s, "Traverse the Ulvenwald");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        offered_cards(&s)
+            .iter()
+            .any(|id| s.game().state[*id].name == "Gray Ogre")
+    };
+    // Treasure Map's land back face does not count: artifact, creature,
+    // instant is three types, with a repeated type and a subtype ignored.
+    assert!(!offers_creature(&[
+        "Treasure Map",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt"
+    ]));
+    // Artifact creature + instant + land is four types from three cards.
+    assert!(offers_creature(&[
+        "Myr Retriever",
+        "Lightning Bolt",
+        "Plains"
+    ]));
+}
