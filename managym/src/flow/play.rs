@@ -3074,38 +3074,30 @@ impl Game {
         cast: CastChoices,
         step: CastChoiceStep,
     ) -> Result<(), AgentError> {
-        if let CastChoiceStep::Alternative(start) = step {
-            if self.alternatives_before_x(object, &cast) {
-                // CR 601.2b: the alternative cost is settled before X, so a
-                // cost without {X} never announces one (CR 107.3b).
-                return match self.settle_alternative_costs(player, object, cast, start) {
-                    SettledChoice::Ask { cast, step } => {
-                        self.pending_choice = Some(PendingChoice::CastCostChoice {
-                            player,
-                            object,
-                            cast,
-                            step,
-                        });
-                        Ok(())
+        // CR 601.2b: settle alternatives before announcing X. A replacement
+        // without {X} can skip the announcement entirely (CR 107.3b).
+        let settled = match step {
+            CastChoiceStep::Alternative(start) if self.alternatives_before_x(object, &cast) => {
+                match self.settle_alternative_costs(player, object, cast, start) {
+                    SettledChoice::Fixed(cast)
+                        if !self.cast_needs_x_before_costs(object, &cast) =>
+                    {
+                        self.settle_additional(player, object, cast, 0)
                     }
-                    SettledChoice::Fixed(cast) if self.cast_needs_x_before_costs(object, &cast) => {
+                    SettledChoice::Fixed(cast) => {
                         self.pending_choice = Some(PendingChoice::AnnounceX {
                             player,
                             object,
                             cast,
                         });
-                        Ok(())
+                        return Ok(());
                     }
-                    SettledChoice::Fixed(cast) => self.begin_cast_cost_choice(
-                        player,
-                        object,
-                        cast,
-                        CastChoiceStep::Additional(0),
-                    ),
-                };
+                    ask => ask,
+                }
             }
-        }
-        match self.settle_cast_cost_choice(player, object, cast, step) {
+            _ => self.settle_cast_cost_choice(player, object, cast, step),
+        };
+        match settled {
             SettledChoice::Fixed(cast) if self.cast_needs_x_after_costs(object, &cast) => {
                 self.pending_choice = Some(PendingChoice::AnnounceX {
                     player,

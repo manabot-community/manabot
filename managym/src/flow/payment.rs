@@ -1954,6 +1954,48 @@ impl Game {
             )
     }
 
+    fn hand_cost_candidates(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        reserved: Option<ObjectId>,
+        asker: Asker<'_>,
+        part: &CostComponent,
+    ) -> Option<(Vec<ObjectId>, usize)> {
+        match part {
+            CostComponent::ExileFromHand {
+                predicate,
+                remaining,
+                ..
+            } => Some((
+                self.hand_exile_objects(player, Some(source), predicate),
+                usize::from(*remaining),
+            )),
+            _ => self
+                .discard_slot(player, reserved, asker, part)
+                .map(|cards| (cards, 1)),
+        }
+    }
+
+    fn discard_slot(
+        &self,
+        player: PlayerId,
+        reserved: Option<ObjectId>,
+        asker: Asker<'_>,
+        part: &CostComponent,
+    ) -> Option<Vec<ObjectId>> {
+        let cards = || self.discard_candidates(player, reserved);
+        match part {
+            CostComponent::Discard => Some(cards().collect()),
+            CostComponent::DiscardMatching(predicate) => Some(
+                cards()
+                    .filter(|&card| self.object_matches_predicate(card, predicate, asker))
+                    .collect(),
+            ),
+            _ => None,
+        }
+    }
+
     /// Whether `player` can pay every nonmana part `source` announces, before
     /// any of it is paid. Mana is priced and checked separately. `reserved`
     /// is the hand card the operation itself commits (the spell being cast,
@@ -2010,46 +2052,31 @@ impl Game {
         let mut hand_slots = Vec::new();
         for part in &parts {
             let part = part.borrow();
-            let (slots, candidates, count) = match part {
-                CostComponent::Discard => (
-                    &mut hand_slots,
-                    self.discard_candidates(player, reserved).collect(),
-                    1,
-                ),
-                CostComponent::DiscardMatching(predicate) => {
-                    let cards = self
-                        .discard_candidates(player, reserved)
-                        .filter(|&card| self.object_matches_predicate(card, predicate, asker))
-                        .collect();
-                    (&mut hand_slots, cards, 1)
-                }
-                CostComponent::ExileFromHand {
-                    predicate,
-                    remaining,
-                    ..
-                } => (
-                    &mut hand_slots,
-                    self.hand_exile_objects(player, Some(source), predicate),
-                    usize::from(*remaining),
-                ),
-                CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => (
-                    &mut departures,
-                    self.cost_objects(player, Some(source), &frame, part, &receipt, &[]),
-                    cost.count,
-                ),
-                // Graveyard cards are checked with mana (graveyard_shortfall),
-                // and counter costs are checked together below.
-                CostComponent::ExileFromGraveyard { .. }
-                | CostComponent::CollectEvidence { .. }
-                | CostComponent::RemoveCounters { .. } => continue,
-                _ => {
-                    if let Some(object) = part.fixed_departure(Some(source)) {
-                        departures.push(vec![object]);
+            let (slots, candidates, count) = if let Some((cards, count)) =
+                self.hand_cost_candidates(player, source, reserved, asker, part)
+            {
+                (&mut hand_slots, cards, count)
+            } else {
+                match part {
+                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => (
+                        &mut departures,
+                        self.cost_objects(player, Some(source), &frame, part, &receipt, &[]),
+                        cost.count,
+                    ),
+                    // Graveyard cards are checked with mana (graveyard_shortfall),
+                    // and counter costs are checked together below.
+                    CostComponent::ExileFromGraveyard { .. }
+                    | CostComponent::CollectEvidence { .. }
+                    | CostComponent::RemoveCounters { .. } => continue,
+                    _ => {
+                        if let Some(object) = part.fixed_departure(Some(source)) {
+                            departures.push(vec![object]);
+                        }
+                        if !self.can_pay_component(player, Some(source), &frame, part, &receipt) {
+                            return false;
+                        }
+                        continue;
                     }
-                    if !self.can_pay_component(player, Some(source), &frame, part, &receipt) {
-                        return false;
-                    }
-                    continue;
                 }
             };
             if candidates.len() < count {
@@ -2062,8 +2089,8 @@ impl Game {
         }
         // CR 118.10: each departure needs a distinct object, even when one
         // is fixed and another is chosen.
-        (departures.len() < 2 || every_slot_fills(&departures))
-            && (hand_slots.len() < 2 || every_slot_fills(&hand_slots))
+        (departures.len() < 2 || every_slot_fills(&departures, None))
+            && (hand_slots.len() < 2 || every_slot_fills(&hand_slots, None))
             && self.can_pay_player_counter_components(player, parts.iter().map(Borrow::borrow))
             && self.counter_costs_payable(&parts, &frame, &receipt, None)
     }
@@ -2369,23 +2396,15 @@ impl Game {
         }
         let source = payment.entry.or_else(|| resolving.source_ref());
         // CR 118.3: the front discard draws on the same hand as the tail's.
-        let hand: Vec<ObjectId> = self.discard_candidates(payment.player, None).collect();
-        let mut discard_slots: Vec<Vec<ObjectId>> = Vec::new();
+        let mut discard_slots = Vec::new();
         for (index, component) in payment.owed.iter().enumerate() {
+            if let Some(cards) =
+                self.discard_slot(payment.player, None, Asker::if_present(source), component)
+            {
+                discard_slots.push(cards);
+                continue;
+            }
             match component {
-                CostComponent::Discard => discard_slots.push(hand.clone()),
-                CostComponent::DiscardMatching(predicate) => discard_slots.push(
-                    hand.iter()
-                        .copied()
-                        .filter(|card| {
-                            self.object_matches_predicate(
-                                *card,
-                                predicate,
-                                Asker::if_present(source),
-                            )
-                        })
-                        .collect(),
-                ),
                 _ if index == 0 => continue,
                 CostComponent::Mana { cost, .. } => {
                     if !self.can_pay_mana_cost(payment.player, cost) {
@@ -2409,7 +2428,7 @@ impl Game {
         }
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
-            && every_slot_fills(&discard_slots)
+            && every_slot_fills(&discard_slots, None)
     }
 
     /// The untapped permanent a resolving "tap this" payment taps. It is not
@@ -3197,72 +3216,22 @@ impl Game {
             .collect();
         match &payment.operation {
             Operation::Spell { object, cast, .. } => {
-                let face = cast.spell(&self.state[*object]);
-                let filter = match payment.owed.first() {
-                    Some(CostComponent::DiscardMatching(predicate)) => Some(predicate.as_ref()),
-                    _ => None,
+                let asker = Asker::PendingSpell(cast.spell(&self.state[*object]));
+                let mut slots = payment.owed.iter().flat_map(|part| {
+                    let (mut cards, count) = self
+                        .hand_cost_candidates(player, *object, Some(*object), asker, part)
+                        .unwrap_or_default();
+                    cards.retain(|card| !chosen.contains(card));
+                    std::iter::repeat_n(cards, count)
+                });
+                let Some(mut candidates) = slots.next() else {
+                    return Vec::new();
                 };
-                let later: Vec<Vec<ObjectId>> = payment
-                    .owed
-                    .iter()
-                    .skip(1)
-                    .flat_map(|part| {
-                        let (cards, count): (Vec<ObjectId>, usize) = match part {
-                            CostComponent::Discard => {
-                                (self.discard_candidates(player, Some(*object)).collect(), 1)
-                            }
-                            CostComponent::DiscardMatching(predicate) => (
-                                self.discard_candidates(player, Some(*object))
-                                    .filter(|card| {
-                                        self.object_matches_predicate(
-                                            *card,
-                                            predicate,
-                                            Asker::PendingSpell(face),
-                                        )
-                                    })
-                                    .collect(),
-                                1,
-                            ),
-                            CostComponent::ExileFromHand {
-                                predicate,
-                                remaining,
-                                ..
-                            } => (
-                                self.hand_exile_objects(player, Some(*object), predicate),
-                                usize::from(*remaining),
-                            ),
-                            _ => return Vec::new(),
-                        };
-                        let slot: Vec<ObjectId> = cards
-                            .into_iter()
-                            .filter(|card| !chosen.contains(card))
-                            .collect();
-                        vec![slot; count]
-                    })
-                    .collect();
-                self.discard_candidates(player, Some(*object))
-                    .filter(|candidate| !chosen.contains(candidate))
-                    .filter(|candidate| {
-                        filter.is_none_or(|predicate| {
-                            self.object_matches_predicate(
-                                *candidate,
-                                predicate,
-                                Asker::PendingSpell(face),
-                            )
-                        })
-                    })
-                    .filter(|candidate| {
-                        later.is_empty() || {
-                            let rest: Vec<Vec<ObjectId>> = later
-                                .iter()
-                                .map(|slot| {
-                                    slot.iter().copied().filter(|c| c != candidate).collect()
-                                })
-                                .collect();
-                            every_slot_fills(&rest)
-                        }
-                    })
-                    .collect()
+                let later: Vec<_> = slots.collect();
+                if !later.is_empty() {
+                    candidates.retain(|&card| every_slot_fills(&later, Some(card)));
+                }
+                candidates
             }
             Operation::Activation {
                 source, ability, ..
@@ -3395,7 +3364,7 @@ impl Game {
             }
             slots.extend(std::iter::repeat_n(candidates, count));
         }
-        every_slot_fills(&slots)
+        every_slot_fills(&slots, None)
     }
 
     fn counter_choices(
@@ -5502,14 +5471,14 @@ fn excluded_tap_source<A>(
     }
 }
 
-/// Whether every slot can take its own candidate.
-fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>]) -> bool {
+/// Whether every slot can take a distinct, unreserved candidate.
+fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>], reserved: Option<T>) -> bool {
     let takes = |candidate| (0..slots.len()).filter(move |&slot| slots[slot].contains(&candidate));
     let mut assigned = vec![None; slots.len()];
     let mut seen = vec![false; slots.len()];
     let mut tried = Vec::new();
     for &candidate in slots.iter().flatten() {
-        if !tried.contains(&candidate) {
+        if Some(candidate) != reserved && !tried.contains(&candidate) {
             tried.push(candidate);
             seen.fill(false);
             super::matching::augment(candidate, &takes, &mut assigned, &mut seen);

@@ -1705,18 +1705,21 @@ mod heliod_sun_crowned {
     /// ability is not offered when the only creature is Heliod itself.
     #[test]
     fn the_activated_ability_gives_another_creature_lifelink() {
-        use crate::support::play::offers_ability;
         use crate::support::{
             inspect::keywords,
-            play::{activate, pay_rest},
+            play::{activate, offers_ability, pay_rest},
         };
         use managym::state::card::Keyword;
-        let mut s = five_color_setup(&[HELIOD, "Gray Ogre"]);
+        let mut s = five_color_setup(&[HELIOD, "Journey to Nowhere", "Gray Ogre"]);
         let god = s.force_permanent_on_battlefield(0, HELIOD);
+        for _ in 0..4 {
+            s.force_permanent_on_battlefield(0, "Journey to Nowhere");
+        }
+        assert!(is_creature(&s, god));
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(
             !offers_ability(&mut s, god, 0),
-            "Heliod alone has no other creature to target"
+            "Heliod cannot target itself"
         );
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         s.game_mut().scenario_refresh_priority().unwrap();
