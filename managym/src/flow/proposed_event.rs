@@ -1061,14 +1061,17 @@ impl ReplacementCandidate {
     }
 
     /// CR 614.9: a resolved redirection shield is told apart by where it sends damage.
-    pub(crate) fn redirect_destination(&self) -> Option<(ObjectId, u32)> {
+    pub(crate) fn redirect_destination(&self) -> Option<(RedirectTarget, u32)> {
         self.effect.declared()?.redirection()
     }
 
-    /// The object a player sees this offer as: the redirect destination, else the source.
-    pub(crate) fn focus(&self) -> ObjectId {
-        self.redirect_destination()
-            .map_or_else(|| self.source(), |(dest, _)| dest)
+    /// What a player sees this offer as: the redirect destination, else the source.
+    pub(crate) fn focus(&self) -> ReplacementFocus {
+        match self.redirect_destination() {
+            Some((RedirectTarget::ExactPlayer(player), _)) => ReplacementFocus::Player(player),
+            Some((RedirectTarget::Exact(dest), _)) => ReplacementFocus::Object(dest),
+            _ => ReplacementFocus::Object(self.source()),
+        }
     }
 
     /// Whether the affected player may decline it.
@@ -1230,7 +1233,7 @@ impl ReplacementCandidate {
                     "Redirect the damage to the enchanted creature".into()
                 }
                 DamageTransform::RedirectNext { .. } => {
-                    "Redirect the next damage to the chosen permanent".into()
+                    "Redirect the next damage to the chosen target".into()
                 }
                 DamageTransform::ReplaceWithCounters(kind) => format!(
                     "Put that many {} counters on it instead", counter_description(*kind)
@@ -2052,6 +2055,13 @@ fn matching_records<'a>(
     })
 }
 
+/// What a replacement offer is about to the viewer (CR 614.9 destinations may be players).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ReplacementFocus {
+    Object(ObjectId),
+    Player(PlayerId),
+}
+
 /// What makes two replacement candidates interchangeable: applying either one
 /// leaves the same event and the same replacements applicable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2062,7 +2072,7 @@ enum DuplicateFoldKey {
     Double,
     Triple,
     Prevent(u32),
-    RedirectNext(ObjectId, u32),
+    RedirectNext(RedirectTarget, u32),
     AddFixed(i32),
     LifeGain {
         multiplier: i32,
@@ -2111,8 +2121,8 @@ fn duplicate_fold_key(
                 },
                 RedirectNext {
                     amount,
-                    to: RedirectTarget::Exact(dest),
-                } => Some(DuplicateFoldKey::RedirectNext(*dest, *amount)),
+                    to: to @ (RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_)),
+                } => Some(DuplicateFoldKey::RedirectNext(*to, *amount)),
                 RedirectNext { .. }
                 | RedirectToSource
                 | RedirectToAttached
@@ -5571,7 +5581,7 @@ impl Game {
                             &**effect,
                             ReplacementEffect::ModifyDamage {
                                 transform: DamageTransform::RedirectNext {
-                                    to: RedirectTarget::Exact(_),
+                                    to: RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_),
                                     ..
                                 },
                                 ..

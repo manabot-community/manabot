@@ -1261,11 +1261,15 @@ impl ContinuousEffectData {
             return;
         };
         if let Some((dest, _)) = replacement.redirection() {
-            let name = game.observed_object_name(dest);
+            let name = match dest {
+                crate::state::card::RedirectTarget::ExactPlayer(player) => game.state.players[player.0].name.to_string(),
+                crate::state::card::RedirectTarget::Exact(dest) => game.observed_object_name(dest),
+                crate::state::card::RedirectTarget::Selected => return,
+            };
             self.description = self
                 .description
                 .take()
-                .map(|text| text.replace("the chosen permanent", &name));
+                .map(|text| text.replace("the chosen target", &name));
         }
         if let ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(source),
@@ -3713,8 +3717,14 @@ impl Observation {
                     ) => {
                         return candidates
                             .get(*mode)
-                            .and_then(|candidate| visible.reference(candidate.focus()).object)
-                            .map(|id| PublicId(id as u32))
+                            .and_then(|candidate| match candidate.focus() {
+                                crate::flow::proposed_event::ReplacementFocus::Object(object) => {
+                                    visible.reference(object).object.map(|id| PublicId(id as u32))
+                                }
+                                crate::flow::proposed_event::ReplacementFocus::Player(player) => {
+                                    Some(game.state.players[player.0].id)
+                                }
+                            })
                             .into_iter()
                             .collect();
                     }

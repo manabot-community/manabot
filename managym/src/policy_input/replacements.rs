@@ -16,7 +16,7 @@ use crate::{
         decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
         proposed_event::{
             CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
-            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, TokenSource, ZoneEntry,
+            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementFocus, TokenSource, ZoneEntry,
         },
     },
     state::{
@@ -739,7 +739,10 @@ impl Projection<'_> {
                     ),
                 );
             }
-            let focus = view.replacement_object(candidate.focus());
+            let focus = match candidate.focus() {
+                ReplacementFocus::Object(object) => view.replacement_object(object),
+                ReplacementFocus::Player(player) => Some(view.target(Target::Player(player))),
+            };
             Ok((text, focus))
         })
     }

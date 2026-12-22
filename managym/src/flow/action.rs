@@ -1315,11 +1315,15 @@ impl Game {
                         |definition| definition.name.clone(),
                     );
                 Some(match candidate.redirect_destination() {
-                    Some((dest, amount)) => format!(
+                    Some((crate::state::card::RedirectTarget::ExactPlayer(player), amount)) => format!(
+                        "{name}: Redirect the next {amount} damage to {}",
+                        self.state.players[player.0].name
+                    ),
+                    Some((crate::state::card::RedirectTarget::Exact(dest), amount)) => format!(
                         "{name}: Redirect the next {amount} damage to {}",
                         self.observed_object_name(dest)
                     ),
-                    None => format!("{name}: {}", candidate.description()),
+                    _ => format!("{name}: {}", candidate.description()),
                 })
             }
             Some(Decision::OrderEntryChoices { questions, .. }) => {

@@ -1766,8 +1766,9 @@ pub enum Decision {
         predicate: CardPredicate,
         optional: bool,
     },
-    /// The next unanswered card is looked[next]. The owner splits private
-    /// piles, and the owner's opponent splits public piles.
+    /// The next unanswered card is looked[next]. The owner splits unless the
+    /// separation is public and the card does not name its controller as the
+    /// splitter (`controller_splits`), in which case the owner's opponent splits.
     PartitionPiles {
         player: PlayerId,
         /// Whose cards (or permanents) are being separated.

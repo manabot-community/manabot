@@ -1305,16 +1305,17 @@ impl DamageTransform {
 }
 
 impl ReplacementEffect {
-    pub fn redirection(&self) -> Option<(ObjectId, u32)> {
+    /// CR 614.9: where a resolved redirection shield sends damage, once pinned.
+    pub fn redirection(&self) -> Option<(RedirectTarget, u32)> {
         match self {
             Self::ModifyDamage {
                 transform:
                     DamageTransform::RedirectNext {
                         amount,
-                        to: RedirectTarget::Exact(dest),
+                        to: to @ (RedirectTarget::Exact(_) | RedirectTarget::ExactPlayer(_)),
                     },
                 ..
-            } => Some((*dest, *amount)),
+            } => Some((*to, *amount)),
             _ => None,
         }
     }
@@ -6540,14 +6541,6 @@ impl PrintedCharacteristics {
     pub fn miracle_costs(&self) -> impl Iterator<Item = &ManaCost> {
         self.statics.iter().filter_map(|ability| match ability {
             StaticAbility::Miracle(cost) => Some(cost),
-            _ => None,
-        })
-    }
-
-    /// CR 702.52a: the number of cards Dredge mills.
-    pub fn dredge(&self) -> Option<u8> {
-        self.statics.iter().find_map(|ability| match ability {
-            StaticAbility::Dredge(n) => Some(*n),
             _ => None,
         })
     }

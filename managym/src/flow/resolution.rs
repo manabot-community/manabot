@@ -7380,7 +7380,7 @@ impl Game {
                 let opponent = self.next_player(owner);
                 // CR 700.3: the controller separates and an opponent chooses
                 // for a public split only when the card says so.
-                let (splitter, chooser) = if *public != *controller_splits {
+                let (splitter, chooser) = if *public && !*controller_splits {
                     (opponent, owner)
                 } else {
                     (owner, opponent)
