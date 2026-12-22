@@ -36,6 +36,114 @@
     "text_box": "Dragon spells you cast cost {1} less to cast."
   },
   {
+    "key": "dtk.dromokas_command",
+    "scryfall_id": "df1e43a8-0adc-4e26-bc56-6b914bd35838",
+    "name": "Dromoka's Command",
+    "mana_cost": "{W}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "card_types_any": ["Instant", "Sorcery"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": {"Players": "EachPlayer"},
+                  "modification": {
+                    "Replacement": {
+                      "replace": "ModifyDamage",
+                      "source": "Target",
+                      "recipient": {"Matching": {"players": "AnyPlayer"}},
+                      "transform": "PreventAll"
+                    }
+                  },
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "Sacrifice",
+                      "what": {
+                        "select": "Chosen",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_type": "Enchantment"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              }
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Fight", "first": {"ClauseTarget": 1}, "second": {"ClauseTarget": 2}}
+              ]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Prevent all damage target instant or sorcery spell would deal this turn.\n• Target player sacrifices an enchantment of their choice.\n• Put a +1/+1 counter on target creature.\n• Target creature you control fights target creature you don't control."
+  },
+  {
     "key": "dtk.impact_tremors",
     "scryfall_id": "56fb4035-197b-4d28-9bf7-bb62c304067e",
     "name": "Impact Tremors",

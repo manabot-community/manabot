@@ -644,3 +644,321 @@ fn kolaghans_command_fizzles_when_every_target_is_gone() {
     s.assert_life(1, 20);
     s.assert_life(0, 20);
 }
+
+/// The bullets the caster may still choose.
+fn offered_modes(s: &crate::support::game::Scenario) -> Vec<usize> {
+    use managym::agent::action::Action;
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ChooseMode { mode, .. } => Some(*mode),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Dromoka's Command's first bullet (CR 115.1, 615.1): damage from the targeted
+/// instant is prevented while a later, unrelated source still damages, and the
+/// +1/+1 counter bullet resolves alongside it.
+#[test]
+fn dromokas_command_prevents_all_damage_from_only_the_targeted_spell() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(bolt));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    s.assert_life(1, 20);
+    assert_eq!(counters(&s, ogre), 1);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// CR 608.2b: when the targeted spell is gone the first bullet does nothing, no
+/// prevention is installed, and the other bullet still resolves.
+#[test]
+fn dromokas_command_with_a_gone_spell_installs_no_prevention() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    let Target::StackSpell(bolt_object) = bolt else {
+        panic!("bolt is a spell")
+    };
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(bolt));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    // Remove the Bolt under the Command, as a counterspell would.
+    move_card(&mut s, bolt_object, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    s.assert_life(1, 20);
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Ruling 2015-02-25: bullets resolve in printed order, so the counter lands
+/// before the fight, and damage dealt by creatures is not prevented.
+#[test]
+fn dromokas_command_counter_precedes_the_fight_and_fight_damage_is_unprevented() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(foe)));
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[mine].is_some(), "3/3 survives");
+    assert!(s.game().state.permanents[foe].is_none(), "foe took 3");
+}
+
+/// Ruling 2015-02-25 (a84ee3e329c0): the first bullet does not stop damage
+/// that creatures deal in a fight, while it does stop the targeted spell's.
+#[test]
+fn dromokas_command_prevention_leaves_fight_damage_alone() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Lightning Bolt", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(bolt));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(foe)));
+    resolve_everything(&mut s);
+    s.assert_life(1, 20);
+    assert!(
+        s.game().state.permanents[foe].is_none(),
+        "fight damage kills"
+    );
+    assert!(s.game().state.permanents[mine].is_none(), "and both die");
+}
+
+/// Ruling 2015-02-25 (ef885e29ed03): the sacrifice bullet may target a player
+/// who controls no enchantment.
+#[test]
+fn dromokas_command_sacrifice_may_target_a_player_without_enchantments() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 2);
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+}
+
+/// Ruling 2015-02-25 (48d828cc0186): two different bullets are chosen as the
+/// spell is cast, and only bullets with legal targets are offered.
+#[test]
+fn dromokas_command_offers_two_different_bullets_with_legal_targets() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Gray Ogre"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    // Only the sacrifice bullet has a legal target, so two bullets cannot be chosen.
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| format!("{a:?}").contains("Dromoka")));
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_card(&mut s, card);
+    let first = offered_modes(&s);
+    assert!(first.contains(&1) && !first.contains(&0) && !first.contains(&3));
+    crate::support::play::choose_mode(&mut s, 1);
+    assert_eq!(offered_modes(&s), [2]);
+}
+
+/// Ruling 2015-02-25 (5dbfa68bd1bc, ae96c1e4d3ef): a copy keeps the chosen
+/// bullets and takes new targets; bullets resolve in printed order.
+#[test]
+fn dromokas_command_copy_keeps_the_bullets_and_chooses_new_targets() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{counters, top_spell},
+        play::{cast_card, choose_mode, resolve_everything, resolve_top},
+    };
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Fork", "Gray Ogre", "Runeclaw Bear"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 1);
+    choose_mode(&mut s, 2);
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let command = s.game().state.stack_objects.last().unwrap().as_target();
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    assert!(s.choose_target(command));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    assert!(s.choose_target(Target::Permanent(bear)));
+    assert_eq!(top_spell(&s).chosen_modes, [1, 2]);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, ogre), 1);
+    assert_eq!(counters(&s, bear), 1);
+}
+
+/// Ruling 2015-02-25 (68b7ced6e41e): one legal target keeps the spell
+/// resolving for that bullet; none removes the whole spell.
+#[test]
+fn dromokas_command_partial_and_total_illegal_targets() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::counters,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    for gone in [1, 3] {
+        let mut s = five_color_setup(&["Dromoka's Command", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+        cast_card(&mut s, card);
+        choose_mode(&mut s, 2);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(foe)));
+        let foe_card = card_of(&s, foe);
+        move_card(&mut s, foe_card, ZoneType::Graveyard);
+        if gone == 3 {
+            let mine_card = card_of(&s, mine);
+            move_card(&mut s, mine_card, ZoneType::Graveyard);
+        }
+        resolve_everything(&mut s);
+        if gone == 1 {
+            assert_eq!(counters(&s, mine), 1, "the counter bullet still resolves");
+        } else {
+            assert!(s.game().state.permanents[mine].is_none());
+        }
+    }
+}
+
+/// XMage `DeflectingPalmTest::testPreventDamageWithDromokasCommand`: the first
+/// bullet targets Deflecting Palm itself, so Palm still stops the Bolt but its
+/// retaliatory damage (dealt by Palm) is prevented.
+#[test]
+fn dromokas_command_prevents_the_damage_deflecting_palm_deals_later() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::top_spell,
+        play::{cast_card, choose_mode, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Deflecting Palm", "Lightning Bolt"]);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.pass_priority();
+    let palm_card = force_new_card_in_hand(&mut s, 1, "Deflecting Palm");
+    s.set_player_mana_pool(1, "RW");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, palm_card);
+    let palm = top_spell(&s).object;
+    s.pass_priority();
+    let command = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    s.set_player_mana_pool(0, "WG");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, command);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(palm)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    s.advance_until(
+        |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+        "no source choice".into(),
+    );
+    select_card(&mut s, bolt);
+    settle(&mut s);
+    s.assert_life(1, 20);
+    s.assert_life(0, 20);
+}
+
+/// CR 615.12: damage that can't be prevented ignores a prevention effect, so
+/// Bonecrusher Giant's Stomp still damages after Dromoka's Command targets it.
+#[test]
+fn dromokas_command_cannot_prevent_stomp_damage() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_to_hand},
+        inspect::top_spell,
+        play::{cast_card, cast_profile, choose_mode, pay_rest},
+    };
+    use managym::state::card::SpellProfile;
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Bonecrusher Giant"]);
+    let stomp_card = move_to_hand(&mut s, "Bonecrusher Giant");
+    cast_profile(&mut s, stomp_card, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_rest(&mut s);
+    let stomp = top_spell(&s).object;
+    let command = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, command);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::StackSpell(stomp)));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 18);
+}

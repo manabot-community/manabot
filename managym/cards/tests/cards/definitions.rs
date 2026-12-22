@@ -1036,10 +1036,24 @@ impl TargetAudit {
             Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
             Some(_) => (*min, bullets.len()),
         };
-        // A clause index counts across every chosen bullet, so only the first
-        // printed bullet knows where its own clauses fall (CR 700.2d).
-        if max > 1 && bullets.iter().skip(1).flatten().any(names_a_clause_index) {
-            self.reject(path, "a later bullet names a target clause by index");
+        // A clause index counts across every chosen bullet (CR 700.2d), so a
+        // later bullet may name one only when each earlier bullet declares
+        // exactly one clause and a pair is always chosen (Dromoka's Command:
+        // the fight is last and always follows one single-clause bullet).
+        let one_clause = |group: &Vec<Effect>| {
+            group
+                .iter()
+                .filter(|effect| matches!(effect, Effect::TargetClause { .. }))
+                .count()
+                == 1
+        };
+        let fixed_offsets =
+            min == 2 && max == 2 && bullets[..bullets.len() - 1].iter().all(one_clause);
+        for (index, group) in bullets.iter().enumerate().skip(1) {
+            let last = index + 1 == bullets.len();
+            if group.iter().any(names_a_clause_index) && !(fixed_offsets && last) {
+                self.reject(path, "a later bullet names a target clause by index");
+            }
         }
 
         if max > 1 {

@@ -3708,7 +3708,14 @@ impl Game {
                         source, transform, ..
                     } = effect.as_mut()
                     {
-                        if matches!(source, DamageSource::Selected) {
+                        if matches!(source, DamageSource::Target) {
+                            // CR 115.1: an illegal target leaves no source to prevent.
+                            *source = DamageSource::Exact(match frame.primary_target()? {
+                                Target::StackSpell(id) => id,
+                                Target::Permanent(id) => self.permanent_object(id)?,
+                                _ => return None,
+                            });
+                        } else if matches!(source, DamageSource::Selected) {
                             let chosen = *frame.selected.first()?;
                             let (_, pinned) = self
                                 .damage_source_choices()

@@ -1572,6 +1572,9 @@ pub enum DamageSource {
     /// "A source of your choice" (CR 609.7a): the source the enclosing
     /// `ChooseDamageSource` picked, pinned to `Exact` as the effect is created.
     Selected,
+    /// "Target spell" or "target permanent" as the damage source (CR 115.1):
+    /// the enclosing clause's first target, pinned to `Exact` as the effect is created.
+    Target,
     /// The chosen source of damage (CR 609.7a).
     #[author(runtime)]
     Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
@@ -1599,7 +1602,7 @@ impl DamageSource {
     pub fn predicate(&self) -> Option<&CardPredicate> {
         match self {
             Self::Matching { predicate, .. } => predicate.as_deref(),
-            Self::This | Self::Attached | Self::Selected | Self::Exact(_) => None,
+            Self::This | Self::Attached | Self::Selected | Self::Target | Self::Exact(_) => None,
         }
     }
 }

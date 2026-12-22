@@ -7873,6 +7873,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "DamageTransform::PreventNext",
             ][..],
         ),
+        ("Dromoka's Command", &["DamageSource::Target"][..]),
         (
             "Library of Leng",
             &["ReplacementEffect::DiscardedInstead"][..],

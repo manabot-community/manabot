@@ -5987,7 +5987,7 @@ impl Game {
             DamageSource::This => damage_source == Some(replacement_source),
             DamageSource::Exact(chosen) => damage_source == Some(*chosen),
             // Pinned to `Exact` before any record exists.
-            DamageSource::Selected => false,
+            DamageSource::Selected | DamageSource::Target => false,
             DamageSource::Attached => {
                 let host = self
                     .state
