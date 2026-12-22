@@ -7145,6 +7145,36 @@ mod planar_genesis {
         assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), lands);
         assert_eq!(hand(&s, 0).len(), 1);
     }
+
+    /// The card taken to hand stays hidden from the opponent: no reveal event
+    /// and nothing in the opponent's known-hand view.
+    #[test]
+    fn the_card_taken_to_hand_is_hidden_from_the_opponent() {
+        use managym::agent::observation::Observation;
+        use managym::state::game_object::PlayerId;
+        let mut s = five_color_setup(&["Planar Genesis", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Bear Cub", "Bear Cub", "Bear Cub"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Planar Genesis");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 1);
+        assert!(Observation::for_player(s.game(), PlayerId(1))
+            .opponent
+            .known_hand
+            .is_empty());
+        for event in s.drain_events() {
+            assert!(
+                !matches!(event, managym::flow::event::GameEvent::CardRevealed { .. }),
+                "{event:?}"
+            );
+        }
+    }
 }
 
 /// Invert Polarity: a won flip hands the spell to its caster (CR 108.4a);
