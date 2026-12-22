@@ -60,6 +60,44 @@
     "text_box": "When this artifact enters, draw three cards.\n{T}: Add three mana of any one color.\nWhenever one or more creatures an opponent controls attack you and aren't blocked, that player draws three cards and gains control of this artifact. Untap it."
   },
   {
+    "key": "c18.estrids_invocation",
+    "scryfall_id": "04c01143-f7fc-4874-87fd-59d1432c2bbb",
+    "name": "Estrid's Invocation",
+    "mana_cost": "{2}{U}",
+    "types": ["Enchantment"],
+    "replacement_effects": [
+      {
+        "replace": "EntersAsCopy",
+        "on": {
+          "This": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Enchantment"
+          }
+        },
+        "exceptions": [
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+                "program": [
+                  {
+                    "effect": "May",
+                    "effects": [
+                      {"effect": "Move", "what": "This", "to": "Exile"},
+                      {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "You may have this enchantment enter as a copy of an enchantment you control, except it has \"At the beginning of your upkeep, you may exile this enchantment. If you do, return it to the battlefield under its owner's control.\""
+  },
+  {
     "key": "c18.retrofitter_foundry",
     "scryfall_id": "5da578b8-19e6-4068-9336-e7cd33c585f1",
     "name": "Retrofitter Foundry",

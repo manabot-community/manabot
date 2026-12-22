@@ -2125,6 +2125,7 @@ impl Game {
                 controller: None,
                 object: None,
                 mana_spent: None,
+                colors: face.color_bits() | self.global_added_colors(),
             });
         }
         let object = asker.object()?;
@@ -2182,6 +2183,33 @@ impl Game {
                     .or_else(|| self.object_lki(object).map(|lki| lki.controller)),
             },
             object: Some(object),
+            colors: if predicate.reads_colors() {
+                match view {
+                    Some(view) => crate::state::mana::Color::bits(&view.colors),
+                    // A departed object reads its last known colors (CR 608.2h).
+                    None if self.state.object(object).is_err() => {
+                        self.object_lki(object).map_or(0, |lki| {
+                            crate::state::mana::Color::bits(&lki.battlefield.colors)
+                        })
+                    }
+                    None => {
+                        let printed = match self.spell_on_stack(object) {
+                            Some(spell) => crate::cards::content_pack::spell_face(
+                                &self.state[object],
+                                spell.profile,
+                            )
+                            .map_or_else(
+                                || self.state[object].color_bits(),
+                                |face| face.color_bits(),
+                            ),
+                            None => self.state[object].color_bits(),
+                        };
+                        printed | self.global_added_colors()
+                    }
+                }
+            } else {
+                0
+            },
             mana_spent: (predicate.source_relation
                 == Some(crate::state::predicate::SourceRelation::ManaValueAtMostManaSpentToCast))
             .then(|| match asker {
