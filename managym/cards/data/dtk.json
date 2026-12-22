@@ -132,7 +132,7 @@
                 "max": 1
               },
               "effects": [
-                {"effect": "Fight", "first": {"ClauseTarget": 1}, "second": {"ClauseTarget": 2}}
+                {"effect": "Fight", "first": {"ClauseTarget": 0}, "second": {"ClauseTarget": 1}}
               ]
             }
           ]

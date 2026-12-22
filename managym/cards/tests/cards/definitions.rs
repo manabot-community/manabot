@@ -120,22 +120,6 @@ fn counter_prices_require_a_window_and_player_costs_name_your_counters() {
     }
 }
 
-fn names_a_clause_index(effect: &Effect) -> bool {
-    #[derive(Default)]
-    struct Indexes(bool);
-    impl Visitor for Indexes {
-        fn variant(&mut self, ty: &'static str, name: &'static str) {
-            self.0 |= matches!(
-                (ty, name),
-                ("ObjectSelector", "ClauseTarget") | ("PlayerSelector", "TargetClause")
-            );
-        }
-    }
-    let mut indexes = Indexes::default();
-    effect.walk(&mut indexes);
-    indexes.0
-}
-
 /// The JSON walk reaches inset spells, nested grants and effect programs. Slots
 /// identify typed nodes so identical spellings such as Moved are unambiguous.
 fn misplaced_value_reads(definition: &PrintedCharacteristics) -> Vec<String> {
@@ -1036,26 +1020,6 @@ impl TargetAudit {
             Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
             Some(_) => (*min, bullets.len()),
         };
-        // A clause index counts across every chosen bullet (CR 700.2d), so a
-        // later bullet may name one only when each earlier bullet declares
-        // exactly one clause and a pair is always chosen (Dromoka's Command:
-        // the fight is last and always follows one single-clause bullet).
-        let one_clause = |group: &Vec<Effect>| {
-            group
-                .iter()
-                .filter(|effect| matches!(effect, Effect::TargetClause { .. }))
-                .count()
-                == 1
-        };
-        let fixed_offsets =
-            min == 2 && max == 2 && bullets[..bullets.len() - 1].iter().all(one_clause);
-        for (index, group) in bullets.iter().enumerate().skip(1).filter(|_| max > 1) {
-            let last = index + 1 == bullets.len();
-            if group.iter().any(names_a_clause_index) && !(fixed_offsets && last) {
-                self.reject(path, "a later bullet names a target clause by index");
-            }
-        }
-
         if max > 1 {
             let targeted: Vec<_> = bullets
                 .iter()
@@ -1871,33 +1835,6 @@ fn rejects_invalid_target_provenance() {
             .iter()
             .any(|finding| finding
                 .ends_with("multi-mode program mixes inferred targets across bullets")),
-        "{:?}",
-        audit.findings
-    );
-
-    let mut audit = TargetAudit::default();
-    audit.modal(
-        &Modes {
-            min: 1,
-            up_to: Some(2.into()),
-            modes: vec![
-                vec![Effect::declare_target(TargetRequirement::one(
-                    creature.clone(),
-                ))],
-                vec![
-                    Effect::declare_target(TargetRequirement::one(creature.clone())),
-                    damage(ObjectSelector::ClauseTarget(0)),
-                ],
-            ],
-            ..Default::default()
-        },
-        "/fixture",
-    );
-    assert!(
-        audit
-            .findings
-            .iter()
-            .any(|finding| finding.ends_with("a later bullet names a target clause by index")),
         "{:?}",
         audit.findings
     );

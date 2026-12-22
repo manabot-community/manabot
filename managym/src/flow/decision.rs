@@ -610,6 +610,10 @@ pub struct EffectFrame {
     /// Chosen slots, with eligibility retained across instructions and choices.
     pub targets: Vec<ResolutionTarget>,
     pub active_requirement: usize,
+    /// A modal spell's `ClauseTarget(i)` is local to its bullet: the global
+    /// requirement index where each requirement's bullet starts (CR 700.2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requirement_bases: Option<Box<[usize]>>,
     /// Trigger-context object: the triggering event's object, never a chosen
     /// target or the source's attachment.
     #[serde(rename = "context_target")]
@@ -790,6 +794,7 @@ impl EffectFrame {
             amassed: None,
             targets: Vec::new(),
             active_requirement: 0,
+            requirement_bases: None,
             context: None,
             attached: None,
             entered_attached_to: None,
@@ -838,6 +843,7 @@ impl EffectFrame {
             spent: self.spent.clone(),
             targets,
             active_requirement,
+            requirement_bases: self.requirement_bases.clone(),
             context: self.context,
             attached: self.attached,
             entered_attached_to: self.entered_attached_to,
@@ -949,6 +955,7 @@ impl EffectFrame {
             }],
             0,
         );
+        child.requirement_bases = None;
         child.completion = FrameCompletion::Frame(Box::new(self));
         child
     }
@@ -958,6 +965,14 @@ impl EffectFrame {
         for effect in effects.rev() {
             self.queue.push_front(effect);
         }
+    }
+
+    /// The first requirement of the active requirement's bullet.
+    pub(super) fn clause_base(&self) -> usize {
+        self.requirement_bases
+            .as_deref()
+            .and_then(|bases| bases.get(self.active_requirement).copied())
+            .unwrap_or(0)
     }
 
     pub(super) fn legal_slots(
@@ -984,7 +999,7 @@ impl EffectFrame {
         let (requirement, limit) = match selector {
             ObjectSelector::Target(_) => (Some(self.active_requirement), 1),
             ObjectSelector::Targets => (Some(self.active_requirement), usize::MAX),
-            ObjectSelector::ClauseTarget(index) => (Some(*index), usize::MAX),
+            ObjectSelector::ClauseTarget(index) => (Some(self.clause_base() + *index), usize::MAX),
             ObjectSelector::AllTargets => (None, usize::MAX),
             _ => return None,
         };

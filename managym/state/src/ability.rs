@@ -4905,6 +4905,21 @@ impl Modes {
     }
 }
 
+impl Modes {
+    /// For each target requirement of the chosen bullets, the index of its
+    /// bullet's first requirement, so `ClauseTarget(i)` is local to its bullet
+    /// (CR 700.2). `None` when every base is zero.
+    pub fn requirement_bases(&self, chosen: &[usize]) -> Option<Box<[usize]>> {
+        let mut bases = Vec::new();
+        for &mode in chosen {
+            let count = effect_target_clauses(&self.modes[mode]).len();
+            let base = bases.len();
+            bases.extend(std::iter::repeat_n(base, count));
+        }
+        bases.iter().any(|&base| base != 0).then(|| bases.into())
+    }
+}
+
 pub fn single_mode(chosen: &[usize]) -> Option<usize> {
     match chosen {
         [mode] => Some(*mode),

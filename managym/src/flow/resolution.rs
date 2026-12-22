@@ -2125,6 +2125,7 @@ impl Game {
                 .creature_type()
                 .map(|name| Box::new(ValueChoice::CreatureType(name.to_owned()))),
             spent: spell.spent,
+            requirement_bases: program.requirement_bases(),
             completion: FrameCompletion::Spell {
                 object,
                 attach_to: None,
@@ -2486,6 +2487,9 @@ impl Game {
         let intervening_if = rule.intervening_if.cloned();
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability_key = triggered.ability_key();
+        let requirement_bases = rule
+            .modes()
+            .and_then(|modes| modes.requirement_bases(&triggered.chosen_modes));
         let copiable_ability = match rule.event {
             TriggerCarrier::Condition(condition)
                 if effects.iter().any(Effect::retains_copy_ability) =>
@@ -2525,6 +2529,7 @@ impl Game {
             attacked: occurrence.attacked,
             ability_key,
             ability_face: ability_key.and(triggered.source_definition_id),
+            requirement_bases,
             acquired: occurrence.acquired,
             completion: FrameCompletion::Ability(triggered.id),
             ..EffectFrame::for_stack(occurrence.controller, effects, targets)

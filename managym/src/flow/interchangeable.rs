@@ -1644,6 +1644,7 @@ impl<'a> ReferenceCensus<'a> {
             amassed,
             targets,
             active_requirement: _,
+            requirement_bases: _,
             context,
             attached,
             entered_attached_to,
