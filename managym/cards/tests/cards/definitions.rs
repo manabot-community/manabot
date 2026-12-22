@@ -3218,6 +3218,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
             "Salt Road Skirmish",
+            "Satya, Aetherflux Genius",
             "Scrapwork Mutt",
             "Shallow Grave",
             "Shock Brigade",

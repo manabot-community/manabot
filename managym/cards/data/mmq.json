@@ -238,5 +238,30 @@
       }
     ],
     "text_box": "If you control a Swamp, you may pay 4 life rather than pay this spell's mana cost.\nDestroy target nonblack creature. It can't be regenerated."
+  },
+  {
+    "key": "mmq.squee_goblin_nabob",
+    "scryfall_id": "4ba8325a-1203-4125-9111-94d9e2b1f14b",
+    "name": "Squee, Goblin Nabob",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Goblin"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"}
+          },
+          "program": [
+            {"effect": "May", "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]}
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, you may return this card from your graveyard to your hand."
   }
 ]
