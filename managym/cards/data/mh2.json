@@ -2203,7 +2203,7 @@
     "key": "mh2.tourach_dread_cantor",
     "scryfall_id": "f3526751-0101-4d91-a496-c53cd92326e0",
     "name": "Tourach, Dread Cantor",
-    "mana_cost": "{B}{B}",
+    "mana_cost": "{1}{B}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
     "subtypes": ["Human", "Cleric"],

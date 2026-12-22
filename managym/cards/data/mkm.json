@@ -1096,13 +1096,18 @@
       {
         "Triggered": {
           "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
-          "intervening_if": {
-            "if": "Compare",
-            "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
-            "op": "Gt",
-            "right": 0
-          },
-          "program": [{"effect": "Investigate", "token": "token.clue"}]
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+                "op": "Gt",
+                "right": 0
+              },
+              "then": [{"effect": "Investigate", "token": "token.clue"}]
+            }
+          ]
         }
       },
       {

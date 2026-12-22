@@ -237,7 +237,7 @@
         "Triggered": {
           "condition": {
             "AnyOf": [
-              {"when": "Casts", "who": "You", "cast_from": "Exile", "card_only": true},
+              {"when": "Casts", "who": "You", "cast_from": "Exile"},
               {"when": "PlaysLand", "who": "You", "played_from": "Exile"}
             ]
           },

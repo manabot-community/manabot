@@ -283,7 +283,7 @@
     "mana_cost": "{1}{U}{U}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
-    "subtypes": ["Faerie", "Advisor"],
+    "subtypes": ["Faerie", "Wizard"],
     "power": 3,
     "toughness": 1,
     "keywords": ["flying", "flash"],

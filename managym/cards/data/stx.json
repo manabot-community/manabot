@@ -1264,7 +1264,7 @@
     "key": "stx.velomachus_lorehold",
     "scryfall_id": "04ea9067-ad50-4c43-ae4d-3f66890cd898",
     "name": "Velomachus Lorehold",
-    "mana_cost": "{3}{W}{R}",
+    "mana_cost": "{5}{W}{R}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
     "subtypes": ["Elder", "Dragon"],

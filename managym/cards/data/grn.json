@@ -324,13 +324,12 @@
     "key": "grn.trostani_discordant",
     "scryfall_id": "fa1190a4-3d7e-4500-991f-e36ec3d1d9dc",
     "name": "Trostani Discordant",
-    "mana_cost": "{3}{W}{W}",
+    "mana_cost": "{3}{W}{G}",
     "supertypes": ["Legendary"],
     "types": ["Creature"],
-    "subtypes": ["Angel"],
-    "power": 5,
-    "toughness": 5,
-    "keywords": ["lifelink"],
+    "subtypes": ["Dryad"],
+    "power": 1,
+    "toughness": 4,
     "abilities": [
       {
         "Triggered": {
@@ -380,6 +379,6 @@
         "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
       }
     ],
-    "text_box": "Lifelink\nOther creatures you control get +1/+1.\nWhen Trostani Discordant enters, create two 1/1 white Soldier creature tokens with lifelink.\nAt the beginning of your end step, each player gains control of all creatures they own."
+    "text_box": "Other creatures you control get +1/+1.\nWhen Trostani Discordant enters, create two 1/1 white Soldier creature tokens with lifelink.\nAt the beginning of your end step, each player gains control of all creatures they own."
   }
 ]
