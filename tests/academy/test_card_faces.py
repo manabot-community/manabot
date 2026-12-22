@@ -9,6 +9,12 @@ import managym
 from managym.academy import card_faces, server
 
 
+def test_battle_face_prints_starting_defense() -> None:
+    faces = card_faces.card_faces(["Invasion of Gobakhan", "Plains"])
+    assert faces["Invasion of Gobakhan"]["printed_defense"] == 3
+    assert "printed_defense" not in faces["Plains"]
+
+
 def test_faces_print_cost_type_line_and_keywords_for_requested_names() -> None:
     with TestClient(server.app) as client:
         assert client.get("/api/card-faces").json() == {}

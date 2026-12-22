@@ -747,7 +747,11 @@ companion, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
 hands is on), player designations (`Monarch`, `City’s blessing`, `Speed N`,
 `Ring tempted N`,
-and dungeon progress), active player-level effects (flag statuses such as `Next creature
+and dungeon progress), scheduled or active player control and queued extra turns
+(for example, after **Emrakul, the Promised End**'s cast trigger resolves, the
+target's plate shows the scheduled control with its compensating extra turn,
+then hands off at untap to the active control line beside the queued extra turn),
+active player-level effects (flag statuses such as `Next creature
 has flash`, `Can't power up`, or `Can't gain life`; counts for stacked spell-cost
 reductions, damage modifiers, and extra land plays; and described player rules such as `Protection from each opponent`
 from Absolute Virtue, `Protection from everything`, or granted permissions from
@@ -787,7 +791,7 @@ sick, active restrictions, statuses, and designations (`Can't be blocked`,
 `Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
 narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
 `Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
-`Monstrous`, `Ring-bearer`, `Powered up` / `Powered up ×N`, `Struck first`, or
+`Monstrous`, `Ring-bearer`, `Left door unlocked`, `Right door unlocked`, `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield abilities it has now (evergreen keywords, `Prowess`,
 `Ward`, active `Firebending N`, and — on a permanent that has lost its base
@@ -851,7 +855,9 @@ rail's moves and legal choices are set in Spectral; everything else is in Work
 Sans. The top bar shows the connection only when it has a problem.
 
 Rest the pointer on a card for a moment, or focus it with the keyboard, to
-inspect it: its rules text, type line and cost, effective keywords, keyword
+inspect it: its rules text, type line and cost, starting loyalty for
+planeswalkers (`Starting loyalty N`) and starting defense for Battles
+(`Starting defense N`, on the battlefield and in visible zones), effective keywords, keyword
 abilities (including `Flash`, and `Defender · can attack anyway` when Defender
 is overridden), surviving activated abilities after ability loss, and granted
 mana abilities while base abilities are intact (such as `{T}: Add one mana of
@@ -867,8 +873,8 @@ explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
 rules with the same threshold — permanent status and designations such as
-`Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`, `Monstrous`, and
-`Ring-bearer`, changes to
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`, `Monstrous`,
+`Ring-bearer`, `Left door unlocked`, and `Right door unlocked`, changes to
 effective colours, power-up activations, ability loss, and permanent history
 such as `has dealt damage`, `has dealt damage this turn`, `tapped this turn`,
 and counters put on it this turn by its controller or an opponent). For example,

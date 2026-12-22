@@ -832,7 +832,12 @@ impl Game {
         } else {
             self.state.turn.turn_number
         };
-        self.install_permanent(arrival, controller, entry, entry_turn, !ready, false);
+        let permanent =
+            self.install_permanent(arrival, controller, entry, entry_turn, !ready, false);
+        // CR 709.5a. Moving a Room directly onto the battlefield locks both doors.
+        if self.state[arrival].copiable_face().is_room_card() {
+            self.show_room_doors(permanent);
+        }
         self.capture_object_move(arrival, from, Some(ZoneType::Battlefield), controller);
     }
 

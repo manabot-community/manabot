@@ -999,7 +999,7 @@ impl Game {
         current.into_iter().chain(queued).collect()
     }
 
-    fn delegation(&self) -> Option<Delegation> {
+    pub(crate) fn delegation(&self) -> Option<Delegation> {
         if self.is_game_over() {
             return None;
         }

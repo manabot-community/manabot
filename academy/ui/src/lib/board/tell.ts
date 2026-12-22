@@ -273,7 +273,7 @@ export function tell(
     case 'attack_group': {
       const attackers = joinSegments(kind.attackers.map(id => obj(id, 'a creature')));
       if (kind.defender.kind === 'object') {
-        const defender = obj(kind.defender.id, 'a planeswalker');
+        const defender = obj(kind.defender.id, 'a permanent');
         return form === 'sentence'
           ? [...attackers, txt(' attacked '), defender]
           : [txt('Attack '), defender, txt(' with '), ...attackers];
