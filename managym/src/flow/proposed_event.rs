@@ -5455,32 +5455,41 @@ impl Game {
                     &applies,
                 ));
             }
-            // PreventAll ends this damage event even in a mixed pool. Fold
-            // matching exact shields before cloning, except in raw audit rounds.
-            let mut kept_shield = false;
+            // PreventAll ends the event even in a mixed pool. Once a live
+            // round has an unused shield, later shields need no matching.
+            // Audit rounds still enumerate every matching identity.
+            let mut kept_shield = applied.is_some_and(|used| {
+                out.iter().any(|candidate| {
+                    matches!(
+                        candidate.damage_transform(),
+                        Some(DamageTransform::PreventAll)
+                    ) && !used.contains(&candidate.identity)
+                })
+            });
             for record in self.player_effects(affected_controller) {
                 let Modification::Replacement(effect) = &record.modification else {
                     continue;
                 };
+                let shield = matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::PreventAll,
+                        ..
+                    }
+                );
+                if shield && kept_shield {
+                    continue;
+                }
                 let Some(source) = record.source_object.or(damaged_object).or(damage_source) else {
                     continue;
                 };
                 if !applies_to(true, source, affected_controller, effect) {
                     continue;
                 }
-                if let (
-                    Some(applied),
-                    ReplacementEffect::ModifyDamage {
-                        source: DamageSource::Exact(_),
-                        transform: DamageTransform::PreventAll,
-                        ..
-                    },
-                ) = (applied, &**effect)
-                {
-                    if kept_shield
-                        || applied
-                            .iter()
-                            .any(|id| id.source == source && id.effect == Some(record.timestamp))
+                if let Some(used) = applied.filter(|_| shield) {
+                    if used
+                        .iter()
+                        .any(|id| id.source == source && id.effect == Some(record.timestamp))
                     {
                         continue;
                     }
@@ -9349,19 +9358,23 @@ mod tests {
     }
 
     #[test]
-    fn prevent_all_keeps_first_unused_exact_shield_in_live_rounds() {
+    fn prevent_all_keeps_first_unused_shield_in_live_rounds() {
         use crate::state::effect::{Affected, EffectDuration, Modification};
 
         let (mut game, ogre) = game_with_ogre();
         let dealer = game.permanent_object(ogre).unwrap();
         let defender = PlayerId(1);
-        for _ in 0..3 {
+        for (affected, source) in [
+            (Affected::Object(dealer), DamageSource::This),
+            (Affected::Player(defender), DamageSource::This),
+            (Affected::Player(defender), DamageSource::Exact(dealer)),
+        ] {
             game.apply_continuous(
                 Some(dealer),
                 defender,
-                [Affected::Player(defender)],
+                [affected],
                 Modification::replacement(ReplacementEffect::ModifyDamage {
-                    source: DamageSource::Exact(dealer),
+                    source,
                     recipient: DamageRecipient::any(),
                     kind: DamageKind::Any,
                     transform: DamageTransform::PreventAll,
@@ -9378,10 +9391,13 @@ mod tests {
         };
         let raw = game.collect_replacements(&event, None, None);
         assert_eq!(raw.len(), 3);
-        let applied = [raw[0].identity];
-        let live = game.collect_replacements(&event, None, Some(&applied));
-        assert_eq!(live.len(), 1);
-        assert_eq!(live[0].identity, raw[1].identity);
+        for (index, expected) in raw.iter().enumerate() {
+            let applied: Vec<_> = raw[..index].iter().map(|r| r.identity).collect();
+            let mut live = game.collect_replacements(&event, None, Some(&applied));
+            live.retain(|r| !applied.contains(&r.identity));
+            assert_eq!(live.len(), 1);
+            assert_eq!(live[0].identity, expected.identity);
+        }
     }
 
     #[test]
