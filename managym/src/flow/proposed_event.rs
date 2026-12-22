@@ -6641,7 +6641,7 @@ impl Game {
                 *delta = delta
                     .saturating_mul(*multiplier)
                     .saturating_add(*additional)
-                    .div_euclid(*divisor)
+                    .div_euclid((*divisor).max(1))
                     .max(0);
             }
             (
@@ -6656,7 +6656,7 @@ impl Game {
                 *delta = delta
                     .saturating_mul(*multiplier)
                     .saturating_add(*additional)
-                    .div_euclid(*divisor)
+                    .div_euclid((*divisor).max(1))
                     .max(0);
             }
             (
@@ -6678,7 +6678,7 @@ impl Game {
                     let replaced = count
                         .saturating_mul(*multiplier)
                         .saturating_add(*additional)
-                        .div_euclid(*divisor)
+                        .div_euclid((*divisor).max(1))
                         .max(0);
                     entry.counters.change(kind, replaced - count);
                 }

@@ -1664,6 +1664,17 @@ mod polukranos_unchained {
         assert_eq!(s.game().characteristics(escaped).pt(), (12, 12));
     }
 
+    /// "Another target creature" is mandatory (CR 602.2b, 115.1c): with no
+    /// other creature on the battlefield the fight is not offered.
+    #[test]
+    fn fight_is_not_offered_without_another_creature() {
+        let mut s = five_color_setup(&["Polukranos, Unchained"]);
+        let hydra = s.force_permanent_on_battlefield(0, "Polukranos, Unchained");
+        set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 6);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::inspect::can_activate(&s, hydra));
+    }
+
     /// Damage dealt to it is prevented and removes that many counters; fighting
     /// a bigger creature prevents all of it and removes every counter, so it
     /// dies as a 0/0 (rulings 2020-01-24).

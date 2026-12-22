@@ -2225,7 +2225,7 @@ mod vorinclex_monstrous_raider {
                     permanent: p,
                     count,
                     ..
-                } if *p == permanent => Some(*count as i32),
+                } if *p == permanent => Some(*count),
                 _ => None,
             })
             .sum()

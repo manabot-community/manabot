@@ -1438,7 +1438,7 @@ fn codie_found_card_left_uncast_stays_in_exile() {
 fn codie_search_uses_split_total_and_double_faced_front_mana_values() {
     use crate::support::{
         game::pin_top,
-        inspect::{now, zone_of},
+        inspect::zone_of,
         play::{cast, resolve_top, spend_colorless},
     };
     use managym::state::zone::ZoneType;
@@ -2151,7 +2151,7 @@ mod lorehold_command {
 mod rise_of_extus {
     use crate::support::{
         game::five_color_setup,
-        inspect::{now, zone_of},
+        inspect::zone_of,
         play::{cast, settle},
     };
     use managym::state::zone::ZoneType;
