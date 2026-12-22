@@ -1208,7 +1208,7 @@ impl ManaCost {
             })
     }
 
-    /// The mana symbols of both halves of a split card (CR 709.4b).
+    /// Combined split cost (CR 709.4b), summing generic amounts.
     pub(crate) fn combine_printed(&self, other: &Self) -> Self {
         let mut combined = self.clone();
         for (total, amount) in combined.cost.iter_mut().zip(other.cost) {
