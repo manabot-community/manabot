@@ -671,8 +671,8 @@ mod force_spike_tests {
 mod eureka {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, Scenario},
-        inspect::zone_of,
-        play::{cast_card, choose, resolve_top, select_card, settle},
+        inspect::{hand, offered_cards, stack_text, zone_of},
+        play::{cast_card, choose, play_land, resolve_everything, resolve_top, select_card, settle},
     };
     use managym::agent::action::Action;
     use managym::state::zone::ZoneType;
@@ -729,6 +729,64 @@ mod eureka {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 2);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// Ruling 2004-10-04: a creature with X in its mana cost enters with X
+    /// as 0, so Walking Ballista has no counters and dies as a state-based
+    /// action once Eureka finishes resolving.
+    #[test]
+    fn eureka_puts_an_x_creature_onto_the_battlefield_with_x_zero() {
+        let mut s = five_color_setup(&["Eureka", "Walking Ballista"]);
+        let ballista = force_new_card_in_hand(&mut s, 0, "Walking Ballista");
+        cast_eureka(&mut s);
+        select_card(&mut s, ballista);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ballista), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling 2004-10-04: putting a land onto the battlefield with Eureka is
+    /// not playing it, so the caster's land drop is still available.
+    #[test]
+    fn eureka_does_not_use_the_land_drop() {
+        let mut s = five_color_setup(&["Eureka", "Forest"]);
+        let put = force_new_card_in_hand(&mut s, 0, "Forest");
+        let drop = force_new_card_in_hand(&mut s, 0, "Forest");
+        cast_eureka(&mut s);
+        select_card(&mut s, put);
+        decline(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, drop), Some(ZoneType::Hand));
+        play_land(&mut s, "Forest");
+        assert_eq!(zone_of(&s, drop), Some(ZoneType::Battlefield));
+    }
+
+    /// Ruling 2006-10-15: enters-the-battlefield triggers of permanents put
+    /// onto the battlefield wait until Eureka finishes resolving.
+    #[test]
+    fn eureka_waits_to_put_enter_triggers_on_the_stack_until_it_resolves() {
+        let mut s = five_color_setup(&["Eureka", "Wall of Omens"]);
+        let mine = force_new_card_in_hand(&mut s, 0, "Wall of Omens");
+        let theirs = force_new_card_in_hand(&mut s, 1, "Wall of Omens");
+        cast_eureka(&mut s);
+        select_card(&mut s, mine);
+        let before = (hand(&s, 0).len(), hand(&s, 1).len());
+        select_card(&mut s, theirs);
+        assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (before.0, before.1 - 1));
+        assert!(stack_text(&s).contains("Wall of Omens"));
+        resolve_everything(&mut s);
+        assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (before.0 + 1, before.1));
+    }
+
+    /// Ruling 2007-09-16: only permanent cards can be chosen.
+    #[test]
+    fn eureka_offers_only_permanent_cards() {
+        let mut s = five_color_setup(&["Eureka", "Lightning Bolt", "Divination"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        let divination = force_new_card_in_hand(&mut s, 0, "Divination");
+        cast_eureka(&mut s);
+        let offered = offered_cards(&s);
+        assert!(!offered.contains(&bolt) && !offered.contains(&divination));
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
     }
 
     /// A round where everyone declines ends the spell.

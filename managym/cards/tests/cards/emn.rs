@@ -1442,7 +1442,7 @@ mod cryptbreaker {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
         inspect::tapped,
-        play::{activate, offers_ability, select_cost_cards, settle, spend_colorless},
+        play::{activate, offers_ability, select_cost_cards, settle},
     };
     use managym::state::zone::ZoneType;
 
