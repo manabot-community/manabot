@@ -411,3 +411,35 @@ fn cruel_ultimatum_resolves_both_halves_in_order() {
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
     assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
 }
+
+/// [2017-03-14] With the opponent at 5 or less and two cards in your library,
+/// Cruel Ultimatum's life loss and your failed third draw are both resolved
+/// before state-based actions, so both players lose and the game is a draw.
+#[test]
+fn cruel_ultimatum_draws_the_game_when_both_players_would_lose() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, move_to_hand, shorten_library},
+        play::{
+            cast_card, resolve_top, select_cost_cards, settle, spend_colorless, target_opponent,
+        },
+    };
+    use managym::flow::game::{GameOutcome, GameProcedure};
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Cruel Ultimatum"]);
+    clear_hand(&mut s, 1);
+    s.game_mut().scenario_set_life(PlayerId(1), 5);
+    let spell = move_to_hand(&mut s, "Cruel Ultimatum");
+    shorten_library(&mut s, 0, 2);
+    cast_card(&mut s, spell);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(matches!(
+        s.game().state.procedure,
+        GameProcedure::Finished(GameOutcome::Losses { losses })
+            if losses[0].deck_empty && losses[1].life_total
+    ));
+    assert_eq!(s.game().winner_index(), None);
+}

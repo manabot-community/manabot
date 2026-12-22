@@ -672,7 +672,9 @@ mod eureka {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand, Scenario},
         inspect::{hand, offered_cards, stack_text, zone_of},
-        play::{cast_card, choose, play_land, resolve_everything, resolve_top, select_card, settle},
+        play::{
+            cast_card, choose, play_land, resolve_everything, resolve_top, select_card, settle,
+        },
     };
     use managym::agent::action::Action;
     use managym::state::zone::ZoneType;
@@ -771,10 +773,16 @@ mod eureka {
         select_card(&mut s, mine);
         let before = (hand(&s, 0).len(), hand(&s, 1).len());
         select_card(&mut s, theirs);
-        assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (before.0, before.1 - 1));
+        assert_eq!(
+            (hand(&s, 0).len(), hand(&s, 1).len()),
+            (before.0, before.1 - 1)
+        );
         assert!(stack_text(&s).contains("Wall of Omens"));
         resolve_everything(&mut s);
-        assert_eq!((hand(&s, 0).len(), hand(&s, 1).len()), (before.0 + 1, before.1));
+        assert_eq!(
+            (hand(&s, 0).len(), hand(&s, 1).len()),
+            (before.0 + 1, before.1)
+        );
     }
 
     /// Ruling 2007-09-16: only permanent cards can be chosen.
@@ -787,6 +795,21 @@ mod eureka {
         let offered = offered_cards(&s);
         assert!(!offered.contains(&bolt) && !offered.contains(&divination));
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+    }
+
+    /// Ruling 2004-10-04: permanents put onto the battlefield are not cast, so
+    /// "whenever you cast" triggers see only Eureka itself.
+    #[test]
+    fn eureka_puts_cards_onto_the_battlefield_without_casting_them() {
+        let mut s = five_color_setup(&["Eureka", "Firespitter Whelp", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Firespitter Whelp");
+        let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+        cast_eureka(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, forest);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+        s.assert_life(1, 19);
     }
 
     /// A round where everyone declines ends the spell.

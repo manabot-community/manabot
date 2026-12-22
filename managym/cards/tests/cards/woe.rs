@@ -3327,6 +3327,34 @@ fn feral_encounter_exiles_a_creature_and_lets_it_be_cast_this_turn() {
     }
 }
 
+/// [2023-09-01] With no combat phase after Feral Encounter resolves, the delayed
+/// trigger never happens and no damage is dealt.
+#[test]
+fn feral_encounter_does_nothing_if_no_combat_phase_follows() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+    };
+    let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "4GG");
+    cast(&mut s, "Feral Encounter");
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+}
+
 /// At the beginning of combat, your creature deals damage equal to its power to
 /// up to one creature you don't control.
 #[test]
