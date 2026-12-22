@@ -2696,3 +2696,30 @@ fn oni_cult_anvil_sacrifices_artifacts_for_drain_and_a_single_construct() {
         1
     );
 }
+
+mod tatsunari_toad_rider {
+    use crate::support::{game::five_color_setup, play::cast};
+
+    /// The first enchantment spell makes Keimi; while a creature named Keimi
+    /// is controlled, further enchantment spells make no second one, and
+    /// Keimi itself drains for each enchantment cast.
+    #[test]
+    fn first_enchantment_makes_keimi_then_keimi_drains() {
+        let mut s = five_color_setup(&[
+            "Tatsunari, Toad Rider",
+            "Kumano Faces Kakkazan",
+            "Michiko's Reign of Truth",
+        ]);
+        s.force_permanent_on_battlefield(0, "Tatsunari, Toad Rider");
+        s.set_player_mana_pool(0, "RRWW");
+        cast(&mut s, "Kumano Faces Kakkazan");
+        super::settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Keimi").len(), 1);
+        let opp = s.life(1);
+        cast(&mut s, "Michiko's Reign of Truth");
+        super::settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Keimi").len(), 1);
+        assert_eq!(s.life(1), opp - 1);
+        assert_eq!(s.life(0), 21);
+    }
+}
