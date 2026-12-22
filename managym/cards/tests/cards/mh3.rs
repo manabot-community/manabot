@@ -7107,7 +7107,10 @@ fn flare_of_denial_counters_for_mana_or_by_sacrificing_a_nontoken_blue_creature(
     };
     use managym::{
         agent::action::Action,
-        state::{game_object::Target, zone::ZoneType},
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
     };
     let mut s =
         five_color_unfunded_setup(&["Flare of Denial", "Gray Ogre", "Wind Drake", "Hill Giant"]);
@@ -7122,6 +7125,13 @@ fn flare_of_denial_counters_for_mana_or_by_sacrificing_a_nontoken_blue_creature(
     );
     s.force_permanent_on_battlefield(0, "Hill Giant");
     assert!(!castable(&mut s, flare), "a nonblue creature is not enough");
+    s.game_mut()
+        .create_token("token.fish", PlayerId(0))
+        .unwrap();
+    assert!(
+        !castable(&mut s, flare),
+        "a blue creature token is not nontoken"
+    );
     let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
     let drake = card_of(&s, drake);
     assert!(castable(&mut s, flare));

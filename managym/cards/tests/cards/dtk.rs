@@ -820,6 +820,11 @@ fn dromokas_command_prevents_a_sweep_for_every_recipient_but_not_other_sources()
         s.game().state.permanents[mine].is_some(),
         "and mine, shielded"
     );
+    assert_eq!(
+        s.game().state.permanents[mine].as_ref().unwrap().damage,
+        0,
+        "buffed 3/3 took no sweep damage"
+    );
     cast(&mut s, "Lightning Bolt");
     assert!(s.choose_target(Target::Permanent(foe)));
     spend_colorless(&mut s);

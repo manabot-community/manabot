@@ -826,8 +826,9 @@ mod eureka {
         assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
     }
 
-    /// CR 614.6: Containment Priest exiles a creature put onto the battlefield
-    /// mid-pass, but that put still counts as a put, so the loop continues.
+    /// CR 614.6: when the caster puts a Forest onto the battlefield and
+    /// Containment Priest exiles the opponent's creature mid-pass, the Forest
+    /// put still keeps the loop going (the exiled creature does not).
     #[test]
     fn eureka_continues_when_a_land_and_an_exiled_creature_are_put_in_one_pass() {
         let mut s = five_color_setup(&["Eureka", "Forest", "Hill Giant", "Containment Priest"]);
@@ -923,6 +924,14 @@ mod eureka {
         cast_eureka(&mut s);
         select_card(&mut s, mine);
         select_card(&mut s, theirs);
+        let hidden = |s: &Scenario| {
+            Observation::for_player(s.game(), PlayerId(0))
+                .opponent_cards
+                .iter()
+                .filter(|card| card.zone == ZoneType::Hand)
+                .count()
+        };
+        assert_eq!(hidden(&s), 0, "opponent's hand stays hidden mid-Eureka");
         // Round two: only the opponent still holds a card, and declines.
         decline(&mut s);
         let controllers: Vec<_> = s
@@ -934,14 +943,6 @@ mod eureka {
             .collect();
         // Bottom to top: the active player's trigger went on first.
         assert_eq!(controllers, [PlayerId(0), PlayerId(1)]);
-        let hidden = |s: &Scenario| {
-            Observation::for_player(s.game(), PlayerId(0))
-                .opponent_cards
-                .iter()
-                .filter(|card| card.zone == ZoneType::Hand)
-                .count()
-        };
-        assert_eq!(hidden(&s), 0, "opponent's hand stays hidden mid-Eureka");
         resolve_everything(&mut s);
         assert_eq!(hidden(&s), 0, "opponent's hand stays hidden afterwards");
     }
