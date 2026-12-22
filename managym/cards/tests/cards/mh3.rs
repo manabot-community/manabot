@@ -1578,6 +1578,43 @@ fn springheart_setup() -> (Scenario, PermanentId, ObjectId) {
     (s, cub, nantuko)
 }
 
+/// CR 601.3b: an Aura timing permission sees the proposed bestowed spell.
+#[test]
+fn aura_flash_permission_allows_only_bestow_during_upkeep() {
+    use crate::support::play::cast_profiles;
+    use managym::state::{card::StaticAbility, predicate::CardPredicate};
+
+    let mut s = five_color_setup(&["Springheart Nantuko", "Bear Cub"]);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    let cub = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let nantuko = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+    s.set_player_mana_pool(0, "1G");
+    assert!(cast_profiles(&mut s, nantuko).is_empty());
+    let source = card_of(&s, cub);
+    s.game_mut().state[source].statics = vec![StaticAbility::CastSpellsAsThoughFlash {
+        predicate: CardPredicate::subtype("Aura"),
+        owned: false,
+        condition: None,
+    }];
+    assert_eq!(cast_profiles(&mut s, nantuko), [BESTOWED]);
+}
+
+/// CR 702.103d: a creature casting prohibition checks the proposed spell.
+#[test]
+fn creature_casting_prohibition_allows_bestow() {
+    use crate::support::play::cast_profiles;
+    use managym::state::predicate::CardPredicate;
+
+    let (mut s, _, nantuko) = springheart_setup();
+    player_effect(
+        &mut s,
+        0,
+        Modification::CantCast(Box::new(CardPredicate::creature())),
+        EffectDuration::EndOfTurn,
+    );
+    assert_eq!(cast_profiles(&mut s, nantuko), [BESTOWED]);
+}
+
 /// CR 702.103a-b: the bestowed spell is an Aura spell with enchant creature,
 /// keeping its mana value; on the battlefield it is an Aura, not a creature,
 /// and the enchanted creature gets +1/+1 (CR 702.103c).
@@ -6289,6 +6326,19 @@ mod eladamri_korvecdal {
         cast_card(&mut s, ogre);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+
+    /// CR 702.103d: bestow would make the spell a noncreature Aura.
+    #[test]
+    fn eladamri_allows_only_the_creature_profile_of_a_bestow_card() {
+        use crate::support::play::cast_profiles;
+        use managym::state::card::SpellProfile;
+
+        let mut s = five_color_setup(&[ELADAMRI, "Springheart Nantuko"]);
+        s.force_permanent_on_battlefield(0, ELADAMRI);
+        let nantuko = pin_top(&mut s, &["Springheart Nantuko"])[0];
+        s.set_player_mana_pool(0, "1G");
+        assert_eq!(cast_profiles(&mut s, nantuko), [SpellProfile::Front]);
     }
 
     /// CR 305.9: a land creature is played, never cast, so Eladamri's

@@ -1454,6 +1454,15 @@ fn jegantha_requires_distinct_printed_symbols() {
         "Jegantha, the Wellspring",
         "Counterspell"
     ));
+    // CR 709.4b: each half has just one red symbol, but the card has two.
+    assert!(!can_reveal_companion(
+        "Jegantha, the Wellspring",
+        "Dead // Gone"
+    ));
+    assert!(can_reveal_companion(
+        "Jegantha, the Wellspring",
+        "Life // Death"
+    ));
 }
 
 #[test]
