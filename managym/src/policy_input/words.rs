@@ -230,4 +230,5 @@ input_words!(TextTerm {
     FurtherLoyaltyActivations => field("further_loyalty_activations_this_turn"),
     LeftDoorUnlocked => field("left_door_unlocked"),
     RightDoorUnlocked => field("right_door_unlocked"),
+    PlayerControlActive => field("player_control_active"),
 });

@@ -658,3 +658,118 @@ def test_channel_payment_remains_a_deliberate_academy_offer(tmp_path: Path) -> N
         effect.modification == "PayLifeToAddMana"
         for effect in frame.projection.agent.effects
     )
+
+
+def _recorded_board(env: managym.Env) -> dict:
+    board = decision_surface_view(env, 0)
+    payload = {"config": {"human_seat": 0}, "events": [], "final_observation": board}
+    recording = Recording("cube", json.loads(json.dumps(payload)))
+    restored = recording.read("latest")["observation"]
+    assert restored["opponent"]["hand"] == []
+    return restored
+
+
+def test_recorded_room_unlock_focus_and_door() -> None:
+    room = "Spiked Corridor // Torture Pit"
+    env = priority_root((), (room,) + ("Mountain",) * 4)
+    before = _recorded_board(env)["agent"]["battlefield"]
+    [room_id] = [p["id"] for p in before if p["name"] != "Mountain"]
+    [unlock] = [
+        i
+        for i, action in enumerate(env.decision_observation().action_space.actions)
+        if (action.description or "").startswith("Unlock Torture Pit")
+        and action.focus == [room_id]
+    ]
+    env.step(unlock)
+    _take_action(env, action_type=managym.ActionEnum.PAY_COST)
+    after = _recorded_board(env)["agent"]["battlefield"]
+    [opened] = [p for p in after if p["id"] == room_id]
+    assert opened["designations"] == ["right_door_unlocked"]
+
+
+def test_recorded_siege_distinguishes_starting_and_remaining_defense() -> None:
+    name = "Invasion of Gobakhan"
+    env = priority_root((name,), ("Plains",) * 2)
+    assert _recorded_board(env)["agent"]["hand"][0]["printed_defense"] == 3
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL)
+    _resolve_top(env)
+    [battle] = [
+        p for p in _recorded_board(env)["agent"]["battlefield"] if p["name"] == name
+    ]
+    assert battle["printed_defense"] == battle["counters"]["defense"] == 3
+
+
+@pytest.mark.parametrize(
+    ("name", "land", "count", "field"),
+    [
+        ("Emberwilde Captain", "Mountain", 4, "monarch"),
+        ("Samwise the Stouthearted", "Plains", 2, "ring_temptations"),
+    ],
+)
+def test_recorded_player_designations(name, land, count, field) -> None:
+    env = priority_root((name,), (land,) * count)
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL)
+    _resolve_top(env)
+    _resolve_top(env)
+    if (
+        env.decision_observation().action_space.action_space_type
+        == managym.ActionSpaceEnum.LOOK_AND_SELECT
+    ):
+        _take_action(env, action_type=managym.ActionEnum.SELECT_CARD)
+    player = _recorded_board(env)["agent"]
+    if field == "monarch":
+        assert player["monarch"] is True
+    else:
+        assert player["ring_temptations"] == 1
+        assert any(
+            "ring_bearer" in p.get("designations", []) for p in player["battlefield"]
+        )
+
+
+def test_recorded_emrakul_control_promises_an_extra_turn() -> None:
+    env = priority_root(("Emrakul, the Promised End",), ("Island",) * 13)
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL)
+    _take_action(env, action_type=managym.ActionEnum.CHOOSE_TARGET)
+    _resolve_top(env)
+    [control] = _recorded_board(env)["player_controls"]
+    assert control["player"] == 1 and control["controller"] == 0
+    assert control["extra_turn_after"] and not control["active"]
+
+
+def test_recorded_buyback() -> None:
+    env = priority_root(("Corpse Dance",), ("Swamp",) * 5)
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL)
+    _take_action(env, action_type=managym.ActionEnum.PAY_COST)
+    assert _recorded_board(env)["stack_objects"][0]["buyback"]
+
+
+def test_recorded_compleated_life_payment() -> None:
+    env = priority_root(("Nissa, Ascended Animist",), ("Forest",) * 7)
+    _take_action(env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL)
+    for _ in range(2):
+        _take_action(env, description="Pay 2 life for {G/P}")
+    if any(
+        a.action_type == managym.ActionEnum.PAY_COST
+        for a in env.decision_observation().action_space.actions
+    ):
+        _take_action(env, action_type=managym.ActionEnum.PAY_COST)
+    assert _recorded_board(env)["stack_objects"][0]["phyrexian_paid_with_life"] == 2
+
+
+def test_recorded_splice() -> None:
+    env = priority_root(
+        ("Otherworldly Journey", "Through the Breach"),
+        ("Gray Ogre", "Plains") + ("Mountain",) * 5,
+    )
+    journey = next(
+        card
+        for card in seat_hand_view(env, 0)
+        if card["name"] == "Otherworldly Journey"
+    )
+    _take_action(
+        env, action_type=managym.ActionEnum.PRIORITY_CAST_SPELL, target=journey["id"]
+    )
+    _take_action(env, action_type=managym.ActionEnum.SELECT_CARD)
+    assert _recorded_board(env)["stack_objects"][0]["spliced_cards"] == [
+        "Through the Breach"
+    ]

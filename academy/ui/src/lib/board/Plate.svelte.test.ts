@@ -302,3 +302,21 @@ it('shows the monarch and city’s blessing independently', () => {
   expect(render(Plate, { props: { ...props, player: { ...player, citys_blessing: false } } }).body)
     .not.toContain('player-citys-blessing');
 });
+
+it('hands a promised extra turn off to the queue when control begins', () => {
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+  };
+  const plate = (active: boolean) => render(Plate, { props: {
+    player: { ...player, extra_turns: active ? 1 : 0 },
+    controls: [{ player: 0, controller: 1, whole_turn: true, active, effective: active, extra_turn_after: !active }],
+    name: 'You', otherName: 'Ada', caption: null, offers: [], live: true, side: 'you',
+    onactivate: () => {}, onzone: () => {},
+  } }).body;
+  expect(plate(false)).toContain('>Next turn controlled by Ada, then an extra turn</span>');
+  const active = plate(true);
+  expect(active).toContain('>Controlled by Ada</span>');
+  expect(active).toContain('>1 extra turn queued</span>');
+  expect(active).not.toContain('then an extra turn');
+});
