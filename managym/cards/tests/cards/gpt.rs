@@ -237,3 +237,23 @@ fn repeal_bounces_a_permanent_with_mana_value_x() {
     assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
     assert_eq!(hand(&s, 0).len(), before + 1);
 }
+
+/// Repeal whose only target left the battlefield does not resolve: no draw.
+#[test]
+fn repeal_fizzles_without_drawing_when_its_target_is_gone() {
+    use crate::support::inspect::{card_of, hand, zone_of};
+    use crate::support::play::{move_and_settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Repeal", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Repeal");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    move_and_settle(&mut s, card, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}

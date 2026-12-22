@@ -1,2 +1,3 @@
 rtr.fencing_ace
 rtr.selesnya_charm
+rtr.supreme_verdict
