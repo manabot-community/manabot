@@ -2427,6 +2427,54 @@ mod nadu_winged_wisdom {
     }
 
     #[test]
+    fn repeated_equip_counts_each_creature_separately() {
+        use crate::support::play::{activate, spend_colorless};
+        let mut s = five_color_setup_counts(&[
+            ("Nadu, Winged Wisdom", 4),
+            ("Gray Ogre", 8),
+            ("Bonesplitter", 4),
+        ]);
+        let gear = s.force_permanent_on_battlefield(0, "Bonesplitter");
+        let nadu = s.force_permanent_on_battlefield(0, "Nadu, Winged Wisdom");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        pin_library_top(
+            &mut s,
+            0,
+            &["Gray Ogre", "Forest", "Gray Ogre", "Forest", "Forest"],
+        );
+        let before = forests(&s);
+        for (count, target) in [(1, nadu), (2, ogre)] {
+            for _ in 0..3 {
+                activate(&mut s, gear, 0);
+                assert!(s.choose_target(Target::Permanent(target)));
+                spend_colorless(&mut s);
+                settle(&mut s);
+            }
+            assert_eq!(forests(&s), before + count);
+            assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), count);
+        }
+    }
+
+    #[test]
+    fn one_spell_targeting_two_creatures_triggers_both() {
+        use crate::support::{game::move_to_hand, play::cast_profile};
+        let mut s = five_color_setup_counts(&[
+            ("Nadu, Winged Wisdom", 4),
+            ("Gray Ogre", 8),
+            ("Fire // Ice", 4),
+        ]);
+        let nadu = s.force_permanent_on_battlefield(0, "Nadu, Winged Wisdom");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let fire = move_to_hand(&mut s, "Fire // Ice");
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Gray Ogre"]);
+        cast_profile(&mut s, fire, super::SpellProfile::SplitLeft);
+        assert!(s.choose_target(Target::Permanent(nadu)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), 2);
+    }
+
+    #[test]
     fn a_creature_triggers_twice_each_turn_and_a_land_enters() {
         let (mut s, nadu, _) = board();
         pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);
@@ -2767,6 +2815,36 @@ fn ocelot_pride_cat_as_the_tenth_permanent_is_copied_in_the_same_resolution() {
     resolve_top(&mut s);
     assert!(citys_blessing(&s, 0), "the Cat was the tenth permanent");
     assert_eq!(cat_tokens(&s), 2, "the Cat and its copy");
+}
+
+#[test]
+fn ocelot_pride_copies_only_new_tokens_with_the_blessing() {
+    for blessed in [false, true] {
+        let mut s = five_color_setup(&["Ocelot Pride"]);
+        if blessed {
+            ocelot_lands(&mut s, 9);
+        }
+        enter_and_settle(&mut s, "Ocelot Pride");
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        settle(&mut s);
+        let copies = if blessed { 2 } else { 1 };
+        for turn in 1..=2 {
+            gained_life_this_turn(&mut s);
+            s.advance_to_active_step(0, StepKind::End);
+            resolve_top(&mut s);
+            assert_eq!(cat_tokens(&s), turn * copies);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Treasure Token").len(),
+                copies
+            );
+            if turn == 1 {
+                s.advance_to_active_step(1, StepKind::Main);
+                s.advance_to_active_step(0, StepKind::Main);
+            }
+        }
+    }
 }
 
 /// Every token that entered this turn is copied once, simultaneously: the new
@@ -3517,7 +3595,7 @@ fn arena_of_glory_re_exerts_after_deserted_temple_untaps_it_the_same_turn() {
 #[test]
 fn arena_of_glory_split_mana_grants_two_creatures_haste() {
     let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dwarven Mauler"]);
-    exert_arena(&mut s);
+    let arena = exert_arena(&mut s);
     for _ in 0..2 {
         let mauler = force_new_card_in_hand(&mut s, 0, "Dwarven Mauler");
         cast_card(&mut s, mauler);
@@ -3534,6 +3612,8 @@ fn arena_of_glory_split_mana_grants_two_creatures_haste() {
             .has(Keyword::Haste));
     }
     s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(tapped(&s, arena));
     for mauler in maulers {
         assert!(!s
             .game()
@@ -3543,13 +3623,17 @@ fn arena_of_glory_split_mana_grants_two_creatures_haste() {
     }
 }
 
-/// A creature paid for with ordinary mana gains no haste from Arena's presence.
+/// Arena's ordinary red mana grants no haste and does not skip an untap.
 #[test]
 fn arena_of_glory_mana_not_spent_on_a_creature_gives_no_haste() {
     let mut s = five_color_unfunded_setup(&["Arena of Glory", "Dwarven Mauler"]);
     s.allow_priority_floats();
-    s.force_permanent_on_battlefield(0, "Arena of Glory");
-    s.force_permanent_on_battlefield(0, "Mountain");
+    let arena = s.force_permanent_on_battlefield(0, "Arena of Glory");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent,.. } if *permanent == arena),
+    );
     let mauler = force_new_card_in_hand(&mut s, 0, "Dwarven Mauler");
     cast_card(&mut s, mauler);
     pay_rest(&mut s);
@@ -3560,6 +3644,9 @@ fn arena_of_glory_mana_not_spent_on_a_creature_gives_no_haste() {
         .characteristics(mauler)
         .keywords
         .has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!tapped(&s, arena));
 }
 
 /// Delirium gates Shifting Woodland: with three card types in the graveyard it
@@ -4974,6 +5061,16 @@ fn sorin_of_house_markov_transforms_after_gaining_three_life() {
     }
 }
 
+#[test]
+fn sorin_stays_a_creature_after_two_life() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    s.game_mut().state.turn.history[0].life_gained = 2;
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(permanent_named(&s, SORIN_HOUSE_MARKOV), front);
+}
+
 /// Neonate −1 deals damage equal to the life gained this turn; +2 makes a
 /// Food. Extort drains an opponent for {W/B} whenever you cast a spell.
 #[test]
@@ -4988,6 +5085,35 @@ fn sorin_ravenous_neonate_minus_one_deals_the_life_gained_this_turn() {
     target_opponent(&mut s);
     settle(&mut s);
     s.assert_life(1, 17);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 2);
+}
+
+#[test]
+fn sorin_turns_two_foods_into_six_damage() {
+    let mut s = five_color_setup(&[SORIN_HOUSE_MARKOV]);
+    let front = s.force_permanent_on_battlefield(0, SORIN_HOUSE_MARKOV);
+    let card = card_of(&s, front);
+    sorin_after_gaining(&mut s, 1);
+    let walker = crate::support::inspect::permanent_of(&s, card).unwrap();
+    for _ in 0..2 {
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+    }
+    let foods = s.battlefield_permanents_named(0, "Food Token");
+    assert_eq!(foods.len(), 2);
+    s.set_player_mana_pool(0, "4");
+    for food in foods {
+        activate_first(&mut s, food);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    activate(&mut s, walker, 1);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 14);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
 }
 
 /// Neonate −6 gains control, adds Vampire, and gives lifelink only with
@@ -5114,6 +5240,43 @@ fn amped_raptor_zero_energy_spells() {
         assert_eq!(energy_of(&s, 0), 2);
         settle(&mut s);
         assert_eq!(zone_of(&s, hit), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn amped_raptor_pays_one_for_bolt_and_two_for_stomp() {
+    for (name, damage, remaining, zone) in [
+        ("Lightning Bolt", 3, 1, ZoneType::Graveyard),
+        ("Bonecrusher Giant", 2, 0, ZoneType::Exile),
+    ] {
+        let (mut s, land, hit) = raptor_entry(name, 0);
+        resolve_top(&mut s);
+        if name == "Bonecrusher Giant" {
+            assert!(!has_action(&s, |a| matches!(
+                a,
+                Action::CastSpell {
+                    profile: SpellProfile::Front,
+                    ..
+                }
+            )));
+            choose(&mut s, |a| {
+                matches!(
+                    a,
+                    Action::CastSpell {
+                        profile: SpellProfile::Adventure,
+                        ..
+                    }
+                )
+            });
+        } else {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        }
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 20 - damage);
+        assert_eq!(energy_of(&s, 0), remaining);
+        assert_eq!(zone_of(&s, hit), Some(zone));
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
     }
 }
 
