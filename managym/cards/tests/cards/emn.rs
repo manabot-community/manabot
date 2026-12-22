@@ -1442,7 +1442,7 @@ mod cryptbreaker {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
         inspect::tapped,
-        play::{activate, offers_ability, select_cost_cards, settle},
+        play::{activate, offers_ability, select_cost_cards, settle, spend_colorless},
     };
     use managym::state::zone::ZoneType;
 
@@ -1488,4 +1488,51 @@ mod cryptbreaker {
         s.force_permanent_on_battlefield(0, "Carrion Feeder");
         assert!(!offers_ability(&mut s, breaker, 1));
     }
+}
+
+/// [2016-07-13] The searched creature's mana value may be at most the sacrificed
+/// creature's plus two; Eldritch Evolution exiles itself on resolution.
+#[test]
+fn eldritch_evolution_searches_up_to_two_more_mana_value_and_exiles_itself() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, offered_cards, zone_of},
+        play::{cast, pass_until, resolve_top, select_card, select_cost_cards, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Eldritch Evolution",
+        "Gray Ogre",
+        "Serra Angel",
+        "Craw Wurm",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = cast(&mut s, "Eldritch Evolution");
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let names: Vec<_> = offered_cards(&s)
+        .iter()
+        .map(|id| s.game().state[*id].name.clone())
+        .collect();
+    assert!(names.iter().any(|n| n == "Serra Angel"), "{names:?}");
+    assert!(!names.iter().any(|n| n == "Craw Wurm"), "{names:?}");
+    let angel = offered_cards(&s)
+        .into_iter()
+        .find(|id| s.game().state[*id].name == "Serra Angel")
+        .unwrap();
+    select_card(&mut s, angel);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Serra Angel").len(), 1);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+}
+
+/// The sacrifice is a cost: with no creature, it cannot be cast.
+#[test]
+fn eldritch_evolution_requires_a_creature_to_sacrifice() {
+    use crate::support::{game::five_color_setup, game::move_to_hand, play::castable};
+    let mut s = five_color_setup(&["Eldritch Evolution"]);
+    let spell = move_to_hand(&mut s, "Eldritch Evolution");
+    assert!(!castable(&mut s, spell));
 }

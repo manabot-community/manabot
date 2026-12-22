@@ -3314,6 +3314,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Don't Move",
             "Dorothea's Retribution",
             "Dorothea, Vengeful Victim",
+            "Feral Encounter",
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",

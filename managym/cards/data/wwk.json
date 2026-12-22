@@ -284,6 +284,23 @@
     "text_box": "Multikicker {2} (You may pay an additional {2} any number of times as you cast this spell.)\nThis artifact enters with a charge counter on it for each time it was kicked.\n{T}: Add {C} for each charge counter on this artifact."
   },
   {
+    "key": "wwk.explore",
+    "scryfall_id": "d8f81e8a-e309-4bac-81de-326756cd8901",
+    "name": "Explore",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": "AdditionalLandPlay",
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "You may play an additional land this turn.\nDraw a card."
+  },
+  {
     "key": "wwk.eye_of_ugin",
     "scryfall_id": "c3b21941-1b7d-4fde-8b1d-7edbd5e5b796",
     "name": "Eye of Ugin",

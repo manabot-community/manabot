@@ -4864,3 +4864,86 @@ fn fell_destroys_a_black_creature_at_sorcery_speed() {
     settle(&mut s);
     assert_eq!(zone_of(&s, rats_card), Some(ZoneType::Graveyard));
 }
+
+fn cache_grab_food(s: &crate::support::game::Scenario) -> usize {
+    s.battlefield_permanents_named(0, "Food Token").len()
+}
+
+/// Mill four, then only a permanent card may be taken; no Squirrel, no Food.
+#[test]
+fn cache_grab_takes_a_milled_permanent_but_no_food_without_a_squirrel() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{offered_cards, zone_of},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Cache Grab", "Forest", "Divination"]);
+    let top = pin_top(
+        &mut s,
+        &["Divination", "Forest", "Divination", "Divination"],
+    );
+    cast(&mut s, "Cache Grab");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        offered_cards(&s).len(),
+        1,
+        "only the permanent card is offered"
+    );
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    assert_eq!(cache_grab_food(&s), 0);
+}
+
+/// Returning a milled Squirrel creates Food.
+#[test]
+fn cache_grab_returning_a_squirrel_creates_food() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Cache Grab", "Bakersbane Duo", "Divination"]);
+    let top = pin_top(
+        &mut s,
+        &["Bakersbane Duo", "Divination", "Divination", "Divination"],
+    );
+    cast(&mut s, "Cache Grab");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(cache_grab_food(&s), 1);
+}
+
+/// Declining a milled Squirrel with none on the battlefield makes no Food; with
+/// one on the battlefield, Food is created whether or not a card is taken.
+#[test]
+fn cache_grab_makes_food_when_a_squirrel_is_controlled_even_if_declined() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        play::{cast, choose, resolve_top, settle, spend_colorless},
+    };
+    use managym::agent::action::Action;
+    for (controls_squirrel, food) in [(false, 0), (true, 1)] {
+        let mut s = five_color_setup(&["Cache Grab", "Bakersbane Duo", "Divination"]);
+        if controls_squirrel {
+            s.force_permanent_on_battlefield(0, "Bakersbane Duo");
+        }
+        pin_top(
+            &mut s,
+            &["Bakersbane Duo", "Divination", "Divination", "Divination"],
+        );
+        cast(&mut s, "Cache Grab");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Food Token").len(),
+            food,
+            "{controls_squirrel}"
+        );
+    }
+}

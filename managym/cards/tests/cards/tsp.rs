@@ -1691,3 +1691,48 @@ mod chromatic_star {
         );
     }
 }
+
+/// Hardcast from hand, then flashback by sacrificing three creatures; both
+/// routes return the target creature and the spell is exiled when it leaves the stack.
+#[test]
+fn dread_return_flashback_sacrifices_three_creatures_and_exiles() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{cast_card, castable, select_cost_cards, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&["Dread Return", "Gray Ogre", "Hill Giant"]);
+    let dread = plant_in_graveyard(&mut s, 0, "Dread Return");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    assert!(!castable(&mut s, dread), "no creatures to sacrifice");
+    let fodder: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    assert!(castable(&mut s, dread));
+    cast_card(&mut s, dread);
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    select_cost_cards(&mut s);
+    for permanent in &fodder {
+        assert!(s.game().state.permanents[*permanent].is_none());
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, dread)), Some(ZoneType::Exile));
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+}
+
+/// Targets are chosen before the sacrifice cost, so a creature you will sacrifice
+/// cannot be targeted from the graveyard, and an empty graveyard blocks the cast.
+#[test]
+fn dread_return_needs_a_graveyard_creature_to_target() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&["Dread Return", "Gray Ogre"]);
+    let dread = plant_in_graveyard(&mut s, 0, "Dread Return");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+    }
+    assert!(!castable(&mut s, dread));
+}

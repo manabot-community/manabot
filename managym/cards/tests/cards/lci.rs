@@ -2259,3 +2259,68 @@ fn dreadmaws_ire_cannot_target_a_creature_that_is_not_attacking() {
     let _ = ogre;
     assert!(!crate::support::play::castable(&mut s, ire));
 }
+
+/// Mode 1: one of the top four goes to hand, the other three to the graveyard.
+#[test]
+fn confounding_riddle_keeps_one_of_the_top_four() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{cast, choose_mode, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Confounding Riddle", "Forest", "Divination"]);
+    let top = pin_top(
+        &mut s,
+        &["Divination", "Forest", "Divination", "Divination"],
+    );
+    cast(&mut s, "Confounding Riddle");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    for other in [top[0], top[2], top[3]] {
+        assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Mode 2: counter target spell unless its controller pays {4}.
+#[test]
+fn confounding_riddle_counters_a_spell_unless_four_is_paid() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, cast_card, choose_mode, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    for spare in [0usize, 4] {
+        let mut s = five_color_unfunded_setup(&["Confounding Riddle", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "R");
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        let bolt = stack_spell_card(&s, "Lightning Bolt");
+        s.set_player_mana_pool(0, "2U");
+        cast(&mut s, "Confounding Riddle");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        s.set_player_mana_pool(0, &spare.to_string());
+        s.pass_priority();
+        s.pass_priority();
+        if spare == 0 {
+            settle(&mut s);
+            assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+            assert_eq!(s.life(1), 20);
+        } else {
+            assert!(s.take_action_by_type(ActionType::PayCost));
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(s.life(1), 17);
+        }
+    }
+}

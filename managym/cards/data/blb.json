@@ -399,6 +399,97 @@
     "text_box": "When Beza enters, create a Treasure token if an opponent controls more lands than you. You gain 4 life if an opponent has more life than you. Create two 1/1 blue Fish creature tokens if an opponent controls more creatures than you. Draw a card if an opponent has more cards in hand than you."
   },
   {
+    "key": "blb.cache_grab",
+    "scryfall_id": "dfd977dc-a7c3-4d0a-aca7-b25bd154e963",
+    "name": "Cache Grab",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "MillCards", "count": 4},
+      {
+        "effect": "SelectCards",
+        "from": "CardsThisWay",
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Squirrel"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "CreateToken", "token": "token.food", "count": 1}],
+            "otherwise": [
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Matching",
+                      "of": "Moved",
+                      "predicate": {"subtype": "Squirrel"}
+                    },
+                    "in_zone": "Hand"
+                  },
+                  "op": "Ge",
+                  "right": 1
+                },
+                "then": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+              }
+            ]
+          }
+        ],
+        "if_declined": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Squirrel"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Mill four cards. You may put a permanent card from among the cards milled this way into your hand. If you control a Squirrel or returned a Squirrel card to your hand this way, create a Food token. (To mill four cards, put the top four cards of your library into your graveyard. A Food token is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
     "key": "blb.caretakers_talent",
     "scryfall_id": "ad5ea98a-e36e-4ab9-b4da-cc572f3777db",
     "name": "Caretaker's Talent",

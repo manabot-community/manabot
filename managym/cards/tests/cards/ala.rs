@@ -378,3 +378,36 @@ fn elspeth_knight_errant_loyalty_abilities() {
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
     assert!(keywords(&s, land).has(Keyword::Indestructible));
 }
+
+/// The opponent sacrifices, discards three and loses 5; you return a creature
+/// from your graveyard, draw three and gain 5, in that order.
+#[test]
+fn cruel_ultimatum_resolves_both_halves_in_order() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, resolve_top, select_cost_cards, settle, spend_colorless, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Cruel Ultimatum", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_hand(&mut s, 1);
+    for _ in 0..3 {
+        force_new_card_in_hand(&mut s, 1, "Hill Giant");
+    }
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    cast(&mut s, "Cruel Ultimatum");
+    let library = s.zone_size(0, ZoneType::Library);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let _ = ogre;
+    assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+    assert_eq!(s.life(1), 15);
+    assert_eq!(s.life(0), 25);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+}

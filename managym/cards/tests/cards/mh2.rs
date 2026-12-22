@@ -4748,3 +4748,64 @@ fn monoskelion_enters_with_a_counter_and_removes_it_to_ping() {
     assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(s.life(1), 19);
 }
+
+fn faithless_salvaging_discard(s: &mut crate::support::game::Scenario) {
+    use managym::agent::action::{Action, ActionSpaceKind};
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        crate::support::play::choose(s, |a| {
+            matches!(a, Action::SelectCard { .. } | Action::ChooseMode { .. })
+        });
+    }
+}
+
+/// [2021-06-18] Cast from hand it is exiled as it resolves, then rebounds at the
+/// next upkeep and goes to the graveyard.
+#[test]
+fn faithless_salvaging_rebounds_once_then_goes_to_the_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Faithless Salvaging", "Forest"]);
+    let spell = cast(&mut s, "Faithless Salvaging");
+    faithless_salvaging_discard(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    faithless_salvaging_discard(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+/// [2021-06-18] With no card to discard, the spell still draws a card.
+#[test]
+fn faithless_salvaging_draws_even_with_an_empty_hand() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Faithless Salvaging"]);
+    clear_hand(&mut s, 0);
+    let spell = move_to_hand(&mut s, "Faithless Salvaging");
+    cast_card(&mut s, spell);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+}
