@@ -1684,7 +1684,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_target(*target);
             }
         }
-        for binding in remembered {
+        for binding in remembered.iter() {
             self.walk_object_binding(binding);
         }
         if let Some(source) = source_identity {

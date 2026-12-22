@@ -5230,7 +5230,7 @@ mod cache_tests {
             )
         };
         assert!(!shares(&game, &frame));
-        frame.remembered[1].object = game.permanent_object(second).unwrap();
+        frame.remembered.edit()[1].object = game.permanent_object(second).unwrap();
         assert!(shares(&game, &frame));
         for (id, name, expected) in [
             (first, "", false),

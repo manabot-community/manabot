@@ -1654,6 +1654,35 @@ fn spell_and_ability_target_offers_share_newest_first_order() {
 }
 
 #[test]
+fn repeat_pass_captures_project_each_scope_only_to_the_chooser() {
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let mut frame = super::EffectFrame::new(player, vec![]);
+    frame.remember_exact(game.permanent_object(first).unwrap());
+    let first_only = game.remembered_references(&frame.remembered, player);
+    frame.repeat_pass(vec![]);
+    let mut next = frame.remembered[0].clone();
+    next.object = game.permanent_object(second).unwrap();
+    frame.remembered.push(next);
+    let both = game.remembered_references(&frame.remembered, player);
+    frame.repeat_pass(vec![pause()]);
+    game.run_frame(frame);
+    game.publish_action_space(game.suspended_decision_action_space().unwrap());
+
+    let (chooser, _) = game.try_decision_holder(player).unwrap();
+    let (waiting, _) = game.try_decision_holder(PlayerId(1)).unwrap();
+    assert!(waiting.programs.is_empty());
+    assert_eq!(
+        chooser
+            .programs
+            .iter()
+            .map(|p| &p.remembered)
+            .collect::<Vec<_>>(),
+        [&first_only, &both, &both]
+    );
+}
+
+#[test]
 fn repeat_pass_captures_keep_changes_to_viewer_knowledge() {
     let player = PlayerId(0);
     let (mut game, first, second) = fixture(player);
@@ -1663,9 +1692,9 @@ fn repeat_pass_captures_keep_changes_to_viewer_knowledge() {
     let mut next = frame.remembered[0].clone();
     next.object = game.permanent_object(second).unwrap();
     frame.remembered.push(next);
-    let mut expected = frame.remembered.clone();
+    let mut expected = frame.remembered.to_vec();
     frame.repeat_pass(vec![pause()]);
-    frame.remembered[0].known_to[0] = true;
+    frame.remembered.edit()[0].known_to[0] = true;
     expected.extend_from_slice(&frame.remembered);
     game.run_frame(frame);
     assert_eq!(
@@ -2189,7 +2218,7 @@ fn hidden_selection_known_capture_pins_the_exact_copy_after_control_expires() {
     });
     let original = root.state.delayed_triggers[0].remembered[0].object;
     let mut frame = super::EffectFrame::new(player, Vec::new());
-    frame.remembered = root.state.delayed_triggers[0].remembered.clone();
+    frame.remembered = root.state.delayed_triggers[0].remembered.clone().into();
     let known = root.capture_bindings(&ObjectSelector::Remembered, &frame);
     for trigger in &mut root.state.delayed_triggers {
         trigger.remembered = known.clone();
@@ -6318,7 +6347,9 @@ fn hidden_selection_child_and_saved_caller_share_one_sampled_binding() {
     checked_command(&mut root, first_select);
     // Retain the choice-bearing child beneath another scope and saved decision.
     let mut caller = root.state.suspended_decision_mut().take().unwrap();
-    caller.frame.remembered = root.capture_bindings(&ObjectSelector::Selected, &caller.frame);
+    caller.frame.remembered = root
+        .capture_bindings(&ObjectSelector::Selected, &caller.frame)
+        .into();
     let mut child = EffectFrame::new(viewer, vec![]);
     child.remembered = caller.frame.remembered.clone();
     child.selected = caller.frame.selected.clone();

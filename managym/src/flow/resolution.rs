@@ -72,7 +72,7 @@ impl EffectFrame {
     /// its intervening-if reads `Remembered` when it would trigger (CR 603.4).
     pub(crate) fn for_delayed_check(trigger: &DelayedTrigger) -> Self {
         Self {
-            remembered: trigger.remembered.clone(),
+            remembered: trigger.remembered.clone().into(),
             source_identity: Some(trigger.source_identity),
             ..Self::for_stack(trigger.controller, Vec::new(), Vec::new())
         }
@@ -2509,7 +2509,7 @@ impl Game {
                 Vec::new()
             },
             copiable_ability,
-            remembered: occurrence.remembered,
+            remembered: occurrence.remembered.into(),
             entered_attached_to,
             source_identity: occurrence.source_identity,
             follows_departure: occurrence.follows_departure,
@@ -6337,7 +6337,7 @@ impl Game {
                         frame.context,
                     );
                     trigger.follows_departure = follows_departure;
-                    trigger.remembered = frame.remembered.clone();
+                    trigger.remembered = frame.remembered.to_vec();
                     trigger.departed = departed.clone();
                     trigger.announced_costs = frame.announced_costs.clone();
                     trigger.x = x;
@@ -8329,7 +8329,7 @@ impl Game {
             _ => &[],
         };
         let remembered = match except {
-            Some(Except::Remembered) => frame.remembered.as_slice(),
+            Some(Except::Remembered) => &frame.remembered[..],
             _ => &[],
         };
         let targets = matches!(except, Some(Except::Target))

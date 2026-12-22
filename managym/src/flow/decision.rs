@@ -381,6 +381,51 @@ impl PartialEq for RetainedDeparture {
 
 impl Eq for RetainedDeparture {}
 
+/// Only appends preserve the proof that a pass still starts with its parent's
+/// bindings. The proof is local execution metadata, outside equality and replay.
+#[derive(Clone, Debug, Default, Eq, serde::Serialize)]
+#[serde(transparent)]
+pub struct FrameCaptures {
+    bindings: Vec<ObjectBinding>,
+    #[serde(skip)]
+    inherited: usize,
+}
+
+impl PartialEq for FrameCaptures {
+    fn eq(&self, other: &Self) -> bool {
+        self.bindings == other.bindings
+    }
+}
+
+impl From<Vec<ObjectBinding>> for FrameCaptures {
+    fn from(bindings: Vec<ObjectBinding>) -> Self {
+        Self {
+            bindings,
+            inherited: 0,
+        }
+    }
+}
+
+impl std::ops::Deref for FrameCaptures {
+    type Target = [ObjectBinding];
+    fn deref(&self) -> &Self::Target {
+        &self.bindings
+    }
+}
+
+impl FrameCaptures {
+    fn is_empty(&self) -> bool {
+        self.bindings.is_empty()
+    }
+    pub(crate) fn push(&mut self, binding: ObjectBinding) {
+        self.bindings.push(binding);
+    }
+    pub(crate) fn edit(&mut self) -> &mut [ObjectBinding] {
+        self.inherited = 0;
+        &mut self.bindings
+    }
+}
+
 /// Everything a resolving spell/ability needs while its effects execute,
 /// including what's left to do if it suspends for a decision.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -399,8 +444,8 @@ pub struct EffectFrame {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) mana_split: Option<Box<super::resolution::ManaSplit>>,
     /// Exact subjects captured at delayed-trigger creation, independent of event context.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub remembered: Vec<ObjectBinding>,
+    #[serde(skip_serializing_if = "FrameCaptures::is_empty")]
+    pub remembered: FrameCaptures,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub inherited_from: Option<crate::state::card::CardDefId>,
     #[serde(skip_serializing_if = "crate::state::is_zero")]
@@ -669,7 +714,8 @@ impl EffectFrame {
             object,
             selection: None,
             known_to: [false; 2],
-        }];
+        }]
+        .into();
     }
 
     /// Give the current instruction an isolated scope and retain its suffix.
@@ -696,7 +742,7 @@ impl EffectFrame {
             batch: None,
             iteration: None,
             mana_split: None,
-            remembered: Vec::new(),
+            remembered: FrameCaptures::default(),
             inherited_from: None,
             source_transforms: 0,
             source_identity: None,
@@ -828,9 +874,19 @@ impl EffectFrame {
     /// so a replacement witness or changed knowledge is still visited.
     pub(crate) fn new_captures(&self) -> &[ObjectBinding] {
         if let FrameCompletion::Pass(parent) = &self.completion {
-            if let Some(suffix) = self.remembered.strip_prefix(parent.remembered.as_slice()) {
-                return suffix;
+            let inherited = self.remembered.inherited;
+            if inherited != 0 {
+                debug_assert_eq!(
+                    self.remembered.strip_prefix(&parent.remembered[..]),
+                    Some(&self.remembered[inherited..])
+                );
+                return &self.remembered[inherited..];
             }
+            // Rebinding may have changed both frames identically.
+            return self
+                .remembered
+                .strip_prefix(&parent.remembered[..])
+                .unwrap_or(&self.remembered);
         }
         &self.remembered
     }
@@ -840,6 +896,7 @@ impl EffectFrame {
     pub(crate) fn repeat_pass(&mut self, effects: Vec<Effect>) {
         let child = self.child_scope(effects);
         let parent = std::mem::replace(self, child);
+        self.remembered.inherited = parent.remembered.len();
         self.completion = FrameCompletion::Pass(Arc::new(parent));
     }
 
@@ -2198,90 +2255,37 @@ impl SuspendedResolution {
     }
 
     fn append_continuation<'a>(&'a self, chain: &mut Vec<ResolutionRef<'a>>) {
-        fn completion_chain<'a>(completion: &'a FrameCompletion, out: &mut Vec<ResolutionRef<'a>>) {
-            match completion {
-                FrameCompletion::Frame(parent)
-                | FrameCompletion::Manifested(parent)
-                | FrameCompletion::Selection(parent)
-                | FrameCompletion::ResolutionPayment(parent)
-                | FrameCompletion::Connive { frame: parent, .. }
-                | FrameCompletion::Event { frame: parent, .. } => frame_chain(parent, out),
-                FrameCompletion::Pass(parent) => frame_chain(parent, out),
-                FrameCompletion::Decision(caller)
-                | FrameCompletion::DiscardDuringResolution(caller) => {
-                    frame_chain(&caller.frame, out);
-                    decision_chain(&caller.decision, out);
-                }
-                FrameCompletion::ManaOutput(output) => {
-                    frame_chain(&output.caller, out);
-                    if let Some(resume) = &output.resume {
-                        decision_chain(resume, out);
-                    }
-                }
-                FrameCompletion::StateBased { next } => completion_chain(next, out),
-                FrameCompletion::CostStep { .. }
-                | FrameCompletion::Paid { .. }
-                | FrameCompletion::Activated { .. }
-                | FrameCompletion::EndTurn
-                | FrameCompletion::Priority
-                | FrameCompletion::Ability(_)
-                | FrameCompletion::TurnFaceUp(_)
-                | FrameCompletion::UnlockDoor { .. }
-                | FrameCompletion::TakeCompanion(_)
-                | FrameCompletion::PlayLand { .. }
-                | FrameCompletion::Continue
-                | FrameCompletion::Spell { .. } => {}
-            }
+        let start = chain.len();
+        for (frame, decision) in self.callers() {
+            chain.extend(Self::decision_chain(decision).map(ResolutionRef::Decision));
+            chain.push(ResolutionRef::Frame(frame));
         }
-        fn frame_chain<'a>(frame: &'a EffectFrame, out: &mut Vec<ResolutionRef<'a>>) {
-            completion_chain(&frame.completion, out);
-            out.push(ResolutionRef::Frame(frame));
-        }
-        fn decision_chain<'a>(decision: &'a Decision, out: &mut Vec<ResolutionRef<'a>>) {
-            if let Decision::ManaSpend { completion, .. } = decision {
-                if let SpendCompletion::Upfront(next) = completion.as_ref() {
-                    decision_chain(next, out);
-                }
-            }
-            if let Decision::ManaUpfront {
-                resume: Some(parent),
-                ..
-            }
-            | Decision::ManaChoice {
-                resume: Some(parent),
-                ..
-            } = decision
-            {
-                decision_chain(parent, out);
-            }
-            out.push(ResolutionRef::Decision(decision));
-        }
-        frame_chain(&self.frame, chain);
-        decision_chain(&self.decision, chain);
+        chain[start..].reverse();
     }
 
-    /// Visit every retained `EffectFrame` in the caller chain without allocating.
-    pub(crate) fn for_each_frame<'a>(&'a self, visit: &mut impl FnMut(&'a EffectFrame)) {
-        fn walk_completion<'a>(
-            completion: &'a FrameCompletion,
-            visit: &mut impl FnMut(&'a EffectFrame),
-        ) {
+    /// Follow the single caller link from the active frame outwards.
+    pub(crate) fn callers(&self) -> impl Iterator<Item = (&EffectFrame, Option<&Decision>)> {
+        std::iter::successors(Some((&self.frame, Some(&self.decision))), |(frame, _)| {
+            let mut completion = &frame.completion;
+            while let FrameCompletion::StateBased { next } = completion {
+                completion = next;
+            }
             match completion {
                 FrameCompletion::Frame(parent)
                 | FrameCompletion::Manifested(parent)
                 | FrameCompletion::Selection(parent)
                 | FrameCompletion::ResolutionPayment(parent)
                 | FrameCompletion::Connive { frame: parent, .. }
-                | FrameCompletion::Event { frame: parent, .. } => walk_frame(parent, visit),
-                FrameCompletion::Pass(parent) => walk_frame(parent, visit),
+                | FrameCompletion::Event { frame: parent, .. } => Some((parent, None)),
+                FrameCompletion::Pass(parent) => Some((parent, None)),
                 FrameCompletion::Decision(caller)
                 | FrameCompletion::DiscardDuringResolution(caller) => {
-                    walk_frame(&caller.frame, visit);
+                    Some((&caller.frame, Some(&caller.decision)))
                 }
                 FrameCompletion::ManaOutput(output) => {
-                    walk_frame(&output.caller, visit);
+                    Some((&output.caller, output.resume.as_deref()))
                 }
-                FrameCompletion::StateBased { next } => walk_completion(next, visit),
+                FrameCompletion::StateBased { .. } => unreachable!(),
                 FrameCompletion::CostStep { .. }
                 | FrameCompletion::Paid { .. }
                 | FrameCompletion::Activated { .. }
@@ -2293,24 +2297,33 @@ impl SuspendedResolution {
                 | FrameCompletion::TakeCompanion(_)
                 | FrameCompletion::PlayLand { .. }
                 | FrameCompletion::Continue
-                | FrameCompletion::Spell { .. } => {}
+                | FrameCompletion::Spell { .. } => None,
             }
-        }
-        fn walk_frame<'a>(frame: &'a EffectFrame, visit: &mut impl FnMut(&'a EffectFrame)) {
-            walk_completion(&frame.completion, visit);
-            visit(frame);
-        }
-        walk_frame(&self.frame, visit);
+        })
+    }
+
+    fn decision_chain(decision: Option<&Decision>) -> impl Iterator<Item = &Decision> {
+        std::iter::successors(decision, |decision| match decision {
+            Decision::ManaSpend { completion, .. } => match completion.as_ref() {
+                SpendCompletion::Upfront(next) => Some(next),
+                _ => None,
+            },
+            Decision::ManaUpfront { resume, .. } | Decision::ManaChoice { resume, .. } => {
+                resume.as_deref()
+            }
+            _ => None,
+        })
     }
 
     /// A child's chooser does not end the retained caller's inspection rights.
     pub(crate) fn decisions(&self) -> impl DoubleEndedIterator<Item = &Decision> {
-        self.continuation()
-            .into_iter()
-            .filter_map(|part| match part {
-                ResolutionRef::Decision(decision) => Some(decision),
-                ResolutionRef::Frame(_) => None,
-            })
+        let mut decisions = smallvec::SmallVec::<[&Decision; 2]>::new();
+        for (_, decision) in self.callers() {
+            if decision.is_some() {
+                decisions.extend(Self::decision_chain(decision));
+            }
+        }
+        decisions.into_iter().rev()
     }
 }
 
@@ -3066,6 +3079,7 @@ impl Game {
                             && parent.iteration.is_none()
                             && matches!(parent.completion, FrameCompletion::Pass(_))
                         {
+                            frame.remembered.inherited = 0;
                             frame.completion = parent.completion.clone();
                         } else {
                             frame = Arc::unwrap_or_clone(parent);
@@ -3096,7 +3110,7 @@ impl Game {
                             parent.moved = frame.moved;
                             parent.moved_from = frame.moved_from;
                         }
-                        for binding in frame.remembered {
+                        for binding in frame.remembered.bindings {
                             if !parent.remembered.iter().any(|b| b.object == binding.object) {
                                 parent.remembered.push(binding);
                             }
