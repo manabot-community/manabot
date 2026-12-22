@@ -784,6 +784,42 @@ fn dromokas_command_prevention_leaves_fight_damage_alone() {
     assert!(s.game().state.permanents[mine].is_none(), "and both die");
 }
 
+/// CR 615.1: the exact-source shield leaves an unrelated damage source alone:
+/// Seismic Rupture still damages creatures after Dromoka's Command shields
+/// Lightning Bolt.
+#[test]
+fn dromokas_command_prevention_leaves_an_unrelated_sweep_unprevented() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&[
+        "Dromoka's Command",
+        "Lightning Bolt",
+        "Seismic Rupture",
+        "Gray Ogre",
+    ]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(bolt));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    resolve_everything(&mut s);
+    s.assert_life(1, 20);
+    cast(&mut s, "Seismic Rupture");
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[foe].is_none(), "sweep deals 2");
+}
+
 /// CR 615.1: the prevention covers damage to permanents, not only players.
 #[test]
 fn dromokas_command_prevents_the_targeted_spells_damage_to_a_creature() {
