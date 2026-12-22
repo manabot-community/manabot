@@ -1040,6 +1040,7 @@ impl Game {
             trigger.x,
             trigger.triggering_amount,
             trigger.triggering_modes,
+            false,
             |index| {
                 !source
                     .is_some_and(|(permanent, identity)| permanent.has_chosen_mode(identity, index))

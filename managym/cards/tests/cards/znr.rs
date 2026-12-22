@@ -1341,3 +1341,90 @@ fn scourge_of_the_skyclaves_kicked_trigger_resolves_before_the_spell() {
         assert_eq!((row.power, row.toughness), (size, size));
     }
 }
+
+/// Inscription of Abundance: kicked, choose any number of modes instead of one
+/// (CR 702.33a, 700.2).
+mod inscription_of_abundance {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, Scenario},
+        play::{cast_card, choose, choose_mode, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{PermanentId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    fn start(kicked: bool) -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup(&["Inscription of Abundance", "Gray Ogre", "Hill Giant"]);
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = move_to_hand(&mut s, "Inscription of Abundance");
+        cast_card(&mut s, card);
+        if kicked {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        (s, mine, theirs)
+    }
+
+    #[test]
+    fn unkicked_chooses_exactly_one_mode() {
+        let (mut s, mine, _) = start(false);
+        choose_mode(&mut s, 0);
+        assert_ne!(
+            s.action_space().kind,
+            ActionSpaceKind::Modal,
+            "no second pick or decline"
+        );
+        assert!(s.choose_target(Target::Permanent(mine)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, mine, CounterKind::PlusOnePlusOne),
+            2
+        );
+    }
+
+    #[test]
+    fn kicked_may_choose_counters_and_life_but_not_repeat_a_mode() {
+        let (mut s, mine, _) = start(true);
+        let life = s.life(0);
+        choose_mode(&mut s, 0);
+        // Declining is offered after one mode; the same mode is not.
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::Decline { .. })));
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { mode: 0, .. })));
+        choose_mode(&mut s, 1);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, mine, CounterKind::PlusOnePlusOne),
+            2
+        );
+        // Counters resolve first (printed order): the Giant is 5/5 when X is read.
+        assert_eq!(s.life(0), life + 5);
+    }
+
+    #[test]
+    fn kicked_may_choose_no_mode() {
+        let (mut s, _, _) = start(true);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    }
+}

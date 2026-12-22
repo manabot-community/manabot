@@ -3652,6 +3652,16 @@ impl Game {
                             && (predicate.is_default()
                                 || self.recorded_object_matches_predicate(object, predicate, asker))
                     }
+                    // CR 608.2b: a targeted spell's characteristics are read
+                    // as the spell resolves ("counter target spell if it's blue").
+                    Target::StackSpell(object) => self.spell_on_stack(object).is_some_and(|spell| {
+                        (!another || source != Some(object))
+                            && whose.matches(controller, spell.controller, || {
+                                Some(self.state[object].owner)
+                            })
+                            && (predicate.is_default()
+                                || self.object_matches_predicate(object, predicate, asker))
+                    }),
                     _ => false,
                 }),
             Condition::SourceMatches(predicate) => asker.object().is_some_and(|object| {

@@ -4075,7 +4075,16 @@ impl Game {
                     ModeSelection::Impossible
                 }
             }
-            _ => self.mode_selection(player, rule, chosen, i32::from(cast.x), 0, 0, mode_legal),
+            _ => self.mode_selection(
+                player,
+                rule,
+                chosen,
+                i32::from(cast.x),
+                0,
+                0,
+                cast.announced_costs.has_optional_additional_cost(),
+                mode_legal,
+            ),
         }
     }
 
@@ -5958,7 +5967,7 @@ impl Game {
             }
             subtotal
         };
-        let mut selection = self.mode_selection(player, rule, chosen, x, 0, 0, |mode| {
+        let mut selection = self.mode_selection(player, rule, chosen, x, 0, 0, false, |mode| {
             if let ActivationSource::Permanent(id) = source {
                 if rule.unchosen || rule.unchosen_this_turn {
                     let permanent = self.live_permanent(id);

@@ -4861,6 +4861,9 @@ pub enum WhenKicked {
     /// first bullet and a kicked cast only the second. The pair is a
     /// conditional that reuses per-mode targets, not a CR 700.2 mode choice.
     Instead,
+    /// CR 702.33a: "If this spell was kicked, choose any number instead": a
+    /// kicked cast chooses none through every bullet, each at most once.
+    ChooseAnyNumber,
 }
 
 impl Modes {
@@ -4893,6 +4896,7 @@ impl Modes {
         match (self.when_kicked?, kicked) {
             (WhenKicked::ChooseAll, true) => Some((0..self.modes.len()).collect()),
             (WhenKicked::ChooseAll, false) => None,
+            (WhenKicked::ChooseAnyNumber, _) => None,
             (WhenKicked::Instead, kicked) => Some(vec![usize::from(kicked)]),
         }
     }
