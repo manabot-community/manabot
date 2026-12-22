@@ -1438,7 +1438,7 @@ fn codie_found_card_left_uncast_stays_in_exile() {
 fn codie_search_uses_split_total_and_double_faced_front_mana_values() {
     use crate::support::{
         game::pin_top,
-        inspect::zone_of,
+        inspect::{now, zone_of},
         play::{cast, resolve_top, spend_colorless},
     };
     use managym::state::zone::ZoneType;
@@ -2151,7 +2151,7 @@ mod lorehold_command {
 mod rise_of_extus {
     use crate::support::{
         game::five_color_setup,
-        inspect::zone_of,
+        inspect::{now, zone_of},
         play::{cast, settle},
     };
     use managym::state::zone::ZoneType;
@@ -2617,7 +2617,7 @@ mod witherbloom_command {
     /// just milled.
     #[test]
     fn returns_a_land_it_just_milled() {
-        use crate::support::{game::pin_library_top, inspect::zone_of, play::select_card};
+        use crate::support::{game::pin_library_top, inspect::{now, zone_of}, play::select_card};
         use managym::state::{game_object::Target, zone::ZoneType};
         let mut s = five_color_setup(&["Witherbloom Command", "Forest"]);
         let milled = pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);
@@ -3106,7 +3106,7 @@ mod dragonsguard_elite {
 mod velomachus_lorehold {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, pin_top},
-        inspect::zone_of,
+        inspect::{now, zone_of},
         play::{attack_with, choose, pass_until},
     };
     use managym::{
@@ -3149,6 +3149,32 @@ mod velomachus_lorehold {
             |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt),
         );
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Stack));
+    }
+
+    /// Declining the cast puts every revealed card on the bottom, and none
+    /// can be cast later.
+    #[test]
+    fn declining_puts_all_cards_on_the_bottom() {
+        let mut s = five_color_setup(&["Velomachus Lorehold", "Lightning Bolt", "Gray Ogre", "Forest"]);
+        let v = s.force_permanent_on_battlefield(0, "Velomachus Lorehold");
+        clear_summoning_sickness(&mut s, v);
+        let top = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt", "Forest"]);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, v);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        for o in &top {
+            assert_eq!(zone_of(&s, *o), Some(ZoneType::Library));
+        }
+        let lib = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0));
+        let bottom: Vec<_> = lib.iter().take(7).copied().collect();
+        for o in &top {
+            assert!(bottom.contains(&now(&s, *o)), "revealed cards go to the bottom");
+        }
     }
 }
 
