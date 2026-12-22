@@ -10069,6 +10069,7 @@ fn liliana_permanent_piles_admit_in_both_frame_layouts() {
             look: 0,
             public: true,
             permanents_of: Some(PlayerSelector::EachOpponent),
+            controller_splits: false,
         }],
     );
     game.run_frame(frame);
