@@ -1924,10 +1924,7 @@ fn modal_bullet_clause_index_must_fit_its_own_bullet() {
     let modes = Modes {
         min: 2,
         up_to: Some(2.into()),
-        modes: vec![
-            vec![clause(vec![damage(0)])],
-            vec![clause(vec![damage(1)])],
-        ],
+        modes: vec![vec![clause(vec![damage(0)])], vec![clause(vec![damage(1)])]],
         ..Default::default()
     };
     let mut audit = TargetAudit::default();
