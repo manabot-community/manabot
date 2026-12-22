@@ -1610,6 +1610,87 @@ fn woe_strider_escapes_with_counters_only_when_escaped_and_cannot_sacrifice_itse
     assert_eq!(s.battlefield_permanents_named(0, "Woe Strider").len(), 1);
 }
 
+mod polukranos_unchained {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard, set_counters},
+        inspect::{can_cast, counters_of, offered_cards, permanent_named},
+        play::{
+            activate_named, cast, cast_card, pay_rest, resolve_everything, select_card, settle,
+        },
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    /// Hard cast: six counters. Escaped: twelve (CR 614.1c "instead").
+    #[test]
+    fn enters_with_six_counters_or_twelve_when_escaped() {
+        let mut s = five_color_setup(&["Polukranos, Unchained"]);
+        cast(&mut s, "Polukranos, Unchained");
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let hard = permanent_named(&s, "Polukranos, Unchained");
+        assert_eq!(counters_of(&s, hard, CounterKind::PlusOnePlusOne), 6);
+        assert_eq!(s.game().characteristics(hard).pt(), (6, 6));
+
+        let mut s = five_color_setup(&[
+            "Polukranos, Unchained",
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+            "Forest",
+            "Llanowar Elves",
+            "Shivan Dragon",
+        ]);
+        let card = plant_in_graveyard(&mut s, 0, "Polukranos, Unchained");
+        for name in [
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+            "Forest",
+            "Llanowar Elves",
+            "Shivan Dragon",
+        ] {
+            plant_in_graveyard(&mut s, 0, name);
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, card));
+        cast_card(&mut s, card);
+        for c in offered_cards(&s) {
+            select_card(&mut s, c);
+        }
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let escaped = permanent_named(&s, "Polukranos, Unchained");
+        assert_eq!(counters_of(&s, escaped, CounterKind::PlusOnePlusOne), 12);
+        assert_eq!(s.game().characteristics(escaped).pt(), (12, 12));
+    }
+
+    /// Damage dealt to it is prevented and removes that many counters; fighting
+    /// a bigger creature prevents all of it and removes every counter, so it
+    /// dies as a 0/0 (rulings 2020-01-24).
+    #[test]
+    fn fight_damage_is_prevented_and_removes_that_many_counters() {
+        for (foe, counters_left, survives) in [("Gray Ogre", 4, true), ("Craw Wurm", 0, false)] {
+            let mut s = five_color_setup(&["Polukranos, Unchained", foe]);
+            let hydra = s.force_permanent_on_battlefield(0, "Polukranos, Unchained");
+            set_counters(&mut s, hydra, CounterKind::PlusOnePlusOne, 6);
+            let foe_id = s.force_permanent_on_battlefield(1, foe);
+            activate_named(&mut s, "Polukranos, Unchained", 0);
+            assert!(s.choose_target(Target::Permanent(foe_id)));
+            settle(&mut s);
+            assert!(s.game().state.permanents[foe_id].is_none(), "{foe} dies");
+            let left = s.game().state.permanents[hydra].as_ref();
+            assert_eq!(left.is_some(), survives, "{foe}");
+            if let Some(left) = left {
+                assert_eq!(left.damage, 0, "all damage was prevented");
+                assert_eq!(
+                    left.counter_count(CounterKind::PlusOnePlusOne),
+                    counters_left
+                );
+            }
+        }
+    }
+}
+
 mod heliod_sun_crowned {
     use crate::support::{
         game::five_color_setup,

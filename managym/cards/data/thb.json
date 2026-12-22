@@ -479,6 +479,69 @@
     "text_box": "Trample\nIf you tap a permanent for mana, it produces three times as much of that mana instead."
   },
   {
+    "key": "thb.polukranos_unchained",
+    "scryfall_id": "87858278-632c-4d82-b3a3-adfc6f2f4fc6",
+    "name": "Polukranos, Unchained",
+    "mana_cost": "{2}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Hydra"],
+    "power": 0,
+    "toughness": 0,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{B}{G}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Fight", "first": "This", "second": "Target"}]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Escape",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{4}{B}{G}"},
+          "additional_costs": [{"cost": "ExileFromGraveyard", "count": 6}]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": 6,
+        "condition": {"Not": {"CastWithKeyword": "Escape"}}
+      },
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": 12,
+        "condition": {"CastWithKeyword": "Escape"}
+      },
+      {
+        "replace": "ModifyDamage",
+        "source": {"Matching": {}},
+        "recipient": "This",
+        "transform": {"PreventAndRemoveCounters": {"kind": "plus_one_plus_one", "then": []}}
+      }
+    ],
+    "text_box": "Polukranos enters with six +1/+1 counters on it. It escapes with twelve +1/+1 counters on it instead.\nIf damage would be dealt to Polukranos while it has a +1/+1 counter on it, prevent that damage and remove that many +1/+1 counters from it.\n{1}{B}{G}: Polukranos fights another target creature.\nEscape\u2014{4}{B}{G}, Exile six other cards from your graveyard."
+  },
+  {
     "key": "thb.shadowspear",
     "scryfall_id": "939c6e19-4b27-4023-bb9c-ae440f91e21c",
     "name": "Shadowspear",
