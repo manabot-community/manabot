@@ -279,3 +279,80 @@ fn relic_of_sauron_adds_two_mixed_mana_and_loots() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 1);
 }
+
+mod aragorn {
+    use crate::support::{
+        cards::walk_block_declaration,
+        game::{clear_summoning_sickness, five_color_setup, Scenario},
+        play::{attack_with, enter_and_settle, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+
+    /// Attack with two defenders on the other side; return how many creatures
+    /// the defender is still asked to block with.
+    fn blockers_asked(monarch: bool, target: bool) -> usize {
+        let mut s: Scenario = five_color_setup(&["Aragorn, King of Gondor", "Gray Ogre"]);
+        let aragorn = s.force_permanent_on_battlefield(0, "Aragorn, King of Gondor");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, aragorn);
+        s.game_mut().state.monarch = monarch.then_some(PlayerId(0));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, aragorn);
+        if target {
+            s.choose_target_named("Gray Ogre");
+        }
+        settle(&mut s);
+        walk_block_declaration(&mut s).len()
+    }
+
+    /// Entering makes its controller the monarch (CR 726.1).
+    #[test]
+    fn entering_makes_you_the_monarch() {
+        let mut s = five_color_setup(&["Aragorn, King of Gondor"]);
+        enter_and_settle(&mut s, "Aragorn, King of Gondor");
+        assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    }
+
+    #[test]
+    fn without_the_monarchy_only_the_target_is_stopped() {
+        assert_eq!(blockers_asked(false, true), 1);
+    }
+
+    #[test]
+    fn the_monarch_stops_every_creature_from_blocking() {
+        assert_eq!(blockers_asked(true, true), 0);
+        assert_eq!(blockers_asked(true, false), 0);
+    }
+}
+
+/// An illegal target stops Aragorn's whole attack ability, even for the monarch: creatures
+/// may still block.
+#[test]
+fn aragorn_king_of_gondor_with_a_vanished_target_leaves_blocking_open() {
+    use crate::support::{
+        cards::walk_block_declaration,
+        game::{clear_summoning_sickness, five_color_setup, move_card},
+        inspect::card_of,
+        play::{attack_with, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::game_object::{PlayerId, Target},
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Aragorn, King of Gondor", "Gray Ogre"]);
+    let aragorn = s.force_permanent_on_battlefield(0, "Aragorn, King of Gondor");
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, aragorn);
+    s.game_mut().state.monarch = Some(PlayerId(0));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, aragorn);
+    assert!(s.choose_target(Target::Permanent(target)));
+    let card = card_of(&s, target);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(walk_block_declaration(&mut s).len(), 1);
+}

@@ -132,3 +132,99 @@ mod glimmer_lens {
         );
     }
 }
+
+mod otharri {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard, Scenario},
+        inspect::{permanent_named, tapped},
+        play::{activate_card, attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::{game_object::PlayerId, permanent::CounterKind, zone::ZoneType};
+
+    fn experience(s: &Scenario) -> i32 {
+        s.game().state.players[0]
+            .counters
+            .get(CounterKind::Experience)
+    }
+
+    fn attack_once(s: &mut Scenario, extra_experience: i32) {
+        let otharri = s.force_permanent_on_battlefield(0, "Otharri, Suns' Glory");
+        clear_summoning_sickness(s, otharri);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Experience, extra_experience);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(s, otharri);
+        settle(s);
+    }
+
+    /// The first attack gets one counter and one tapped Rebel.
+    #[test]
+    fn first_attack_makes_one_tapped_rebel() {
+        let mut s = five_color_setup(&["Otharri, Suns' Glory"]);
+        attack_once(&mut s, 0);
+        assert_eq!(experience(&s), 1);
+        let rebels = s.battlefield_permanents_named(0, "Rebel Token");
+        assert_eq!(rebels.len(), 1);
+        assert!(tapped(&s, rebels[0]));
+    }
+
+    /// Experience belongs to the player: with one already, the next attack
+    /// makes two Rebels.
+    #[test]
+    fn a_later_attack_makes_a_rebel_per_counter() {
+        let mut s = five_color_setup(&["Otharri, Suns' Glory"]);
+        attack_once(&mut s, 1);
+        assert_eq!(experience(&s), 2);
+        assert_eq!(s.battlefield_permanents_named(0, "Rebel Token").len(), 2);
+    }
+
+    /// Tapping an untapped Rebel pays the graveyard ability's cost.
+    #[test]
+    fn returns_from_the_graveyard_tapped_by_tapping_a_rebel() {
+        let mut s = five_color_setup(&["Otharri, Suns' Glory"]);
+        let card = plant_in_graveyard(&mut s, 0, "Otharri, Suns' Glory");
+        let rebel = s
+            .game_mut()
+            .create_token("token.rebel_2_2_r", PlayerId(0))
+            .unwrap();
+        s.set_player_mana_pool(0, "2WR");
+        activate_card(&mut s, card, 0);
+        settle(&mut s);
+        assert!(tapped(&s, rebel));
+        let otharri = permanent_named(&s, "Otharri, Suns' Glory");
+        assert!(tapped(&s, otharri));
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+    }
+
+    /// Without an untapped Rebel the graveyard ability is not offered.
+    #[test]
+    fn graveyard_ability_needs_an_untapped_rebel() {
+        let mut s = five_color_setup(&["Otharri, Suns' Glory"]);
+        let card = plant_in_graveyard(&mut s, 0, "Otharri, Suns' Glory");
+        s.set_player_mana_pool(0, "2WR");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = s.action_space().actions.iter().any(|a| {
+            matches!(a, managym::agent::action::Action::ActivateCardAbility { object, .. } if *object == card)
+        });
+        assert!(!offered);
+    }
+
+    /// Tapping the Rebel is a cost: it is already tapped while the ability waits on the stack,
+    /// so no response can remove the Rebel to stop the payment.
+    #[test]
+    fn taps_the_rebel_as_a_cost_before_the_ability_resolves() {
+        let mut s = five_color_setup(&["Otharri, Suns' Glory"]);
+        let card = plant_in_graveyard(&mut s, 0, "Otharri, Suns' Glory");
+        let rebel = s
+            .game_mut()
+            .create_token("token.rebel_2_2_r", PlayerId(0))
+            .unwrap();
+        s.set_player_mana_pool(0, "2WR");
+        activate_card(&mut s, card, 0);
+        s.step_action(0);
+        assert!(tapped(&s, rebel));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+    }
+}
