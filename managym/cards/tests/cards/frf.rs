@@ -343,3 +343,21 @@ fn temur_battle_rage_grants_trample_only_with_ferocious() {
         assert_eq!(keywords(&s, ogre).has(Keyword::Trample), trample);
     }
 }
+
+/// Ferocious is checked as Temur Battle Rage resolves, not when it is cast.
+#[test]
+fn temur_battle_rage_checks_ferocious_on_resolution() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::keywords,
+        play::{cast, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let mut s = five_color_setup(&["Temur Battle Rage", "Gray Ogre", "Craw Wurm"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Temur Battle Rage");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    settle(&mut s);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+}

@@ -4815,6 +4815,30 @@ fn under_the_skin_returns_a_permanent_card_from_the_graveyard() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
 }
 
+/// The card Under the Skin's manifest dread mills is itself returnable.
+#[test]
+fn under_the_skin_offers_the_card_milled_by_manifest_dread() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Under the Skin", "Hill Giant", "Forest"]);
+    let top = pin_library_top(&mut s, 0, &["Hill Giant", "Forest", "Forest"]);
+    cast(&mut s, "Under the Skin");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[1]);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    // CR 400.7: the milled card is a new object, the only permanent card offered.
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand));
+}
+
 /// Under the Skin's return is optional: declining leaves the graveyard card.
 #[test]
 fn under_the_skin_may_decline_the_return() {
