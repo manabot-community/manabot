@@ -475,6 +475,7 @@ mod tests {
             what: GraveyardMover::This,
             to,
             counter: None,
+            linked: false,
         })
     }
 

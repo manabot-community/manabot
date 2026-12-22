@@ -1886,6 +1886,42 @@
     "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
   },
   {
+    "key": "dsk.valgavoth_terror_eater",
+    "scryfall_id": "7740ff55-67bb-409e-90f7-2c2c8b8c770a",
+    "name": "Valgavoth, Terror Eater",
+    "mana_cost": "{6}{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Demon"],
+    "power": 9,
+    "toughness": 9,
+    "keywords": ["flying", "lifelink"],
+    "statics": [
+      {
+        "Ward": {
+          "cost": "Sacrifice",
+          "count": 3,
+          "predicate": {"none_of": [{"card_type": "Land"}]}
+        }
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "ExiledWithSource"},
+        "who": "You",
+        "terms": {"play_lands": true, "own_turn_only": true, "cost": "PayLifeManaValue"}
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"whose": {"controlled_by": "Opponent", "owned_by": "Opponent"}}},
+        "to": "Exile",
+        "linked": true
+      }
+    ],
+    "text_box": "Flying, lifelink\nWard—Sacrifice three nonland permanents.\nIf a card you didn't control would be put into an opponent's graveyard from anywhere, exile it instead.\nDuring your turn, you may play cards exiled with Valgavoth. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost."
+  },
+  {
     "key": "dsk.valgavoths_onslaught",
     "scryfall_id": "3518fbe6-5640-4aca-a2fd-e83c82d2e2fd",
     "name": "Valgavoth's Onslaught",

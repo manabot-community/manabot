@@ -1325,8 +1325,7 @@ impl ReplacementCandidate {
             ReplacementEffect::ModifyCounters {
                 multiplier,
                 additional,
-                ..
-            } => {
+                .. } => {
                 if *multiplier == 1 && *additional < 0 {
                     format!("Place {} fewer counters", additional.unsigned_abs())
                 } else {
@@ -6182,6 +6181,7 @@ impl Game {
                 ReplacementEffect::GraveyardInstead {
                     to: redirect,
                     counter,
+                    linked,
                     ..
                 },
             ) => {
@@ -6198,6 +6198,17 @@ impl Game {
                 *entry = entry.for_zone(*to);
                 if let Some(counter) = counter {
                     entry.counters.change(*counter, 1);
+                }
+                let source = candidate.identity.source;
+                if *linked && *to == ZoneType::Exile {
+                    if let Some(controller) = self.source_controller(source) {
+                        pending.exile_link = Some(Box::new(ExileLinkGain {
+                            source,
+                            controller,
+                            linked: true,
+                            gain_life: 0,
+                        }));
+                    }
                 }
             }
             (
@@ -9685,6 +9696,7 @@ mod tests {
             what: GraveyardMover::all_cards(CardPredicate::creature()),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         }];
         assert_eq!(arrivals(&game), [false, true]);
         game.state.permanents[mountain]
@@ -9941,6 +9953,7 @@ mod tests {
                 what: GraveyardMover::cards(Whose::owned_by(Actor::You), Default::default()),
                 to: ReplacementZone::Exile,
                 counter: None,
+                linked: false,
             }),
             EffectDuration::EndOfTurn,
         );
@@ -9986,6 +9999,7 @@ mod tests {
                     what: GraveyardMover::cards(Whose::owned_by(Actor::You), predicate),
                     to: ReplacementZone::Exile,
                     counter: None,
+                    linked: false,
                 }),
                 EffectDuration::EndOfTurn,
             );
@@ -10043,6 +10057,7 @@ mod tests {
                 what: GraveyardMover::cards(Whose::controlled_by(actor), Default::default()),
                 to: ReplacementZone::Exile,
                 counter: None,
+                linked: false,
             }
         });
         game.state[source].replacement_effects = effects.to_vec();
@@ -10140,6 +10155,7 @@ mod tests {
             what: GraveyardMover::all_cards(CardPredicate::default()),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         }];
         assert_eq!(
             game.collect_replacements(
@@ -10166,6 +10182,7 @@ mod tests {
             what: GraveyardMover::cards_or_tokens_owned_by(Actor::You),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         }];
         assert_eq!(
             game.collect_replacements(

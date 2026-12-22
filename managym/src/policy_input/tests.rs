@@ -2863,6 +2863,7 @@ fn input_carries_mana_classes_and_timed_cast_and_death_restrictions() {
         what: GraveyardMover::ThisPermanent,
         to: ReplacementZone::Exile,
         counter: None,
+        linked: false,
     }));
     let affected = game.affected_permanent(ogre).unwrap();
     game.apply_continuous(

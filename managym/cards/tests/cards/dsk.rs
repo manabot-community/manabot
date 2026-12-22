@@ -4641,3 +4641,141 @@ mod tyvar_the_pummeler {
         assert!(keywords(&s, tyvar).has(managym::state::card::Keyword::Indestructible));
     }
 }
+
+fn exiled_by_valgavoth(s: &Scenario, owner: usize) -> Vec<managym::state::game_object::ObjectId> {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(owner))
+        .to_vec()
+}
+
+fn graveyard_len(s: &Scenario, owner: usize) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(owner))
+        .len()
+}
+
+/// An opponent's creature that dies is exiled linked to Valgavoth (CR 614.6,
+/// 607.2a); a card Valgavoth's controller owns, and a token, are not.
+#[test]
+fn valgavoth_exiles_opponent_cards_but_not_own_cards_or_tokens() {
+    let mut s = five_color_setup(&[
+        "Valgavoth, Terror Eater",
+        "Gray Ogre",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let mine = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().create_token("token.bear_2_2_g", PlayerId(1));
+    let token = s.battlefield_permanents_named(1, "Bear Token")[0];
+    crate::support::play::bolt(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(graveyard_len(&s, 0), 2, "own card and the Bolt");
+    crate::support::play::bolt(&mut s, token);
+    settle(&mut s);
+    assert!(exiled_by_valgavoth(&s, 1).is_empty(), "tokens just die");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1);
+    assert_eq!(exiled.len(), 1);
+    assert_eq!(graveyard_len(&s, 1), 0);
+    assert_eq!(s.game().state.exile_links.len(), 1);
+    assert_eq!(s.game().state.exile_links[0].exiled_object, exiled[0]);
+}
+
+/// The exiled card is played during Valgavoth's controller's turn only, for
+/// life equal to its mana value rather than mana (CR 118.9, 119.4).
+#[test]
+fn valgavoth_plays_an_exiled_card_on_your_turn_by_paying_life() {
+    let mut s =
+        five_color_unfunded_setup(&["Valgavoth, Terror Eater", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1)[0];
+    assert!(s.game().state.players[0].mana_pool.total() == 0);
+    let life = s.life(0);
+    assert!(castable(&mut s, exiled));
+    cast_card(&mut s, exiled);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(s.life(0), life - 3);
+
+    // Only during your turn.
+    let mut s = five_color_setup(&["Valgavoth, Terror Eater", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1)[0];
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!castable(&mut s, exiled), "not on the opponent's turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(castable(&mut s, exiled), "on your next turn");
+}
+
+/// A flickered Valgavoth is a new object: the old link is broken (CR 400.7).
+#[test]
+fn valgavoth_flickered_forgets_the_cards_it_exiled() {
+    let mut s = five_color_setup(&[
+        "Valgavoth, Terror Eater",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Unsummon",
+    ]);
+    let valgavoth = s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1)[0];
+    assert!(castable(&mut s, exiled));
+    crate::support::play::flicker_permanent(&mut s, valgavoth);
+    settle(&mut s);
+    assert!(!castable(&mut s, exiled));
+}
+
+/// Ward—Sacrifice three nonland permanents (CR 702.21a): a Bolt at Valgavoth
+/// is countered unless its caster sacrifices three nonland permanents (lands
+/// are not offered).
+#[test]
+fn valgavoth_ward_is_paid_with_three_nonland_permanents_or_counters_the_spell() {
+    use crate::support::{inspect::zone_of, play::cast};
+    let mut s = five_color_setup(&["Valgavoth, Terror Eater", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let valgavoth = s.force_permanent_on_battlefield(1, "Valgavoth, Terror Eater");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let ogre_cards: Vec<_> = ogres
+        .iter()
+        .map(|o| crate::support::inspect::card_of(&s, *o))
+        .collect();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(valgavoth)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    let damage = |s: &Scenario| {
+        s.game().state.permanents[valgavoth]
+            .as_ref()
+            .unwrap()
+            .damage
+    };
+    assert_eq!(damage(&declined), 0, "the Bolt was countered");
+    for _ in 0..3 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    for card in ogre_cards {
+        assert_ne!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+    assert_eq!(damage(&s), 3, "the Bolt resolved after the ward was paid");
+}

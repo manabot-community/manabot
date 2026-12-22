@@ -1350,6 +1350,7 @@ impl ReplacementEffect {
             what: GraveyardMover::ThisPermanent,
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         }
     }
 
@@ -1914,6 +1915,10 @@ pub enum ReplacementEffect {
         /// card enters its new zone with this counter.
         #[serde(skip_serializing_if = "Option::is_none")]
         counter: Option<crate::permanent::CounterKind>,
+        /// The exiled card is linked to the replacement's source (CR 607.2a).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
     },
     /// "If it would [leave], exile it instead": replaces a departure from the
     /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).

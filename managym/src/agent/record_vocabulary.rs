@@ -1010,7 +1010,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             linked: true,
             gain_life: 2,
         },
-        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None },
+        GraveyardInstead { what: GraveyardMover::This, to: ReplacementZone::Exile, counter: None, linked: false },
         ExileInstead,
         EnterZoneInstead { on: EntryScope::This, unless_cast: true, to: ZoneType::Exile },
         ExileOnResolve { counter: Some(CounterKind::Dream), yours: false, returns: false },

@@ -494,6 +494,7 @@ fn cr_614_shielded_destruction_does_not_offer_graveyard_replacements() {
             what: GraveyardMover::This,
             to,
             counter: None,
+            linked: false,
         }),
     );
     cast(&mut s, "Hero's Downfall");
@@ -545,6 +546,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
             what: GraveyardMover::all_cards(CardPredicate::default()),
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         });
     let creature = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = card_of(&s, creature);
@@ -557,6 +559,7 @@ fn cr_616_1f_affected_creature_controller_orders_exile_and_shuffle() {
                 reveal: false,
             },
             counter: None,
+            linked: false,
         });
     let spell = move_to_hand(&mut s, "Day of Judgment");
     s.game_mut().state[spell].spell_effects = vec![Effect::destroy(ObjectSelector::target(
