@@ -115,3 +115,13 @@ it('shows a prototype’s active cost and characteristics in the stack preview a
     expect(inspection).toContain('Colors: Black');
   }
 });
+
+it('shows starting defense in hand and separately from remaining defense', () => {
+  const props = { name: 'Invasion of Gobakhan', text: '' };
+  for (const source of [
+    { card: { ...card, printed_defense: 3 } },
+    { permanent: { ...permanent, printed_defense: 3, counters: { defense: 1 } } },
+  ]) {
+    expect(render(Inspect, { props: { ...props, ...source } }).body).toContain('Starting defense 3');
+  }
+});

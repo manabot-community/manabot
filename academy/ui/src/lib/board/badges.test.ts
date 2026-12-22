@@ -87,8 +87,8 @@ describe('effective battlefield state', () => {
   });
 
   it('shows status and designations projected from the permanent', () => {
-    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared', 'ring_bearer'] });
-    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared', 'Ring-bearer']);
+    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared', 'ring_bearer', 'left_door_unlocked', 'right_door_unlocked'] });
+    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared', 'Ring-bearer', 'Left door unlocked', 'Right door unlocked']);
   });
 
   it('shows the mana types a permanent has noted', () => {
