@@ -2363,15 +2363,18 @@ const GRIST: &str = "Grist, the Hunger Tide";
 #[test]
 fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
     use crate::support::{
-        game::{force_new_card_in_hand, plant_in_graveyard, put_onto_battlefield},
+        game::{force_new_card_in_hand, move_card, plant_in_graveyard, put_onto_battlefield},
         inspect::observed,
     };
     use managym::state::card::CardType;
 
-    let mut s = crate::support::game::five_color_setup_counts(&[("Grist, the Hunger Tide", 3)]);
+    let mut s = crate::support::game::five_color_setup_counts(&[(GRIST, 5)]);
     let in_hand = force_new_card_in_hand(&mut s, 0, GRIST);
     let in_graveyard = plant_in_graveyard(&mut s, 0, GRIST);
-    for object in [in_hand, in_graveyard] {
+    let extra = force_new_card_in_hand(&mut s, 0, GRIST);
+    let exile = move_card(&mut s, extra, managym::state::zone::ZoneType::Exile);
+    let library = crate::support::inspect::library_card(&s, 0, GRIST);
+    for object in [in_hand, in_graveyard, library, exile] {
         let card = &s.game().state[object];
         assert!(card.types.types.contains(&CardType::Creature), "{object:?}");
         assert!(card.types.types.contains(&CardType::Planeswalker));
@@ -4781,4 +4784,39 @@ fn monoskelion_enters_with_a_counter_and_removes_it_to_ping() {
     settle(&mut s);
     assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(s.life(1), 19);
+}
+
+#[test]
+fn primeval_bounty_sees_grist_as_a_creature_only_on_the_stack() {
+    use crate::support::{inspect::permanent_of, play::play_and_settle};
+    let mut s = five_color_setup(&[GRIST, "Primeval Bounty"]);
+    s.force_permanent_on_battlefield(0, "Primeval Bounty");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let grist = play_and_settle(&mut s, GRIST);
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+    assert!(!s
+        .game()
+        .characteristics(permanent_of(&s, grist).unwrap())
+        .is_creature());
+}
+
+#[test]
+fn chatterfang_counts_the_tokens_created_by_manufactor_if_applied_second() {
+    use crate::support::play::{cast, choose_replacement, resolve_top, settle};
+    let mut counts = [0, 1].map(|pick| {
+        let mut s = five_color_setup(&[CHATTERFANG, "Academy Manufactor", "Thraben Inspector"]);
+        s.force_permanent_on_battlefield(0, CHATTERFANG);
+        s.force_permanent_on_battlefield(0, "Academy Manufactor");
+        cast(&mut s, "Thraben Inspector");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        for token in ["Clue Token", "Food Token", "Treasure Token"] {
+            assert_eq!(s.battlefield_permanents_named(0, token).len(), 1);
+        }
+        s.battlefield_permanents_named(0, "Squirrel Token").len()
+    });
+    counts.sort();
+    assert_eq!(counts, [1, 3]);
 }
