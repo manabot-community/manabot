@@ -422,6 +422,37 @@ mod harms_way {
         s.assert_life(1, 19);
     }
 
+    /// Oracle: "you and/or permanents you control" — a bolt aimed at the
+    /// caster's own creature has two of its damage redirected to a player.
+    #[test]
+    fn redirects_damage_dealt_to_a_permanent_you_control() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Hill Giant", HARMS_WAY]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let bolt = cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        select_card(&mut s, bolt);
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).damage, 1);
+        s.assert_life(0, 18);
+        s.assert_life(1, 20);
+    }
+
     /// Ruling 2009-10-01: it can't redirect damage that's already been dealt.
     #[test]
     fn does_not_affect_damage_already_dealt() {
