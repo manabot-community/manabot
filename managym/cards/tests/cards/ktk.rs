@@ -1248,6 +1248,28 @@ mod murderous_cut_tests {
     }
 }
 
+mod become_immense {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::pt_modifications,
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    #[test]
+    fn gives_plus_six_plus_six_and_keeps_its_mana_value() {
+        let mut s = five_color_setup(&["Become Immense", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Become Immense");
+        assert_eq!(s.game().state[spell].mana_value_with_x(0), 6);
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (6, 6));
+    }
+}
+
 /// Raid — Bloodsoaked Champion returns from the graveyard only after its
 /// controller attacked this turn.
 #[test]

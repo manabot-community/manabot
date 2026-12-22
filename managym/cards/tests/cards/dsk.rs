@@ -3347,6 +3347,80 @@ fn clockwork_percussionist_dying_on_the_opponents_turn_is_playable_on_your_next_
     assert!(!can_play_land(&s, now(&s, top)), "the permission ended");
 }
 
+/// CR 701.62a: each manifest dread is its own choice, and "each of those
+/// creatures" gets X counters once all X are done (no priority in between).
+#[test]
+fn valgavoths_onslaught_counters_every_creature_it_manifested() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::offered_cards,
+        play::{cast_card, choose_mode, select_card},
+    };
+    let mut s = five_color_unfunded_setup(&["Valgavoth's Onslaught", "Gray Ogre", "Forest"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Valgavoth's Onslaught");
+    let cards = pin_top(
+        &mut s,
+        &["Gray Ogre", "Forest", "Gray Ogre", "Forest", "Forest"],
+    );
+    let ids: Vec<_> = cards
+        .iter()
+        .map(|c| s.game().state.card_id(*c).unwrap())
+        .collect();
+    s.set_player_mana_pool(0, "4G");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    assert_eq!(offered_cards(&s), cards[0..2]);
+    select_card(&mut s, cards[0]);
+    assert_eq!(offered_cards(&s), cards[2..4]);
+    select_card(&mut s, cards[3]);
+    settle(&mut s);
+    for (i, (id, face_down)) in [(ids[0], true), (ids[3], true)].into_iter().enumerate() {
+        let object = s.game().state.zones.object_of(id);
+        assert_eq!(
+            s.game().state.zones.zone_of(object),
+            Some(ZoneType::Battlefield),
+            "{i}"
+        );
+        assert_eq!(s.game().state[object].is_face_down(), face_down);
+        let perm = permanent_of(&s, object).unwrap();
+        assert_eq!(counters_of(&s, perm, CounterKind::PlusOnePlusOne), 2);
+    }
+    for id in [ids[1], ids[2]] {
+        let object = s.game().state.zones.object_of(id);
+        assert_eq!(
+            s.game().state.zones.zone_of(object),
+            Some(ZoneType::Graveyard)
+        );
+    }
+}
+
+/// CR 701.62a: manifest dread cards are manifested one at a time, so a
+/// "whenever a creature you control enters" trigger fires once per card.
+#[test]
+fn valgavoths_onslaught_manifests_one_at_a_time_so_enter_triggers_fire_twice() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, select_card},
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Valgavoth's Onslaught", "Impact Tremors", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let spell = force_new_card_in_hand(&mut s, 0, "Valgavoth's Onslaught");
+    let cards = pin_top(
+        &mut s,
+        &["Gray Ogre", "Forest", "Gray Ogre", "Forest", "Forest"],
+    );
+    s.set_player_mana_pool(0, "4G");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 2);
+    resolve_top(&mut s);
+    select_card(&mut s, cards[0]);
+    select_card(&mut s, cards[3]);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}
+
 /// Twitching Doll's mana ability adds a nest counter at once; sacrificing it
 /// makes a Spider for each counter it had (last known information).
 #[test]
@@ -4158,6 +4232,37 @@ fn unidentified_hovership_leaving_with_nothing_exiled_manifests_no_dread() {
             0,
             "player {player}"
         );
+    }
+}
+
+/// X = 0 manifests nothing; a one-card library manifests it without a choice
+/// and the second pass has nothing to manifest.
+#[test]
+fn valgavoths_onslaught_with_x_zero_or_a_short_library() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::library,
+        play::{cast_card, choose_mode},
+    };
+    for (x, library_len, manifested) in [(0, 5, 0usize), (2, 1, 1), (2, 0, 0)] {
+        let mut s = five_color_unfunded_setup(&["Valgavoth's Onslaught", "Gray Ogre"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Valgavoth's Onslaught");
+        for card in library(&s, 0).into_iter().skip(library_len) {
+            s.game_mut().move_object(card, ZoneType::Exile);
+        }
+        s.set_player_mana_pool(0, "4G");
+        cast_card(&mut s, spell);
+        choose_mode(&mut s, x);
+        settle(&mut s);
+        let view = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(
+            view.agent_permanents.len(),
+            manifested,
+            "x={x} len={library_len}"
+        );
+        for row in &view.agent_permanents {
+            assert_eq!(row.characteristics.power, 2 + x as i32);
+        }
     }
 }
 

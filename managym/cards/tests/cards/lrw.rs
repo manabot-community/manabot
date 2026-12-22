@@ -1208,6 +1208,26 @@ fn thoughtseize_takes_a_nonland_card_and_loses_two_life_regardless() {
     s.assert_life(0, 18);
 }
 
+mod tarfire {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    /// Tarfire is a Kindred Goblin instant dealing 2 damage (CR 308).
+    #[test]
+    fn deals_two_damage_to_any_target() {
+        let mut s = five_color_setup(&["Tarfire"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Tarfire");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        s.assert_life(1, 18);
+    }
+}
+
 use crate::support::{
     game::{five_color_unfunded_setup, move_card, pin_top, shorten_library},
     inspect::{library, library_card, now, offered_cards, permanent_of, tapped},

@@ -1209,6 +1209,9 @@ impl ReplacementCandidate {
                 }
                 DamageTransform::PreventAll => "Prevent all damage".into(),
                 DamageTransform::PreventNext { .. } => "Prevent the next damage".into(),
+                DamageTransform::PreventNextAmount(amount) => {
+                    format!("Prevent the next {amount} damage")
+                }
                 DamageTransform::Prevent(amount) => format!("Prevent {amount} damage"),
                 DamageTransform::Double => "Double the damage".into(),
                 DamageTransform::Triple => "Triple the damage".into(),
@@ -2108,7 +2111,8 @@ fn duplicate_fold_key(
                 | PreventAndAddCounters { .. }
                 | PreventAndRemoveCounters { .. }
                 | PreventAndRetaliate
-                | PreventNext { .. } => None,
+                | PreventNext { .. }
+                | PreventNextAmount(_) => None,
             }
         }
         (
@@ -2201,7 +2205,8 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
                     | PreventAndRemoveCounters { .. }
                     | PreventAndRetaliate
                     | RedirectNext { .. }
-                    | PreventNext { .. },
+                    | PreventNext { .. }
+                    | PreventNextAmount(_),
                 ) => true,
             }
         }),
@@ -5381,7 +5386,9 @@ impl Game {
         let Some(affected_controller) = self.damage_target_controller(target) else {
             return Vec::new();
         };
-        let applies = |source, controller, effect: &ReplacementEffect| {
+        // A record attached to the damaged player is "this" recipient too
+        // (CR 615.7, Bandage).
+        let applies_to = |attached_player: bool, source, controller, effect: &ReplacementEffect| {
             let ReplacementEffect::ModifyDamage {
                 source: dealer,
                 recipient,
@@ -5394,13 +5401,18 @@ impl Game {
             kind.includes(combat)
                 && self.damage_transform_applies(transform, source, target)
                 && self.damage_source_matches(dealer, controller, source, damage_source)
-                && self.damage_recipient_matches(
+                && (self.damage_recipient_matches(
                     recipient,
                     controller,
                     source,
                     target,
                     affected_controller,
-                )
+                ) || (attached_player
+                    && matches!(recipient, DamageRecipient::This)
+                    && matches!(target, ProposedDamageTarget::Player(_))))
+        };
+        let applies = |source, controller, effect: &ReplacementEffect| {
+            applies_to(false, source, controller, effect)
         };
         let mut out: Vec<_> = self.matching_replacements(None, &applies).collect();
         let damaged_object = match target {
@@ -5429,7 +5441,7 @@ impl Game {
                         affected_controller,
                     ))
                 },
-                &applies,
+                |source, controller, effect| applies_to(true, source, controller, effect),
             ));
         }
         let Some(object) = damaged_object else {
@@ -6288,6 +6300,21 @@ impl Game {
                         self.state
                             .effects
                             .retain(|record| Some(record.timestamp) != identity.effect);
+                    }
+                }
+                DamageTransform::PreventNextAmount(remaining) => {
+                    // Damage reduced to zero is not dealt, so it does not
+                    // use the shield up (CR 615.7).
+                    if *amount > 0
+                        && !*cant_be_prevented
+                        && self.damage_can_be_prevented(*dealer, *combat)
+                    {
+                        let prevented =
+                            (*amount).min(i32::try_from(*remaining).unwrap_or(i32::MAX));
+                        *amount -= prevented;
+                        if let Some(effect) = identity.effect {
+                            self.state.spend_prevention(effect, prevented as u32);
+                        }
                     }
                 }
                 DamageTransform::RedirectToSource => {
