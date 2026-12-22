@@ -2921,7 +2921,7 @@ impl Observation {
                         let card = &game.state[spell.object];
                         let mut details = Vec::new();
                         if spell.chosen_modes.len() > 1 {
-                            details.extend(
+                            details.push(
                                 SpellProgram::new(
                                     card,
                                     &spell.chosen_modes,
@@ -2931,7 +2931,9 @@ impl Observation {
                                 .iter()
                                 .map(|effects| {
                                     super::ability_description::effects_description(effects)
-                                }),
+                                })
+                                .collect::<Vec<_>>()
+                                .join(". "),
                             );
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
