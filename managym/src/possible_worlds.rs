@@ -1266,7 +1266,13 @@ mod tests {
         let mut game = Game::new(players, 7, true);
         let viewer = PlayerId(0);
         let before = PossibleWorldSpace::for_viewer(&game, viewer).projection();
-        game.create_emblem("emblem.chandra_torch_of_defiance", PlayerId(1));
+        for key in [
+            "emblem.chandra_torch_of_defiance",
+            "emblem.tibalt_cosmic_impostor",
+            "emblem.the_ring",
+        ] {
+            game.create_emblem(key, PlayerId(1));
+        }
         let after = PossibleWorldSpace::for_viewer(&game, viewer).projection();
         assert_eq!(before.pool, after.pool);
         assert_eq!(before.worlds, after.worlds);

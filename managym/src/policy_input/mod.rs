@@ -856,6 +856,26 @@ impl Projection<'_> {
             let node = self.targets[&item.as_target()];
             self.stack_links(node, item, &Instructions::stack(game, item, None))?;
         }
+        for control in game.state.turn.player_controls.iter() {
+            let mut text = program(&Effect::ControlPlayer {
+                player: crate::state::ability::PlayerSelector::Target(None),
+                duration: control.duration,
+                extra_turn_after: control.extra_turn_after,
+            })?;
+            if control.active {
+                text.push(TextTerm::PlayerControlActive.word());
+            }
+            let node = self.node(
+                NodeData::Effect(EffectNode {
+                    viewer_controls: (control.controller == self.viewer).into(),
+                    ..EffectNode::default()
+                }),
+                None,
+                text,
+            );
+            let affected = self.target(Target::Player(control.player));
+            self.edge(node, affected, (EdgeKind::Affects, None));
+        }
         for effect in game.state.effects.iter() {
             let affected = match effect.affected {
                 Affected::Object(object) => self.cards.get(&object).copied(),
@@ -1653,6 +1673,10 @@ fn project_view(
         view.ask_term = Some(AskTerm::Vote);
         let chooser = view.target(Target::Player(*player));
         view.context.push((answer(AnswerLabel::Player), chooser));
+    } else if let Some(delegation) = game.delegation().filter(|d| d.chooser == viewer) {
+        // Even a pass-only priority ask must identify whose resources are in play.
+        let owner = view.target(Target::Player(delegation.player));
+        view.context.push((answer(AnswerLabel::Player), owner));
     }
     let span = if let Some(span) = view.ask_span.take() {
         span
