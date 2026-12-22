@@ -610,12 +610,10 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   `upstream engine internals`. Missing catalog cards or unimplemented
   two-player mechanics belong in `needs`, never `out-of-scope`.
 
-The guard checks the edition count, rule order, example numbers, paraphrases,
-status fields (including the four `out-of-scope` reasons) and referenced tests.
-[Ledger guard](tests/rules/cr_examples_ledger.rs) Run
-`uv run --no-project python scripts/external_census.py` to also catch `needs`
-slugs that now match a catalog card or a definition identifier in
-`cards/data/`.
+The [ledger guard](tests/rules/cr_examples_ledger.rs) checks the edition count,
+rule order, example numbers, paraphrases, status fields and referenced tests.
+Run `uv run --no-project python scripts/external_census.py` to find stale
+`needs` entries in both ledgers.
 
 To run a single referenced test from the repository root, select
 `--test rules_tests` for `rules::` entries. For `cards::` entries, select
@@ -702,17 +700,9 @@ card's rows by `source_file`) and describe the behavior in a one-line
   unauthored card definitions as lowercase kebab-case slugs (use the mechanic's
   slug when a mechanic is missing, or the card's name when only the definition
   is). Reuse slugs across both ledgers so one search finds all affected rules.
-  Reserve `needs` for work someone could author; `scripts/external_census.py`
-  flags any slug whose normalized name matches a catalog card or a definition
-  identifier already used in `cards/data/`.
-- **`out-of-scope`** — carries `reason` for methods inside a covered whole file
-  that are not two-player Magic rules scenarios. Enforces the same four reasons
-  as `cr_examples.jsonl`: `multiplayer` for multiplayer-only tests,
-  `table procedure` for physical-table procedure, `unmodeled casual variant`
-  for variants such as Commander, and `upstream engine internals` for
-  engine-specific assertions such as XMage turn rollback or Forge
-  cache/serialization checks. Missing catalog cards or mechanics belong in
-  `needs`, never `out-of-scope`.
+- **`out-of-scope`** — use one of the [four CR ledger reasons](#comprehensive-rules-example-ledger).
+  For example, XMage turn rollback and Forge cache checks cover
+  `upstream engine internals`.
 
 After adding a card batch, run the census from the repository root:
 
@@ -727,27 +717,16 @@ missing ledger rows: 0
 stale ledger rows: 0
 ```
 
-When a catalog batch adds cards or uses a previously unimplemented mechanic,
-the census exits 1 and lists each missing or stale row:
-
-```text
-stale ledger rows: 2
-702.1b #2: needs fire-ice, now a catalog card
-xmage Mage.Tests/src/test/java/org/mage/test/cards/replacement/DryadMilitantTest.java test_MadnessCreature_OnDiscard: needs madness, now used by c19.json
-```
-
-Add a classification to `external_scenarios.jsonl` for each missing `@Test`
-in whole-file scope. Across both ledgers, stale diagnostics flag external test
-references absent at the pin (`no such test at the pin`), `needs` slugs
-matching a catalog card face (`now a catalog card`), and `needs` slugs whose
-normalized name matches a definition identifier used in `cards/data/*.json`
-(`now used by <file>.json`). Resolve a stale `needs` slug by authoring or
-linking a witness, dropping the satisfied slug when other blockers remain, or
-narrowing a broad or colliding mechanic slug to the specific missing capability
-(for example `bestow-aura-fallback`) rather than exempting it. External
-diagnostics identify the engine, source file and method; CR example diagnostics
-identify the rule and example number. Missing or malformed ledger files also
+Missing or stale rows cause exit 1. Missing or malformed ledger files also
 fail the run.
+
+- Classify each missing `@Test` in whole-file scope in `external_scenarios.jsonl`.
+- Check `no such test at the pin` against the pinned source file and method.
+- In either ledger, a stale `needs` slug matches a catalog face
+  (`now a catalog card`) or a normalized definition identifier in
+  `cards/data/*.json` (`now used by <file>.json`). Link or write a witness,
+  remove the satisfied slug if other blockers remain, or narrow an ambiguous
+  slug to the missing capability, such as `bestow-aura-fallback`.
 
 The census uses only the Python standard library and runs locally. The first
 run fetches pinned sparse checkouts under `.cache/external/`. Later runs reuse

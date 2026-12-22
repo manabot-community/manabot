@@ -1,10 +1,28 @@
 //! New Capenna Commander behavior through ordinary play.
+
+use crate::support::{
+    game::{
+        clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_library_top, pin_top,
+        Scenario,
+    },
+    inspect::{card_of, counters, counters_of, hand, now, permanent_of},
+    play::{
+        cast_card, choose, choose_mode, pass_until, pay_rest, resolve_everything, resolve_top,
+        select_card,
+    },
+};
+use managym::agent::action::{Action, ActionSpaceKind};
+use managym::state::{
+    game_object::{PermanentId, PlayerId, Target},
+    permanent::CounterKind,
+    zone::ZoneType,
+};
+
 #[test]
 fn named_coil_upkeep_copies_only_another_controlled_nonland() {
     use crate::support::inspect::offered_targets;
-    use crate::support::{game::five_color_setup, inspect::card_of, play::settle};
+    use crate::support::{game::five_color_setup, play::settle};
     use managym::flow::turn::StepKind;
-    use managym::state::game_object::{PlayerId, Target};
     use managym::state::{
         ability::{Ability, Effect, TriggerCondition, TriggerSubject},
         effect::{Affected, EffectDuration, Modification},
@@ -178,57 +196,54 @@ mod currency_converter {
         assert!(s.battlefield_permanents_named(0, "Rogue Token").is_empty());
     }
 }
+fn scheme_setup(swamps: usize) -> Scenario {
+    let mut s = five_color_unfunded_setup(&[
+        "Lethal Scheme",
+        "Gray Ogre",
+        "Hill Giant",
+        "Swamp",
+        "Island",
+    ]);
+    for _ in 0..swamps {
+        s.force_permanent_on_battlefield(0, "Swamp");
+    }
+    clear_hand(&mut s, 0);
+    s
+}
+
+fn cast_scheme(s: &mut Scenario, target: PermanentId, convokers: &[PermanentId]) {
+    let scheme = force_new_card_in_hand(s, 0, "Lethal Scheme");
+    cast_card(s, scheme);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    for &creature in convokers {
+        choose(
+            s,
+            |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
+        );
+    }
+    pay_rest(s);
+}
 
 /// Lethal Scheme: every creature that convoked it connives when it resolves
 /// (CR 702.51a, 701.50a), including one the spell itself destroyed, which
 /// still draws and discards but gets no counter (CR 608.2h).
 #[test]
 fn lethal_scheme_connives_each_convoker_even_one_it_destroyed() {
-    use crate::support::{
-        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
-        inspect::{counters_of, permanent_of},
-        play::{cast_card, choose, pass_until, pay_rest, resolve_everything},
-    };
-    use managym::agent::action::{Action, ActionSpaceKind};
-    use managym::state::{permanent::CounterKind, zone::ZoneType};
-    // (target is a convoker, expected counters on the surviving convoker)
     for target_convoker in [false, true] {
-        let mut s = five_color_unfunded_setup(&[
-            "Lethal Scheme",
-            "Gray Ogre",
-            "Hill Giant",
-            "Swamp",
-            "Swamp",
-            "Island",
-        ]);
+        let mut s = scheme_setup(2);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.force_permanent_on_battlefield(0, "Swamp");
-        s.force_permanent_on_battlefield(0, "Swamp");
-        clear_hand(&mut s, 0);
-        let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
         pin_top(&mut s, &["Hill Giant", "Island"]);
-        let (ogre_card, giant_card) = (
-            crate::support::inspect::card_of(&s, ogre),
-            crate::support::inspect::card_of(&s, giant),
-        );
-        cast_card(&mut s, scheme);
-        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let (ogre_card, giant_card) = (card_of(&s, ogre), card_of(&s, giant));
         let target = if target_convoker { giant } else { victim };
-        assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
-        for creature in [ogre, giant] {
-            choose(
-                &mut s,
-                |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
-            );
-        }
-        pay_rest(&mut s);
+        cast_scheme(&mut s, target, &[ogre, giant]);
         resolve_everything(&mut s);
         let giant_gone = permanent_of(&s, giant_card).is_none();
         assert_eq!(giant_gone, target_convoker);
         // Two connives each drew a card and discarded one: the hand stays empty.
-        assert!(crate::support::inspect::hand(&s, 0).is_empty());
+        assert!(hand(&s, 0).is_empty());
         // The spell, both discards, and the destroyed convoker if any.
         s.assert_zone_size(0, ZoneType::Graveyard, 3 + usize::from(target_convoker));
         let counters = |card| {
@@ -249,44 +264,13 @@ fn lethal_scheme_connives_each_convoker_even_one_it_destroyed() {
 /// takes the counter (CR 702.51a, 701.50a); the caster's hand is untouched.
 #[test]
 fn lethal_scheme_connives_a_stolen_convoker_for_its_new_controller() {
-    use crate::support::{
-        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_library_top},
-        inspect::{counters_of, hand, permanent_of},
-        play::{cast_card, choose, pass_until, pay_rest, resolve_everything},
-    };
-    use managym::agent::action::{Action, ActionSpaceKind};
-    use managym::state::{
-        game_object::{PlayerId, Target},
-        permanent::CounterKind,
-        zone::ZoneType,
-    };
-
-    let mut s = five_color_unfunded_setup(&[
-        "Lethal Scheme",
-        "Gray Ogre",
-        "Hill Giant",
-        "Swamp",
-        "Swamp",
-        "Island",
-    ]);
+    let mut s = scheme_setup(3);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    for _ in 0..3 {
-        s.force_permanent_on_battlefield(0, "Swamp");
-    }
-    clear_hand(&mut s, 0);
     clear_hand(&mut s, 1);
-    let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
     pin_library_top(&mut s, 1, &["Hill Giant"]);
-    let ogre_card = crate::support::inspect::card_of(&s, ogre);
-    cast_card(&mut s, scheme);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(victim)));
-    choose(
-        &mut s,
-        |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
-    );
-    pay_rest(&mut s);
+    let ogre_card = card_of(&s, ogre);
+    cast_scheme(&mut s, victim, &[ogre]);
     // The opponent gains control of the convoker while the spell is on the stack.
     s.game_mut().state.permanents[ogre]
         .as_mut()
@@ -304,69 +288,26 @@ fn lethal_scheme_connives_a_stolen_convoker_for_its_new_controller() {
 /// hand and graveyard change only by the spell itself.
 #[test]
 fn lethal_scheme_without_convokers_connives_nothing() {
-    use crate::support::{
-        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
-        play::{cast_card, pass_until, pay_rest, resolve_everything},
-    };
-    use managym::agent::action::ActionSpaceKind;
-    use managym::state::{game_object::Target, zone::ZoneType};
-
-    let mut s = five_color_unfunded_setup(&["Lethal Scheme", "Gray Ogre", "Swamp", "Island"]);
+    let mut s = scheme_setup(4);
     let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    for _ in 0..4 {
-        s.force_permanent_on_battlefield(0, "Swamp");
-    }
-    clear_hand(&mut s, 0);
-    let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
     pin_top(&mut s, &["Island"]);
-    cast_card(&mut s, scheme);
-    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-    assert!(s.choose_target(Target::Permanent(victim)));
-    pay_rest(&mut s);
+    cast_scheme(&mut s, victim, &[]);
     resolve_everything(&mut s);
-    assert!(crate::support::inspect::hand(&s, 0).is_empty());
+    assert!(hand(&s, 0).is_empty());
     s.assert_zone_size(0, ZoneType::Graveyard, 1);
     s.assert_zone_size(1, ZoneType::Graveyard, 1);
 }
 
 #[test]
 fn lethal_scheme_counts_the_discard_not_the_draw() {
-    use crate::support::{
-        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
-        inspect::{counters, hand, now},
-        play::{cast_card, choose, pass_until, pay_rest, resolve_everything, select_card},
-    };
-    use managym::agent::action::{Action, ActionSpaceKind};
-    use managym::state::game_object::Target;
-
     for (held, draw) in [("Island", "Hill Giant"), ("Hill Giant", "Island")] {
         for discard_draw in [false, true] {
-            let mut s = five_color_unfunded_setup(&[
-                "Lethal Scheme",
-                "Gray Ogre",
-                "Hill Giant",
-                "Swamp",
-                "Swamp",
-                "Swamp",
-                "Island",
-            ]);
+            let mut s = scheme_setup(3);
             let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
             let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
-            for _ in 0..3 {
-                s.force_permanent_on_battlefield(0, "Swamp");
-            }
-            clear_hand(&mut s, 0);
-            let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
             let old = force_new_card_in_hand(&mut s, 0, held);
             let new = pin_top(&mut s, &[draw])[0];
-            cast_card(&mut s, scheme);
-            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-            assert!(s.choose_target(Target::Permanent(victim)));
-            choose(
-                &mut s,
-                |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == ogre),
-            );
-            pay_rest(&mut s);
+            cast_scheme(&mut s, victim, &[ogre]);
             pass_until(&mut s, ActionSpaceKind::Discard);
             let (discard, keep, name) = if discard_draw {
                 (new, old, draw)
@@ -386,45 +327,19 @@ fn lethal_scheme_counts_the_discard_not_the_draw() {
 /// time, their controller choosing the order (CR 701.50d).
 #[test]
 fn lethal_scheme_offers_the_convokers_controller_the_connive_order() {
-    use crate::support::{
-        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
-        play::{cast_card, choose, pass_until, pay_rest, resolve_top},
-    };
-    use managym::agent::action::{Action, ActionSpaceKind};
-    use managym::state::game_object::Target;
-
     for first in 0..2 {
-        let mut s = five_color_unfunded_setup(&[
-            "Lethal Scheme",
-            "Gray Ogre",
-            "Hill Giant",
-            "Swamp",
-            "Island",
-        ]);
+        let mut s = scheme_setup(2);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let victim = s.force_permanent_on_battlefield(1, "Gray Ogre");
-        s.force_permanent_on_battlefield(0, "Swamp");
-        s.force_permanent_on_battlefield(0, "Swamp");
-        clear_hand(&mut s, 0);
-        let scheme = force_new_card_in_hand(&mut s, 0, "Lethal Scheme");
         pin_top(&mut s, &["Hill Giant", "Island"]);
-        cast_card(&mut s, scheme);
-        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
-        assert!(s.choose_target(Target::Permanent(victim)));
-        for creature in [ogre, giant] {
-            choose(
-                &mut s,
-                |a| matches!(a, Action::WaterbendTap { permanent, .. } if *permanent == creature),
-            );
-        }
-        pay_rest(&mut s);
+        cast_scheme(&mut s, victim, &[ogre, giant]);
         resolve_top(&mut s);
         match &s.game().state.suspended_decision.as_ref().unwrap().decision {
             managym::flow::decision::Decision::ChooseConniver {
                 player, candidates, ..
             } => {
-                assert_eq!(*player, managym::state::game_object::PlayerId(0));
+                assert_eq!(*player, PlayerId(0));
                 assert_eq!(
                     candidates.as_slice(),
                     &[
@@ -435,13 +350,10 @@ fn lethal_scheme_offers_the_convokers_controller_the_connive_order() {
             }
             other => panic!("expected ChooseConniver, got {other:?}"),
         }
-        crate::support::play::choose_mode(&mut s, first);
-        crate::support::play::resolve_everything(&mut s);
+        choose_mode(&mut s, first);
+        resolve_everything(&mut s);
         for (index, id) in [ogre, giant].into_iter().enumerate() {
-            assert_eq!(
-                crate::support::inspect::counters(&s, id),
-                if index == first { 1 } else { 0 }
-            );
+            assert_eq!(counters(&s, id), if index == first { 1 } else { 0 });
         }
     }
 }
@@ -450,13 +362,6 @@ fn lethal_scheme_offers_the_convokers_controller_the_connive_order() {
 /// creatures pay {2}{B}{B}, a fifth is not offered (CR 702.51a).
 #[test]
 fn lethal_scheme_convoke_cannot_tap_more_creatures_than_the_cost_needs() {
-    use crate::support::{
-        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand},
-        play::{cast_card, choose, pass_until},
-    };
-    use managym::agent::action::{Action, ActionSpaceKind};
-    use managym::state::game_object::Target;
-
     let mut s = five_color_unfunded_setup(&[
         "Lethal Scheme",
         "Typhoid Rats",
