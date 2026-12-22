@@ -1575,4 +1575,24 @@ mod thalia_heretic_cathar {
         let ogre = permanent_of(&s, ogre).expect("creature entered");
         assert!(!permanent(&s, ogre).tapped, "own creature enters untapped");
     }
+    /// A land that enters tapped "unless" its condition holds still enters
+    /// tapped under Thalia even when the condition is true.
+    #[test]
+    fn a_fastland_enters_tapped_even_when_its_condition_holds() {
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Spirebluff Canal"]);
+        s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        let own = force_new_card_in_hand(&mut s, 0, "Spirebluff Canal");
+        let own = move_card(&mut s, own, ZoneType::Battlefield);
+        settle(&mut s);
+        let own = permanent_of(&s, own).expect("land entered");
+        assert!(!permanent(&s, own).tapped, "own fastland keeps its condition");
+        let theirs = force_new_card_in_hand(&mut s, 1, "Spirebluff Canal");
+        let theirs = move_card(&mut s, theirs, ZoneType::Battlefield);
+        settle(&mut s);
+        let theirs = permanent_of(&s, theirs).expect("land entered");
+        assert!(
+            permanent(&s, theirs).tapped,
+            "opponent's fastland enters tapped with no other lands"
+        );
+    }
 }

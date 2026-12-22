@@ -712,6 +712,23 @@ mod the_gitrog_monster {
         assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
     }
 
+    /// Several land cards put into the graveyard at once trigger it once.
+    #[test]
+    fn lands_put_into_the_graveyard_together_draw_one_card() {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        let mut s = five_color_setup(&["The Gitrog Monster", "Forest", "Armageddon"]);
+        s.force_permanent_on_battlefield(0, "The Gitrog Monster");
+        s.force_permanent_on_battlefield(0, "Forest");
+        let second = s.force_permanent_on_battlefield(1, "Forest");
+        let _ = second;
+        let armageddon = force_new_card_in_hand(&mut s, 0, "Armageddon");
+        s.set_player_mana_pool(0, "3W");
+        cast_card(&mut s, armageddon);
+        let before = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
     fn at_gitrog_upkeep(
         land: bool,
     ) -> (
