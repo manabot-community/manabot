@@ -497,6 +497,27 @@ fn step_index(step: StepKind) -> u8 {
     }
 }
 
+/// Special public choice kinds that override their `ActionType` spelling.
+#[derive(Clone, Copy, strum::VariantNames, strum::IntoStaticStr)]
+enum SpecialChoiceKind {
+    PassPriority,
+    TurnFaceUp,
+    UnlockDoor,
+    TakeCompanion,
+    Foretell,
+}
+
+fn public_choice_kind(action: &Action) -> &'static str {
+    match action {
+        Action::PassPriority { .. } => SpecialChoiceKind::PassPriority.into(),
+        Action::TurnFaceUp { .. } => SpecialChoiceKind::TurnFaceUp.into(),
+        Action::UnlockDoor { .. } => SpecialChoiceKind::UnlockDoor.into(),
+        Action::TakeCompanion { .. } => SpecialChoiceKind::TakeCompanion.into(),
+        Action::Foretell { .. } => SpecialChoiceKind::Foretell.into(),
+        _ => action.action_type().into(),
+    }
+}
+
 /// Names introduced by this projection, in the shared token namespace.
 const RECORD_NAMES: &[&str] = &[
     "Priority",
@@ -509,7 +530,6 @@ const RECORD_NAMES: &[&str] = &[
     "Discard",
     "LegendRule",
     "OrderTriggers",
-    "PassPriority",
     "Life",
     "Hand",
     "Role",
@@ -528,10 +548,6 @@ const RECORD_NAMES: &[&str] = &[
     "Named",
     "BoardCounts",
     "Ready",
-    "Foretell",
-    "TurnFaceUp",
-    "UnlockDoor",
-    "TakeCompanion",
 ];
 
 fn record_name(name: &str) -> String {
@@ -543,6 +559,7 @@ pub fn decision_memory_names() -> Vec<(String, i32)> {
     use strum::VariantNames;
     let mut names: Vec<_> = RECORD_NAMES
         .iter()
+        .chain(SpecialChoiceKind::VARIANTS)
         .chain(ActionType::VARIANTS)
         .map(|name| {
             let name = record_name(name);
@@ -859,15 +876,7 @@ pub(crate) fn capture(
         choice.ability = Some(*ability_index as u32);
     }
     if public {
-        let kind: &str = match action {
-            Action::PassPriority { .. } => "PassPriority",
-            Action::TurnFaceUp { .. } => "TurnFaceUp",
-            Action::UnlockDoor { .. } => "UnlockDoor",
-            Action::TakeCompanion { .. } => "TakeCompanion",
-            Action::Foretell { .. } => "Foretell",
-            _ => action.action_type().into(),
-        };
-        choice.kind = Some(kind.into());
+        choice.kind = Some(public_choice_kind(action).into());
         if choice.references.is_empty() {
             choice.references = crate::agent::observation::Observation::action_focus(
                 &game.visible_objects(chooser),
@@ -951,14 +960,17 @@ mod tests {
 
     #[test]
     fn public_choice_kinds_have_record_names() {
-        for kind in [
-            "PassPriority",
-            "TurnFaceUp",
-            "UnlockDoor",
-            "TakeCompanion",
-            "Foretell",
-        ] {
-            assert!(RECORD_NAMES.contains(&kind), "{kind}");
+        use strum::VariantNames;
+
+        let names = decision_memory_names();
+        let unique: std::collections::HashSet<&str> =
+            names.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(unique.len(), names.len(), "duplicate decision-memory names");
+        for kind in SpecialChoiceKind::VARIANTS
+            .iter()
+            .chain(ActionType::VARIANTS)
+        {
+            assert!(unique.contains(record_name(kind).as_str()), "{kind}");
         }
     }
 

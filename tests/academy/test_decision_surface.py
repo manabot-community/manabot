@@ -681,6 +681,7 @@ def test_recorded_room_unlock_focus_and_door() -> None:
         and action.focus == [room_id]
     ]
     env.step(unlock)
+    _take_action(env, action_type=managym.ActionEnum.PAY_COST)
     after = _recorded_board(env)["agent"]["battlefield"]
     [opened] = [p for p in after if p["id"] == room_id]
     assert opened["designations"] == ["right_door_unlocked"]

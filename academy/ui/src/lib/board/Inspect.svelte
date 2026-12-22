@@ -36,7 +36,7 @@
   const facts = $derived(badges.filter(badge => badge.kind !== 'ability' && badge.kind !== 'status').map(badgeReading).join(' · '));
   const cost = $derived(object?.prototype_cost ?? face?.cost);
   const pt = $derived(permanent ? ptProvenance(permanent, face) : null);
-  const printedDefense = $derived(permanent?.printed_defense ?? card?.printed_defense);
+  const printedDefense = $derived(permanent?.printed_defense ?? card?.printed_defense ?? face?.printed_defense);
   const printedLoyalty = $derived(permanent?.printed_loyalty ?? card?.printed_loyalty);
   const plain = $derived(!permanent && card?.types.is_creature ? `${card.power}/${card.toughness}` : face?.power != null && !permanent ? `${face.power}/${face.toughness}` : null);
   const artRef = $derived(ability ? null : subjectArtRef ?? cardRef(name, object));

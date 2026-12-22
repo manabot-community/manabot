@@ -1394,6 +1394,7 @@ def test_battle_defense_reaches_hand_definition_and_experience() -> None:
 def test_room_unlock_names_the_door_and_records_its_designation() -> None:
     env = priority_root((), ("Spiked Corridor // Torture Pit",) + ("Mountain",) * 4)
     _choose(env, "Unlock Torture Pit")
+    _choose(env, "Pay the offered cost")
     text = capture_text_decision(env).text
     assert "right-door-unlocked" in text
     assert "left-door-unlocked" not in text
