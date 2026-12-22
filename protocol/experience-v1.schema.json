@@ -4052,9 +4052,6 @@
         "buyback": {
           "type": "boolean"
         },
-        "evidence_collected": {
-          "type": "boolean"
-        },
         "cast_with": {
           "description": "The cast keyword or `AlternativeCost` for a marked printed alternative.",
           "type": [
@@ -4107,6 +4104,10 @@
           "format": "uint8",
           "maximum": 255,
           "minimum": 0
+        },
+        "evidence_collected": {
+          "description": "Evidence was collected as an additional cost (CR 701.59a).",
+          "type": "boolean"
         },
         "flash_cleanup_sacrifice": {
           "description": "The spell used its own flash permission with a cleanup sacrifice.",
