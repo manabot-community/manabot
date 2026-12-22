@@ -1491,6 +1491,23 @@ fn jegantha_requires_distinct_printed_symbols() {
 }
 
 #[test]
+fn jegantha_checks_symbols_across_split_halves() {
+    // CR 709.4b. Fire and Ice each print {1}, even with distinct colors.
+    for (card, eligible) in [
+        ("Fire // Ice", false),
+        ("Spiked Corridor // Torture Pit", false),
+        ("Consign // Oblivion", true),
+        ("Life // Death", true),
+    ] {
+        assert_eq!(
+            can_reveal_companion("Jegantha, the Wellspring", card),
+            eligible,
+            "{card}"
+        );
+    }
+}
+
+#[test]
 fn jegantha_produces_five_nongeneric_mana() {
     let mut s = five_color_unfunded_setup(&["Jegantha, the Wellspring"]);
     let jegantha = s.force_permanent_on_battlefield(0, "Jegantha, the Wellspring");
