@@ -939,6 +939,23 @@
     "text_box": "Deathtouch\nBoast — {1}{B}: Target player searches their library for a card, then shuffles and puts that card on top. (Activate only if this creature attacked this turn and only once each turn.)"
   },
   {
+    "key": "khm.vorinclex_monstrous_raider",
+    "scryfall_id": "92613468-205e-488b-930d-11908477e9f8",
+    "name": "Vorinclex, Monstrous Raider",
+    "mana_cost": "{4}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Praetor"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample", "haste"],
+    "replacement_effects": [
+      {"replace": "ModifyCounters", "controlled_by": "AnyPlayer", "who": "You", "players": true, "effects_only": false, "multiplier": 2},
+      {"replace": "ModifyCounters", "controlled_by": "AnyPlayer", "who": "Opponent", "players": true, "effects_only": false, "multiplier": 1, "divisor": 2}
+    ],
+    "text_box": "Trample, haste\nIf you would put one or more counters on a permanent or player, put twice that many of each of those kinds of counters on that permanent or player instead.\nIf an opponent would put one or more counters on a permanent or player, they put half that many of those kinds of counters on that permanent or player instead, rounded down."
+  },
+  {
     "key": "khm.youthful_valkyrie",
     "scryfall_id": "ffe93b27-f8ae-4abf-8ade-90f503f132c2",
     "name": "Youthful Valkyrie",

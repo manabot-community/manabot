@@ -2094,7 +2094,7 @@ pub enum ReplacementEffect {
         /// The result `count * multiplier + additional` is divided by this,
         /// rounding down ("half that many, rounded down", CR 107.1a).
         #[author(default = 1)]
-        #[serde(default = "one_divisor", skip_serializing_if = "is_one_multiplier")]
+        #[serde(skip_serializing_if = "is_one_multiplier")]
         divisor: i32,
         /// Who must be putting the counters, relative to this effect's
         /// controller ("if you would put counters"). Entry counters are put by
@@ -6844,10 +6844,6 @@ mod keyword_tests {
             assert!(!Keywords::default().has(keyword));
         }
     }
-}
-
-fn one_divisor() -> i32 {
-    1
 }
 
 fn is_one_multiplier(multiplier: &i32) -> bool {

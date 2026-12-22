@@ -7460,6 +7460,7 @@ mod tests {
                             multiplier,
                             additional,
                             who: crate::state::ability::Actor::AnyPlayer,
+                            divisor: 1,
                             players: false,
                         }];
                 }
@@ -7541,6 +7542,7 @@ mod tests {
                 multiplier: 1,
                 additional: 1,
                 who: Actor::You,
+                divisor: 1,
                 players: false,
             }];
             let mut batch = game.event_batch(
@@ -8689,6 +8691,7 @@ mod tests {
                     controlled_by: Actor::You,
                     effects_only: true,
                     who: Actor::You,
+                    divisor: 1,
                     players: false,
                     kind: Some(kind),
                     predicate: Default::default(),
@@ -9103,6 +9106,7 @@ mod tests {
                     multiplier,
                     additional,
                     who: Actor::AnyPlayer,
+                    divisor: 1,
                     players: false,
                 },
             )
@@ -9186,6 +9190,7 @@ mod tests {
             multiplier: 1,
             additional: 1,
             who: Actor::AnyPlayer,
+            divisor: 1,
             players: false,
         };
         let entering = |kinds: &[CounterKind]| {

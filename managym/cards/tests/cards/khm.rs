@@ -2162,3 +2162,176 @@ fn clarion_spirit_triggers_on_the_second_spell_only() {
         assert_eq!(tokens, spirits, "order {order:?}");
     }
 }
+
+mod vorinclex_monstrous_raider {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::counters_of,
+        play::{cast_card, choose_replacement, resolve_everything, spend_colorless},
+    };
+    use managym::{
+        flow::{event::GameEvent, turn::StepKind},
+        state::{
+            game_object::{PermanentId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    const VORINCLEX: &str = "Vorinclex, Monstrous Raider";
+    const ROT: &str = "Blight Rot";
+    const OGRE: &str = "Gray Ogre";
+
+    /// `caster` casts Blight Rot (four -1/-1 counters, CR 122.1) on `target`.
+    fn rot(s: &mut Scenario, caster: usize, target: PermanentId) {
+        s.set_player_mana_pool(caster, "20WWWWUUUUBBBBRRRRGGGG");
+        let card = force_new_card_in_hand(s, caster, ROT);
+        cast_card(s, card);
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(s);
+        resolve_everything(s);
+    }
+
+    /// Counters the last placements put on `permanent` (the Ogre dies to them).
+    fn put(s: &Scenario, permanent: PermanentId) -> i32 {
+        s.game()
+            .state
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                GameEvent::CountersPut {
+                    permanent: p,
+                    count,
+                    ..
+                } if *p == permanent => Some(*count as i32),
+                _ => None,
+            })
+            .sum()
+    }
+
+    fn at_main(player: usize, names: &[&str]) -> Scenario {
+        let mut s = five_color_setup(names);
+        if player != 0 {
+            s.advance_to_active_step(player, StepKind::Main);
+        }
+        s
+    }
+
+    /// "If you would put counters on a permanent or player, put twice that many": the
+    /// controller's counters double on their own and on an opponent's permanent.
+    #[test]
+    fn you_put_twice_as_many_counters_on_any_permanent() {
+        let mut s = at_main(0, &[VORINCLEX, ROT, OGRE]);
+        s.force_permanent_on_battlefield(0, VORINCLEX);
+        let mine = s.force_permanent_on_battlefield(0, OGRE);
+        let theirs = s.force_permanent_on_battlefield(1, OGRE);
+        rot(&mut s, 0, mine);
+        rot(&mut s, 0, theirs);
+        assert_eq!(put(&s, mine), 8);
+        assert_eq!(put(&s, theirs), 8);
+    }
+
+    /// An opponent's counters are halved, rounded down, on either side's permanent.
+    #[test]
+    fn opponent_puts_half_as_many_counters_on_any_permanent() {
+        let mut s = at_main(1, &[VORINCLEX, ROT, OGRE]);
+        s.force_permanent_on_battlefield(0, VORINCLEX);
+        let mine = s.force_permanent_on_battlefield(0, OGRE);
+        let theirs = s.force_permanent_on_battlefield(1, OGRE);
+        rot(&mut s, 1, mine);
+        rot(&mut s, 1, theirs);
+        assert_eq!(put(&s, mine), 2);
+        assert_eq!(put(&s, theirs), 2);
+    }
+
+    /// Counters put on a player follow the same rule: Fynn's two poison counters
+    /// double for the Vorinclex controller and halve for an opponent.
+    #[test]
+    fn poison_counters_on_a_player_double_or_halve() {
+        use crate::support::{
+            game::clear_summoning_sickness,
+            play::{attack_with, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        for (vorinclex_seat, expected) in [(0, 4), (1, 1)] {
+            let mut s = five_color_setup(&[VORINCLEX, "Fynn, the Fangbearer"]);
+            s.force_permanent_on_battlefield(vorinclex_seat, VORINCLEX);
+            let fynn = s.force_permanent_on_battlefield(0, "Fynn, the Fangbearer");
+            clear_summoning_sickness(&mut s, fynn);
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            attack_with(&mut s, fynn);
+            while s.action_space().kind == ActionSpaceKind::DeclareBlocker {
+                s.decline_block();
+            }
+            s.advance_to_step(StepKind::EndOfCombat);
+            assert_eq!(
+                s.game().state.players[1].counters.get(CounterKind::Poison),
+                expected,
+                "Vorinclex under seat {vorinclex_seat}"
+            );
+        }
+    }
+
+    /// Entering planeswalkers get their loyalty counters through the replacement
+    /// (CR 122.6): 3 doubles to 6 for the controller, and a +1 then adds 2.
+    #[test]
+    fn planeswalker_loyalty_doubles_on_entry_and_on_plus_one() {
+        use crate::support::play::{activate, settle};
+        let mut s = at_main(0, &[VORINCLEX, "Liliana of the Veil"]);
+        s.force_permanent_on_battlefield(0, VORINCLEX);
+        let card = force_new_card_in_hand(&mut s, 0, "Liliana of the Veil");
+        cast_card(&mut s, card);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let walker = s.battlefield_permanents_named(0, "Liliana of the Veil")[0];
+        assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 8);
+    }
+
+    /// An opponent's walker enters with half its loyalty (3 -> 1); its +1 is
+    /// halved to 0 so loyalty stays 1 and no counters are put (CR 616.1e).
+    #[test]
+    fn opponents_planeswalker_enters_with_half_and_plus_one_adds_nothing() {
+        use crate::support::play::{activate, settle};
+        let mut s = at_main(1, &[VORINCLEX, "Liliana of the Veil"]);
+        s.force_permanent_on_battlefield(0, VORINCLEX);
+        s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+        let card = force_new_card_in_hand(&mut s, 1, "Liliana of the Veil");
+        cast_card(&mut s, card);
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        let walker = s.battlefield_permanents_named(1, "Liliana of the Veil")[0];
+        assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 1);
+        s.game_mut().state.events.clear();
+        activate(&mut s, walker, 0);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 1);
+        assert!(!s.game().state.events.iter().any(
+            |e| matches!(e, GameEvent::CountersPut { permanent, .. } if *permanent == walker)
+        ));
+    }
+
+    /// CR 616.1: with a Vorinclex on each side, player 1's Liliana enters with 3
+    /// loyalty; the entering permanent's controller picks the order, so the
+    /// double-then-halve line keeps 3 and the halve-then-double line leaves 2.
+    #[test]
+    fn mirrored_vorinclex_lets_the_permanents_controller_order_double_and_half() {
+        let mut results = Vec::new();
+        for pick in 0..2 {
+            let mut s = at_main(1, &[VORINCLEX, "Liliana of the Veil"]);
+            s.force_permanent_on_battlefield(0, VORINCLEX);
+            s.force_permanent_on_battlefield(1, VORINCLEX);
+            s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+            let card = force_new_card_in_hand(&mut s, 1, "Liliana of the Veil");
+            cast_card(&mut s, card);
+            spend_colorless(&mut s);
+            choose_replacement(&mut s, pick);
+            resolve_everything(&mut s);
+            let walker = s.battlefield_permanents_named(1, "Liliana of the Veil")[0];
+            results.push(counters_of(&s, walker, CounterKind::Loyalty));
+        }
+        results.sort();
+        assert_eq!(results, [2, 3]);
+    }
+}
