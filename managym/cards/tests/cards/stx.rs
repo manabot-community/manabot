@@ -2617,7 +2617,11 @@ mod witherbloom_command {
     /// just milled.
     #[test]
     fn returns_a_land_it_just_milled() {
-        use crate::support::{game::pin_library_top, inspect::{now, zone_of}, play::select_card};
+        use crate::support::{
+            game::pin_library_top,
+            inspect::{now, zone_of},
+            play::select_card,
+        };
         use managym::state::{game_object::Target, zone::ZoneType};
         let mut s = five_color_setup(&["Witherbloom Command", "Forest"]);
         let milled = pin_library_top(&mut s, 0, &["Forest", "Forest", "Forest"]);
@@ -3155,7 +3159,12 @@ mod velomachus_lorehold {
     /// can be cast later.
     #[test]
     fn declining_puts_all_cards_on_the_bottom() {
-        let mut s = five_color_setup(&["Velomachus Lorehold", "Lightning Bolt", "Gray Ogre", "Forest"]);
+        let mut s = five_color_setup(&[
+            "Velomachus Lorehold",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Forest",
+        ]);
         let v = s.force_permanent_on_battlefield(0, "Velomachus Lorehold");
         clear_summoning_sickness(&mut s, v);
         let top = pin_top(&mut s, &["Gray Ogre", "Lightning Bolt", "Forest"]);
@@ -3173,7 +3182,10 @@ mod velomachus_lorehold {
             .zone_objects(ZoneType::Library, PlayerId(0));
         let bottom: Vec<_> = lib.iter().take(7).copied().collect();
         for o in &top {
-            assert!(bottom.contains(&now(&s, *o)), "revealed cards go to the bottom");
+            assert!(
+                bottom.contains(&now(&s, *o)),
+                "revealed cards go to the bottom"
+            );
         }
     }
 
@@ -3189,7 +3201,12 @@ mod velomachus_lorehold {
         let v = s.force_permanent_on_battlefield(0, "Velomachus Lorehold");
         clear_summoning_sickness(&mut s, v);
         force_new_card_in_hand(&mut s, 1, "Gray Ogre");
-        let hand_before = s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(1)).len();
+        let hand_before = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(1))
+            .len();
         let top = pin_top(&mut s, &["Gray Ogre", "Mind Twist", "Forest"]);
         s.advance_to_step(StepKind::DeclareAttackers);
         attack_with(&mut s, v);
@@ -3202,7 +3219,12 @@ mod velomachus_lorehold {
         assert_eq!(zone_of(&s, twist), Some(ZoneType::Stack), "cast at once");
         assert!(s.choose_target(Target::Player(PlayerId(1))));
         crate::support::play::settle(&mut s);
-        let hand_after = s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(1)).len();
+        let hand_after = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(1))
+            .len();
         assert_eq!(hand_after, hand_before, "X was 0, nothing discarded");
         assert_eq!(zone_of(&s, now(&s, twist)), Some(ZoneType::Graveyard));
     }

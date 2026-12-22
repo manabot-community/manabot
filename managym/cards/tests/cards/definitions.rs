@@ -227,7 +227,9 @@ fn walk_values(
                     // A batched entry trigger checks its condition over "those
                     // creatures" (CR 603.4, `EffectFrame::for_remembered`).
                     ("Triggered", "intervening_if")
-                        if fields["condition"].pointer("/EntersTheBattlefield/per").is_some_and(|per| per == "Batch") =>
+                        if fields["condition"]
+                            .pointer("/EntersTheBattlefield/per")
+                            .is_some_and(|per| per == "Batch") =>
                     {
                         Needs::SOURCE.union(Needs::TRIGGERING).union(Needs::FRAME)
                     }

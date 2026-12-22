@@ -4742,7 +4742,10 @@ mod tyvar_the_pummeler {
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         clear_summoning_sickness(&mut s, tyvar);
         clear_summoning_sickness(&mut s, ogre);
-        s.game_mut().state.permanents[tyvar].as_mut().unwrap().tapped = true;
+        s.game_mut().state.permanents[tyvar]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
         activate(&mut s, tyvar, 0);
         for _ in 0..6 {
             if s.action_space().kind == ActionSpaceKind::Priority {
@@ -5069,7 +5072,11 @@ fn tyvar_the_pummeler_computes_x_only_once() {
     activate(&mut s, tyvar, 1);
     settle(&mut s);
     assert_eq!(s.game().characteristics(tyvar).pt(), (6, 6));
-    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5), "2 + 3, not 2 + 6");
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (5, 5),
+        "2 + 3, not 2 + 6"
+    );
 }
 
 /// The Jolly Balloon Man's token copies printed characteristics only: not
@@ -5081,7 +5088,10 @@ fn jolly_balloon_man_copy_ignores_tapped_counters_and_pt_effects() {
     clear_summoning_sickness(&mut s, jolly);
     let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
     set_counters(&mut s, drake, CounterKind::PlusOnePlusOne, 2);
-    s.game_mut().state.permanents[drake].as_mut().unwrap().tapped = true;
+    s.game_mut().state.permanents[drake]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
     let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", drake);
     assert!(!tapped(&s, token));
     assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 0);
