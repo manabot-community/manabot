@@ -4505,3 +4505,34 @@ fn patchwork_beastie_stays_in_combat_when_delirium_ends() {
     let combat = s.game().state.combat.as_ref().expect("still in combat");
     assert!(combat.attackers().any(|a| a == beastie));
 }
+
+mod tyvar_the_pummeler {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{keywords, tapped},
+        play::{activate, resolve_everything},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    /// Tapping another creature makes Tyvar indestructible and taps him
+    /// (ruling 2024-09-20: he may already be tapped).
+    #[test]
+    fn tapping_another_creature_makes_tyvar_indestructible_and_taps_him() {
+        let mut s = five_color_unfunded_setup(&["Tyvar, the Pummeler", "Gray Ogre"]);
+        let tyvar = s.force_permanent_on_battlefield(0, "Tyvar, the Pummeler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, tyvar);
+        clear_summoning_sickness(&mut s, ogre);
+        activate(&mut s, tyvar, 0);
+        for _ in 0..6 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.step_action(0);
+        }
+        resolve_everything(&mut s);
+        assert!(tapped(&s, ogre));
+        assert!(tapped(&s, tyvar));
+        assert!(keywords(&s, tyvar).has(managym::state::card::Keyword::Indestructible));
+    }
+}
