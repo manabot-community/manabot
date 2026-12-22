@@ -11,7 +11,7 @@ from managym._managym import _policy_input
 from managym.decision import SemanticContractError
 from managym.experience import LegacyHeroObservation
 from managym.experience_projection import decision_surface_view
-from tests.fixtures.input_nodes import offer_edges
+from tests.fixtures.input_nodes import offer_edges, relation, word
 
 
 def _choose(env: managym.Env, kind: managym.ActionEnum) -> None:
@@ -305,6 +305,18 @@ def test_emrakul_moves_the_promised_turn_out_of_the_control_frame() -> None:
             control = view.player_controls[0]
             assert control.whole_turn
             text = capture_text_decision(env).text
+            for frames in (False, True):
+                graph = _policy_input(env, viewer=0, card_frames=frames)
+                [program] = [
+                    program
+                    for edge in graph.edges
+                    if relation(edge, "Affects")
+                    for program in graph.nodes[edge.source].programs
+                    if word("variant", "Effect::ControlPlayer") in program
+                ]
+                assert (
+                    word("field", "player_control_active") in program
+                ) == control.active
             if frame.mode == 0:
                 assert frame.decision == 6
                 assert control.extra_turn_after and not control.active
@@ -313,6 +325,7 @@ def test_emrakul_moves_the_promised_turn_out_of_the_control_frame() -> None:
             else:
                 assert seen_pending and frame.decision == 2
                 assert control.effective and not control.extra_turn_after
+                assert "Will take 1 extra turn(s) after this one." in text
                 assert "during this turn" in text and promise not in text
                 assert any(c.name == "Gray Ogre" for c in view.agent.inspected or [])
                 assert view.opponent.hand == []

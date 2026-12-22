@@ -8,6 +8,7 @@ use std::{collections::BTreeMap, sync::Arc};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CharacteristicsData {
     pub printed_loyalty: Option<i32>,
+    pub printed_defense: Option<i32>,
     pub name: String,
     /// Printed rules text, not a rendering of effective abilities.
     pub text_box: Arc<str>,
