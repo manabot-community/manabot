@@ -4677,3 +4677,45 @@ fn patchwork_beastie_stays_in_combat_when_delirium_ends() {
     let combat = s.game().state.combat.as_ref().expect("still in combat");
     assert!(combat.attackers().any(|a| a == beastie));
 }
+
+#[test]
+fn ghost_vacuum_spirit_draws_for_welcoming_vampire_and_blink_restores_printed_stats() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::hand,
+        play::{activate_named, cast, next_precombat_main_of, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_setup(&[
+        "Ghost Vacuum",
+        "Welcoming Vampire",
+        "Craw Wurm",
+        "Ephemerate",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ghost Vacuum");
+    s.force_permanent_on_battlefield(0, "Welcoming Vampire");
+    let wurm = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+    activate_named(&mut s, "Ghost Vacuum", 0);
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    settle(&mut s);
+    next_precombat_main_of(&mut s, 0);
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "6");
+    activate_named(&mut s, "Ghost Vacuum", 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let spirit = s.battlefield_permanents_named(0, "Craw Wurm")[0];
+    assert_eq!(s.game().characteristics(spirit).pt(), (1, 1));
+    assert!(s.game().characteristics(spirit).has_subtype("Spirit"));
+    assert_eq!(counters_of(&s, spirit, CounterKind::Flying), 1);
+
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(spirit)));
+    settle(&mut s);
+    let fresh = s.battlefield_permanents_named(1, "Craw Wurm")[0];
+    assert_eq!(s.game().characteristics(fresh).pt(), (6, 4));
+    assert!(!s.game().characteristics(fresh).has_subtype("Spirit"));
+    assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
+}
