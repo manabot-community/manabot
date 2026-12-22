@@ -147,6 +147,25 @@
     "text_box": "Target creature gets -3/-3 until end of turn."
   },
   {
+    "key": "rav.life_from_the_loam",
+    "scryfall_id": "7ac16d09-8bc7-407c-a757-666f4707bc90",
+    "name": "Life from the Loam",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"},
+          "max": 3
+        },
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+      }
+    ],
+    "statics": [{"Dredge": 3}],
+    "text_box": "Return up to three target land cards from your graveyard to your hand.\nDredge 3 (If you would draw a card, you may instead mill three cards and return this card from your graveyard to your hand.)"
+  },
+  {
     "key": "rav.lightning_helix",
     "scryfall_id": "1b2ecf55-c1cc-4b28-b7ce-e1b25305155e",
     "name": "Lightning Helix",
@@ -374,24 +393,5 @@
     ],
     "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 2}}}],
     "text_box": "({T}: Add {U} or {B}.)\nAs this land enters, you may pay 2 life. If you don't, it enters tapped."
-  },
-  {
-    "key": "rav.life_from_the_loam",
-    "scryfall_id": "7ac16d09-8bc7-407c-a757-666f4707bc90",
-    "name": "Life from the Loam",
-    "mana_cost": "{1}{G}",
-    "types": ["Sorcery"],
-    "statics": [{"Dredge": 3}],
-    "spell_effects": [
-      {
-        "effect": "TargetClause",
-        "requirement": {
-          "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"},
-          "max": 3
-        },
-        "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
-      }
-    ],
-    "text_box": "Return up to three target land cards from your graveyard to your hand.\nDredge 3 (If you would draw a card, you may instead mill three cards and return this card from your graveyard to your hand.)"
   }
 ]

@@ -528,6 +528,24 @@
     "text_box": "Creature tokens you control have \"{T}: Add one mana of any color.\"\nWhenever one or more creature cards leave your graveyard, create a 0/1 green Plant creature token, then put a +1/+1 counter on each Plant you control."
   },
   {
+    "key": "mkm.intrude_on_the_mind",
+    "scryfall_id": "fbe62f47-df17-4646-88ca-89a8ec4deee9",
+    "name": "Intrude on the Mind",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "SeparatePiles", "look": 5, "public": true, "controller_splits": true},
+      {"effect": "CreateToken", "token": "token.thopter_0_0_c_flying", "count": 1},
+      {
+        "effect": "PutCounters",
+        "on": "CreatedThisWay",
+        "kind": "plus_one_plus_one",
+        "amount": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"}
+      }
+    ],
+    "text_box": "Reveal the top five cards of your library and separate them into two piles. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard. Create a 0/0 colorless Thopter artifact creature token with flying, then put a +1/+1 counter on it for each card put into your graveyard this way."
+  },
+  {
     "key": "mkm.krenko_baron_of_tin_street",
     "scryfall_id": "5524b712-c67d-4d2e-9344-9e85a6ce3227",
     "name": "Krenko, Baron of Tin Street",
@@ -1271,23 +1289,5 @@
       }
     ],
     "text_box": "Creatures you control get +1/+1.\nWhenever a creature you control enters, this enchantment deals 1 damage to each opponent."
-  },
-  {
-    "key": "mkm.intrude_on_the_mind",
-    "scryfall_id": "fbe62f47-df17-4646-88ca-89a8ec4deee9",
-    "name": "Intrude on the Mind",
-    "mana_cost": "{3}{U}{U}",
-    "types": ["Instant"],
-    "spell_effects": [
-      {"effect": "SeparatePiles", "look": 5, "public": true, "controller_splits": true},
-      {"effect": "CreateToken", "token": "token.thopter_0_0_c_flying", "count": 1},
-      {
-        "effect": "PutCounters",
-        "on": "CreatedThisWay",
-        "kind": "plus_one_plus_one",
-        "amount": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"}
-      }
-    ],
-    "text_box": "Reveal the top five cards of your library and separate them into two piles. An opponent chooses one of those piles. Put that pile into your hand and the other into your graveyard. Create a 0/0 colorless Thopter artifact creature token with flying, then put a +1/+1 counter on it for each card put into your graveyard this way."
   }
 ]
