@@ -359,3 +359,31 @@ mod recruiter_of_the_guard {
         }
     }
 }
+
+mod selvala_heart_of_the_wilds {
+    use super::settle_accepting;
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::cast,
+    };
+
+    /// A creature with strictly greater power than every other creature draws
+    /// its controller a card; a tie does not (ruling 2018-04-27).
+    #[test]
+    fn draws_only_for_a_strictly_greater_power() {
+        let mut s = five_color_setup(&["Selvala, Heart of the Wilds", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Selvala, Heart of the Wilds");
+        s.set_player_mana_pool(0, "RRRRRRRRRR");
+        cast(&mut s, "Gray Ogre");
+        let before = hand(&s, 0).len();
+        settle_accepting(&mut s);
+        // Ogre (2) ties Selvala (2): no draw.
+        assert_eq!(hand(&s, 0).len(), before);
+        cast(&mut s, "Hill Giant");
+        let before = hand(&s, 0).len();
+        settle_accepting(&mut s);
+        // Giant (3) beats both: draws one.
+        assert_eq!(hand(&s, 0).len(), before + 1);
+    }
+}

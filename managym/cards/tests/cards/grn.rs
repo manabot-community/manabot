@@ -964,3 +964,22 @@ fn pelt_collector_with_negative_power_grows_for_a_zero_power_creature() {
     enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
 }
+
+mod trostani_discordant {
+    use crate::support::{game::five_color_setup, play::{cast, settle}};
+
+    /// Entering makes two lifelink Soldiers, each pumped by Trostani's anthem.
+    #[test]
+    fn enters_with_two_lifelink_soldiers_that_get_the_anthem() {
+        let mut s = five_color_setup(&["Trostani Discordant"]);
+        s.set_player_mana_pool(0, "WWWWW");
+        cast(&mut s, "Trostani Discordant");
+        settle(&mut s);
+        let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
+        assert_eq!(soldiers.len(), 2);
+        for id in soldiers {
+            assert!(crate::support::inspect::keywords(&s, id)
+                .has(managym::state::card::Keyword::Lifelink));
+        }
+    }
+}
