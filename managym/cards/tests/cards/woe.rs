@@ -3312,8 +3312,6 @@ fn restless_spire_has_first_strike_only_on_its_controllers_turn_and_scries() {
     pass_until(&mut s, ActionSpaceKind::Scry);
 }
 
-}
-
 #[test]
 fn expensive_taste_offers_both_modal_faces_and_only_the_affordable_split_half() {
     use crate::support::{
@@ -3353,3 +3351,93 @@ fn expensive_taste_offers_both_modal_faces_and_only_the_affordable_split_half() 
     settle(&mut s);
     assert!(crate::support::inspect::permanent(&s, ogre).tapped);
     assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+}
+
+/// Exile a creature from the top five, rest to the bottom, cast it this turn,
+/// and at the next combat the creature you control fights-by-damage.
+#[test]
+fn feral_encounter_exiles_a_creature_and_lets_it_be_cast_this_turn() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{can_cast, now, zone_of},
+        play::{cast, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Divination"]);
+    let top = pin_top(
+        &mut s,
+        &[
+            "Divination",
+            "Gray Ogre",
+            "Divination",
+            "Divination",
+            "Divination",
+        ],
+    );
+    cast(&mut s, "Feral Encounter");
+    resolve_top(&mut s);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Exile));
+    assert!(can_cast(&s, now(&s, top[1])));
+    for other in [top[0], top[2], top[3], top[4]] {
+        assert_eq!(zone_of(&s, now(&s, other)), Some(ZoneType::Library));
+    }
+}
+
+/// [2023-09-01] With no combat phase after Feral Encounter resolves, the delayed
+/// trigger never happens and no damage is dealt.
+#[test]
+fn feral_encounter_does_nothing_if_no_combat_phase_follows() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+    };
+    let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "4GG");
+    cast(&mut s, "Feral Encounter");
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+}
+
+/// At the beginning of combat, your creature deals damage equal to its power to
+/// up to one creature you don't control.
+#[test]
+fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::Target,
+    };
+    let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Feral Encounter");
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+}
