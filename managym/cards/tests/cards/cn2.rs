@@ -382,6 +382,46 @@ mod selvala_heart_of_the_wilds {
         // Giant (3) beats both: draws one.
         assert_eq!(hand(&s, 0).len(), before + 1);
     }
+
+    /// If the creature left before the trigger resolves, its power as it left
+    /// decides whether its controller draws (ruling 2016-08-23).
+    #[test]
+    fn uses_the_departed_creatures_last_known_power() {
+        use crate::support::{game::move_card, inspect::card_of};
+        use managym::state::zone::ZoneType;
+        let mut s = five_color_setup(&["Selvala, Heart of the Wilds", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Selvala, Heart of the Wilds");
+        s.set_player_mana_pool(0, "RRRRRRRRRR");
+        cast(&mut s, "Hill Giant");
+        s.pass_priority();
+        s.pass_priority();
+        let giant = s.battlefield_permanents_named(0, "Hill Giant")[0];
+        let before = hand(&s, 0).len();
+        let giant_card = card_of(&s, giant);
+        move_card(&mut s, giant_card, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        settle_accepting(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "3 power beats Selvala's 2");
+    }
+
+    /// The last ability is a mana ability: it adds X mana at once without
+    /// using the stack, X being the greatest power among your creatures.
+    #[test]
+    fn mana_ability_adds_the_greatest_power_without_the_stack() {
+        let mut s = five_color_setup(&["Selvala, Heart of the Wilds", "Hill Giant"]);
+        let selvala = s.force_permanent_on_battlefield(0, "Selvala, Heart of the Wilds");
+        crate::support::game::clear_summoning_sickness(&mut s, selvala);
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::tap_for_mana(&mut s, selvala);
+        while s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+            s.step_action(0);
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 3);
+    }
 }
 
 #[test]
