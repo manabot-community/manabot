@@ -2227,6 +2227,23 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
     }
 }
 
+#[test]
+fn heartflame_slash_has_lifelink_when_it_kills_the_duelist() {
+    use crate::support::{game::five_color_setup, play::cast_profile};
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Heartflame Duelist"]);
+    let duelist = s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+    let card = card_of(&s, duelist);
+    let slash = force_new_card_in_hand(&mut s, 0, "Heartflame Duelist");
+    cast_profile(&mut s, slash, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(duelist)));
+    settle(&mut s);
+    s.assert_life(0, 23);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, slash), Some(ZoneType::Exile));
+}
+
 /// The second spell each turn costs {1} less (generic only); the Mouse itself
 /// is not on the battlefield when cast, so it never discounts itself.
 #[test]

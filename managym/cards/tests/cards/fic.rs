@@ -848,6 +848,28 @@ fn hildibrand_manderville_graveyard_cast_follows_adventure_timing_and_cost() {
     assert!(cast_profiles(&mut s, card).is_empty(), "the cost is unpaid");
     s.set_player_mana_pool(0, "2B");
     assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+
+    let mut cast = s.clone();
+    crate::support::play::cast_profile(&mut cast, card, SpellProfile::Adventure);
+    settle(&mut cast);
+    assert_eq!(zone_of(&cast, card), Some(ZoneType::Exile));
+    assert_eq!(
+        cast.battlefield_permanents_named(0, "Zombie Token").len(),
+        1
+    );
+    cast.advance_to_active_step(0, StepKind::Main);
+    cast.set_player_mana_pool(0, "3WW");
+    crate::support::play::cast_card(&mut cast, card);
+    settle(&mut cast);
+    assert_eq!(zone_of(&cast, card), Some(ZoneType::Battlefield));
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5WWBB");
+    assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "5WWBB");
+    assert!(cast_profiles(&mut s, card).is_empty());
 }
 
 mod yuffie {

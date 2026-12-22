@@ -4512,3 +4512,31 @@ fn emry_lurker_of_the_loch_keeps_the_casting_timing_of_the_artifact() {
     s.set_player_mana_pool(0, "1");
     assert!(castable(&mut s, ring), "the main phase is");
 }
+
+#[test]
+fn once_upon_a_time_can_pay_or_cast_free_and_take_a_creature() {
+    use crate::support::{game::pin_top, play::resolve_top};
+    for paid in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Once Upon a Time", "Gray Ogre"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Once Upon a Time");
+        let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::Decline { .. })
+            } else {
+                matches!(a, Action::PayCost { .. })
+            }
+        });
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            if paid { 0 } else { 2 }
+        );
+        resolve_top(&mut s);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
+}

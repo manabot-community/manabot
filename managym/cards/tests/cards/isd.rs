@@ -1324,6 +1324,7 @@ fn geist_of_saint_traft_angel_attacks_and_is_exiled_at_end_of_combat() {
     assert_eq!(s.game().characteristics(angels[0]).power, 4);
     s.advance_to_active_step(0, StepKind::Main);
     settle(&mut s);
+    s.assert_life(1, 14);
     assert!(s.battlefield_permanents_named(0, "Angel Token").is_empty());
     assert_eq!(
         s.battlefield_permanents_named(0, "Geist of Saint Traft")
