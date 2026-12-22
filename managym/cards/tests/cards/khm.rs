@@ -1653,7 +1653,14 @@ fn tibalt_emblem_keeps_exiled_cards_playable_after_tibalt_leaves() {
     };
     use managym::{agent::action::Action, state::card::SpellProfile, state::zone::ZoneType};
 
-    let mut s = five_color_setup(&["Valki, God of Lies", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Valki, God of Lies",
+        "Hill Giant",
+        "Ephemerate",
+        "Gray Ogre",
+    ]);
+    let bear = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flicker = pin_library_top(&mut s, 1, &["Ephemerate"])[0];
     let tibalt = move_to_hand(&mut s, "Valki, God of Lies");
     let top = pin_library_top(&mut s, 0, &["Hill Giant"])[0];
     s.set_player_mana_pool(0, "BBBBBBR");
@@ -1680,6 +1687,18 @@ fn tibalt_emblem_keeps_exiled_cards_playable_after_tibalt_leaves() {
     let top = crate::support::inspect::now(&s, top);
     assert_eq!(zone_of(&s, top), Some(ZoneType::Exile));
 
+    s.set_player_mana_pool(0, "W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let exiled = crate::support::inspect::now(&s, flicker);
+    crate::support::play::cast_card(&mut s, exiled);
+    assert!(s.choose_target(Target::Permanent(bear)));
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, flicker),
+        Some(ZoneType::Graveyard),
+        "rebound requires casting from hand"
+    );
+    assert_ne!(s.battlefield_permanents_named(0, "Gray Ogre")[0], bear);
     let _ = move_card(&mut s, tibalt, ZoneType::Graveyard);
     settle(&mut s);
     s.set_player_mana_pool(0, "WWWW");
@@ -2164,5 +2183,30 @@ fn clarion_spirit_triggers_on_the_second_spell_only() {
         }
         let tokens = s.battlefield_permanents_named(0, "Spirit Token").len();
         assert_eq!(tokens, spirits, "order {order:?}");
+    }
+}
+
+#[test]
+fn showdown_instant_permission_ends_after_your_next_end_step() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{can_cast, zone_of},
+        play::{cast, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Showdown of the Skalds", "Lightning Bolt"]);
+    let bolt = pin_library_top(&mut s, 0, &["Lightning Bolt"])[0];
+    cast(&mut s, "Showdown of the Skalds");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    for (player, allowed) in [(1, true), (0, true), (1, false)] {
+        s.advance_to_active_step(player, StepKind::End);
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        if player == 1 {
+            s.pass_priority();
+        }
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+        assert_eq!(can_cast(&s, bolt), allowed);
     }
 }

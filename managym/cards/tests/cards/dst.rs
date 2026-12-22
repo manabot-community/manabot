@@ -753,3 +753,31 @@ fn sundering_titan_offers_no_actions_between_choosing_and_destroying_lands() {
     settle(&mut s);
     assert!(!on_battlefield(&s, mountain) && !on_battlefield(&s, forest));
 }
+
+#[test]
+fn skullclamp_draws_when_deed_destroys_it_with_its_wearer() {
+    use crate::support::play::pay_rest;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Skullclamp", "Pernicious Deed", "Gray Ogre", "Hill Giant"]);
+    let clamp = s.force_permanent_on_battlefield(0, "Skullclamp");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let dead = [clamp, ogre, deed].map(|p| card_of(&s, p));
+    let hand = s.zone_size(0, ZoneType::Hand);
+
+    activate(&mut s, clamp, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, deed, 0);
+    choose_mode(&mut s, 3);
+    pay_rest(&mut s);
+    settle(&mut s);
+    for card in dead {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}

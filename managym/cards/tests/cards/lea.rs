@@ -3216,14 +3216,32 @@ mod hypnotic_specter {
 }
 
 #[test]
-fn wrath_of_god_destroys_every_creature() {
+fn wrath_of_god_bypasses_regeneration_but_spares_indestructible() {
     use crate::support::{inspect::card_of, play::cast};
-    let mut s = five_color_setup(&["Wrath of God", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Wrath of God",
+        "Gray Ogre",
+        "Hill Giant",
+        "Darksteel Colossus",
+    ]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
     let victims = [card_of(&s, mine), card_of(&s, theirs)];
+    let survivor = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    let colossus = card_of(&s, survivor);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        theirs,
+        managym::state::effect::Modification::Replacement(Box::new(
+            managym::state::card::ReplacementEffect::Regenerate,
+        )),
+    );
     cast(&mut s, "Wrath of God");
     settle(&mut s);
+    assert_eq!(
+        zone_of(&s, colossus),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
     for victim in victims {
         assert_eq!(
             zone_of(&s, victim),

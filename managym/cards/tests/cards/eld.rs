@@ -3017,7 +3017,7 @@ fn robber_of_the_rich_attacking_a_planeswalker_compares_its_controllers_hand() {
 /// after Robber leaves the battlefield.
 #[test]
 fn robber_of_the_rich_permission_returns_when_another_rogue_attacks_later() {
-    let (mut s, robber, cards) = robber_attacks(&["Lightning Bolt", "Gray Ogre"], false);
+    let (mut s, robber, cards) = robber_attacks(&["Lightning Bolt", "Faerie Mastermind"], false);
     let card = crate::support::inspect::card_of(&s, robber);
     crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
     s.advance_to_active_step(0, StepKind::Upkeep);
@@ -3026,12 +3026,19 @@ fn robber_of_the_rich_permission_returns_when_another_rogue_attacks_later() {
     s.advance_to_active_step(0, StepKind::Draw);
     s.set_player_mana_pool(0, "5");
     assert!(!can_cast(&s, cards[0]), "no Rogue has attacked this turn");
-    let second = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+    let second = s.force_permanent_on_battlefield(0, "Faerie Mastermind");
     crate::support::game::clear_summoning_sickness(&mut s, second);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     crate::support::play::attack_with(&mut s, second);
     s.set_player_mana_pool(0, "5");
     assert!(can_cast(&s, cards[0]));
+    let before = s.life(1);
+    cast_card(&mut s, cards[0]);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), before - 3);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
 }
 
 /// Oracle ruling: the trigger does nothing if the defender no longer has more

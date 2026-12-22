@@ -2111,6 +2111,31 @@ mod slice_7 {
         settle(s);
     }
 
+    #[test]
+    fn screaming_nemesis_hitting_a_creature_allows_its_controller_to_gain_life() {
+        use managym::state::ability::{Effect, PlayerSelector};
+        let mut s = five_color_setup(&[
+            "Screaming Nemesis",
+            "Lightning Bolt",
+            "Unsummon",
+            "Gray Ogre",
+        ]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        bolt(&mut s, nemesis);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        cast_effects(
+            &mut s,
+            vec![Effect::GainLife {
+                who: PlayerSelector::EachOpponent,
+                amount: 7.into(),
+            }],
+        );
+        assert_eq!(s.life(1), 27);
+    }
+
     /// The player stays unable to gain life after the Nemesis has left the
     /// battlefield; the rest of a life-gain spell still happens.
     #[test]
