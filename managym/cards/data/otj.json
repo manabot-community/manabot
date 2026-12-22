@@ -997,6 +997,45 @@
     "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
   },
   {
+    "key": "otj.satoru_the_infiltrator",
+    "scryfall_id": "acc9a5cc-2b3c-4c2f-8176-4a2d86265cc5",
+    "name": "Satoru, the Infiltrator",
+    "mana_cost": "{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Ninja", "Rogue"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "ThisOr": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"none_of": [{"token": true}], "card_type": "Creature"},
+                  "another": true
+                }
+              }
+            },
+            "per": "Batch"
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "Remembered", "property": "ManaSpent"},
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever Satoru and/or one or more other nontoken creatures you control enter, if none of them were cast or no mana was spent to cast them, draw a card."
+  },
+  {
     "key": "otj.shoot_the_sheriff",
     "scryfall_id": "180d6528-c524-4bb8-8a72-b3775cd2c177",
     "name": "Shoot the Sheriff",

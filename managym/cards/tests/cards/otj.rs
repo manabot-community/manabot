@@ -4,8 +4,8 @@ use crate::support::{
     game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, Scenario},
     inspect::{counters, now, offered_targets, top_spell, zone_of},
     play::{
-        activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, settle,
-        spend_colorless,
+        activate, cast, cast_card, cast_profile, cast_profiles, castable, choose, enter_and_settle,
+        settle, spend_colorless,
     },
 };
 use managym::{
@@ -2589,4 +2589,41 @@ mod rakdos_the_muscle {
         }
         settle(s);
     }
+}
+
+/// CR 603.4, 601.2h: a Satoru cast with mana does not draw; Wizards ruling
+/// 2024-04-12: it triggers only when none of the entering creatures was cast
+/// with mana spent.
+#[test]
+fn satoru_cast_with_mana_does_not_draw() {
+    let mut s = five_color_setup(&["Satoru, the Infiltrator"]);
+    cast(&mut s, "Satoru, the Infiltrator");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Satoru, the Infiltrator").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
+
+/// XMage SatoruTheInfiltratorTest: another creature cast with mana is no draw.
+#[test]
+fn satoru_other_creature_cast_with_mana_does_not_draw() {
+    let mut s = five_color_setup(&["Satoru, the Infiltrator", "Runeclaw Bear"]);
+    s.force_permanent_on_battlefield(0, "Satoru, the Infiltrator");
+    cast(&mut s, "Runeclaw Bear");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
+
+/// A creature that enters without being cast (flicker, reanimation) draws, and
+/// Satoru entering that way draws for itself.
+#[test]
+fn satoru_draws_when_creatures_enter_without_being_cast() {
+    let mut s = five_color_setup(&["Satoru, the Infiltrator", "Runeclaw Bear"]);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Satoru, the Infiltrator");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    enter_and_settle(&mut s, "Runeclaw Bear");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }

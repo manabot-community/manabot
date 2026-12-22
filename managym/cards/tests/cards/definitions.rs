@@ -224,6 +224,13 @@ fn walk_values(
                             .union(Needs::TRIGGERING)
                             .union(Needs::ANNOUNCED_X)
                     }
+                    // A batched entry trigger checks its condition over "those
+                    // creatures" (CR 603.4, `EffectFrame::for_remembered`).
+                    ("Triggered", "intervening_if")
+                        if fields["condition"].pointer("/EntersTheBattlefield/per").is_some_and(|per| per == "Batch") =>
+                    {
+                        Needs::SOURCE.union(Needs::TRIGGERING).union(Needs::FRAME)
+                    }
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "CastOnlyIf") => Needs::SOURCE,
                     (_, "FlashIf") | ("AlternativeMana", "condition") => Needs::default(),
