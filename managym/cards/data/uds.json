@@ -72,6 +72,30 @@
     "text_box": "When you control no other creatures, sacrifice this creature."
   },
   {
+    "key": "uds.opposition",
+    "scryfall_id": "95be2701-af7c-483e-8165-e8bd4b2774ed",
+    "name": "Opposition",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Tap",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Artifact", "Creature", "Land"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Tap an untapped creature you control: Tap target artifact, creature, or land."
+  },
+  {
     "key": "uds.rofellos_llanowar_emissary",
     "scryfall_id": "6aa5cc65-f8f1-4f6f-8b4e-2fedccbda684",
     "name": "Rofellos, Llanowar Emissary",

@@ -7978,3 +7978,30 @@ fn party_thrasher_exposes_the_origin_of_its_convoke_grant() {
         );
     }
 }
+
+/// CR 118.9 + CR 202.2: Dream Halls' "shares a color with the spell" relation
+/// reaches the learning tokens of the grant that names it.
+#[test]
+fn a_color_sharing_alternative_cost_reaches_the_learning_tokens() {
+    let ability = StaticAbility::SpellsHaveAlternative {
+        who: Actor::AnyPlayer,
+        predicate: CardPredicate::default(),
+        cost: Box::new(AlternativeCost::Pay {
+            cost: Arc::new(PaymentCost::DiscardMatching(Box::new(
+                CardPredicate::default().with_source(SourceRelation::SharesColorWithSource),
+            ))),
+            condition: None,
+            cast_with: None,
+        }),
+    };
+    let definition = ObjectDefinition::face(PrintedCharacteristics {
+        name: "Gray Ogre".into(),
+        statics: vec![ability],
+        ..Default::default()
+    });
+    let tokens = definition_tokens_unchecked(&definition, default_content_pack()).unwrap();
+    assert!(tokens.contains(&(
+        TokenKind::Variant as u16,
+        name_value("SourceRelation::SharesColorWithSource")
+    )));
+}
