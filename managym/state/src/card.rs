@@ -2794,7 +2794,6 @@ impl ActivatedAbilityDefinition {
                 PaymentCost::TapX(_)
                 | PaymentCost::RemoveCountersX { .. }
                 | PaymentCost::SacrificeX(_)
-                | PaymentCost::SacrificeManaValueX(_)
                 | PaymentCost::ExileFromGraveyardX { .. } => false,
                 PaymentCost::LifeValue(value) => **value != EffectValue::X,
                 _ => true,
