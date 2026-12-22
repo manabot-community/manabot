@@ -2533,3 +2533,49 @@ mod tinybones_the_pickpocket {
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     }
 }
+
+mod rakdos_the_muscle {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, settle},
+    };
+    use managym::state::{card::Keyword, game_object::PlayerId, target::Target, zone::ZoneType};
+
+    /// Sacrificing Gray Ogre (mana value 3) to Rakdos's own ability taps and
+    /// shields Rakdos, and its trigger exiles three cards from the chosen
+    /// library.
+    #[test]
+    fn sacrifice_shields_rakdos_and_exiles_cards_equal_to_mana_value() {
+        let mut s = five_color_setup(&["Rakdos, the Muscle", "Gray Ogre"]);
+        let rakdos = s.force_permanent_on_battlefield(0, "Rakdos, the Muscle");
+        clear_summoning_sickness(&mut s, rakdos);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let library = s.zone_size(1, ZoneType::Library);
+        activate(&mut s, rakdos, 0);
+        settle_with_target(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(s.zone_size(1, ZoneType::Library), library - 3);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 3);
+        assert!(s.game().characteristics(rakdos).keywords.has(Keyword::Indestructible));
+        assert!(s.game().state.permanents[rakdos].as_ref().unwrap().tapped);
+    }
+
+    fn settle_with_target(s: &mut crate::support::game::Scenario) {
+        use managym::agent::action::ActionSpaceKind;
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Player(PlayerId(1))))
+                }
+                ActionSpaceKind::LookAndSelect => s.step_action(0),
+                _ if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+                {
+                    return
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        settle(s);
+    }
+}

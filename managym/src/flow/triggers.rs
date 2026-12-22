@@ -2870,6 +2870,10 @@ impl Game {
             } => Some(Target::StackAbility(*ability)),
             _ if !reads_triggering => None,
             GameEvent::SpellCast { object_id, .. } => Some(Target::StackSpell(*object_id)),
+            // "Another creature" you sacrificed, as it last existed (CR 603.10a).
+            GameEvent::PermanentSacrificed { object_id, .. } => {
+                self.permanent_or_lki(*object_id).map(Target::Permanent)
+            }
             GameEvent::LandPlayed { land, .. } => self
                 .lookup_current_permanent(*land)
                 .ok()

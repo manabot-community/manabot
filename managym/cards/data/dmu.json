@@ -1288,5 +1288,64 @@
       }
     ],
     "text_box": "Kicker {1}{R} and/or {1}{G}\nThis creature enters with two +1/+1 counters on it for each time it was kicked.\nWhen this creature enters, gain control of target creature with power less than this creature's power for as long as you control this creature."
+  },
+  {
+    "key": "dmu.zur_eternal_schemer",
+    "scryfall_id": "4d987435-2403-4e0f-b19d-693da923ba50",
+    "name": "Zur, Eternal Schemer",
+    "mana_cost": "{W}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "card_types_any": ["Enchantment"]}
+          }
+        },
+        "modifications": [{"AddKeywords": ["deathtouch", "lifelink", "hexproof"]}]
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{W}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Enchantment",
+                "none_of": [{"subtype": "Aura"}]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "ApplyContinuous", "affected": "Target", "modification": "BecomeCreature", "duration": "Indefinite"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "SetBasePt": {
+                    "power": {"value": "Property", "of": "Target", "property": "ManaValue"},
+                    "toughness": {"value": "Property", "of": "Target", "property": "ManaValue"}
+                  }
+                },
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nEnchantment creatures you control have deathtouch, lifelink, and hexproof.\n{1}{W}: Target non-Aura enchantment you control becomes a creature in addition to its other types and has base power and base toughness each equal to its mana value."
   }
 ]
