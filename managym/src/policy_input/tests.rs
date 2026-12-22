@@ -12857,11 +12857,11 @@ fn replay_position(
     env
 }
 
-fn pass_until_offer(env: &mut crate::Env, choose: impl Fn(&Action) -> bool) {
+fn pass_until_offer(env: &mut crate::Env, choose: impl Fn(&Action) -> bool) -> i64 {
     for _ in 0..64 {
         let actions = &env.game.as_ref().unwrap().action_space().unwrap().actions;
-        if actions.iter().any(&choose) {
-            return;
+        if let Some(slot) = actions.iter().position(&choose) {
+            return slot as i64;
         }
         let pass = actions
             .iter()
@@ -12873,10 +12873,8 @@ fn pass_until_offer(env: &mut crate::Env, choose: impl Fn(&Action) -> bool) {
 }
 
 fn take_offer(env: &mut crate::Env, choose: impl Fn(&Action) -> bool) {
-    pass_until_offer(env, &choose);
-    let actions = &env.game.as_ref().unwrap().action_space().unwrap().actions;
-    env.step(actions.iter().position(choose).unwrap() as i64)
-        .unwrap();
+    let slot = pass_until_offer(env, choose);
+    env.step(slot).unwrap();
 }
 
 #[test]
@@ -12895,10 +12893,10 @@ fn room_door_states() {
             assert_eq!(observed.action_space.actions[i].focus, [room.id]);
         }
     }
+    let id = default_content_pack().definition_id(ROOM).unwrap().0;
     for doors in 0..=2 {
         check_sampled_views(env.game.as_ref().unwrap(), PlayerId(1));
         check_cold_views(&env, |input| {
-            let id = default_content_pack().definition_id(ROOM).unwrap().0;
             let (room, o) = input
                 .nodes
                 .iter()
@@ -12943,9 +12941,10 @@ fn room_door_states() {
             }
         });
         if doors < 2 {
+            let next = if doors == 0 { Right } else { Left };
             take_offer(
                 &mut env,
-                |a| matches!(a,Action::UnlockDoor{door,..} if *door==if doors==0 {Right}else{Left}),
+                |a| matches!(a, Action::UnlockDoor { door, .. } if *door == next),
             );
         }
     }
@@ -13032,7 +13031,7 @@ fn battle_siege_projects() {
             }
         )
     };
-    pass_until_offer(&mut env, cast);
+    let slot = pass_until_offer(&mut env, cast);
     check_cold_views(&env, |input| {
         assert_eq!(
             zone_definitions(input, ZoneType::Exile),
@@ -13042,7 +13041,7 @@ fn battle_siege_projects() {
                 .0]
         )
     });
-    take_offer(&mut env, cast);
+    env.step(slot).unwrap();
     check_cold_views(&env, |input| {
         assert!(zone_definitions(input, ZoneType::Exile).is_empty());
         assert_eq!(zone_definitions(input, ZoneType::Stack).len(), 1);
@@ -13071,8 +13070,9 @@ fn madness_projects() {
             assert_eq!(offers(input).count(), 2);
         }
     });
-    for cast in [true, false] {
-        let mut branch = env.snapshot().unwrap().restore(Default::default()).unwrap();
+    let snapshot = env.snapshot().unwrap();
+    for (cast, zone) in [(true, ZoneType::Stack), (false, ZoneType::Graveyard)] {
+        let mut branch = snapshot.restore(Default::default()).unwrap();
         take_offer(&mut branch, |a| {
             matches!(
                 (a, cast),
@@ -13082,17 +13082,7 @@ fn madness_projects() {
         check_sampled_views(branch.game.as_ref().unwrap(), PlayerId(1));
         check_cold_views(&branch, |input| {
             assert!(zone_definitions(input, ZoneType::Exile).is_empty());
-            assert_eq!(
-                zone_definitions(
-                    input,
-                    if cast {
-                        ZoneType::Stack
-                    } else {
-                        ZoneType::Graveyard
-                    }
-                ),
-                [id]
-            );
+            assert_eq!(zone_definitions(input, zone), [id]);
         });
     }
 }

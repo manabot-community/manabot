@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::{
-    agent::action::{Action, ActionSpace, ActionSpaceKind},
+    agent::action::{Action, ActionSpace, ActionSpaceKind, ActionType},
     cards::tokens::{name_value, public_activation},
     flow::{
         game::Game,
@@ -500,9 +500,6 @@ fn step_index(step: StepKind) -> u8 {
 /// Names introduced by this projection, in the shared token namespace.
 const RECORD_NAMES: &[&str] = &[
     "Priority",
-    "DeclareAttacker",
-    "DeclareBlocker",
-    "ChooseTarget",
     "Scry",
     "LookAndSelect",
     "PayOrNot",
@@ -513,16 +510,6 @@ const RECORD_NAMES: &[&str] = &[
     "LegendRule",
     "OrderTriggers",
     "PassPriority",
-    "PriorityPlayLand",
-    "PriorityCastSpell",
-    "PriorityActivateAbility",
-    "PayCost",
-    "DeclineChoice",
-    "ChooseMode",
-    "TapForCost",
-    "LearnTakeLesson",
-    "LearnDiscard",
-    "SelectCard",
     "Life",
     "Hand",
     "Role",
@@ -545,10 +532,6 @@ const RECORD_NAMES: &[&str] = &[
     "TurnFaceUp",
     "UnlockDoor",
     "TakeCompanion",
-    "PriorityPassPriority",
-    "ScryKeep",
-    "ScryBottom",
-    "ChooseTrigger",
 ];
 
 fn record_name(name: &str) -> String {
@@ -557,8 +540,10 @@ fn record_name(name: &str) -> String {
 
 /// Hashed decision-memory names in name order.
 pub fn decision_memory_names() -> Vec<(String, i32)> {
+    use strum::VariantNames;
     let mut names: Vec<_> = RECORD_NAMES
         .iter()
+        .chain(ActionType::VARIANTS)
         .map(|name| {
             let name = record_name(name);
             let value = name_value(&name);
@@ -856,14 +841,10 @@ pub(crate) fn capture(
                 .push(reference(game, *object, viewer, true));
             true
         }
-        Action::TurnFaceUp { object, .. } | Action::UnlockDoor { object, .. } => {
+        Action::TurnFaceUp { object, .. } | Action::UnlockDoor { object, .. } | Action::TakeCompanion { object, .. } => {
             choice
                 .references
                 .push(reference(game, *object, viewer, false));
-            true
-        }
-        Action::TakeCompanion { object, .. } => {
-            choice.references.push(reference(game, *object, viewer, false));
             true
         }
         Action::Foretell { .. } => {
@@ -878,14 +859,15 @@ pub(crate) fn capture(
         choice.ability = Some(*ability_index as u32);
     }
     if public {
-        choice.kind = Some(match action {
-            Action::PassPriority { .. } => "PassPriority".into(),
-            Action::TurnFaceUp { .. } => "TurnFaceUp".into(),
-            Action::UnlockDoor { .. } => "UnlockDoor".into(),
-            Action::TakeCompanion { .. } => "TakeCompanion".into(),
-            Action::Foretell { .. } => "Foretell".into(),
-            _ => format!("{:?}", action.action_type()),
-        });
+        let kind: &str = match action {
+            Action::PassPriority { .. } => "PassPriority",
+            Action::TurnFaceUp { .. } => "TurnFaceUp",
+            Action::UnlockDoor { .. } => "UnlockDoor",
+            Action::TakeCompanion { .. } => "TakeCompanion",
+            Action::Foretell { .. } => "Foretell",
+            _ => action.action_type().into(),
+        };
+        choice.kind = Some(kind.into());
         if choice.references.is_empty() {
             choice.references = crate::agent::observation::Observation::action_focus(
                 &game.visible_objects(chooser),
@@ -969,9 +951,6 @@ mod tests {
 
     #[test]
     fn public_choice_kinds_have_record_names() {
-        use crate::agent::action::ActionType;
-        use strum::IntoEnumIterator;
-
         for kind in [
             "PassPriority",
             "TurnFaceUp",
@@ -980,12 +959,6 @@ mod tests {
             "Foretell",
         ] {
             assert!(RECORD_NAMES.contains(&kind), "{kind}");
-        }
-        for kind in ActionType::iter() {
-            assert!(
-                RECORD_NAMES.contains(&format!("{kind:?}").as_str()),
-                "{kind:?}"
-            );
         }
     }
 

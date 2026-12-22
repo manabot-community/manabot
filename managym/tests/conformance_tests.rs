@@ -219,9 +219,11 @@ fn check_face(
         .statics
         .iter()
         .any(|a| matches!(a, StaticAbility::HexproofFrom(_)));
-    let additional = |test: fn(&AdditionalCost) -> bool| def.additional_costs.iter().any(test);
-    let alternative = |test: fn(&AlternativeCost) -> bool| def.alternative_costs.iter().any(test);
-    let printed_static = |test: fn(&StaticAbility) -> bool| def.statics.iter().any(test);
+    macro_rules! printed {
+        ($field:ident, $ty:ident::$keyword:ident $($args:tt)*) => {
+            (stringify!($keyword), def.$field.iter().any(|item| matches!(item, $ty::$keyword $($args)*)))
+        };
+    }
     let checks = [
         ("Changeling", def.keywords.has(Keyword::Changeling)),
         ("Compleated", def.keywords.has(Keyword::Compleated)),
@@ -272,70 +274,22 @@ fn check_face(
         ("Ward", def.ward().is_some()),
         ("Madness", def.madness_cost().is_some()),
         ("Miracle", def.miracle_costs().next().is_some()),
-        (
-            "Kicker",
-            additional(|cost| matches!(cost, AdditionalCost::Kicker(_))),
-        ),
-        (
-            "Buyback",
-            additional(|cost| matches!(cost, AdditionalCost::Buyback(_))),
-        ),
-        (
-            "Multikicker",
-            additional(|cost| matches!(cost, AdditionalCost::Multikicker(_))),
-        ),
-        (
-            "Squad",
-            additional(|cost| matches!(cost, AdditionalCost::Squad(_))),
-        ),
-        (
-            "Casualty",
-            additional(|cost| matches!(cost, AdditionalCost::Casualty { .. })),
-        ),
-        (
-            "Gift",
-            additional(|cost| matches!(cost, AdditionalCost::Gift(_))),
-        ),
-        (
-            "Replicate",
-            additional(|cost| matches!(cost, AdditionalCost::Replicate(_))),
-        ),
-        (
-            "Entwine",
-            additional(|cost| matches!(cost, AdditionalCost::Entwine(_))),
-        ),
-        (
-            "Offspring",
-            additional(|cost| matches!(cost, AdditionalCost::Offspring(_))),
-        ),
-        (
-            "Bargain",
-            additional(|cost| matches!(cost, AdditionalCost::Bargain)),
-        ),
-        (
-            "Blitz",
-            alternative(|cost| matches!(cost, AlternativeCost::Blitz(_))),
-        ),
-        (
-            "Emerge",
-            alternative(|cost| matches!(cost, AlternativeCost::Emerge { .. })),
-        ),
-        (
-            "Bestow",
-            alternative(|cost| matches!(cost, AlternativeCost::Bestow(_))),
-        ),
-        (
-            "Fading",
-            printed_static(|cost| matches!(cost, StaticAbility::Fading(_))),
-        ),
-        (
-            "Splice",
-            printed_static(|cost| matches!(cost, StaticAbility::Splice { .. })),
-        ),
-        (
-            "Toxic",
-            printed_static(|cost| matches!(cost, StaticAbility::Toxic(_))),
-        ),
+        printed!(additional_costs, AdditionalCost::Kicker(_)),
+        printed!(additional_costs, AdditionalCost::Buyback(_)),
+        printed!(additional_costs, AdditionalCost::Multikicker(_)),
+        printed!(additional_costs, AdditionalCost::Squad(_)),
+        printed!(additional_costs, AdditionalCost::Casualty { .. }),
+        printed!(additional_costs, AdditionalCost::Gift(_)),
+        printed!(additional_costs, AdditionalCost::Replicate(_)),
+        printed!(additional_costs, AdditionalCost::Entwine(_)),
+        printed!(additional_costs, AdditionalCost::Offspring(_)),
+        printed!(additional_costs, AdditionalCost::Bargain),
+        printed!(alternative_costs, AlternativeCost::Blitz(_)),
+        printed!(alternative_costs, AlternativeCost::Emerge { .. }),
+        printed!(alternative_costs, AlternativeCost::Bestow(_)),
+        printed!(statics, StaticAbility::Fading(_)),
+        printed!(statics, StaticAbility::Splice { .. }),
+        printed!(statics, StaticAbility::Toxic(_)),
         (
             "Level Up",
             def.activated_abilities.iter().any(|ability| {

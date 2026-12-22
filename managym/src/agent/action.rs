@@ -4,9 +4,18 @@ use crate::state::{
     target::Target,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, strum::EnumCount)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    strum::EnumCount,
+    strum::VariantNames,
+    strum::IntoStaticStr,
+)]
 #[repr(i32)]
-#[cfg_attr(test, derive(strum::EnumIter))]
 pub enum ActionType {
     PriorityPlayLand = 0,
     PriorityCastSpell = 1,
