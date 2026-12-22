@@ -3311,3 +3311,44 @@ fn restless_spire_has_first_strike_only_on_its_controllers_turn_and_scries() {
     attack_with(&mut s, land);
     pass_until(&mut s, ActionSpaceKind::Scry);
 }
+
+#[test]
+fn expensive_taste_offers_both_modal_faces_and_only_the_affordable_split_half() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::can_play_land,
+        play::{cast_profile, cast_profiles},
+    };
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&[
+        "Decadent Dragon",
+        "Glasspool Mimic",
+        "Fire // Ice",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let top = pin_library_top(&mut s, 1, &["Glasspool Mimic", "Fire // Ice"]);
+    let dragon = move_to_hand(&mut s, "Decadent Dragon");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2B");
+    cast_profile(&mut s, dragon, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2U");
+    let mimic = now(&s, top[0]);
+    assert!(castable(&mut s, mimic));
+    assert!(can_play_land(&s, mimic));
+    assert_eq!(cast_profiles(&mut s, top[1]), [SpellProfile::SplitRight]);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == mimic),
+    );
+    settle(&mut s);
+    let shore = s.battlefield_permanents_named(0, "Glasspool Shore")[0];
+    assert!(crate::support::inspect::permanent(&s, shore).tapped);
+    cast_profile(&mut s, top[1], SpellProfile::SplitRight);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent(&s, ogre).tapped);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+}

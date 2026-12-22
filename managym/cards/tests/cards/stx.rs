@@ -3102,3 +3102,36 @@ mod dragonsguard_elite {
         assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 6);
     }
 }
+
+#[test]
+fn elite_spellbinder_tax_does_not_follow_the_cascade_hit() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, pin_library_top},
+        play::{cast_card, castable, enter_until_target, select_card},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s =
+        five_color_unfunded_setup(&["Elite Spellbinder", "Bloodbraid Elf", "Lightning Bolt"]);
+    let elf = force_new_card_in_hand(&mut s, 1, "Bloodbraid Elf");
+    enter_until_target(&mut s, "Elite Spellbinder");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, elf);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, elf), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    let bolt = pin_library_top(&mut s, 1, &["Lightning Bolt"])[0];
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    let exiled = now(&s, elf);
+    s.set_player_mana_pool(1, "3RG");
+    assert!(!castable(&mut s, exiled));
+    s.set_player_mana_pool(1, "4RG");
+    cast_card(&mut s, exiled);
+    assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 17);
+    assert_eq!(zone_of(&s, elf), Some(ZoneType::Battlefield));
+}

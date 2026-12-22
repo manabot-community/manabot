@@ -764,3 +764,30 @@ mod qasali_pridemage {
         );
     }
 }
+
+#[test]
+fn bloodbraid_elf_cascades_into_the_creature_just_put_on_the_bottom() {
+    use crate::support::{
+        game::{move_to_hand, shorten_library},
+        inspect::card_of,
+        play::{cast_card, select_card},
+    };
+    let mut s = five_color_setup(&["Bloodbraid Elf", "The Spot's Portal", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let elf = move_to_hand(&mut s, "Bloodbraid Elf");
+    let portal = move_to_hand(&mut s, "The Spot's Portal");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    shorten_library(&mut s, 0, 0);
+    cast_card(&mut s, portal);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+    cast_card(&mut s, elf);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, card);
+    settle(&mut s);
+    for id in [card, elf] {
+        assert_eq!(zone_of(&s, id), Some(ZoneType::Battlefield));
+    }
+}
