@@ -1329,6 +1329,26 @@ mod living_death {
             Some(ZoneType::Battlefield)
         );
     }
+
+    /// Ruling 2018-03-16: a sacrificed creature that Rest in Peace exiles was
+    /// not exiled by the first instruction, so it does not come back.
+    #[test]
+    fn sacrificed_creatures_a_replacement_exiles_stay_exiled() {
+        let mut s = five_color_setup(&["Living Death", "Rest in Peace", "Gray Ogre", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let alive_p = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let alive = card_of(&s, alive_p);
+        let dead = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Death");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, alive), Some(ZoneType::Exile));
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, dead)),
+            Some(ZoneType::Battlefield)
+        );
+    }
 }
 
 /// Cranial Insertion 3870#q10: Clone returning with the graveyard creatures

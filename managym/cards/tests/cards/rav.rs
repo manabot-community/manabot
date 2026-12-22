@@ -1274,4 +1274,29 @@ mod life_from_the_loam {
         }
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
     }
+
+    /// Ruling 2024-01-12: once a dredge is announced nobody may act until it is done.
+    #[test]
+    fn nobody_may_act_while_the_dredge_offer_is_pending() {
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        loam_in_graveyard(&mut s);
+        s.game_mut().state[spell_card].spell_effects = draw(1).into();
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, spell_card);
+        for _ in 0..80 {
+            if s.action_space().kind == ActionSpaceKind::Modal
+                && offer_labels(&s).iter().any(|l| l.contains("Dredge"))
+            {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert!(s
+            .action_space()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::ChooseMode { .. } | Action::Decline { .. })));
+    }
 }

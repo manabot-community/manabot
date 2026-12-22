@@ -355,6 +355,18 @@ mod harms_way {
         crate::support::game::Scenario,
         managym::state::game_object::PermanentId,
     ) {
+        bolted_then(at_giant, false)
+    }
+
+    /// As `bolted`; with `giant_leaves` the Giant returns to its owner's hand
+    /// after Harm's Way resolves and before the bolt does.
+    fn bolted_then(
+        at_giant: bool,
+        giant_leaves: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
         let mut s = five_color_setup(&["Lightning Bolt", "Hill Giant", HARMS_WAY]);
         let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
         let bolt = cast(&mut s, "Lightning Bolt");
@@ -381,6 +393,14 @@ mod harms_way {
             "no source choice".into(),
         );
         select_card(&mut s, bolt);
+        if giant_leaves {
+            let giant_card = crate::support::inspect::card_of(&s, giant);
+            crate::support::game::move_card(
+                &mut s,
+                giant_card,
+                managym::state::zone::ZoneType::Hand,
+            );
+        }
         settle(&mut s);
         (s, giant)
     }
@@ -400,5 +420,46 @@ mod harms_way {
         assert_eq!(permanent(&s, giant).damage, 2);
         s.assert_life(0, 20);
         s.assert_life(1, 19);
+    }
+
+    /// Ruling 2009-10-01: it can't redirect damage that's already been dealt.
+    #[test]
+    fn does_not_affect_damage_already_dealt() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Hill Giant", HARMS_WAY]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 17);
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        let giant_card = crate::support::inspect::card_of(&s, giant);
+        select_card(&mut s, giant_card);
+        settle(&mut s);
+        s.assert_life(1, 17);
+        assert_eq!(permanent(&s, giant).damage, 0);
+    }
+
+    /// Ruling 2009-10-01: the target isn't rechecked, but a destination that
+    /// can't be dealt damage any more leaves the damage with its recipient.
+    #[test]
+    fn damage_goes_to_the_original_recipient_when_the_destination_left() {
+        let (s, _) = bolted_then(true, true);
+        s.assert_life(1, 17);
+        s.assert_life(0, 20);
     }
 }

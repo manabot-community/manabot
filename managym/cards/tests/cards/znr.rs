@@ -1427,4 +1427,63 @@ mod inscription_of_abundance {
         settle(&mut s);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     }
+
+    fn pass_to_resolution(s: &mut Scenario) {
+        crate::support::play::resolve_top(s);
+    }
+
+    /// Ruling 2020-09-25: with either target of the damage mode illegal, no
+    /// creature deals or is dealt damage.
+    #[test]
+    fn the_damage_mode_does_nothing_when_a_target_is_illegal() {
+        use crate::support::{
+            game::move_card,
+            inspect::{card_of, permanent},
+        };
+        let (mut s, mine, theirs) = start(false);
+        let theirs_card = card_of(&s, theirs);
+        choose_mode(&mut s, 2);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        spend_colorless(&mut s);
+        move_card(&mut s, theirs_card, managym::state::zone::ZoneType::Hand);
+        pass_to_resolution(&mut s);
+        assert_eq!(permanent(&s, mine).damage, 0);
+    }
+
+    /// Ruling 2020-09-25: other targets are still affected when one is illegal.
+    #[test]
+    fn other_modes_still_resolve_when_a_target_is_illegal() {
+        use crate::support::{game::move_card, inspect::card_of};
+        let (mut s, mine, theirs) = start(true);
+        let life = s.life(0);
+        let theirs_card = card_of(&s, theirs);
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+        spend_colorless(&mut s);
+        move_card(&mut s, theirs_card, managym::state::zone::ZoneType::Hand);
+        pass_to_resolution(&mut s);
+        // Hill Giant (3 power) is still the greatest power among our creatures.
+        assert_eq!(s.life(0), life + 3);
+        let _ = mine;
+    }
+
+    /// Ruling 2020-09-25: with every creature's power negative, no life changes.
+    #[test]
+    fn no_life_changes_when_every_creature_has_negative_power() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::effect::Modification;
+        let (mut s, mine, _) = start(true);
+        until_end_of_turn(&mut s, mine, Modification::pump(-5, 0));
+        let life = s.life(0);
+        choose_mode(&mut s, 1);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(0), life);
+    }
 }

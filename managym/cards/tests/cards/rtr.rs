@@ -1082,4 +1082,19 @@ mod mizzium_mortars {
         assert!(s.game().state.permanents[foe_b].is_none());
         assert!(s.game().state.permanents[own].is_some());
     }
+
+    /// Ruling 2024-01-12: protection from red still stops the overloaded damage.
+    #[test]
+    fn protection_from_red_stops_overload_damage() {
+        use crate::support::game::{protection, until_end_of_turn};
+        use managym::state::{card::SourceQuality, mana::Color};
+        let (mut s, foe_a, foe_b, _) = setup();
+        until_end_of_turn(&mut s, foe_a, protection(SourceQuality::Color(Color::Red)));
+        let spell = force_new_card_in_hand(&mut s, 0, "Mizzium Mortars");
+        s.set_player_mana_pool(0, "3RRR");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        settle(&mut s);
+        assert!(s.game().state.permanents[foe_a].is_some());
+        assert!(s.game().state.permanents[foe_b].is_none());
+    }
 }

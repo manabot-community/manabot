@@ -2541,6 +2541,25 @@ mod highway_robbery {
     fn declining_the_payment_draws_nothing() {
         assert_eq!(resolve(false), 1);
     }
+
+    /// Ruling 2024-04-12: with no cards in hand or no lands, the payment is
+    /// not offered.
+    #[test]
+    fn offers_no_payment_without_a_card_or_land_to_give_up() {
+        let mut s = five_color_unfunded_setup(&["Highway Robbery"]);
+        clear_hand(&mut s, 0);
+        s.set_player_mana_pool(0, "1R");
+        let spell = in_hand(&mut s, 0, "Highway Robbery");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::ChooseMode { .. })));
+        assert_eq!(hand(&s, 0).len(), 0);
+    }
 }
 
 mod phantom_interference {

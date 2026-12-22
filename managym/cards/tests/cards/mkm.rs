@@ -2196,14 +2196,24 @@ mod ill_timed_explosion {
     use managym::agent::action::ActionSpaceKind;
 
     fn run(pay: bool) -> (bool, bool, usize) {
-        let mut s = five_color_setup(&[
+        run_with(pay, ["Gray Ogre", "Llanowar Elves"])
+    }
+
+    fn run_with(pay: bool, top: [&str; 2]) -> (bool, bool, usize) {
+        let mut deck = vec![
             "Ill-Timed Explosion",
             "Gray Ogre",
             "Bear Cub",
             "Llanowar Elves",
-        ]);
+        ];
+        let extra: Vec<&str> = top
+            .into_iter()
+            .filter(|name| !deck.contains(name))
+            .collect();
+        deck.extend(extra);
+        let mut s = five_color_setup(&deck);
         clear_hand(&mut s, 0);
-        crate::support::game::pin_library_top(&mut s, 0, &["Gray Ogre", "Llanowar Elves"]);
+        crate::support::game::pin_library_top(&mut s, 0, &top);
         let foe = s.force_permanent_on_battlefield(1, "Bear Cub");
         let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let spell = force_new_card_in_hand(&mut s, 0, "Ill-Timed Explosion");
@@ -2236,6 +2246,16 @@ mod ill_timed_explosion {
     #[test]
     fn declining_keeps_the_drawn_cards_and_deals_no_damage() {
         assert_eq!(run(false), (false, false, 2));
+    }
+
+    /// Ruling 2024-02-02: a discarded card with {X} in its cost has X = 0, so
+    /// two Walking Ballistas deal no damage.
+    #[test]
+    fn a_discarded_x_card_counts_x_as_zero() {
+        assert_eq!(
+            run_with(true, ["Walking Ballista", "Walking Ballista"]),
+            (false, false, 0)
+        );
     }
 }
 

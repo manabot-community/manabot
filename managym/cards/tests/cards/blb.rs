@@ -4868,4 +4868,25 @@ mod might_of_the_meek {
             before + 1
         );
     }
+    /// Ruling 2024-07-26: if the target is illegal on resolution nothing
+    /// happens, and you don't draw (CR 608.2b).
+    #[test]
+    fn draws_nothing_when_the_target_is_illegal() {
+        use crate::support::{game::move_card, inspect::card_of, play::resolve_top};
+        let mut s = five_color_setup(&["Might of the Meek", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Might of the Meek");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        move_card(&mut s, ogre_card, managym::state::zone::ZoneType::Hand);
+        resolve_top(&mut s);
+        // The Ogre's own card is in hand now; the spell drew nothing.
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            before + 1
+        );
+    }
 }

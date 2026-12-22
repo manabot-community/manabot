@@ -1569,4 +1569,139 @@ mod memory_deluge {
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), 2);
     }
+
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        inspect::top_spell,
+        play::{choose, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind, ActionType},
+        flow::cast_permission::PlayRoute,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    /// How many cards the pending look-and-select offers.
+    fn selectable_cards(s: &crate::support::game::Scenario) -> usize {
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::SelectCard { .. }))
+            .count()
+    }
+
+    const FOUR: [&str; 4] = ["Bear Cub", "Bear Cub", "Bear Cub", "Bear Cub"];
+
+    /// Ruling 2021-09-24: cast for free, X is 0 and nothing is looked at.
+    #[test]
+    fn a_free_cast_has_x_zero() {
+        let mut s = five_color_unfunded_setup(&["Omniscience", "Memory Deluge", "Bear Cub"]);
+        s.force_permanent_on_battlefield(0, "Omniscience");
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &FOUR);
+        let deluge = force_new_card_in_hand(&mut s, 0, "Memory Deluge");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(&mut s, |a| {
+            matches!(a, Action::CastSpell { object, route: Some(route), .. }
+                if *object == deluge && *route != PlayRoute::Hand)
+        });
+        assert_eq!(top_spell(&s).spent.total(), 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    /// Ruling 2021-09-24: flashback for {5}{U}{U} looks at seven cards.
+    #[test]
+    fn flashback_looks_at_seven() {
+        let mut s = five_color_unfunded_setup(&["Memory Deluge", "Bear Cub", "Gray Ogre"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(
+            &mut s,
+            0,
+            &[
+                "Bear Cub",
+                "Bear Cub",
+                "Bear Cub",
+                "Bear Cub",
+                "Gray Ogre",
+                "Gray Ogre",
+                "Gray Ogre",
+            ],
+        );
+        s.set_player_mana_pool(0, "5UU");
+        let deluge = plant_in_graveyard(&mut s, 0, "Memory Deluge");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, deluge);
+        pay_rest(&mut s);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no selection".into(),
+        );
+        assert_eq!(selectable_cards(&s), 7);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+    }
+
+    /// Ruling 2021-09-24: Mana Leak's payment was not spent to cast the spell.
+    #[test]
+    fn mana_leak_payment_is_not_counted() {
+        let mut s = five_color_unfunded_setup(&["Memory Deluge", "Mana Leak", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &FOUR);
+        s.set_player_mana_pool(0, "2UU");
+        s.set_player_mana_pool(1, "1U");
+        let deluge = force_new_card_in_hand(&mut s, 0, "Memory Deluge");
+        let answer = force_new_card_in_hand(&mut s, 1, "Mana Leak");
+        cast_card(&mut s, deluge);
+        pay_rest(&mut s);
+        let target = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, answer);
+        assert!(s.choose_target(Target::StackSpell(target)));
+        pay_rest(&mut s);
+        s.set_player_mana_pool(0, "3");
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        spend_colorless(&mut s);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no selection".into(),
+        );
+        assert_eq!(selectable_cards(&s), 4);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+    }
+
+    /// Ruling 2021-09-24: a copy was cast for no mana, so its X is 0.
+    #[test]
+    fn a_copy_has_x_zero() {
+        let mut s = five_color_unfunded_setup(&["Memory Deluge", "Fork", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &FOUR);
+        s.set_player_mana_pool(0, "2UU");
+        let deluge = force_new_card_in_hand(&mut s, 0, "Memory Deluge");
+        cast_card(&mut s, deluge);
+        pay_rest(&mut s);
+        let original = top_spell(&s).object;
+        s.set_player_mana_pool(0, "RR");
+        let fork = move_to_hand(&mut s, "Fork");
+        cast_card(&mut s, fork);
+        assert!(s.choose_target(Target::StackSpell(original)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        resolve_top(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(hand(&s, 0).len(), 0, "the copy looked at nothing");
+        resolve_top(&mut s);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2, "the original looked at four");
+    }
 }

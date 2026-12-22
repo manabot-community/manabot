@@ -3174,4 +3174,58 @@ mod prismari_command {
             1
         );
     }
+
+    fn illegal_target_setup() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Prismari Command", "Sol Ring", "Savannah Lions"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let spell = force_new_card_in_hand(&mut s, 0, "Prismari Command");
+        cast_card(&mut s, spell);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 0),
+        );
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == 3),
+        );
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Permanent(ring)));
+        pay_rest(&mut s);
+        (s, lions, ring)
+    }
+
+    /// Ruling 2021-04-16 (CR 608.2b): with every target illegal it does nothing.
+    #[test]
+    fn does_nothing_when_every_target_is_illegal() {
+        use crate::support::{game::move_card, inspect::card_of, play::resolve_top};
+        use managym::state::zone::ZoneType;
+        let (mut s, lions, ring) = illegal_target_setup();
+        let (lions_card, ring_card) = (card_of(&s, lions), card_of(&s, ring));
+        move_card(&mut s, lions_card, ZoneType::Hand);
+        move_card(&mut s, ring_card, ZoneType::Hand);
+        resolve_top(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.assert_life(1, 20);
+    }
+
+    /// Ruling 2021-04-16: one legal target is enough; the rest still happens.
+    #[test]
+    fn resolves_for_the_target_that_is_still_legal() {
+        use crate::support::{
+            game::move_card,
+            inspect::{card_of, zone_of},
+            play::resolve_top,
+        };
+        use managym::state::zone::ZoneType;
+        let (mut s, lions, ring) = illegal_target_setup();
+        let (lions_card, ring_card) = (card_of(&s, lions), card_of(&s, ring));
+        move_card(&mut s, lions_card, ZoneType::Hand);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+    }
 }

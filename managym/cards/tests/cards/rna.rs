@@ -950,4 +950,19 @@ mod growth_spiral {
             before + 1
         );
     }
+
+    /// Ruling 2019-01-25: it isn't a land play, so the turn's land drop stays.
+    #[test]
+    fn does_not_use_the_land_play() {
+        let mut s = five_color_setup(&["Growth Spiral", "Forest"]);
+        let land = force_new_card_in_hand(&mut s, 0, "Forest");
+        let spell = force_new_card_in_hand(&mut s, 0, "Growth Spiral");
+        let played = s.game().state.turn.lands_played;
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::select_card(&mut s, land);
+        settle(&mut s);
+        assert_eq!(s.game().state.turn.lands_played, played);
+    }
 }

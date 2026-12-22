@@ -1793,4 +1793,40 @@ mod lightning_axe {
         settle(&mut s);
         assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
     }
+
+    /// Ruling 2021-03-19: its mana value is 1 whichever additional cost is paid.
+    #[test]
+    fn mana_value_is_one_with_either_additional_cost() {
+        use crate::support::{game::clear_hand, inspect::top_spell};
+        for discard in [false, true] {
+            let mut s = five_color_setup(&["Lightning Axe", "Craw Wurm", "Bear Cub"]);
+            let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            clear_hand(&mut s, 0);
+            let spell = force_new_card_in_hand(&mut s, 0, "Lightning Axe");
+            if discard {
+                force_new_card_in_hand(&mut s, 0, "Bear Cub");
+            }
+            cast_card(&mut s, spell);
+            for _ in 0..4 {
+                match s.action_space().kind {
+                    managym::agent::action::ActionSpaceKind::Modal => {
+                        crate::support::play::choose_mode(&mut s, if discard { 0 } else { 1 })
+                    }
+                    managym::agent::action::ActionSpaceKind::ChooseTarget => {
+                        assert!(s.choose_target(Target::Permanent(wurm)))
+                    }
+                    managym::agent::action::ActionSpaceKind::LookAndSelect => {
+                        crate::support::play::select_cost_cards(&mut s)
+                    }
+                    _ => break,
+                }
+            }
+            pay_rest(&mut s);
+            assert_eq!(
+                s.game().state[top_spell(&s).object].mana_value_with_x(0),
+                1,
+                "discard branch: {discard}"
+            );
+        }
+    }
 }
