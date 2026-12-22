@@ -553,10 +553,7 @@ fn riku_of_many_paths_keeps_its_count_when_the_spell_is_countered() {
 /// and timing, so a land can't be played while the spell is on the stack.
 #[test]
 fn riku_of_many_paths_exiled_land_follows_normal_timing() {
-    use crate::support::{
-        game::pin_library_top,
-        inspect::can_play_land,
-    };
+    use crate::support::{game::pin_library_top, inspect::can_play_land};
     let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Riku of Many Paths"]);
     s.force_permanent_on_battlefield(0, "Riku of Many Paths");
     let ring = s.force_permanent_on_battlefield(1, "Sol Ring");

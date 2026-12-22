@@ -751,6 +751,7 @@ impl ValueEnv for GameValueEnv<'_> {
             cast_spell: self.cast_spell.is_some(),
             announced_costs: self.announced_costs.is_some(),
             frame: false,
+            remembered: false,
             announced_x: self
                 .triggering
                 .is_some_and(|context| context.announced_x.is_some()),

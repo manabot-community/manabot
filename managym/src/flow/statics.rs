@@ -3277,7 +3277,7 @@ impl Game {
         debug_assert!(
             condition.needs().fits(ValueNeeds {
                 announced_x: announced_x.is_some(),
-                frame: !remembered.is_empty(),
+                remembered: !remembered.is_empty(),
                 ..ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING)
             }),
             "intervening-if condition needs more than its source and event: {condition:?}"

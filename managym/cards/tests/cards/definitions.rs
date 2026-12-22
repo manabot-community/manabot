@@ -231,7 +231,9 @@ fn walk_values(
                             .pointer("/EntersTheBattlefield/per")
                             .is_some_and(|per| per == "Batch") =>
                     {
-                        Needs::SOURCE.union(Needs::TRIGGERING).union(Needs::FRAME)
+                        Needs::SOURCE
+                            .union(Needs::TRIGGERING)
+                            .union(Needs::REMEMBERED)
                     }
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "CastOnlyIf") => Needs::SOURCE,
