@@ -725,3 +725,65 @@ fn gush_pays_thalias_tax_with_a_tapped_island_then_returns_both() {
     s.assert_zone_size(0, ZoneType::Hand, hand - 1 + 2 + 2);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Drive the stack to rest, answering each optional trigger with `accept`.
+fn settle_choosing(s: &mut crate::support::game::Scenario, accept: bool) {
+    for _ in 0..40 {
+        let space = s.action_space();
+        if space.kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+            && s.game().state.pending_triggers.is_empty()
+        {
+            return;
+        }
+        match space.kind {
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("stack did not settle");
+}
+
+/// Squee returns from the graveyard at its owner's upkeep only if the owner
+/// says so.
+#[test]
+fn squee_goblin_nabob_returns_to_hand_at_your_upkeep_only_if_you_choose() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::flow::turn::StepKind;
+
+    for accept in [false, true] {
+        let mut s = five_color_setup(&["Squee, Goblin Nabob"]);
+        let squee = plant_in_graveyard(&mut s, 0, "Squee, Goblin Nabob");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle_choosing(&mut s, accept);
+        assert_eq!(
+            zone_of(&s, squee),
+            Some(ZoneType::Graveyard),
+            "the opponent's upkeep does not trigger it"
+        );
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle_choosing(&mut s, accept);
+        let expected = if accept {
+            ZoneType::Hand
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, squee), Some(expected), "accept {accept}");
+    }
+}
+
+/// A Squee that arrives after the upkeep began has nothing to trigger.
+#[test]
+fn squee_goblin_nabob_does_not_trigger_when_it_arrives_after_upkeep_began() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Squee, Goblin Nabob"]);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle_choosing(&mut s, true);
+    let squee = plant_in_graveyard(&mut s, 0, "Squee, Goblin Nabob");
+    settle_choosing(&mut s, true);
+    assert_eq!(zone_of(&s, squee), Some(ZoneType::Graveyard));
+    assert!(s.game().state.stack_objects.is_empty());
+}

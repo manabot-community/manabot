@@ -3778,6 +3778,14 @@ pub enum PaymentCost {
     CollectEvidence(u16),
     /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
     GenericMana(Box<EffectValue>),
+    /// "Remove [value] [kind] counters from [from]", read when the resolving
+    /// effect starts paying (CR 608.2h): Satya's "pay {E} equal to that
+    /// token's mana value". A value of 0 is always payable (CR 118.5).
+    RemoveCountersValue {
+        from: ObjectSelector,
+        kind: CounterKind,
+        count: Box<EffectValue>,
+    },
 }
 
 impl PaymentCost {
@@ -3806,6 +3814,7 @@ impl PaymentCost {
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::GenericMana(_)
+            | Self::RemoveCountersValue { .. }
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -4007,6 +4016,7 @@ impl PaymentCost {
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::GenericMana(_)
+            | Self::RemoveCountersValue { .. }
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -7533,6 +7543,7 @@ impl PaymentCost {
         match self {
             Self::LifeValue(value) | Self::GenericMana(value) => value.reads(read),
             Self::ObjectManaCost { of, .. } => of.reads(read),
+            Self::RemoveCountersValue { from, count, .. } => from.reads(read) || count.reads(read),
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
             Self::RemoveCounters { from: what, .. }
             | Self::RemoveCountersX { from: what, .. }
@@ -7592,6 +7603,7 @@ impl PaymentCost {
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::GenericMana(_)
+            | Self::RemoveCountersValue { .. }
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)

@@ -4504,6 +4504,194 @@ fn thought_monitor_costs_one_less_per_artifact_and_draws_two() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
 }
 
+const CHATTERFANG: &str = "Chatterfang, Squirrel General";
+
+/// CR 614.1a: Chatterfang adds one Squirrel per token created, so a three-token
+/// creation yields three more (XMage `ChatterfangSquirrelGeneral`).
+#[test]
+fn chatterfang_adds_a_squirrel_for_each_token_created() {
+    use crate::support::play::{choose_mode, settle};
+    let mut s = five_color_setup(&[CHATTERFANG, "Aerith Rescue Mission"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    crate::support::play::cast(&mut s, "Aerith Rescue Mission");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hero Token").len(), 3);
+    let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
+    assert_eq!(squirrels.len(), 3);
+    assert_eq!(s.game().characteristics(squirrels[0]).pt(), (1, 1));
+}
+
+/// Chatterfang ruling: the tokens only need to be created under your control,
+/// and only yours; an opponent's creation adds nothing.
+#[test]
+fn chatterfang_ignores_the_opponents_token_creation() {
+    use crate::support::play::{choose_mode, settle};
+    let mut s = five_color_setup(&[CHATTERFANG, "Aerith Rescue Mission"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    let spell = force_new_card_in_hand(&mut s, 1, "Aerith Rescue Mission");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hero Token").len(), 3);
+    assert!(s
+        .battlefield_permanents_named(0, "Squirrel Token")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Squirrel Token")
+        .is_empty());
+}
+
+/// CR 616.1, 614.1a: Chatterfang adds a Squirrel for each token in the event it
+/// replaces, so its place in the order against Quina's extra Frog matters. One Clue:
+/// Chatterfang first leaves Clue + Squirrel, then Quina adds a Frog (3 tokens);
+/// Quina first leaves Clue + Frog, then Chatterfang adds two Squirrels (4 tokens).
+/// Doubling Season doubles the Squirrel instruction too, so either order makes 4.
+#[test]
+fn chatterfang_squirrels_follow_the_replacement_order_with_quina_and_doubling_season() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_replacement, settle, spend_colorless},
+    };
+    let tokens = |others: &[&str], pick: usize| {
+        let mut s = five_color_setup(&[&[CHATTERFANG, "Bear Cub", "Deduce"], others].concat());
+        s.force_permanent_on_battlefield(0, CHATTERFANG);
+        for other in others {
+            s.force_permanent_on_battlefield(0, other);
+        }
+        cast(&mut s, "Deduce");
+        spend_colorless(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        let count = |name: &str| s.battlefield_permanents_named(0, name).len();
+        (
+            count("Clue Token"),
+            count("Squirrel Token"),
+            count("Frog Token"),
+        )
+    };
+    let mut quina: Vec<_> = (0..2)
+        .map(|pick| tokens(&["Quina, Qu Gourmet"], pick))
+        .collect();
+    quina.sort_by_key(|(clues, squirrels, frogs)| clues + squirrels + frogs);
+    assert_eq!(quina, [(1, 1, 1), (1, 2, 1)]);
+    for pick in 0..2 {
+        assert_eq!(tokens(&["Doubling Season"], pick), (2, 2, 0), "pick {pick}");
+    }
+}
+
+/// `{B}, Sacrifice X Squirrels: +X/-X until end of turn`.
+#[test]
+fn chatterfang_sacrifices_other_squirrels_for_plus_x_minus_x() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{activate, choose_mode, select_card, settle},
+    };
+    let mut s = five_color_setup(&[CHATTERFANG, "Aerith Rescue Mission"]);
+    let fang = s.force_permanent_on_battlefield(0, CHATTERFANG);
+    crate::support::play::cast(&mut s, "Aerith Rescue Mission");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 3);
+    s.set_player_mana_pool(0, "B");
+    activate(&mut s, fang, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(fang)));
+    let fang_object = s.game().state.permanents[fang].as_ref().unwrap().object;
+    for _ in 0..2 {
+        let card = offered_cards(&s)
+            .into_iter()
+            .find(|card| *card != fang_object)
+            .unwrap();
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, CHATTERFANG).len(), 1);
+    assert_eq!(s.game().characteristics(fang).pt(), (5, 1));
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
+}
+
+/// CR 107.1c: announcing X = 0 sacrifices nothing and gives +0/-0.
+#[test]
+fn chatterfang_sacrificing_zero_squirrels_is_plus_zero_minus_zero() {
+    use crate::support::play::{activate, choose_mode, settle};
+    let mut s = five_color_setup(&[CHATTERFANG]);
+    let fang = s.force_permanent_on_battlefield(0, CHATTERFANG);
+    s.set_player_mana_pool(0, "B");
+    activate(&mut s, fang, 0);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(fang)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, CHATTERFANG).len(), 1);
+    assert_eq!(s.game().characteristics(fang).pt(), (3, 3));
+}
+
+/// Chatterfang's Squirrels are plain 1/1s: they have none of the abilities the other tokens
+/// were created with, and the replacement applies to Treasure tokens as well.
+#[test]
+fn chatterfang_squirrels_copy_no_abilities_and_accompany_treasure_tokens() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&[CHATTERFANG, "Strike It Rich"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    cast(&mut s, "Strike It Rich");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
+    assert_eq!((treasures.len(), squirrels.len()), (1, 1));
+    let treasure = &s.game().state[card_of(&s, treasures[0])];
+    assert!(!treasure.mana_abilities.is_empty() || !treasure.activated_abilities.is_empty());
+    let squirrel = &s.game().state[card_of(&s, squirrels[0])];
+    assert!(squirrel.mana_abilities.is_empty());
+    assert!(squirrel.activated_abilities.is_empty());
+    assert!(squirrel.abilities.is_empty());
+    assert_eq!(s.game().characteristics(squirrels[0]).pt(), (1, 1));
+}
+
+/// CR 702.14c: Forestwalk makes Chatterfang unblockable while the defender controls a Forest.
+#[test]
+fn chatterfang_forestwalk_is_unblockable_only_against_a_forest() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+    };
+    for (land, unblockable) in [("Forest", true), ("Mountain", false)] {
+        let mut s = five_color_setup(&[CHATTERFANG, "Bear Cub", "Forest", "Mountain"]);
+        let fang = s.force_permanent_on_battlefield(0, CHATTERFANG);
+        clear_summoning_sickness(&mut s, fang);
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        clear_summoning_sickness(&mut s, cub);
+        s.force_permanent_on_battlefield(1, land);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, fang);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let offered = s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            });
+        assert_eq!(!offered, unblockable, "defender land {land}");
+    }
+}
+
 /// Monoskelion enters with a +1/+1 counter and pings by removing it.
 #[test]
 fn monoskelion_enters_with_a_counter_and_removes_it_to_ping() {
