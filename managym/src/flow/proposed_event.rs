@@ -5685,15 +5685,21 @@ impl Game {
 
     /// The permanent a redirection sends damage to, while it is still a
     /// creature, planeswalker, or battle on the battlefield (CR 120.1a, 400.7).
-    fn redirect_destination(&self, to: RedirectTarget) -> Option<ObjectId> {
-        let RedirectTarget::Exact(dest) = to else {
-            return None;
+    fn redirect_destination(&self, to: RedirectTarget) -> Option<ProposedDamageTarget> {
+        let dest = match to {
+            RedirectTarget::Selected => return None,
+            RedirectTarget::ExactPlayer(player) => {
+                return (player.0 < self.state.players.len())
+                    .then_some(ProposedDamageTarget::Player(player));
+            }
+            RedirectTarget::Exact(dest) => dest,
         };
         let types = self
             .characteristics(self.lookup_current_permanent(dest).ok()?)
             .types
             .clone();
-        (types.is_creature() || types.is_planeswalker() || types.is_battle()).then_some(dest)
+        (types.is_creature() || types.is_planeswalker() || types.is_battle())
+            .then_some(ProposedDamageTarget::Object(dest))
     }
 
     /// A counter-removal prevention applies only while the damaged permanent
@@ -6422,13 +6428,13 @@ impl Game {
                         let moved = (*shield).min(*amount as u32);
                         self.state.deplete_redirection(timestamp, moved);
                         if moved as i32 == *amount {
-                            *target = ProposedDamageTarget::Object(dest);
+                            *target = dest;
                         } else {
                             *amount -= moved as i32;
                             let portion = ProposedEvent::Damage {
                                 source: *dealer,
                                 amount: moved as i32,
-                                target: ProposedDamageTarget::Object(dest),
+                                target: dest,
                                 combat: *combat,
                                 cant_be_prevented: *cant_be_prevented,
                             };

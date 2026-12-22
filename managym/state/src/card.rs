@@ -1253,6 +1253,9 @@ pub enum RedirectTarget {
     Selected,
     #[author(runtime)]
     Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
+    /// A player the effect's target pinned as the destination (CR 614.9, 120.3).
+    #[author(runtime)]
+    ExactPlayer(PlayerId),
 }
 
 impl DamageTransform {

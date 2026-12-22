@@ -728,7 +728,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
     );
-    witnesses!(out, RedirectTarget; Selected, ; omit Exact);
+    witnesses!(out, RedirectTarget; Selected, ; omit Exact, ExactPlayer);
     witnesses!(out, PlayDuration;
         ThisTurn, ThroughYourNextTurn, UntilYourNextEndStep, WhileInZone, UntilAnotherExiledWithSource,
         WhileControllingSource, WhileSourceOnBattlefield, WhileSourceFunctions, WhileInExileAfterThisTurn,

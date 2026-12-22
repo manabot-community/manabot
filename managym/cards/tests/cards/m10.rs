@@ -338,3 +338,67 @@ fn great_sable_stag_survives_a_counterspell() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, stag)), Some(ZoneType::Battlefield));
 }
+
+mod harms_way {
+    use super::*;
+    use crate::support::inspect::permanent;
+    use crate::support::play::{cast, select_card};
+
+    const HARMS_WAY: &str = "Harm's Way";
+
+    /// Player 0 bolts player 1 (Hill Giant is player 0's); player 1 answers
+    /// with Harm's Way aimed at the Giant (`at_giant`) or player 0, naming
+    /// the bolt as the source.
+    fn bolted(
+        at_giant: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Lightning Bolt", "Hill Giant", HARMS_WAY]);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let bolt = cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        s.advance_until(
+            |s| {
+                s.action_space().kind == ActionSpaceKind::Priority
+                    && s.action_space().player == Some(PlayerId(1))
+            },
+            "no priority".into(),
+        );
+        let card = force_new_card_in_hand(&mut s, 1, HARMS_WAY);
+        s.set_player_mana_pool(1, "W");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        let aim = if at_giant {
+            Target::Permanent(giant)
+        } else {
+            Target::Player(PlayerId(0))
+        };
+        assert!(s.choose_target(aim));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no source choice".into(),
+        );
+        select_card(&mut s, bolt);
+        settle(&mut s);
+        (s, giant)
+    }
+
+    /// CR 614.9: two of the bolt's three damage go to the chosen player.
+    #[test]
+    fn redirects_two_of_three_damage_to_any_player() {
+        let (s, _) = bolted(false);
+        s.assert_life(0, 18);
+        s.assert_life(1, 19);
+    }
+
+    /// The destination may be a creature; the unredirected point stays.
+    #[test]
+    fn redirects_damage_to_a_creature() {
+        let (s, giant) = bolted(true);
+        assert_eq!(permanent(&s, giant).damage, 2);
+        s.assert_life(0, 20);
+        s.assert_life(1, 19);
+    }
+}

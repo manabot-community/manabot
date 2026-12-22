@@ -3715,15 +3715,19 @@ impl Game {
                                 .into_iter()
                                 .find(|(offered, _)| *offered == chosen)?;
                             *source = DamageSource::Exact(pinned);
-                        } else if let DamageTransform::RedirectNext {
+                        }
+                        if let DamageTransform::RedirectNext {
                             to: to @ RedirectTarget::Selected,
                             ..
                         } = transform
                         {
-                            let Target::Permanent(id) = frame.primary_target()? else {
-                                return None;
+                            *to = match frame.primary_target()? {
+                                Target::Permanent(id) => {
+                                    RedirectTarget::Exact(self.permanent_object(id)?)
+                                }
+                                Target::Player(player) => RedirectTarget::ExactPlayer(player),
+                                _ => return None,
                             };
-                            *to = RedirectTarget::Exact(self.permanent_object(id)?);
                         }
                     }
                 }
