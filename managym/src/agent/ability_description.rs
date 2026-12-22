@@ -5150,6 +5150,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let player = player_description(triggering, player);
             format!("Separate all permanents {player} controls into two piles. That player sacrifices all permanents in the pile of their choice.")
         }
+        SeparatePiles { look, public: true, controller_splits: true, .. } => format!("Reveal the top {look} cards of your library and separate them into two piles. An opponent chooses one pile. Put that pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: true, .. } => format!("Reveal the top {look} cards of your library. An opponent separates them into two piles. Put one pile into your hand and the other into your graveyard."),
         SeparatePiles { look, public: false, .. } => format!("Separate the top {look} cards into face-up and face-down piles. An opponent chooses one for your hand. Put the other in your graveyard."),
         Investigate { .. } => "Investigate".into(),

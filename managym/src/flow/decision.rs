@@ -1770,6 +1770,8 @@ pub enum Decision {
     /// piles, and the owner's opponent splits public piles.
     PartitionPiles {
         player: PlayerId,
+        /// Whose cards (or permanents) are being separated.
+        owner: PlayerId,
         /// Who then chooses a pile.
         chooser: PlayerId,
         looked: Vec<ObjectId>,
@@ -2059,12 +2061,10 @@ impl Decision {
                 ..
             } => None,
             Self::PartitionPiles {
-                player,
+                owner: player,
                 looked,
-                public: true,
                 ..
-            } => Some((PlayerId(1 - player.0), looked)),
-            Self::PartitionPiles { player, looked, .. }
+            }
             | Self::ChoosePile {
                 owner: player,
                 looked,
@@ -6046,7 +6046,8 @@ impl Game {
             }
             (
                 Decision::PartitionPiles {
-                    player,
+                    player: _,
+                    owner,
                     chooser,
                     looked,
                     next,
@@ -6062,7 +6063,7 @@ impl Game {
                 *next += 1;
                 if *next == looked.len() {
                     let chooser = *chooser;
-                    let owner = if *public { chooser } else { *player };
+                    let owner = *owner;
                     if *outcome == PileOutcome::HandOrGraveyard {
                         // A private split reveals membership without revealing library order.
                         face_up.sort_unstable_by_key(|id| (self.state[*id].definition_id, *id));

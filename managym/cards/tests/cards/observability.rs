@@ -1453,6 +1453,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::SeparatePiles {
             look: 5,
             public: false,
+            controller_splits: false,
             permanents_of: None,
         },
         Effect::surveil(1),

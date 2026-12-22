@@ -2196,3 +2196,62 @@ mod ill_timed_explosion {
         assert_eq!(run(false), (false, false, 2));
     }
 }
+
+/// Intrude on the Mind: the controller separates the revealed top five and an
+/// opponent chooses the pile (CR 700.3); the Thopter grows by the graveyard pile.
+mod intrude_on_the_mind {
+    use super::*;
+    use crate::support::{
+        game::pin_library_top,
+        inspect::{hand, library},
+        play::{cast, choose_mode},
+    };
+
+    /// Split the top five `face_up` / rest, let the opponent take the first
+    /// pile when `take_first`, and return (hand size, graveyard cards, counters).
+    fn run(face_up: usize, take_first: bool) -> (usize, usize, i32) {
+        const TOP: [&str; 5] = ["Gray Ogre", "Bear Cub", "Llanowar Elves", "Opt", "Shock"];
+        let mut s = five_color_setup(&[
+            "Intrude on the Mind",
+            "Gray Ogre",
+            "Bear Cub",
+            "Llanowar Elves",
+            "Opt",
+            "Shock",
+        ]);
+        s.set_player_mana_pool(0, "3UU");
+        pin_library_top(&mut s, 0, &TOP);
+        let top: Vec<_> = library(&s, 0).into_iter().rev().take(5).collect();
+        let hand_before = hand(&s, 0).len();
+        cast(&mut s, "Intrude on the Mind");
+        resolve_top(&mut s);
+        // The controller splits; the opponent then chooses.
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        for i in 0..5 {
+            choose_mode(&mut s, usize::from(i >= face_up));
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        choose_mode(&mut s, usize::from(!take_first));
+        settle(&mut s);
+        let grave = top
+            .iter()
+            .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Graveyard))
+            .count();
+        let thopter = s.battlefield_permanents_named(0, "Thopter Token");
+        let counters = thopter.first().map_or(0, |&t| counters(&s, t));
+        (hand(&s, 0).len() - hand_before, grave, counters)
+    }
+
+    #[test]
+    fn opponent_takes_one_pile_and_the_other_grows_the_thopter() {
+        assert_eq!(run(3, true), (3, 2, 2));
+        assert_eq!(run(3, false), (2, 3, 3));
+    }
+
+    #[test]
+    fn an_empty_pile_is_a_legal_split() {
+        // Taking all five leaves a 0/0 Thopter that dies; taking none grows it to 5/5.
+        assert_eq!(run(5, true), (5, 0, 0));
+        assert_eq!(run(5, false), (0, 5, 5));
+    }
+}

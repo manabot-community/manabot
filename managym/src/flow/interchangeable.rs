@@ -2365,6 +2365,7 @@ impl<'a> ReferenceCensus<'a> {
             } => self.mark_opt_object(*source),
             Decision::PartitionPiles {
                 player: _,
+                owner: _,
                 chooser: _,
                 looked,
                 next: _,

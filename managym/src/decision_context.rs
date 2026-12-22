@@ -1503,7 +1503,7 @@ impl Game {
                 ),
                 Decision::PartitionPiles { public: true, .. } => (
                     "partition_piles",
-                    "Put the indicated card into one of the two revealed piles. The library's owner chooses which pile to put into their hand.",
+                    "Put the indicated card into one of the two revealed piles. The pile chosen by the other player goes to the library owner's hand.",
                 ),
                 Decision::PartitionPiles { .. } => (
                     "partition_piles",

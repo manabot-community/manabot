@@ -1676,6 +1676,7 @@ mod tests {
             },
             Decision::PartitionPiles {
                 player,
+                owner: player,
                 chooser: player,
                 looked: vec![],
                 next: 0,

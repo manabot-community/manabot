@@ -7338,6 +7338,7 @@ impl Game {
                     .collect();
                 (!looked.is_empty()).then_some(Decision::PartitionPiles {
                     player: splitter,
+                    owner: chooser,
                     chooser,
                     looked,
                     next: 0,
@@ -7349,11 +7350,19 @@ impl Game {
             Effect::SeparatePiles {
                 look,
                 public,
+                controller_splits,
                 permanents_of: None,
             } => {
                 let owner = frame.controller;
                 let looked = self.library_top_objects(owner, *look);
                 let opponent = self.next_player(owner);
+                // CR 700.3: the controller separates and an opponent chooses
+                // for a public split only when the card says so.
+                let (splitter, chooser) = if *public != *controller_splits {
+                    (opponent, owner)
+                } else {
+                    (owner, opponent)
+                };
                 if *public {
                     self.reveal_cards(&looked);
                     self.reveal_library_objects(owner, &looked);
@@ -7362,7 +7371,7 @@ impl Game {
                 }
                 Some(if looked.is_empty() {
                     Decision::ChoosePile {
-                        player: if *public { owner } else { opponent },
+                        player: chooser,
                         owner,
                         looked,
                         face_up: Vec::new(),
@@ -7371,8 +7380,9 @@ impl Game {
                     }
                 } else {
                     Decision::PartitionPiles {
-                        player: if *public { opponent } else { owner },
-                        chooser: if *public { owner } else { opponent },
+                        player: splitter,
+                        owner,
+                        chooser,
                         looked,
                         next: 0,
                         face_up: Vec::new(),
