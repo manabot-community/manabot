@@ -2317,6 +2317,45 @@ mod intrude_on_the_mind {
         assert_eq!(run(5, false), (0, 5, 5));
     }
 
+    /// CR 700.3 / 701.20a: once the controller has separated the piles, the
+    /// whole top five is public to both viewers, on the live game and a clone.
+    #[test]
+    fn the_separated_piles_are_visible_to_both_viewers() {
+        use managym::agent::observation::Observation;
+        let mut s = five_color_setup(&["Intrude on the Mind"]);
+        s.set_player_mana_pool(0, "3UU");
+        let top: Vec<_> = library(&s, 0).into_iter().rev().take(5).collect();
+        cast(&mut s, "Intrude on the Mind");
+        resolve_top(&mut s);
+        for i in 0..5 {
+            choose_mode(&mut s, usize::from(i >= 3));
+        }
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        let mut sampled = s.game().clone();
+        sampled.determinize(PlayerId(1), 4013).unwrap();
+        for game in [s.game(), &sampled] {
+            let revealed = game
+                .state
+                .suspended_decision
+                .as_ref()
+                .unwrap()
+                .decision
+                .publicly_revealed();
+            assert_eq!(revealed.len(), 5);
+            assert!(top.iter().all(|c| revealed.contains(c)));
+            for viewer in [PlayerId(0), PlayerId(1)] {
+                let seen = Observation::for_player(game, viewer);
+                let library_cards = seen
+                    .agent_cards
+                    .iter()
+                    .chain(seen.opponent_cards.iter())
+                    .filter(|c| c.zone == ZoneType::Library)
+                    .count();
+                assert_eq!(library_cards, 5, "viewer {viewer:?}");
+            }
+        }
+    }
+
     /// Rest in Peace: the face-down pile's graveyard cards are exiled instead.
     #[test]
     fn rest_in_peace_exiles_the_piles_that_would_go_to_the_graveyard() {
