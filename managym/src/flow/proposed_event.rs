@@ -5455,16 +5455,44 @@ impl Game {
                     &applies,
                 ));
             }
-            out.extend(matching_records(
-                self.player_effects(affected_controller),
-                |record| {
-                    Some((
-                        record.source_object.or(damaged_object).or(damage_source)?,
-                        affected_controller,
-                    ))
-                },
-                |source, controller, effect| applies_to(true, source, controller, effect),
-            ));
+            // PreventAll ends this damage event even in a mixed pool. Fold
+            // matching exact shields before cloning, except in raw audit rounds.
+            let mut kept_shield = false;
+            for record in self.player_effects(affected_controller) {
+                let Modification::Replacement(effect) = &record.modification else {
+                    continue;
+                };
+                let Some(source) = record.source_object.or(damaged_object).or(damage_source) else {
+                    continue;
+                };
+                if !applies_to(true, source, affected_controller, effect) {
+                    continue;
+                }
+                if let (
+                    Some(applied),
+                    ReplacementEffect::ModifyDamage {
+                        source: DamageSource::Exact(_),
+                        transform: DamageTransform::PreventAll,
+                        ..
+                    },
+                ) = (applied, &**effect)
+                {
+                    if kept_shield
+                        || applied
+                            .iter()
+                            .any(|id| id.source == source && id.effect == Some(record.timestamp))
+                    {
+                        continue;
+                    }
+                    kept_shield = true;
+                }
+                out.push(ReplacementCandidate::effect_replacement(
+                    source,
+                    record,
+                    affected_controller,
+                    (**effect).clone(),
+                ));
+            }
         }
         let Some(object) = damaged_object else {
             self.add_player_protection(&mut out, affected_controller, damage_source);
@@ -9318,6 +9346,42 @@ mod tests {
             );
             assert_eq!(game.live_permanent(defender).damage, 0);
         }
+    }
+
+    #[test]
+    fn prevent_all_keeps_first_unused_exact_shield_in_live_rounds() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let (mut game, ogre) = game_with_ogre();
+        let dealer = game.permanent_object(ogre).unwrap();
+        let defender = PlayerId(1);
+        for _ in 0..3 {
+            game.apply_continuous(
+                Some(dealer),
+                defender,
+                [Affected::Player(defender)],
+                Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source: DamageSource::Exact(dealer),
+                    recipient: DamageRecipient::any(),
+                    kind: DamageKind::Any,
+                    transform: DamageTransform::PreventAll,
+                }),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let event = ProposedEvent::Damage {
+            source: Some(dealer),
+            target: ProposedDamageTarget::Player(defender),
+            combat: false,
+            amount: 2,
+            cant_be_prevented: false,
+        };
+        let raw = game.collect_replacements(&event, None, None);
+        assert_eq!(raw.len(), 3);
+        let applied = [raw[0].identity];
+        let live = game.collect_replacements(&event, None, Some(&applied));
+        assert_eq!(live.len(), 1);
+        assert_eq!(live[0].identity, raw[1].identity);
     }
 
     #[test]
