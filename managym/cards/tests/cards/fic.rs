@@ -1300,13 +1300,14 @@ fn yunas_decision_find_another_way_returns_permanent_cards() {
 fn yunas_decision_continue_the_pilgrimage_sacrifices_draws_and_drops_cards() {
     use crate::support::{
         game::{five_color_setup, move_to_hand},
-        inspect::{hand, offered_cards},
+        inspect::{can_play_land, hand, offered_cards},
         play::{cast, choose_mode, select_card, settle, spend_colorless},
     };
     use managym::agent::action::ActionSpaceKind;
     let mut s = five_color_setup(&["Yuna's Decision", "Gray Ogre", "Hill Giant", "Forest"]);
     s.force_permanent_on_battlefield(0, "Gray Ogre");
     move_to_hand(&mut s, "Hill Giant");
+    move_to_hand(&mut s, "Forest");
     move_to_hand(&mut s, "Forest");
     let before = hand(&s, 0).len();
     cast(&mut s, "Yuna's Decision");
@@ -1337,4 +1338,9 @@ fn yunas_decision_continue_the_pilgrimage_sacrifices_draws_and_drops_cards() {
         before - 1,
         "one card drawn, two put onto the battlefield"
     );
+    let forest = hand(&s, 0)
+        .into_iter()
+        .find(|id| s.game().state[*id].name == "Forest")
+        .expect("a second Forest stays in hand");
+    assert!(can_play_land(&s, forest), "the land drop is still unused");
 }

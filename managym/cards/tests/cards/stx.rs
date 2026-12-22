@@ -3255,12 +3255,14 @@ fn vanishing_verse_rejects_colorless_and_multicolored_permanents() {
         play::{cast, settle},
     };
     use managym::state::{game_object::Target, zone::ZoneType};
-    let mut s = five_color_setup(&["Vanishing Verse", "Gray Ogre", "Sol Ring"]);
+    let mut s = five_color_setup(&["Vanishing Verse", "Gray Ogre", "Sol Ring", "Dryad Militant"]);
+    let multicolored = s.force_permanent_on_battlefield(1, "Dryad Militant");
     let colorless = s.force_permanent_on_battlefield(1, "Sol Ring");
     let mono = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let card = card_of(&s, mono);
     cast(&mut s, "Vanishing Verse");
     assert!(!s.choose_target(Target::Permanent(colorless)));
+    assert!(!s.choose_target(Target::Permanent(multicolored)));
     assert!(s.choose_target(Target::Permanent(mono)));
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));

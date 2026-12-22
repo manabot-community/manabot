@@ -1058,7 +1058,9 @@ fn rampant_growth_keeps_the_land_drop_and_may_find_nothing() {
     let mut order = library(&declined, 0);
     choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
     settle(&mut declined);
-    assert!(declined.battlefield_permanents_named(0, "Forest").is_empty());
+    assert!(declined
+        .battlefield_permanents_named(0, "Forest")
+        .is_empty());
     let mut shuffled = library(&declined, 0);
     assert_ne!(shuffled, order);
     order.sort();
