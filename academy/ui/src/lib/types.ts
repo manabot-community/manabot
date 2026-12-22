@@ -409,6 +409,8 @@ export interface PlayerState {
   extra_turns_begun?: number;
   /** Whether this player has cast a spell in an earlier turn of the game. */
   cast_in_earlier_turn?: boolean;
+  /** Spell names this player has cast this game; a name cast twice repeats. */
+  names_cast?: string[];
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
   /** Additional upkeep steps still to come this turn. */
@@ -515,6 +517,7 @@ export interface StackEntryView {
   sneak_defender?: SubjectRef;
   gift_recipient?: SubjectRef;
   buyback?: boolean;
+  evidence_collected?: boolean;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   flash_cleanup_sacrifice?: boolean;

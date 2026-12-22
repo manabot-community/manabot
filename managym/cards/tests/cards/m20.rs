@@ -2110,6 +2110,120 @@ fn elvish_reclaimer_grows_with_graveyard_lands_and_fetches_tapped() {
     assert!(tapped(&s, fetched[0]));
 }
 
+mod aether_gust {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, offered_targets, zone_of},
+        play::{cast_card, choose, pay_rest, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    /// Only red or green objects are legal; the owner picks top or bottom.
+    #[test]
+    fn puts_a_red_permanent_into_its_owners_library() {
+        let mut s = five_color_setup(&["Aether Gust", "Gray Ogre", "Serra Angel"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Aether Gust");
+        cast_card(&mut s, spell);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ogre)));
+        assert!(!offered.contains(&Target::Permanent(angel)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |_: &Action| true);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Library));
+    }
+
+    /// Cast Lightning Bolt at the opponent, then Aether Gust it in response;
+    /// the Bolt's owner then chooses top or bottom (`position`).
+    fn gust_a_bolt(position: usize) -> crate::support::game::Scenario {
+        use crate::support::{game::Scenario, inspect::top_spell};
+        let mut s: Scenario = five_color_setup(&["Aether Gust", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        pay_rest(&mut s);
+        let bolt_spell = top_spell(&s).object;
+        let gust = force_new_card_in_hand(&mut s, 0, "Aether Gust");
+        cast_card(&mut s, gust);
+        assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        let choices = s.action_space().actions.len();
+        assert!(choices >= 2, "top or bottom: {:?}", s.action_space());
+        s.step_action(position);
+        s
+    }
+
+    fn library_names(s: &crate::support::game::Scenario) -> Vec<String> {
+        use managym::state::game_object::PlayerId;
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .iter()
+            .map(|object| s.game().state[*object].name.to_string())
+            .collect()
+    }
+
+    /// CR 701.5 / 608.2: a spell put into a library is removed from the
+    /// stack, not countered, so it never resolves and is not in the graveyard.
+    #[test]
+    fn a_spell_put_into_a_library_is_not_countered_and_does_not_resolve() {
+        let s = gust_a_bolt(0);
+        s.assert_life(1, 20);
+        assert!(library_names(&s).iter().any(|n| n == "Lightning Bolt"));
+        assert!(!s
+            .game()
+            .state
+            .zones
+            .zone_objects(
+                ZoneType::Graveyard,
+                managym::state::game_object::PlayerId(0)
+            )
+            .iter()
+            .any(|o| s.game().state[*o].name == "Lightning Bolt"));
+    }
+
+    /// An uncounterable spell is not countered by being put into a library,
+    /// so Aether Gust still removes it and its effect never happens.
+    #[test]
+    fn a_spell_that_cannot_be_countered_is_still_put_into_a_library() {
+        use crate::support::inspect::top_spell;
+        let mut s = five_color_setup(&["Aether Gust", "Abrupt Decay", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let decay = force_new_card_in_hand(&mut s, 0, "Abrupt Decay");
+        cast_card(&mut s, decay);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        let decay_spell = top_spell(&s).object;
+        let gust = force_new_card_in_hand(&mut s, 0, "Aether Gust");
+        cast_card(&mut s, gust);
+        assert!(s.choose_target(Target::StackSpell(decay_spell)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        s.step_action(0);
+        assert!(library_names(&s).iter().any(|n| n == "Abrupt Decay"));
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
+    /// The owner picks the top or the bottom of their library.
+    #[test]
+    fn the_owner_chooses_top_or_bottom() {
+        let top = library_names(&gust_a_bolt(0));
+        let bottom = library_names(&gust_a_bolt(1));
+        assert_eq!(top.last().map(String::as_str), Some("Lightning Bolt"));
+        assert_eq!(bottom.first().map(String::as_str), Some("Lightning Bolt"));
+    }
+}
+
 /// Field of the Dead needs seven differently named lands; the entering
 /// land counts (CR 603.4 intervening if).
 #[test]

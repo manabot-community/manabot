@@ -1134,6 +1134,141 @@ mod unlicensed_hearse {
     }
 }
 
+/// Make Disappear: printed casualty 1 (CR 702.153a) and "counter unless its
+/// controller pays {2}".
+mod make_disappear {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
+        inspect::{card_of, top_spell},
+        play::{cast_card, choose, pay_rest, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, stack_object::StackObject},
+    };
+
+    const SILVERQUILL: &str = "Silverquill, the Disputant";
+
+    /// Player 0's Gray Ogre is on the stack; player 1 holds Make Disappear
+    /// beside `creatures` on the battlefield, with {1}{U} to cast it.
+    fn setup(creatures: &[&str]) -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut s = five_color_unfunded_setup(&[
+            "Gray Ogre",
+            "Make Disappear",
+            "Savannah Lions",
+            "Wall of Omens",
+            SILVERQUILL,
+        ]);
+        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(1, "1U");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        let answer = force_new_card_in_hand(&mut s, 1, "Make Disappear");
+        for name in creatures {
+            s.force_permanent_on_battlefield(1, name);
+        }
+        cast_card(&mut s, ogre);
+        pay_rest(&mut s);
+        let target = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, answer);
+        (s, target)
+    }
+
+    fn pay(s: &mut Scenario, pay: bool) {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(s, |action| match action {
+            Action::PayCost { .. } => pay,
+            Action::Decline { .. } => !pay,
+            _ => false,
+        });
+    }
+
+    fn sacrifice(s: &mut Scenario, name: &str) {
+        let victim = s.battlefield_permanents_named(1, name)[0];
+        let object = card_of(s, victim);
+        select_card(s, object);
+    }
+
+    fn triggers(s: &Scenario) -> usize {
+        (s.game().state.stack_objects.iter())
+            .filter(|object| matches!(object, StackObject::TriggeredAbility(_)))
+            .count()
+    }
+
+    /// CR 702.153a: paying copies the spell, the copy takes a new target and
+    /// resolves first, and neither is a second cast (rulings 2022-04-29).
+    #[test]
+    fn paid_casualty_copies_the_spell_without_casting_it() {
+        let (mut s, ogre) = setup(&["Savannah Lions"]);
+        pay(&mut s, true);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        sacrifice(&mut s, "Savannah Lions");
+        pay_rest(&mut s);
+        assert_eq!(triggers(&s), 1);
+        resolve_top(&mut s);
+        // The copy may take a new target; keeping the Ogre is the decline.
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        assert_eq!(s.game().state.turn.casts.this_turn[1].len(), 1);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Savannah Lions")
+            .is_empty());
+        assert!(
+            s.battlefield_permanents_named(0, "Gray Ogre").is_empty(),
+            "{:?}",
+            s.game().state.stack_objects
+        );
+    }
+
+    #[test]
+    fn declined_casualty_sacrifices_nothing_and_makes_no_copy() {
+        let (mut s, ogre) = setup(&["Savannah Lions"]);
+        pay(&mut s, false);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        pay_rest(&mut s);
+        assert_eq!(triggers(&s), 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Savannah Lions").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    /// A creature with power 0 cannot pay casualty 1, so it is never offered.
+    #[test]
+    fn casualty_is_not_offered_without_a_creature_of_enough_power() {
+        let (mut s, ogre) = setup(&["Wall of Omens"]);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        pay_rest(&mut s);
+        assert_eq!(triggers(&s), 0);
+    }
+
+    /// One printed instance sacrifices one creature (ruling 2022-04-29).
+    #[test]
+    fn one_printed_casualty_sacrifices_a_single_creature() {
+        let (mut s, ogre) = setup(&["Savannah Lions", "Savannah Lions"]);
+        pay(&mut s, true);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        sacrifice(&mut s, "Savannah Lions");
+        pay_rest(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Savannah Lions").len(), 1);
+        assert_eq!(triggers(&s), 1);
+    }
+
+    /// CR 702.153b: casualty granted by a static is a second instance beside
+    /// the printed one, each with its own sacrifice and copy.
+    #[test]
+    fn printed_and_granted_casualty_are_paid_independently() {
+        let (mut s, ogre) = setup(&["Savannah Lions", "Savannah Lions", SILVERQUILL]);
+        pay(&mut s, true);
+        pay(&mut s, true);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        sacrifice(&mut s, "Savannah Lions");
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+        pay_rest(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        assert_eq!(s.action_space().actions.len(), 2);
+    }
+}
+
 mod raffines_informant {
     use crate::support::{
         game::{clear_hand, five_color_setup, pin_top},

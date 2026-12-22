@@ -681,6 +681,83 @@ fn talisman_of_indulgence_pings_only_for_colored_mana() {
     );
 }
 
+mod trash_for_treasure {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{card_of, now, zone_of},
+        play::{cast_card, castable, pay_rest, resolve_top, select_card},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// The sacrificed artifact is not yet in the graveyard when targets are
+    /// chosen (CR 601.2c), so with no other artifact card there is no cast.
+    #[test]
+    fn sacrificed_artifact_is_not_a_legal_target() {
+        let mut s = five_color_setup(&["Trash for Treasure", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let _ = ring;
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Trash for Treasure");
+        assert!(!castable(&mut s, spell));
+    }
+
+    #[test]
+    fn sacrifices_an_artifact_and_returns_an_artifact_card() {
+        let mut s = five_color_setup(&["Trash for Treasure", "Sol Ring", "Mox Pearl"]);
+        let mox = s.force_permanent_on_battlefield(0, "Mox Pearl");
+        let mox_card = card_of(&s, mox);
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Trash for Treasure");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(ring)));
+        select_card(&mut s, mox_card);
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, mox_card), Some(ZoneType::Graveyard));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+    }
+
+    /// The Fire Crystal makes the spell cost {1} less, and it is sacrificed
+    /// only after the total cost is determined (CR 601.2f–h), so the
+    /// sacrificed artifact's own reduction still applies.
+    #[test]
+    fn sacrificed_cost_reducer_still_reduces_the_total_cost() {
+        let mut s = five_color_setup(&["Trash for Treasure", "Sol Ring", "The Fire Crystal"]);
+        let crystal = s.force_permanent_on_battlefield(0, "The Fire Crystal");
+        let crystal_card = card_of(&s, crystal);
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Trash for Treasure");
+        s.set_player_mana_pool(0, "1R");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(ring)));
+        select_card(&mut s, crystal_card);
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, crystal_card), Some(ZoneType::Graveyard));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+    }
+
+    /// One artifact cannot pay both mana and the additional cost: Lotus Petal
+    /// as the only artifact leaves {1}{R} short, but {2}{R} in the pool casts
+    /// it by sacrificing the Petal.
+    #[test]
+    fn one_artifact_cannot_pay_mana_and_the_sacrifice() {
+        let mut s = five_color_setup(&["Trash for Treasure", "Sol Ring", "Lotus Petal"]);
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        let petal_card = card_of(&s, petal);
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Trash for Treasure");
+        s.set_player_mana_pool(0, "1R");
+        assert!(!castable(&mut s, spell));
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, spell));
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(ring)));
+        select_card(&mut s, petal_card);
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, petal_card), Some(ZoneType::Graveyard));
+    }
+}
+
 #[test]
 fn red_green_and_green_white_talismans_ping_only_for_colored_mana() {
     use crate::support::cards::talisman_pings_only_for_colored_mana;

@@ -210,6 +210,9 @@ pub struct PlayerData {
     /// Whether this player has cast a spell in an earlier turn of the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cast_in_earlier_turn: bool,
+    /// Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names_cast: Vec<String>,
     /// Additional combat phases still to come this turn, on the active
     /// player's row (CR 500.8).
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -686,6 +689,9 @@ pub struct StackObjectData {
     pub from_prepared: bool,
     #[serde(default)]
     pub buyback: bool,
+    /// Evidence was collected as an additional cost (CR 701.59a).
+    #[serde(default)]
+    pub evidence_collected: bool,
     /// This spell used its own flash permission (CR 603.7a).
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
@@ -2156,6 +2162,12 @@ impl Observation {
                 .count() as u32,
             extra_turns_begun: u32::from(game.state.turn.extra_turns_begun[player.0]),
             cast_in_earlier_turn: game.state.turn.casts.cast_in_earlier_turn[player.0],
+            names_cast: game.state.turn.casts.names_cast[player.0]
+                .iter()
+                .flat_map(|(name, times)| {
+                    std::iter::repeat_n(name.to_string(), usize::from(*times))
+                })
+                .collect(),
             additional_combats: if game.active_player() == player {
                 game.state.turn.additional_combats.len() as u32
             } else {
@@ -3010,6 +3022,7 @@ impl Observation {
             cast_with: cast_with.map(|keyword| format!("{keyword:?}")),
             kicked: stack_object.kicked(),
             buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
+            evidence_collected: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_evidence_collected()),
             additional_cost_count: game
                 .stack_additional_count(stack_object)
                 .map_or(0, |(_, n)| n),

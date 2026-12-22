@@ -1026,6 +1026,204 @@ mod soul_scar_mage {
     }
 }
 
+mod approach_of_the_second_sun {
+    use crate::support::game::{five_color_setup, plant_in_graveyard, shorten_library};
+    use crate::support::inspect::library;
+    use crate::support::play::{cast, resolve_top, spend_colorless};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+
+    const APPROACH: &str = "Approach of the Second Sun";
+
+    fn name_at(s: &crate::support::game::Scenario, index: usize) -> String {
+        let object = library(s, 0)[index];
+        s.game().state[object].name.to_string()
+    }
+
+    /// The first cast gains 7 and goes seventh from the top: six cards come
+    /// off before it.
+    #[test]
+    fn first_cast_gains_seven_and_goes_seventh_from_the_top() {
+        let mut s = five_color_setup(&[APPROACH]);
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_life(0, 27);
+        let cards = library(&s, 0);
+        assert_eq!(name_at(&s, cards.len() - 7), APPROACH);
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    }
+
+    /// A library of fewer than six cards puts it on the bottom (CR 401.4).
+    #[test]
+    fn short_library_puts_it_on_the_bottom() {
+        let mut s = five_color_setup(&[APPROACH]);
+        let hand_card = crate::support::game::move_to_hand(&mut s, APPROACH);
+        shorten_library(&mut s, 0, 3);
+        crate::support::play::cast_card(&mut s, hand_card);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(name_at(&s, 0), APPROACH);
+        assert_eq!(library(&s, 0).len(), 4);
+    }
+
+    /// The second cast from hand wins, in the same turn or a later one.
+    #[test]
+    fn second_cast_from_hand_wins_in_the_same_turn() {
+        let mut s = five_color_setup(&[APPROACH]);
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    #[test]
+    fn second_cast_from_hand_wins_after_the_turn_changes() {
+        let mut s = five_color_setup(&[APPROACH]);
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    /// The opponent's cast of the same name does not count for you.
+    #[test]
+    fn the_opponents_cast_does_not_count() {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::play::cast_card;
+        let mut s = five_color_setup(&[APPROACH]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+        let theirs = force_new_card_in_hand(&mut s, 1, APPROACH);
+        cast_card(&mut s, theirs);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.game().winner_index().is_none());
+        s.assert_life(0, 27);
+    }
+
+    /// Cast Approach, counter it with a Counterspell the caster also holds:
+    /// the cast is recorded even though the spell never resolves.
+    fn cast_and_counter_approach(s: &mut crate::support::game::Scenario) {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::play::cast_card;
+        use managym::state::game_object::Target;
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(s, APPROACH);
+        spend_colorless(s);
+        let approach = crate::support::inspect::top_spell(s).object;
+        let counter = force_new_card_in_hand(s, 0, "Counterspell");
+        cast_card(s, counter);
+        assert!(s.choose_target(Target::StackSpell(approach)));
+        spend_colorless(s);
+        resolve_top(s);
+        assert!(s.game().winner_index().is_none());
+    }
+
+    /// The second Approach checks that the first was cast, not that it
+    /// resolved: a countered first cast still counts.
+    #[test]
+    fn a_countered_first_cast_still_counts() {
+        let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
+        cast_and_counter_approach(&mut s);
+        assert_eq!(
+            s.game()
+                .state
+                .turn
+                .casts
+                .times_cast_named(PlayerId(0), APPROACH),
+            1
+        );
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    /// A countered second Approach never resolves, so it wins nothing.
+    #[test]
+    fn a_countered_second_cast_does_not_win() {
+        let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        cast_and_counter_approach(&mut s);
+        assert_eq!(
+            s.game()
+                .state
+                .turn
+                .casts
+                .times_cast_named(PlayerId(0), APPROACH),
+            2
+        );
+        assert!(s.game().winner_index().is_none());
+    }
+
+    /// A copy of a spell is not cast, so it adds nothing to the history.
+    #[test]
+    fn a_copy_is_not_cast_and_does_not_count() {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::play::cast_card;
+        use managym::state::ability::{CopyTargets, Effect, ObjectSelector, TargetSpec};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        let original = crate::support::inspect::top_spell(&s).object;
+        let copier = force_new_card_in_hand(&mut s, 0, "Counterspell");
+        s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
+            what: ObjectSelector::target(TargetSpec::spell()),
+            exceptions: vec![],
+            targets: CopyTargets::MayChooseNew,
+        }]
+        .into();
+        cast_card(&mut s, copier);
+        assert!(s.choose_target(Target::StackSpell(original)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_ne!(crate::support::inspect::top_spell(&s).object, original);
+        assert_eq!(
+            s.game()
+                .state
+                .turn
+                .casts
+                .times_cast_named(PlayerId(0), APPROACH),
+            1,
+            "only the original was cast"
+        );
+    }
+
+    /// A card in the graveyard that was never cast does not count either.
+    #[test]
+    fn an_uncast_copy_in_the_graveyard_does_not_count() {
+        let mut s = five_color_setup(&[APPROACH]);
+        plant_in_graveyard(&mut s, 0, APPROACH);
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.game().winner_index().is_none());
+    }
+}
+
 /// Commit tucks a spell or nonland permanent second from the top; Memory is
 /// aftermath and resets both players to seven cards.
 #[test]

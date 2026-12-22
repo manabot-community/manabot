@@ -157,6 +157,7 @@ input_words!(TextTerm {
     ExtraTurn => field("extra_turn"),
     ExtraTurnsBegun => field("extra_turns_begun"),
     CastInEarlierTurn => field("cast_in_earlier_turn"),
+    CastNamed => field("cast_named"),
     Face => field("face"),
     FaceDown => field("face_down"),
     FaceUp => field("face_up"),

@@ -757,6 +757,44 @@ impl Game {
         )
     }
 
+    /// Declining the last clause fixes the spell's targets, so the price they
+    /// leave (a "costs less if it targets ..." discount lost) must stay payable.
+    fn decline_leaves_cost_payable(
+        &self,
+        context: TargetContext,
+        requirements: &[TargetClauseRef<'_>],
+        targets: &TargetAnnouncement,
+    ) -> bool {
+        match context.producer {
+            TargetProducer::Spell { object, cast }
+                if targets.clause + 1 == requirements.len()
+                    && (self.spell_priced_by_targets(object, cast)
+                        || cast.additional_cost.is_some()) =>
+            {
+                self.can_pay_cast_with_targets(
+                    context.controller,
+                    object,
+                    cast,
+                    Some(&targets.answers.chosen),
+                )
+            }
+            _ => true,
+        }
+    }
+
+    fn may_decline(
+        &self,
+        context: TargetContext,
+        requirements: &[TargetClauseRef<'_>],
+        targets: &TargetAnnouncement,
+        clause: TargetClauseRef<'_>,
+        count: usize,
+        max: usize,
+    ) -> bool {
+        context.can_decline(clause, count, max)
+            && self.decline_leaves_cost_payable(context, requirements, targets)
+    }
+
     fn advance_target_announcement<T>(
         &self,
         context: TargetContext,
@@ -785,7 +823,14 @@ impl Game {
                     return TargetStep::Offer(TargetOffer {
                         chooser,
                         legal_targets,
-                        can_decline: context.can_decline(clause, count, max),
+                        can_decline: self.may_decline(
+                            context,
+                            requirements,
+                            targets,
+                            clause,
+                            count,
+                            max,
+                        ),
                     });
                 }
                 if count == 0 && min > 0 {
@@ -844,7 +889,7 @@ impl Game {
                 return Err(AgentError("illegal target choice".into()));
             }
             targets.choose(target);
-        } else if !context.can_decline(clause, count, max) {
+        } else if !self.may_decline(context, requirements, targets, clause, count, max) {
             return Err(AgentError("cannot decline target choice".into()));
         }
         Ok(
@@ -873,7 +918,8 @@ impl Game {
         .clauses();
         let clause = *requirements.get(targeting.targets.clause)?;
         // A populated cache already proves that the clause has room for a target.
-        let can_decline = targeting.targets.current_count() >= context.minimum(clause);
+        let can_decline = targeting.targets.current_count() >= context.minimum(clause)
+            && self.decline_leaves_cost_payable(context, &requirements, &targeting.targets);
         Some(target_actions(
             context.chooser(clause)?,
             legal.iter().copied(),

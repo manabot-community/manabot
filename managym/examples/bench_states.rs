@@ -3473,8 +3473,15 @@ fn run(
         if layer.starts_with("step:") && index.is_none() {
             continue;
         }
-        let batch = (checkpoint == "resolve-batch" && layer == "step:resolve")
-            .then(|| cube_wheels::resolution_path(&mut root.fork().unwrap(), |_| {}));
+        let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
+            if recipe.state == "pact-singletons" {
+                let mut path = vec![index.unwrap() as i64];
+                path.extend(std::iter::repeat_n(1, recipe.size));
+                path
+            } else {
+                cube_wheels::resolution_path(&mut root.fork().unwrap(), |_| {})
+            }
+        });
         // The reset deck omits cards created during play. Supply the actual
         // candidate deck to the sampler, outside the measured operation.
         let decks = (layer == "hypothesize" && recipe.state == "alpha-library").then(|| {

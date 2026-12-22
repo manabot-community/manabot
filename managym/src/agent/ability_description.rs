@@ -1506,6 +1506,7 @@ fn additional_cost_name(kind: AdditionalCostKind) -> &'static str {
         Buyback => "its buyback cost",
         Squad => "its squad cost",
         Casualty => "its casualty cost",
+        CollectEvidence => "its collect evidence cost",
     }
 }
 
@@ -1603,6 +1604,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             with_indefinite_article(&predicate_description(spell, "spell"))
         ),
         Condition::FirstSpellOfGame => "this spell is the first spell you've cast this game".into(),
+        Condition::CastAnotherNamedThisGame { named: name } => {
+            format!("you've cast another spell named {name} this game")
+        }
         Condition::CastAnotherThisTurn(predicate) => format!(
             "you've cast another {} this turn",
             predicate_description(predicate, "spell")
@@ -1883,6 +1887,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         Condition::Kicked => "it was kicked".into(),
         Condition::GiftPromised => "its gift was promised".into(),
         Condition::AdditionalCostPaid(AdditionalCostKind::Bargain) => "it was bargained".into(),
+        Condition::AdditionalCostPaid(AdditionalCostKind::CollectEvidence) => {
+            "evidence was collected".into()
+        }
         Condition::OffspringPaid => "its offspring cost was paid".into(),
         Condition::AdditionalCostPaid(kind) => format!("{} was paid", additional_cost_name(*kind)),
         Condition::PaidToward(Toward::Alternative) => {
@@ -1980,6 +1987,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         ),
         Condition::ObjectsShareColor { of } => format!(
             "at least two of {} share a color",
+            selector_description(triggering, of)
+        ),
+        Condition::ObjectsShareName { of } => format!(
+            "at least two of {} have the same name",
             selector_description(triggering, of)
         ),
         Condition::ObjectsShareCardType { of } => format!(
@@ -5178,6 +5189,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Attach { attachment, what, optional, to_player: None } => format!("{} {} to {}", if *optional { "You may attach" } else { "Attach" },if attachment.is_this() { "this".into() } else { selector_description(triggering, attachment) },selector_description(triggering, what)),
         DistributeCountersToTappedOpponentCreatures { kind, count } => format!("Distribute {count} {} counters among any number of tapped creatures your opponents control",counter_description(*kind)),
         ForEachTarget { effects } => format!("For each chosen target: {}",effects_description_in(triggering, effects)),
+        Sequence { effects } => effects_description_in(triggering, effects),
         Simultaneously { effects } => format!("At the same time: {}",effects_description_in(triggering, effects)),
     })
 }
@@ -6211,6 +6223,12 @@ fn continuous_replacement_description(
                 );
             }
             text
+        }
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventNextAmount(amount), recipient: DamageRecipient::This, .. } => {
+            format!("Prevent the next {amount} damage that would be dealt to {}{until}", subject.to_lowercase())
+        }
+        ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventNextAmount(amount), .. } => {
+            format!("Prevent the next {amount} damage that would be dealt to {player}{until}")
         }
         ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, source: DamageSource::This, .. } => format!(
             "Prevent all damage that would be dealt by {}{until}",

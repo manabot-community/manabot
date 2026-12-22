@@ -1380,6 +1380,10 @@ class _Renderer:
                 )
             if player.cast_in_earlier_turn:
                 lines.append("Has cast a spell in an earlier turn of this game.")
+            if player.names_cast:
+                lines.append(
+                    "Has cast this game: " + ", ".join(player.names_cast) + "."
+                )
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "
@@ -2019,6 +2023,8 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.buyback:
                 details.append("buyback paid")
+            if item.evidence_collected:
+                details.append("evidence collected")
             if count := item.additional_cost_count:
                 label = "kicked" if item.kicked else "squad"
                 details.append(f"{label} {count}")

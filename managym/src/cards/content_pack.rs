@@ -87,6 +87,7 @@ pub struct ContentPack {
     names: OnceLock<Arc<NameVocabulary>>,
     digest: OnceLock<String>,
     public_definitions: OnceLock<Vec<serde_json::Value>>,
+    watched_cast_names: OnceLock<std::collections::BTreeSet<Box<str>>>,
 }
 
 static DEFAULT_CONTENT_PACK: OnceLock<ContentPack> = OnceLock::new();
@@ -435,6 +436,7 @@ impl Default for ContentPack {
             names: OnceLock::new(),
             digest: OnceLock::new(),
             public_definitions: OnceLock::new(),
+            watched_cast_names: OnceLock::new(),
             rows: Vec::with_capacity(rows.len()),
             definition_digests: Vec::with_capacity(rows.len()),
         };
@@ -651,6 +653,35 @@ impl ContentPack {
                 .back_face_row(definition)
                 .map_or(printing, |(_, back)| &back.printed),
         }
+    }
+
+    /// Whether some card asks if a spell with this name was cast earlier
+    /// (CR 601.2i). Only these names are kept in the cast history, so games
+    /// without such a card record and project nothing extra.
+    pub fn watches_cast_name(&self, name: &str) -> bool {
+        self.watched_cast_names
+            .get_or_init(|| {
+                use crate::state::{
+                    ability::Condition,
+                    walk::{Visitor, Walk},
+                };
+                struct Names(std::collections::BTreeSet<Box<str>>);
+                impl Visitor for Names {
+                    fn node(&mut self, node: &dyn std::any::Any) {
+                        if let Some(Condition::CastAnotherNamedThisGame { named }) =
+                            node.downcast_ref()
+                        {
+                            self.0.insert(named.clone());
+                        }
+                    }
+                }
+                let mut names = Names(Default::default());
+                for definition in self.definitions() {
+                    definition.printed.walk(&mut names);
+                }
+                names.0
+            })
+            .contains(name)
     }
 
     /// Iterate every registered definition in catalog order.
