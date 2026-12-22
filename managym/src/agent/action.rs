@@ -6,6 +6,7 @@ use crate::state::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, strum::EnumCount)]
 #[repr(i32)]
+#[cfg_attr(test, derive(strum::EnumIter))]
 pub enum ActionType {
     PriorityPlayLand = 0,
     PriorityCastSpell = 1,

@@ -543,6 +543,12 @@ const RECORD_NAMES: &[&str] = &[
     "Ready",
     "Foretell",
     "TurnFaceUp",
+    "UnlockDoor",
+    "TakeCompanion",
+    "PriorityPassPriority",
+    "ScryKeep",
+    "ScryBottom",
+    "ChooseTrigger",
 ];
 
 fn record_name(name: &str) -> String {
@@ -960,6 +966,28 @@ pub(crate) fn commit(game: &mut Game, pending: impl IntoIterator<Item = PendingD
 mod tests {
     use super::*;
     use crate::{agent::observation::Observation, state::player::PlayerConfig};
+
+    #[test]
+    fn public_choice_kinds_have_record_names() {
+        use crate::agent::action::ActionType;
+        use strum::IntoEnumIterator;
+
+        for kind in [
+            "PassPriority",
+            "TurnFaceUp",
+            "UnlockDoor",
+            "TakeCompanion",
+            "Foretell",
+        ] {
+            assert!(RECORD_NAMES.contains(&kind), "{kind}");
+        }
+        for kind in ActionType::iter() {
+            assert!(
+                RECORD_NAMES.contains(&format!("{kind:?}").as_str()),
+                "{kind:?}"
+            );
+        }
+    }
 
     fn game() -> Game {
         let players: Vec<PlayerConfig> = (0..2)
