@@ -2254,4 +2254,51 @@ mod intrude_on_the_mind {
         assert_eq!(run(5, true), (5, 0, 0));
         assert_eq!(run(5, false), (0, 5, 5));
     }
+
+    /// Rest in Peace: the face-down pile's graveyard cards are exiled instead.
+    #[test]
+    fn rest_in_peace_exiles_the_piles_that_would_go_to_the_graveyard() {
+        let mut s = five_color_setup(&["Intrude on the Mind", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        s.set_player_mana_pool(0, "3UU");
+        let top: Vec<_> = library(&s, 0).into_iter().rev().take(5).collect();
+        cast(&mut s, "Intrude on the Mind");
+        resolve_top(&mut s);
+        for i in 0..5 {
+            choose_mode(&mut s, usize::from(i >= 3));
+        }
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        let exiled = top
+            .iter()
+            .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Exile))
+            .count();
+        let grave = top
+            .iter()
+            .filter(|&&c| zone_of(&s, c) == Some(ZoneType::Graveyard))
+            .count();
+        assert_eq!((exiled, grave), (2, 0));
+    }
+
+    /// CR 701.20 (look at fewer cards than asked): a short library splits
+    /// whatever is there.
+    #[test]
+    fn a_short_library_splits_the_cards_that_remain() {
+        let mut s = five_color_setup(&["Intrude on the Mind"]);
+        let all = library(&s, 0);
+        for &c in all.iter().skip(3) {
+            s.game_mut().move_object(c, ZoneType::Exile);
+        }
+        s.set_player_mana_pool(0, "3UU");
+        let hand_before = hand(&s, 0).len();
+        cast(&mut s, "Intrude on the Mind");
+        assert_eq!(library(&s, 0).len(), 2);
+        resolve_top(&mut s);
+        choose_mode(&mut s, 0);
+        choose_mode(&mut s, 1);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len() - hand_before, 1);
+        assert!(library(&s, 0).is_empty());
+    }
 }
