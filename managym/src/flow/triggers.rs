@@ -1869,6 +1869,11 @@ impl Game {
                             &member,
                             event,
                         );
+                        let remembered = self.member_remembered(
+                            &member,
+                            event,
+                            rule.reads(ContextRead::Remembered),
+                        );
                         if rule.intervening_if.is_some_and(|condition| {
                             let announced_x = match leaf {
                                 TriggerCondition::EntersTheBattlefield {
@@ -1886,15 +1891,11 @@ impl Game {
                                 source.object,
                                 context,
                                 announced_x,
+                                &remembered,
                             )
                         }) {
                             return;
                         }
-                        let remembered = self.member_remembered(
-                            &member,
-                            event,
-                            rule.reads(ContextRead::Remembered),
-                        );
                         let count = trigger_count(&member);
                         fired.extend(std::iter::repeat_n(
                             FiredTrigger {
@@ -3825,6 +3826,7 @@ impl Game {
                         object,
                         context,
                         Some(i32::from(cast_x)),
+                        &[],
                     )
                 }) {
                     return None;
@@ -4129,7 +4131,7 @@ impl Game {
                     );
                     if let Some((cause, context, player)) = matched.filter(|_| {
                         intervening_if.as_ref().is_none_or(|condition| {
-                            self.check_intervening_if(condition, owner, object, None, None)
+                            self.check_intervening_if(condition, owner, object, None, None, &[])
                         })
                     }) {
                         fired.push((

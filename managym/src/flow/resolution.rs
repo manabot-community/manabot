@@ -78,6 +78,18 @@ impl EffectFrame {
         }
     }
 
+    /// A program-less frame carrying a trigger batch's members, so an
+    /// intervening-if reads `Remembered` as the ability would trigger (CR 603.4).
+    pub(crate) fn for_remembered(
+        controller: PlayerId,
+        remembered: &[crate::state::binding::ObjectBinding],
+    ) -> Self {
+        Self {
+            remembered: remembered.to_vec().into(),
+            ..Self::for_stack(controller, Vec::new(), Vec::new())
+        }
+    }
+
     /// Lower the placed program's clauses using the same order as its target
     /// requirements. Retargeting and copying keep those requirement indices.
     /// A clause with no effects only declares its target: it leaves the cursor
@@ -1555,9 +1567,23 @@ impl Game {
             ObjectProperty::Power => PropertyValue::Number(view().power),
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
-            ObjectProperty::AnnouncedX
-            | ObjectProperty::ManaSpent
-            | ObjectProperty::ColorsSpent => PropertyValue::Number(0),
+            ObjectProperty::AnnouncedX => PropertyValue::Number(0),
+            // CR 601.2h: the mana spent to cast it stays with the permanent
+            // its spell became; a permanent put onto the battlefield spent none.
+            ObjectProperty::ManaSpent => PropertyValue::Number(
+                self.live_permanent(id)
+                    .spell_entry
+                    .as_ref()
+                    .and_then(|entry| entry.payment.as_ref())
+                    .map_or(0, |paid| i32::from(paid.total())),
+            ),
+            ObjectProperty::ColorsSpent => PropertyValue::Number(
+                self.live_permanent(id)
+                    .spell_entry
+                    .as_ref()
+                    .and_then(|entry| entry.payment.as_ref())
+                    .map_or(0, |paid| i32::from(paid.colors())),
+            ),
             ObjectProperty::ManaSymbols(color) => PropertyValue::Number(Self::symbols_in(
                 &self
                     .copiable_printed(self.live_permanent(id).object)
@@ -6313,6 +6339,7 @@ impl Game {
                         source.reference()?,
                         frame.context,
                         None,
+                        &frame.remembered,
                     ) {
                         return None;
                     }

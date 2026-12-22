@@ -3272,18 +3272,23 @@ impl Game {
         source: ObjectId,
         triggering: Option<Target>,
         announced_x: Option<i32>,
+        remembered: &[crate::state::binding::ObjectBinding],
     ) -> bool {
         debug_assert!(
             condition.needs().fits(ValueNeeds {
                 announced_x: announced_x.is_some(),
+                frame: !remembered.is_empty(),
                 ..ValueNeeds::SOURCE.union(ValueNeeds::TRIGGERING)
             }),
             "intervening-if condition needs more than its source and event: {condition:?}"
         );
+        // CR 603.4: the batch members are "those creatures" the condition reads.
+        let frame =
+            (!remembered.is_empty()).then(|| EffectFrame::for_remembered(controller, remembered));
         self.condition_holds(
             condition,
             controller,
-            None,
+            frame.as_ref(),
             Some(source),
             Some(super::value::TriggeringContext {
                 target: triggering,

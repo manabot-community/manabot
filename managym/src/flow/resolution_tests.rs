@@ -11135,7 +11135,7 @@ fn effect_value_respects_resolution_and_static_bindings() {
     let ravenous = crate::state::ability::Condition::at_least(EffectValue::X, 5);
     for x in [0, 4, 5] {
         assert_eq!(
-            game.check_intervening_if(&ravenous, controller, source, None, Some(x)),
+            game.check_intervening_if(&ravenous, controller, source, None, Some(x), &[]),
             x >= 5
         );
     }
