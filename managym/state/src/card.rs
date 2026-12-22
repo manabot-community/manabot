@@ -4398,6 +4398,10 @@ pub enum StaticAbility {
     FlashWithCleanupSacrifice,
     /// Plot this card from hand for this cost (CR 702.170a).
     Plot(ManaCost),
+    /// Dredge N (CR 702.52a): while in its owner's graveyard, if that player has
+    /// at least N cards in their library, a draw may instead mill N and return
+    /// this card to hand.
+    Dredge(u8),
     /// CR 702.139a: a restriction on the starting deck for pregame reveal.
     Companion(CompanionCondition),
     /// Fading N (CR 702.32a) supplies entry counters and an upkeep trigger.
@@ -4661,6 +4665,7 @@ impl StaticAbility {
             | Self::Morph(_)
             | Self::FlashWithCleanupSacrifice
             | Self::Plot(_)
+            | Self::Dredge(_)
             | Self::OffBattlefieldCharacteristics { .. }
             | Self::Companion(_) => AbilityRating::Listed,
         }
@@ -6533,6 +6538,14 @@ impl PrintedCharacteristics {
     pub fn miracle_costs(&self) -> impl Iterator<Item = &ManaCost> {
         self.statics.iter().filter_map(|ability| match ability {
             StaticAbility::Miracle(cost) => Some(cost),
+            _ => None,
+        })
+    }
+
+    /// CR 702.52a: the number of cards Dredge mills.
+    pub fn dredge(&self) -> Option<u8> {
+        self.statics.iter().find_map(|ability| match ability {
+            StaticAbility::Dredge(n) => Some(*n),
             _ => None,
         })
     }

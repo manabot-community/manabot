@@ -1061,3 +1061,217 @@ mod lightning_helix {
         s.assert_life(1, 20);
     }
 }
+
+/// Life from the Loam: Dredge 3 (CR 702.52) replaces a draw from the graveyard.
+mod life_from_the_loam {
+    use crate::support::{
+        game::{
+            five_color_setup, force_new_card_in_hand, move_card, pin_library_top, shorten_library,
+            Scenario,
+        },
+        inspect::{offer_labels, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            ability::Effect,
+            game_object::{ObjectId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    const LOAM: &str = "Life from the Loam";
+
+    fn loam_in_graveyard(s: &mut Scenario) -> ObjectId {
+        let loam = force_new_card_in_hand(s, 0, LOAM);
+        move_card(s, loam, ZoneType::Graveyard)
+    }
+
+    /// Resolve a spell that runs `effects`, answering each draw-replacement
+    /// order by the first offer whose label contains `prefer` (else the last,
+    /// the decline). Returns the labels of every order asked.
+    fn resolve(
+        s: &mut Scenario,
+        card: ObjectId,
+        effects: Vec<Effect>,
+        prefer: &str,
+    ) -> Vec<Vec<String>> {
+        s.game_mut().state[card].spell_effects = effects.into();
+        s.set_player_mana_pool(0, "2U");
+        cast_card(s, card);
+        let mut asked = Vec::new();
+        for _ in 0..80 {
+            if s.action_space().kind == ActionSpaceKind::Modal
+                && s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, Action::ChooseMode { .. }))
+            {
+                let labels = offer_labels(s);
+                let mode = labels
+                    .iter()
+                    .position(|label| label.contains(prefer))
+                    .unwrap_or(labels.len() - 1);
+                asked.push(labels);
+                s.step_action(mode);
+            } else if s.game().state.stack_objects.is_empty() {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        asked
+    }
+
+    fn draw(count: i32) -> Vec<Effect> {
+        vec![Effect::draw_cards(count.into())]
+    }
+
+    /// The Divination whose draw the test rewrites, drawn into hand before
+    /// the library is measured or shortened.
+    fn spell(s: &mut Scenario) -> ObjectId {
+        force_new_card_in_hand(s, 0, "Divination")
+    }
+
+    /// CR 702.52a: instead of a spell's draw, mill three and return Loam.
+    #[test]
+    fn replaces_a_spell_draw_with_mill_three_and_return() {
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        let loam = loam_in_graveyard(&mut s);
+        let loam_card = loam;
+        let library = s.zone_size(0, ZoneType::Library);
+        let graveyard = s.zone_size(0, ZoneType::Graveyard);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let asked = resolve(&mut s, spell_card, draw(1), "Dredge");
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert!(
+            asked[0].iter().any(|label| label.contains("Dredge 3")),
+            "{asked:?}"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        // Three milled; Loam left; the spell itself arrived from hand.
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 3);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(zone_of(&s, loam_card), Some(ZoneType::Hand));
+    }
+
+    /// CR 702.52a: "may" — declining draws the top card normally.
+    #[test]
+    fn declining_draws_normally() {
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        let loam = loam_in_graveyard(&mut s);
+        let loam_card = loam;
+        let library = s.zone_size(0, ZoneType::Library);
+        let asked = resolve(&mut s, spell_card, draw(1), "no such offer");
+        assert_eq!(asked.len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+        assert_eq!(zone_of(&s, loam_card), Some(ZoneType::Graveyard));
+    }
+
+    /// CR 702.52b: with fewer than three cards in library, Dredge 3 is not offered.
+    #[test]
+    fn needs_at_least_three_cards_in_library() {
+        for keep in [0, 1, 2] {
+            let mut s = five_color_setup(&[LOAM, "Divination"]);
+            let spell_card = spell(&mut s);
+            let loam = loam_in_graveyard(&mut s);
+            let loam_card = loam;
+            shorten_library(&mut s, 0, keep);
+            let asked = resolve(&mut s, spell_card, draw(1), "Dredge");
+            assert!(asked.is_empty(), "keep {keep}: {asked:?}");
+            assert_eq!(zone_of(&s, loam_card), Some(ZoneType::Graveyard));
+        }
+        // Exactly three is enough.
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        loam_in_graveyard(&mut s);
+        shorten_library(&mut s, 0, 3);
+        let asked = resolve(&mut s, spell_card, draw(1), "Dredge");
+        assert_eq!(asked.len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+    }
+
+    /// Ruling: dredging replaces the one draw, so a second Loam cannot also replace it.
+    #[test]
+    fn one_draw_is_replaced_by_one_dredge_card() {
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        let first = loam_in_graveyard(&mut s);
+        let second = loam_in_graveyard(&mut s);
+        let library = s.zone_size(0, ZoneType::Library);
+        let asked = resolve(&mut s, spell_card, draw(1), "Dredge");
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        let in_hand = [first, second]
+            .into_iter()
+            .filter(|&loam| zone_of(&s, loam) == Some(ZoneType::Hand))
+            .count();
+        assert_eq!(in_hand, 1);
+    }
+
+    /// Ruling: effects that put a card into hand do not draw, so offer no dredge.
+    #[test]
+    fn a_put_into_hand_effect_does_not_offer_dredge() {
+        use crate::support::play::{cast_owned, select_card, settle, spend_colorless};
+        let mut s = five_color_setup(&[LOAM, "Sleight of Hand", "Craw Wurm", "Gray Ogre"]);
+        let loam = loam_in_graveyard(&mut s);
+        let loam_card = loam;
+        let top = crate::support::game::pin_top(&mut s, &["Craw Wurm", "Gray Ogre"]);
+        cast_owned(&mut s, "Sleight of Hand");
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        assert!(offer_labels(&s).iter().all(|l| !l.contains("Dredge")));
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, loam_card), Some(ZoneType::Graveyard));
+    }
+
+    /// Ruling: each card of a multi-card draw is its own draw, so a Loam milled
+    /// by the first dredge can replace the second draw.
+    #[test]
+    fn a_loam_milled_by_dredging_replaces_the_next_draw() {
+        let mut s = five_color_setup(&[LOAM, LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        let first = loam_in_graveyard(&mut s);
+        // The second Loam sits third from the top: the first dredge mills it.
+        let pinned = pin_library_top(&mut s, 0, &["Forest", "Forest", LOAM]);
+        let second = pinned[2];
+        let second_card = second;
+        let library = s.zone_size(0, ZoneType::Library);
+        let asked = resolve(&mut s, spell_card, draw(2), "Dredge");
+        assert_eq!(asked.len(), 2, "{asked:?}");
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 6);
+        assert_eq!(zone_of(&s, first), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, second_card), Some(ZoneType::Hand));
+    }
+
+    /// The spell: up to three target land cards from your graveyard to hand.
+    #[test]
+    fn the_spell_returns_up_to_three_lands() {
+        let mut s = five_color_setup(&[LOAM, "Forest", "Gray Ogre"]);
+        let lands: Vec<_> = (0..3)
+            .map(|_| {
+                let land = force_new_card_in_hand(&mut s, 0, "Forest");
+                move_card(&mut s, land, ZoneType::Graveyard)
+            })
+            .collect();
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Graveyard);
+        let spell = force_new_card_in_hand(&mut s, 0, LOAM);
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, spell);
+        for &land in &lands {
+            assert!(s.choose_target(Target::GraveyardCard(land)));
+        }
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        for land in lands {
+            assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+        }
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+}

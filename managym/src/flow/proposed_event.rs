@@ -901,15 +901,19 @@ pub(crate) enum CandidateEffect {
     ReboundExile,
     MadnessExile,
     BuybackHand,
+    /// CR 702.52a: mill this many cards and return the dredge card instead of drawing.
+    Dredge(u8),
 }
 
 impl CandidateEffect {
     pub(crate) fn declared(&self) -> Option<&ReplacementEffect> {
         match self {
             Self::Declared(effect) => Some(effect),
-            Self::AdventureExile | Self::ReboundExile | Self::MadnessExile | Self::BuybackHand => {
-                None
-            }
+            Self::AdventureExile
+            | Self::ReboundExile
+            | Self::MadnessExile
+            | Self::BuybackHand
+            | Self::Dredge(_) => None,
         }
     }
 }
@@ -930,6 +934,9 @@ impl serde::Serialize for CandidateEffect {
             }
             Self::ReboundExile => {
                 serializer.serialize_unit_variant("ReplacementEffect", 0, "ReboundExile")
+            }
+            Self::Dredge(n) => {
+                serializer.serialize_newtype_variant("ReplacementEffect", 0, "Dredge", n)
             }
         }
     }
@@ -1066,9 +1073,11 @@ impl ReplacementCandidate {
 
     /// Whether the affected player may decline it.
     pub(crate) fn is_optional(&self) -> bool {
-        self.effect
-            .declared()
-            .is_some_and(ReplacementEffect::is_optional)
+        matches!(self.effect, CandidateEffect::Dredge(_))
+            || self
+                .effect
+                .declared()
+                .is_some_and(ReplacementEffect::is_optional)
     }
 
     /// A mandatory skip consumes the entire turn. Other events can still
@@ -1100,6 +1109,7 @@ impl ReplacementCandidate {
             CandidateEffect::MadnessExile => return "Exile with madness".into(),
             CandidateEffect::BuybackHand => return "Return to hand with buyback".into(),
             CandidateEffect::ReboundExile => return "Exile with rebound".into(),
+            CandidateEffect::Dredge(n) => return format!("Dredge {n}"),
         };
         match effect {
             ReplacementEffect::ExileOnResolve {
@@ -5067,14 +5077,47 @@ impl Game {
     ) -> impl Iterator<Item = ReplacementCandidate> + '_ {
         // "Except the first one you draw in each of your draw steps."
         let first_in_draw_step = self.state.turn.first_draw_in_draw_step(player);
-        self.matching_replacements(None, move |_, controller, effect| {
+        let declared = self.matching_replacements(None, move |_, controller, effect| {
             matches!(effect, ReplacementEffect::DrawInstead {
                 who,
                 except_first_in_draw_step,
                 ..
             } if who.includes(controller, player)
                 && !(*except_first_in_draw_step && first_in_draw_step))
-        })
+        });
+        declared.chain(self.dredge_replacements(player))
+    }
+
+    /// CR 702.52a-b: each dredge card in the drawing player's graveyard, while
+    /// their library holds at least that many cards.
+    fn dredge_replacements(&self, player: PlayerId) -> Vec<ReplacementCandidate> {
+        let library = self.state.zones.size(ZoneType::Library, player);
+        self.state
+            .zones
+            .zone_objects(ZoneType::Graveyard, player)
+            .card_objects(&self.state.objects)
+            .filter_map(|(object, _)| {
+                let face = self.state[object].retained_base().1;
+                let (slot, n) = face
+                    .statics
+                    .iter()
+                    .enumerate()
+                    .find_map(|(slot, ability)| match ability {
+                        StaticAbility::Dredge(n) => Some((slot, *n)),
+                        _ => None,
+                    })?;
+                (library >= usize::from(n)).then(|| {
+                    let mut candidate = ReplacementCandidate::declared(
+                        object,
+                        slot,
+                        CandidateEffect::Dredge(n),
+                        false,
+                    );
+                    candidate.identity.static_ability = true;
+                    candidate
+                })
+            })
+            .collect()
     }
 
     fn replacements_with_players<'a, const N: usize>(
@@ -6087,6 +6130,25 @@ impl Game {
                     *to = ZoneType::Hand;
                     *entry = entry.for_zone(*to);
                 }
+                return;
+            }
+            CandidateEffect::Dredge(n) => {
+                let source = candidate.source();
+                let controller = self.state[source].owner;
+                let mut frame = EffectFrame::new(
+                    controller,
+                    vec![
+                        crate::state::ability::Effect::mill(i32::from(*n)),
+                        crate::state::ability::Effect::move_to(
+                            crate::state::ability::ObjectSelector::This,
+                            ZoneType::Hand,
+                        ),
+                    ],
+                );
+                frame.bind_source(Some(source), Some(source));
+                frame.applied_replacements = Some(Box::new(pending.applied.clone()));
+                pending.suppressed = true;
+                pending.instead = Some(Box::new(frame));
                 return;
             }
             CandidateEffect::ReboundExile => {

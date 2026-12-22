@@ -6775,14 +6775,17 @@ mod invert_polarity {
         (0..2).find(|&p| !s.battlefield_permanents_named(p, "Gray Ogre").is_empty())
     }
 
+    use crate::support::game::Scenario;
     use crate::support::{
         game::{five_color_setup, move_card},
         inspect::{offered_targets, top_spell},
         play::{cast, choose, target_opponent},
     };
     use managym::agent::action::Action;
-    use managym::state::{game_object::{ObjectId, PlayerId}, zone::ZoneType};
-    use crate::support::game::Scenario;
+    use managym::state::{
+        game_object::{ObjectId, PlayerId},
+        zone::ZoneType,
+    };
 
     /// Player 0 casts a spell via `cast_spell`; player 1 answers with Invert
     /// Polarity on `seed`. `Some` when the flip was won: the spell is on the
@@ -6895,11 +6898,17 @@ mod invert_polarity {
         let controllers: Vec<_> = offered
             .iter()
             .filter_map(|t| match t {
-                Target::Permanent(p) => Some(s.game().state.permanents[*p].as_ref().unwrap().controller),
+                Target::Permanent(p) => {
+                    Some(s.game().state.permanents[*p].as_ref().unwrap().controller)
+                }
                 _ => None,
             })
             .collect();
-        assert_eq!(controllers, [PlayerId(1)], "only the new controller's creature");
+        assert_eq!(
+            controllers,
+            [PlayerId(1)],
+            "only the new controller's creature"
+        );
     }
 
     /// Rulings 3 and 4: the number of targets and the damage division stay
@@ -6948,8 +6957,14 @@ mod invert_polarity {
     #[test]
     fn a_won_flip_takes_the_spell_and_a_lost_flip_counters_it() {
         let outcomes: Vec<_> = (0..16).map(ogre_controller_after).collect();
-        assert!(outcomes.contains(&Some(1)), "a won flip: caster controls it");
+        assert!(
+            outcomes.contains(&Some(1)),
+            "a won flip: caster controls it"
+        );
         assert!(outcomes.contains(&None), "a lost flip counters it");
-        assert!(!outcomes.contains(&Some(0)), "never resolves for its caster");
+        assert!(
+            !outcomes.contains(&Some(0)),
+            "never resolves for its caster"
+        );
     }
 }

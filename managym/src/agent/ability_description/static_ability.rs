@@ -240,6 +240,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "You can't cast this spell unless {}",
             condition_text("spell", condition)
         ),
+        StaticAbility::Dredge(n) => format!("Dredge {n}"),
         StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
         StaticAbility::Madness(cost) => format!("Madness {}", cost_description(cost)),
         StaticAbility::Miracle(cost) => format!("Miracle {}", cost_description(cost)),
