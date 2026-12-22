@@ -1039,6 +1039,12 @@ impl TargetAudit {
             }
         }
 
+        // `ClauseTarget(i)` is local to its bullet (CR 700.2): each bullet's
+        // indices must fit that bullet's own clauses, not a neighbor's.
+        for (i, bullet) in bullets.iter().enumerate() {
+            self.placement(bullet.iter(), &format!("{path}/mode/{i}"));
+        }
+
         // Check each placed program with only its chosen effects.
         let mut choices = vec![Vec::new()];
         for i in 0..bullets.len() {
@@ -1898,13 +1904,48 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
         ],
         "/fixture",
     );
-    let [finding] = audit.findings.as_slice() else {
-        panic!("expected one invalid mode, found {:?}", audit.findings);
+    // Reported against the bullet alone and against the placed program.
+    let [bullet, placed] = audit.findings.as_slice() else {
+        panic!("expected two findings, found {:?}", audit.findings);
     };
-    assert!(finding.contains("/WhenYouDo/modes/[1]/"), "{finding}");
+    assert!(bullet.contains("/WhenYouDo/mode/1/"), "{bullet}");
+    assert!(placed.contains("/WhenYouDo/modes/[1]/"), "{placed}");
+    for finding in [bullet, placed] {
+        assert!(
+            finding.ends_with("target clause index is out of bounds"),
+            "{finding}"
+        );
+    }
+}
+
+/// `ClauseTarget(i)` is local to its bullet (CR 700.2): an index that fits
+/// another bullet's clauses but not its own is rejected.
+#[test]
+fn modal_bullet_clause_index_must_fit_its_own_bullet() {
+    use managym::state::ability::TargetSpec;
+
+    let clause = |effects| Effect::TargetClause {
+        requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
+        effects,
+    };
+    let damage = |index| Effect::deal_damage(1, ObjectSelector::ClauseTarget(index));
+    let modes = Modes {
+        modes: vec![
+            vec![clause(vec![damage(0)]), clause(vec![])],
+            vec![clause(vec![damage(1)])],
+        ],
+        ..Default::default()
+    };
+    let mut audit = TargetAudit::default();
+    audit.modal(&modes, "/fixture");
     assert!(
-        finding.ends_with("target clause index is out of bounds"),
-        "{finding}"
+        audit
+            .findings
+            .iter()
+            .any(|finding| finding.contains("/mode/1")
+                && finding.ends_with("target clause index is out of bounds")),
+        "{:?}",
+        audit.findings
     );
 }
 

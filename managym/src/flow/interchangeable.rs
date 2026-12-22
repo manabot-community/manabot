@@ -994,6 +994,7 @@ impl<'a> ReferenceCensus<'a> {
         let ActivatedAbilityOnStack {
             chosen_modes: _,
             effects: _,
+            requirement_bases: _,
             copiable_ability: _,
             program: _,
             cant_be_copied: _,

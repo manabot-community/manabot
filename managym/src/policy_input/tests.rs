@@ -13199,6 +13199,72 @@ fn conjure_projects() {
     }
 }
 
+/// CR 615.1: Dromoka's Command's shield names the still-stacked targeted spell
+/// as its source, in both card-frame layouts and for both viewers.
+#[test]
+fn dromokas_command_shield_links_to_the_live_targeted_spell() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Dromoka's Command", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = game
+        .scenario_force_battlefield(player, "Gray Ogre", true)
+        .unwrap();
+    let bolt = hand_card(&mut game, player, "Lightning Bolt");
+    let command = hand_card(&mut game, player, "Dromoka's Command");
+    let bolt_definition = game.state[bolt].definition_id.0;
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("RWG"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == bolt),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if p.0 == 1),
+    );
+    let bolt_target = game.state.stack_objects.last().unwrap().as_target();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == command),
+    );
+    for mode in [0, 2] {
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+    }
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target, .. } if *target == bolt_target),
+    );
+    let ogre_target = Target::Permanent(ogre);
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target, .. } if *target == ogre_target),
+    );
+    // Resolve the Command only: the Bolt stays on the stack beneath it.
+    while game.state.stack_objects.len() > 1 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    assert_eq!(game.state.stack_objects.len(), 1);
+    check_views(&game, |input| {
+        let linked: Vec<_> = input
+            .edges
+            .iter()
+            .filter(|edge| {
+                edge.kind == EdgeKind::Source.word()
+                    && matches!(input.nodes[edge.source].data, NodeData::Effect(_))
+                    && matches!(input.nodes[edge.target].data, NodeData::Object(_))
+                    && input.nodes[edge.target].definition == Some(bolt_definition)
+            })
+            .collect();
+        // One shield for damage to players and one for damage to permanents.
+        assert_eq!(linked.len(), 2, "viewer {:?}", input.viewer);
+        assert!(linked.iter().all(|edge| edge.span.is_none()));
+    });
+}
+
 #[test]
 fn depleting_redirect_keeps_the_destination_and_remaining_amount() {
     use crate::state::{ability::Actor, card::DamageRecipient};

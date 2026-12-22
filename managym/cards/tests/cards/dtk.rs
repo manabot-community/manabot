@@ -752,8 +752,9 @@ fn dromokas_command_counter_precedes_the_fight_and_fight_damage_is_unprevented()
     assert!(s.game().state.permanents[foe].is_none(), "foe took 3");
 }
 
-/// Ruling 2015-02-25 (a84ee3e329c0): the first bullet does not stop damage
-/// that creatures deal in a fight, while it does stop the targeted spell's.
+/// Ruling 2015-02-25 (a84ee3e329c0): the first bullet stops damage dealt by
+/// the targeted spell, but not damage creatures deal in a fight. Targeting a
+/// fight spell (Bushwhack's second bullet) shields nothing the fighters deal.
 #[test]
 fn dromokas_command_prevention_leaves_fight_damage_alone() {
     use crate::support::{
@@ -761,27 +762,72 @@ fn dromokas_command_prevention_leaves_fight_damage_alone() {
         play::{cast_card, choose_mode, resolve_everything},
     };
 
-    let mut s = five_color_setup(&["Dromoka's Command", "Lightning Bolt", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Dromoka's Command", "Bushwhack", "Gray Ogre"]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
-    cast(&mut s, "Lightning Bolt");
-    target_opponent(&mut s);
+    cast(&mut s, "Bushwhack");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(foe)));
     spend_colorless(&mut s);
-    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    let bushwhack = s.game().state.stack_objects.last().unwrap().as_target();
     let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
     cast_card(&mut s, card);
     choose_mode(&mut s, 0);
-    choose_mode(&mut s, 3);
-    assert!(s.choose_target(bolt));
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(bushwhack));
     assert!(s.choose_target(Target::Permanent(mine)));
-    assert!(s.choose_target(Target::Permanent(foe)));
     resolve_everything(&mut s);
-    s.assert_life(1, 20);
     assert!(
         s.game().state.permanents[foe].is_none(),
         "fight damage kills"
     );
-    assert!(s.game().state.permanents[mine].is_none(), "and both die");
+    // The counter bullet made the fighter 3/3, so it survives the foe's 2.
+    assert!(s.game().state.permanents[mine].is_some());
+    assert_eq!(s.game().state.permanents[mine].as_ref().unwrap().damage, 2);
+}
+
+/// CR 615.1, Phase `source_scoped_shield_only_prevents_chosen_spell_not_other_sources`:
+/// the shield covers every recipient of the targeted sweep (both players'
+/// creatures) and nothing else: a later, unrelated Lightning Bolt still kills.
+#[test]
+fn dromokas_command_prevents_a_sweep_for_every_recipient_but_not_other_sources() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, choose_mode, resolve_everything},
+    };
+
+    let mut s = five_color_setup(&[
+        "Dromoka's Command",
+        "Lightning Bolt",
+        "Seismic Rupture",
+        "Gray Ogre",
+    ]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Seismic Rupture");
+    spend_colorless(&mut s);
+    let rupture = s.game().state.stack_objects.last().unwrap().as_target();
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(rupture));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    resolve_everything(&mut s);
+    assert!(s.game().state.permanents[foe].is_some(), "foe's creature");
+    assert!(
+        s.game().state.permanents[mine].is_some(),
+        "and mine, shielded"
+    );
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(foe)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert!(
+        s.game().state.permanents[foe].is_none(),
+        "unrelated Bolt kills"
+    );
 }
 
 /// CR 615.1: the exact-source shield leaves an unrelated damage source alone:

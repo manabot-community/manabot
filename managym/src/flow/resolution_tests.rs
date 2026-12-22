@@ -553,6 +553,7 @@ fn stack(
             }];
             StackObject::ActivatedAbility(ActivatedAbilityOnStack {
                 chosen_modes: Vec::new(),
+                requirement_bases: None,
                 copiable_ability: None,
                 effects: game.state[source_object].activated_abilities[0]
                     .effects
@@ -13524,4 +13525,39 @@ fn pitch_evoke_single_card_preserves_the_pending_cost_wire_shape() {
         serde_json::to_value(parts).unwrap(),
         serde_json::json!([{"ExileFromHand":predicate}])
     );
+}
+
+/// CR 700.2: a later bullet's leading empty clause still moves the cursor to
+/// that bullet, so its trailing effects read bullet-local clauses.
+#[test]
+fn bullet_start_clause_moves_the_cursor_even_when_empty() {
+    use crate::state::ability::TargetRequirement;
+    use crate::state::ability::TargetSpec;
+    let clause = |effects| Effect::TargetClause {
+        requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
+        effects,
+    };
+    let program = vec![
+        clause(vec![Effect::deal_damage(
+            1,
+            ObjectSelector::ClauseTarget(0),
+        )]),
+        clause(vec![]),
+        clause(vec![]),
+    ];
+    let frame = crate::flow::decision::EffectFrame::for_stack(
+        PlayerId(0),
+        program,
+        Vec::new(),
+        Some(vec![0, 1, 1].into()),
+    );
+    let selects: Vec<_> = frame
+        .queue
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::SelectTargetRequirement { index } => Some(index),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(selects, [&0, &1]);
 }
