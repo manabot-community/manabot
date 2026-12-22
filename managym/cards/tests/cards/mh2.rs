@@ -2125,6 +2125,7 @@ fn academy_manufactor_with_doubling_season_is_order_independent_for_either_pick(
     // CR 616.1: choosing Manufactor first or Doubling Season first both end
     // with two of each.
     for pick in [0, 1] {
+        assert_eq!(savor_tokens(2, &["Doubling Season"], pick), [6; 3]);
         assert_eq!(
             savor_tokens(1, &["Doubling Season"], pick),
             [2; 3],
@@ -2134,8 +2135,7 @@ fn academy_manufactor_with_doubling_season_is_order_independent_for_either_pick(
 }
 
 /// XMage `AcademyManufactorTest::testGingerbruteToken`: a token copy of a Food
-/// creature is a Food token, so Manufactor replaces it with one Clue, one Food
-/// and one Treasure (CR 614.1a).
+/// creature is a Food token, so two Manufactors create three of each (CR 614.1a).
 #[test]
 fn academy_manufactor_replaces_a_token_copy_of_a_food_creature() {
     use crate::support::{game::five_color_setup, play::cast};
@@ -2143,14 +2143,15 @@ fn academy_manufactor_replaces_a_token_copy_of_a_food_creature() {
 
     let mut s = five_color_setup(&["Academy Manufactor", "Tough Cookie", "Electroduplicate"]);
     s.force_permanent_on_battlefield(0, "Academy Manufactor");
+    s.force_permanent_on_battlefield(0, "Academy Manufactor");
     let cookie = s.force_permanent_on_battlefield(0, "Tough Cookie");
     cast(&mut s, "Electroduplicate");
     assert!(s.choose_target(Target::Permanent(cookie)));
     crate::support::play::settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Tough Cookie"), [cookie]);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
 }
 
 /// Quina adds a Frog to Savor's Food; with Manufactor chosen second the Food is
