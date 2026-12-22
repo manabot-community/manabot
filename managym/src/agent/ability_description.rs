@@ -6350,6 +6350,7 @@ fn continuous_replacement_description(
             predicate,
             multiplier: 1,
             additional,
+            divisor: 1,
             who: Actor::AnyPlayer,
             players,
         } => during(format!(
@@ -6362,6 +6363,7 @@ fn continuous_replacement_description(
             predicate,
             multiplier,
             additional: 0,
+            divisor: 1,
             who: Actor::You,
             players,
             ..
@@ -6375,6 +6377,20 @@ fn continuous_replacement_description(
                 predicate_description(predicate, if *players { "permanents or players" } else { "permanents" })
             ))
         }
+        ReplacementEffect::ModifyCounters {
+            effects_only: false,
+            kind: None,
+            predicate,
+            multiplier: 1,
+            additional: 0,
+            divisor: 2,
+            who: Actor::Opponent,
+            players,
+            ..
+        } => during(format!(
+            "if an opponent would put one or more counters on {}, they put half that many of each of those kinds of counters on it instead, rounded down",
+            predicate_description(predicate, if *players { "permanents or players" } else { "permanents" })
+        )),
         ReplacementEffect::MultiplyTokens {
             multiplier,
             controlled_by,

@@ -1315,6 +1315,14 @@ impl ReplacementCandidate {
                 }
             }
             ReplacementEffect::ModifyCounters {
+                multiplier: 1,
+                additional: 0,
+                divisor,
+                ..
+            } if *divisor > 1 => {
+                format!("Place 1/{divisor} as many counters, rounded down")
+            }
+            ReplacementEffect::ModifyCounters {
                 multiplier,
                 additional,
                 ..
@@ -2067,6 +2075,7 @@ enum DuplicateFoldKey {
         kind: Option<CounterKind>,
         multiplier: i32,
         additional: i32,
+        divisor: i32,
     },
 }
 
@@ -2146,12 +2155,14 @@ fn duplicate_fold_key(
             ReplacementEffect::ModifyCounters {
                 multiplier,
                 additional,
+                divisor,
                 ..
             },
         ) => Some(DuplicateFoldKey::Counters {
             kind: None,
             multiplier: *multiplier,
             additional: *additional,
+            divisor: *divisor,
         }),
         (
             ProposedEvent::ZoneMove {
@@ -2163,6 +2174,7 @@ fn duplicate_fold_key(
                 kind,
                 multiplier,
                 additional,
+                divisor,
                 ..
             },
         ) => {
@@ -2173,6 +2185,7 @@ fn duplicate_fold_key(
                 kind: if several { *kind } else { None },
                 multiplier: *multiplier,
                 additional: *additional,
+                divisor: *divisor,
             })
         }
         _ => None,
@@ -5801,6 +5814,7 @@ impl Game {
                             predicate: CardPredicate::default(),
                             multiplier: 1,
                             additional: -2 * paid,
+                            divisor: 1,
                             who: Actor::AnyPlayer,
                             players: false,
                         },
@@ -6608,6 +6622,7 @@ impl Game {
                 ReplacementEffect::ModifyCounters {
                     multiplier,
                     additional,
+                    divisor,
                     ..
                 },
             ) => {
@@ -6615,6 +6630,7 @@ impl Game {
                 *delta = delta
                     .saturating_mul(*multiplier)
                     .saturating_add(*additional)
+                    .div_euclid(*divisor)
                     .max(0);
             }
             (
@@ -6622,12 +6638,14 @@ impl Game {
                 ReplacementEffect::ModifyCounters {
                     multiplier,
                     additional,
+                    divisor,
                     ..
                 },
             ) => {
                 *delta = delta
                     .saturating_mul(*multiplier)
                     .saturating_add(*additional)
+                    .div_euclid(*divisor)
                     .max(0);
             }
             (
@@ -6636,6 +6654,7 @@ impl Game {
                     kind,
                     multiplier,
                     additional,
+                    divisor,
                     ..
                 },
             ) => {
@@ -6648,6 +6667,7 @@ impl Game {
                     let replaced = count
                         .saturating_mul(*multiplier)
                         .saturating_add(*additional)
+                        .div_euclid(*divisor)
                         .max(0);
                     entry.counters.change(kind, replaced - count);
                 }
