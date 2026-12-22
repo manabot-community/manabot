@@ -582,6 +582,206 @@ fn demonic_consultation_offers_only_names_of_real_cards() {
     assert!(bogus.is_err(), "a nonexistent name is not an option");
 }
 
+/// CR 504.1 / 614.10: Necropotence skips the draw step; paying 1 life exiles
+/// the top card face down and returns it to hand at your next end step.
+#[test]
+fn necropotence_pays_life_for_a_hidden_card_returned_at_end_step() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::activate_named,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Necropotence", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Necropotence");
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    let life = s.life(0);
+    activate_named(&mut s, "Necropotence", 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 1);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+}
+
+/// CR 504.1, 614.10: With Necropotence the controller draws nothing in the
+/// draw step, while the same turn without it draws a card.
+#[test]
+fn necropotence_skips_the_controllers_draw_step() {
+    use crate::support::inspect::hand;
+    let draw_gain = |with_necropotence: bool| {
+        let mut s = five_color_setup(&["Necropotence", "Gray Ogre"]);
+        if with_necropotence {
+            s.force_permanent_on_battlefield(1, "Necropotence");
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        let before = hand(&s, 1).len();
+        s.advance_to_active_step(1, StepKind::Main);
+        hand(&s, 1).len() - before
+    };
+    assert_eq!(draw_gain(false), 1);
+    assert_eq!(draw_gain(true), 0);
+}
+
+/// Ruling 2017-11-17: the delayed trigger still returns the exiled card when
+/// Necropotence leaves the battlefield before the end step.
+#[test]
+fn necropotence_delayed_trigger_survives_necropotence_leaving() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::activate_named,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Necropotence", "Gray Ogre", "Disenchant"]);
+    let necro = s.force_permanent_on_battlefield(0, "Necropotence");
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    activate_named(&mut s, "Necropotence", 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Exile));
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(necro)));
+    settle(&mut s);
+    assert!(s.game().state.permanents[necro].is_none());
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+}
+
+/// CR 406.3, 400.2 hidden information: the opponent never sees the identity
+/// of a card exiled face down by Necropotence.
+#[test]
+fn necropotence_hides_the_exiled_card_from_the_opponent() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{now, zone_of},
+        play::activate_named,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Necropotence", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Necropotence");
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    activate_named(&mut s, "Necropotence", 0);
+    settle(&mut s);
+    let card = now(&s, top[0]);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    let opponent = format!(
+        "{:?}",
+        managym::agent::observation::Observation::for_player(
+            s.game(),
+            managym::state::game_object::PlayerId(1)
+        )
+    );
+    assert!(
+        !opponent.contains("Gray Ogre"),
+        "the face-down exiled card's name must not reach the opponent"
+    );
+    let controller = format!(
+        "{:?}",
+        managym::agent::observation::Observation::for_player(
+            s.game(),
+            managym::state::game_object::PlayerId(0)
+        )
+    );
+    assert!(
+        !controller.contains("Gray Ogre"),
+        "the face-down exiled card's name must not reach its controller"
+    );
+}
+
+/// Necropotence's trigger exiles the card only from the graveyard: a discard
+/// that Library of Leng put on top of the library stays there.
+#[test]
+fn necropotence_does_not_exile_a_discard_that_never_reached_the_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{now, zone_of},
+        play::{select_card, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+    for keep in [true, false] {
+        let mut s =
+            five_color_setup(&["Necropotence", "Library of Leng", "Mind Roots", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Necropotence");
+        s.force_permanent_on_battlefield(0, "Library of Leng");
+        let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast(&mut s, "Mind Roots");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::Discard,
+            "no discard".into(),
+        );
+        select_card(&mut s, card);
+        choose(&mut s, |a| match a {
+            Action::ChooseMode { .. } => keep,
+            Action::Decline { .. } => !keep,
+            _ => false,
+        });
+        settle(&mut s);
+        let expected = if keep {
+            ZoneType::Library
+        } else {
+            ZoneType::Exile
+        };
+        assert_eq!(zone_of(&s, now(&s, card)), Some(expected));
+    }
+}
+
+/// CR 702.35a: a madness card discarded with Necropotence in play can still be
+/// cast; the cast spell is not on the graveyard, so Necropotence cannot exile it.
+#[test]
+fn necropotence_does_not_exile_a_madness_card_that_is_cast() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::select_card,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s =
+        five_color_unfunded_setup(&["Necropotence", "Fiery Temper", "Thrill of Possibility"]);
+    s.force_permanent_on_battlefield(0, "Necropotence");
+    let card = force_new_card_in_hand(&mut s, 0, "Fiery Temper");
+    s.set_player_mana_pool(0, "3RR");
+    cast(&mut s, "Thrill of Possibility");
+    select_card(&mut s, card);
+    spend_colorless(&mut s);
+    // Necropotence's trigger goes on the stack first, so madness resolves first.
+    let order = crate::support::inspect::offer_labels(&s);
+    let necro = order
+        .iter()
+        .position(|l| l.contains("Necropotence"))
+        .unwrap();
+    let n = std::cell::Cell::new(0);
+    choose(&mut s, |_| {
+        n.set(n.get() + 1);
+        n.get() == necro + 1
+    });
+    settle_to_madness(&mut s);
+    select_card(&mut s, card);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    crate::support::play::settle(&mut s);
+    assert_eq!(s.life(1), 17, "the madness-cast Fiery Temper resolved");
+    assert_ne!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+fn settle_to_madness(s: &mut crate::support::game::Scenario) {
+    for _ in 0..8 {
+        if crate::support::inspect::offer_labels(s)
+            .iter()
+            .any(|l| l.contains("Fiery Temper"))
+        {
+            return;
+        }
+        s.take_action_by_type(ActionType::PriorityPassPriority);
+    }
+}
+
 fn put_blue_charge_on_stack(s: &mut Scenario, amulet: PermanentId) {
     s.allow_priority_floats();
     activate(s, amulet, 0);

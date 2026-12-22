@@ -720,12 +720,16 @@ fn web_slinging_can_replace_a_printed_x_cost_only_at_zero() {
         let spell = force_new_card_in_hand(&mut s, 0, hydra);
         s.set_player_mana_pool(0, "1W");
         cast_card(&mut s, spell);
-        command(
-            &mut s,
-            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
-        );
+        // The alternative is settled before X is announced (CR 601.2b):
+        // paying it fixes X at zero (CR 107.3b); declining announces X.
         if x == 0 {
             command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+            command(
+                &mut s,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+            );
         }
         pay_rest(&mut s);
         assert_eq!(usize::from(top_spell(&s).x), x);

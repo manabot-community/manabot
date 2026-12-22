@@ -371,3 +371,43 @@ fn tangle_wire_is_ineligible_when_already_tapped() {
     assert!(lands.iter().all(|&land| tapped(&s, land)));
     assert_eq!(counters_of(&s, wire, CounterKind::Fade), 4);
 }
+
+mod seal_of_fire {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Sacrificing Seal of Fire deals 2 damage to a creature.
+    #[test]
+    fn sacrifice_deals_two_damage_to_a_creature() {
+        let mut s = five_color_setup(&["Seal of Fire", "Gray Ogre"]);
+        let seal = s.force_permanent_on_battlefield(0, "Seal of Fire");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (seal_card, ogre_card) = (card_of(&s, seal), card_of(&s, ogre));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, seal, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, seal_card), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    }
+
+    /// "Any target" includes a player.
+    #[test]
+    fn sacrifice_deals_two_damage_to_a_player() {
+        let mut s = five_color_setup(&["Seal of Fire"]);
+        let seal = s.force_permanent_on_battlefield(0, "Seal of Fire");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, seal, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_life(1, 18);
+        s.assert_life(0, 20);
+    }
+}
