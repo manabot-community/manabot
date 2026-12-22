@@ -7322,15 +7322,28 @@ fn a_chosen_damage_source_shield_reads_encodes_and_names_its_source() {
     }
     game.refresh_priority_actions(player);
 
-    let input = admitted_input(&game, false);
-    let shields = input
-        .nodes
-        .iter()
-        .filter(|node| matches!(node.data, NodeData::Effect(_)))
-        .count();
-    assert_eq!(shields, 2);
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let shields = input
+            .nodes
+            .iter()
+            .filter(|node| matches!(node.data, NodeData::Effect(_)))
+            .count();
+        assert_eq!(shields, 2, "card_frames={card_frames}");
+    }
     let observation = Observation::for_player(&game, player);
     let shared = observation.shared_effects.unwrap();
+    let described: Vec<_> = shared
+        .iter()
+        .filter_map(|effect| effect.effect.description.as_deref())
+        .collect();
+    assert_eq!(
+        described,
+        [
+            "Prevent all damage Gray Ogre would deal",
+            "Prevent all damage Knight of Grace would deal"
+        ]
+    );
     assert_eq!(
         shared.len(),
         2,
