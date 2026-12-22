@@ -35,13 +35,14 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, Aggregate, AttachHost, BoundController,
-            CastFrom, CastManaValue, CastWindow, CompareOp, Condition, ContextRead, CopyTargets,
-            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop,
-            ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-            ObjectSelector, PaymentCost, PlayerSelector, PropertyValue, TargetClauseRef,
-            TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
-            TriggerSubject, TurnStep, ValueNeeds, SELECT_EXACTLY_MAX,
+            clause_requirements, effect_target_clauses, Ability, Actor, Aggregate, AttachHost,
+            BoundController, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
+            ContextRead, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            EffectValue, Except, ExileStop, ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser,
+            LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector,
+            PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec, TargetsTogether,
+            TriggerCondition, TriggerRule, TriggerSubject, TurnStep, ValueNeeds,
+            SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
         card::{
@@ -2580,7 +2581,20 @@ impl Game {
                 &spell.announced_costs,
             )
             .requirements(),
-            StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
+            StackObject::ActivatedAbility(ability) => {
+                let clauses = effect_target_clauses(&ability.effects);
+                match ability.requirement_bases.as_deref() {
+                    None => clause_requirements(clauses),
+                    // CR 700.2: each chosen bullet numbers its clauses from zero.
+                    Some(bases) => Cow::Owned(
+                        clauses
+                            .into_iter()
+                            .zip(bases)
+                            .map(|(clause, &base)| clause.after(base).to_requirement())
+                            .collect(),
+                    ),
+                }
+            }
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
             }
