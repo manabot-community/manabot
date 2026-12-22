@@ -4931,6 +4931,7 @@ fn card_sources() -> Vec<(&'static str, CardSource)> {
             PermanentData.abilities_lost"),
         power => Layered,
         printed_loyalty => Printed("starting loyalty on the copiable face"),
+        printed_defense => Printed("starting defense on the copiable face"),
         toughness => Layered,
         is_legendary => Layered,
         is_ally => Layered,

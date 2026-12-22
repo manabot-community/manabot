@@ -1,5 +1,6 @@
 import { render } from 'svelte/server';
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
+import { cardFace } from '$lib/card-faces.svelte';
 import type { CardState, PermanentState } from '$lib/types';
 import BoardCard from './BoardCard.svelte';
 import Inspect from './Inspect.svelte';
@@ -114,4 +115,25 @@ it('shows a prototype’s active cost and characteristics in the stack preview a
     expect(inspection).toContain('>3/3</b>');
     expect(inspection).toContain('Colors: Black');
   }
+});
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+it('shows starting defense in hand, on the battlefield, and from a loaded card face', async () => {
+  const props = { name: 'Invasion of Gobakhan', text: '' };
+  for (const source of [
+    { card: { ...card, printed_defense: 3 } },
+    { permanent: { ...permanent, printed_defense: 3, counters: { defense: 1 } } },
+  ]) {
+    expect(render(Inspect, { props: { ...props, ...source } }).body).toContain('Starting defense 3');
+  }
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+    'Invasion of Gobakhan': {
+      cost: '{1}{W}', colors: ['W'], type_line: 'Battle — Siege',
+      keywords: [], power: null, toughness: null, printed_defense: 3,
+    },
+  }))));
+  cardFace({ target: 'Invasion of Gobakhan', of: 'card' });
+  await vi.waitFor(() => expect(cardFace({ target: 'Invasion of Gobakhan', of: 'card' })?.printed_defense).toBe(3));
+  expect(render(Inspect, { props }).body).toContain('Starting defense 3');
 });

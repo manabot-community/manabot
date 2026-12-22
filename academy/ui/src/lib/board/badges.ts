@@ -195,7 +195,7 @@ export function badgesOf(p: PermanentState, face: CardFace | null = null, blocks
   if (p.phased_out) badges.push({ kind: 'status', label: 'Phased out' });
   if (p.class_level) badges.push({ kind: 'status', label: `Level ${p.class_level}` });
   for (const name of p.designations ?? []) {
-    badges.push({ kind: 'status', label: name.charAt(0).toUpperCase() + name.slice(1).replaceAll('_', '-') });
+    badges.push({ kind: 'status', label: name.charAt(0).toUpperCase() + name.slice(1).replaceAll('_', name.endsWith('_door_unlocked') ? ' ' : '-') });
   }
   if (p.chosen) {
     const chosenSeat = /^player (\d+)$/.exec(p.chosen);

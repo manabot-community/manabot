@@ -21,6 +21,7 @@ export interface CardState {
   /** Mana cost of the active prototype characteristics. */
   prototype_cost?: string | null;
   printed_loyalty?: number | null;
+  printed_defense?: number | null;
   text_box?: string;
   id: number;
   registry_key: number;
@@ -176,6 +177,7 @@ export interface PermanentState {
   color_sources?: string[];
   definition_key?: string;
   printed_loyalty?: number | null;
+  printed_defense?: number | null;
   loyalty_activated_this_turn?: boolean;
   further_loyalty_activations_this_turn?: number;
   attacked_permanent?: number;
