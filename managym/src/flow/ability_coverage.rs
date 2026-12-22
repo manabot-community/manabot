@@ -46,8 +46,16 @@ pub(crate) enum AbilityKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct CoverageKey(pub CardDefId, pub AbilityKind, pub usize);
 
-pub(crate) fn has_spell_program(face: &PrintedCharacteristics) -> bool {
-    !face.spell_effects.is_empty() || face.types.is_instant_or_sorcery()
+pub(crate) fn has_spell_program(id: CardDefId) -> bool {
+    let pack = default_content_pack();
+    let front = pack.card_of_face(id);
+    pack.definition(id).is_some_and(|face| {
+        (!face.spell_effects.is_empty() || face.types.is_instant_or_sorcery())
+            && (id == front
+                || pack
+                    .definition(front)
+                    .is_some_and(|card| card.casts_back_face()))
+    })
 }
 
 fn spell_key(
@@ -61,9 +69,7 @@ fn spell_key(
         _ if from_prepared => AbilityKind::Prepared,
         _ => AbilityKind::Spell,
     };
-    if kind == AbilityKind::Spell
-        && !has_spell_program(default_content_pack().definition(definition)?)
-    {
+    if kind == AbilityKind::Spell && !has_spell_program(definition) {
         return None;
     }
     Some(CoverageKey(definition, kind, 0))
@@ -137,18 +143,10 @@ impl AbilityCoverageSink {
     }
 
     pub(crate) fn resolve(&mut self, frame: &EffectFrame) {
-        let mut completion = &frame.completion;
-        let key = loop {
-            match completion {
-                FrameCompletion::Ability(id) => break self.abilities.remove(id),
-                FrameCompletion::Spell { object, .. } => break self.spells.remove(object),
-                FrameCompletion::Frame(parent)
-                | FrameCompletion::Manifested(parent)
-                | FrameCompletion::Selection(parent)
-                | FrameCompletion::Connive { frame: parent, .. } => completion = &parent.completion,
-                FrameCompletion::Pass(parent) => completion = &parent.completion,
-                _ => break None,
-            }
+        let key = match frame.completion.root() {
+            FrameCompletion::Ability(id) => self.abilities.remove(id),
+            FrameCompletion::Spell { object, .. } => self.spells.remove(object),
+            _ => None,
         };
         if let Some(key) = key {
             self.count(key).resolved += 1;
@@ -439,6 +437,45 @@ mod tests {
         stack_object::{TriggerOccurrence, TriggeredAbilityOnStack},
         zone::ZoneType,
     };
+
+    #[test]
+    fn event_completion_credits_the_parent_once() {
+        let mut sink = AbilityCoverageSink::default();
+        let key = CoverageKey(CardDefId(1), AbilityKind::Triggered, 0);
+        sink.abilities.insert(PublicId(7), key);
+        let player = PlayerId(0);
+        let mut frame = EffectFrame::new(player, vec![]);
+        frame.completion = FrameCompletion::Ability(PublicId(7));
+        let parent = frame.clone();
+        frame.complete_with_event(crate::flow::event::GameEvent::Connived { player });
+        sink.resolve(&frame);
+        assert_eq!(sink.counts[&key].resolved, 1);
+        sink.resolve(&parent);
+        assert_eq!(sink.counts[&key].resolved, 1);
+    }
+
+    #[test]
+    fn transforming_aura_only_has_a_spell_on_the_front() {
+        let pack = default_content_pack();
+        let front = pack.definition_id("Radiant Grace").unwrap();
+        assert!(has_spell_program(front));
+        assert!(!has_spell_program(pack.back_face_row(front).unwrap().0));
+    }
+
+    #[test]
+    fn static_markers_without_resolution_programs_are_listed() {
+        use crate::state::card::StaticAbility;
+        for ability in [
+            StaticAbility::Toxic(1),
+            StaticAbility::Reconfigure,
+            StaticAbility::Splice {
+                onto: Box::default(),
+                cost: Box::new(crate::state::ability::PaymentCost::Life(1)),
+            },
+        ] {
+            assert_eq!(ability.coverage_rating(), AbilityRating::Listed);
+        }
+    }
 
     #[test]
     fn keyword_triggers_keep_their_printed_static_slot() {
