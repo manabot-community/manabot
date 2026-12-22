@@ -825,4 +825,63 @@ mod eureka {
         assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
         assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
     }
+
+    /// CR 614.6: Containment Priest exiles a creature put onto the battlefield
+    /// mid-pass, but that put still counts as a put, so the loop continues.
+    #[test]
+    fn eureka_continues_when_a_land_and_an_exiled_creature_are_put_in_one_pass() {
+        let mut s = five_color_setup(&["Eureka", "Forest", "Hill Giant", "Containment Priest"]);
+        s.force_permanent_on_battlefield(0, "Containment Priest");
+        let forest = force_new_card_in_hand(&mut s, 0, "Forest");
+        let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        let second = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        cast_eureka(&mut s);
+        select_card(&mut s, forest);
+        select_card(&mut s, giant);
+        // Round two happens: the opponent still holds a card and is asked.
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+        assert!(offered_cards(&s).contains(&second));
+        decline(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, second), Some(ZoneType::Hand));
+    }
+
+    /// CR 614.6: when the only "put" is replaced by Containment Priest, no
+    /// permanent entered, so the pass counts as empty and the loop stops.
+    #[test]
+    fn eureka_stops_when_the_only_put_is_exiled_by_a_replacement() {
+        let mut s = five_color_setup(&["Eureka", "Gray Ogre", "Hill Giant", "Containment Priest"]);
+        s.force_permanent_on_battlefield(0, "Containment Priest");
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        cast_eureka(&mut s);
+        decline(&mut s);
+        select_card(&mut s, giant);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    }
+
+    /// Ruling 2004-10-04: a player who declines in one round is still asked in
+    /// the next round when anyone put a card in the previous one.
+    #[test]
+    fn eureka_asks_a_player_again_after_they_decline_a_round() {
+        let mut s = five_color_setup(&["Eureka", "Gray Ogre", "Hill Giant"]);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let ogre2 = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let giant = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        let giant2 = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        cast_eureka(&mut s);
+        select_card(&mut s, ogre);
+        decline(&mut s);
+        // Round two: caster declines, opponent puts.
+        decline(&mut s);
+        select_card(&mut s, giant);
+        // Round three: both are asked again.
+        select_card(&mut s, ogre2);
+        decline(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre2), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, giant2), Some(ZoneType::Hand));
+    }
 }
