@@ -32,10 +32,12 @@ use crate::{
         },
         card::{
             AbilityRating, ActivationZone, CardDefId, CardType, InsetSpell, Keyword,
-            PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope, ValueChoiceKind,
+            PrintedCharacteristics, ReplacementEffect, StaticAbility, StaticScope,
+            TriggeredManaOutput, ValueChoiceKind,
         },
         effect::Modification,
         game_object::{ObjectKind, PermanentId, PlayerId, Target},
+        mana::Color,
         payment::Toward,
         permanent::CounterKind,
         permission::PlayScope,
@@ -172,6 +174,7 @@ const SUPPORT_SPELLS: [&str; 3] = ["Three Tree Mascot", LIFEGAIN_SPELL, DISCARD_
 const OPPONENT_INTERACTION: [&str; 3] = [FRIENDLY_TARGET_SPELL, "Unsummon", BURN_SPELL];
 const GATE_LAND: &str = "Azorius Guildgate";
 const STAGED_LOYALTY: i32 = 12;
+const ARTIFACT_OUTLET: &str = "Arcbound Ravager";
 const SACRIFICE_OUTLET: &str = "Vampiric Rites";
 const FOOD_TOKEN: &str = "token.food";
 const BLOOD_TOKEN: &str = "token.blood";
@@ -324,7 +327,11 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
             props.push(prop);
         }
     }
-    let mut tapped_blockers = false;
+    let tapped_blockers = followup.is_some_and(|(_, wanted)| {
+        wanted
+            .values()
+            .any(|needs| needs.contains(&Need::TappedBlockers))
+    });
     let mut sacrifice_outlet = false;
     if let Some((
         origin @ (ActivationZone::Battlefield | ActivationZone::Graveyard | ActivationZone::Exile),
@@ -367,7 +374,6 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
                     .and_modify(|n: &mut usize| *n = (*n).max(count))
                     .or_insert(count);
             }
-            Need::TappedBlockers if starts_on_board => tapped_blockers = true,
             _ => {}
         };
         wanted.values().flat_map(|needs| *needs).for_each(&mut fold);
@@ -453,6 +459,12 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
     );
     for prop in props {
         if !is_support(prop.name) {
+            continue;
+        }
+        if prop.zone == ZoneType::Graveyard {
+            if !graveyard.contains(&prop.name) {
+                graveyard.push(prop.name);
+            }
             continue;
         }
         let placements = [
@@ -1041,6 +1053,8 @@ enum Need {
     Defend,
     OpposingTarget,
     OpposingCast,
+    OpposingSpell(&'static str),
+    GraveyardTarget(&'static str),
     ExposeSource,
     SacrificeSource,
     Fodder,
@@ -1089,6 +1103,12 @@ impl Need {
             name,
         };
         let single = match *self {
+            Self::OpposingSpell(name) => Some(hand(Actor::Opponent, name)),
+            Self::GraveyardTarget(name) => Some(Prop {
+                who: Actor::You,
+                name,
+                zone: ZoneType::Graveyard,
+            }),
             Self::Cast(prop) => Some(hand(Actor::You, prop.name())),
             Self::TargetedCast(aim) => Some(hand(Actor::You, aim.spell())),
             Self::CharacteristicCast(name) => Some(hand(Actor::You, name)),
@@ -1255,6 +1275,15 @@ fn characteristic_prop(
         }
         _ => return None,
     };
+    matching_prop(front, predicate, candidates, fits_route)
+}
+
+fn matching_prop(
+    front: CardDefId,
+    predicate: &CardPredicate,
+    candidates: &[&'static str],
+    fits_route: impl Fn(&PrintedCharacteristics) -> bool,
+) -> Option<&'static str> {
     let pack = default_content_pack();
     candidates.iter().copied().find(|name| {
         let id = pack
@@ -1414,12 +1443,39 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         }
         _ => None,
     };
+    if printed
+        .mana_cost
+        .as_ref()
+        .is_some_and(|cost| cost.cost[Color::Colorless as usize] > 0)
+    {
+        needs.push(Need::StagePermanent("Wastes"));
+    }
     if let Some(spell) = spell {
         for target in spell
             .target_requirements()
             .iter()
             .filter(|target| target.min > 0)
         {
+            for predicate in target.spec.graveyard_predicates(PlayerId(0), PlayerId(0)) {
+                if predicate.supertype.as_deref() == Some("legendary") {
+                    if let Some(name) =
+                        matching_prop(front, predicate, &["Y'shtola Rhul"], |_| true)
+                    {
+                        needs.push(Need::GraveyardTarget(name));
+                    }
+                }
+            }
+            for predicate in
+                target
+                    .spec
+                    .spell_predicates(PlayerId(0), PlayerId(1), PlayerId(1), 0, Some(true))
+            {
+                if let Some(name) =
+                    matching_prop(front, predicate, &["Mind Stone", "Juggernaut"], |_| true)
+                {
+                    needs.push(Need::OpposingSpell(name));
+                }
+            }
             let Some(clause) = target.spec.permanent_clause() else {
                 continue;
             };
@@ -1434,6 +1490,25 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     needs.push(Need::NonChangelingTarget);
                 }
             }
+        }
+    }
+    if kind == AbilityKind::TriggeredMana {
+        let trigger = &printed.triggered_mana_abilities[index];
+        if matches!(
+            trigger.output,
+            TriggeredManaOutput::FixedIfProduced {
+                produced: Color::Colorless,
+                ..
+            }
+        ) {
+            needs.push(Need::StagePermanent("Wastes"));
+        } else if trigger
+            .predicate
+            .none_of
+            .iter()
+            .any(|p| p.card_type == Some(CardType::Land))
+        {
+            needs.push(Need::StagePermanent("Mox Pearl"));
         }
     }
     let floats = match kind {
@@ -1482,6 +1557,17 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     }
     if face == front && kind == AbilityKind::Activated {
         let ability = &printed.activated_abilities[index];
+        if ability.ninjutsu {
+            needs.push(Need::Raid);
+            needs.push(Need::TappedBlockers);
+        }
+        if ability.restrictions.boast {
+            needs.push(Need::Combat);
+        }
+        let life = ability.life_cost();
+        if life >= 20 {
+            needs.push(Need::StartingLife(life as i32 + 1));
+        }
         if let Some(cost) = ability.loyalty_cost() {
             let spent = -cost.counter_change(i32::from(ability.x_min.max(1)));
             needs.push(Need::SpendLoyalty(spent.max(0)));
@@ -1952,6 +2038,27 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
     }
     if enters && face != front && printed.keywords.has(Keyword::Nightbound) {
         needs.push(Need::EnterAtNight);
+    }
+    if needs.contains(&Need::SacrificeSource)
+        && printed.types.is_artifact()
+        && !printed.types.is_creature()
+    {
+        needs.push(Need::StagePermanent(ARTIFACT_OUTLET));
+    }
+    if needs.contains(&Need::Combat) && printed.types.is_land() && !printed.types.is_creature() {
+        if let Some(index) = printed.activated_abilities.iter().position(|ability| {
+            ability.effects.all_effects().any(|effect| {
+                matches!(effect,
+                Effect::ApplyContinuous { affected: ObjectSelector::This, modification, .. }
+                if modification.grants_creature_type())
+            })
+        }) {
+            needs.push(Need::ReachWith(CoverageKey(
+                face,
+                AbilityKind::Activated,
+                index,
+            )));
+        }
     }
     needs
 }
@@ -3018,6 +3125,20 @@ mod tests {
     #[test]
     fn coverage_resolves_staged_programs_and_land_mana() {
         let cards = [
+            ("kld.aetherflux_reservoir", AbilityKind::Activated, 0),
+            ("woe.restless_cottage", AbilityKind::Triggered, 0),
+            ("mh1.fallen_shinobi", AbilityKind::Activated, 0),
+            ("lcc.broadside_bombardiers", AbilityKind::Activated, 0),
+            ("ogw.warping_wail", AbilityKind::Spell, 0),
+            ("dis.spell_snare", AbilityKind::Spell, 0),
+            ("bok.goryos_vengeance", AbilityKind::Spell, 0),
+            ("iko.kinnan_bonder_prodigy", AbilityKind::TriggeredMana, 0),
+            (
+                "fin.ultima_origin_of_oblivion",
+                AbilityKind::TriggeredMana,
+                0,
+            ),
+            ("mbs.ichor_wellspring", AbilityKind::Triggered, 1),
             ("hob.thranduil_the_elvenking", AbilityKind::Triggered, 0),
             ("ori.elemental_bond", AbilityKind::Triggered, 0),
             ("m21.garruks_uprising", AbilityKind::Triggered, 1),
@@ -3294,10 +3415,10 @@ mod tests {
     }
 
     #[test]
-    fn coverage_credits_the_modal_back_face_for_its_entry_replacement() {
+    fn coverage_credits_entry_replacements_across_faces_and_choices() {
         let root = std::env::temp_dir().join(format!("coverage-modal-{}", std::process::id()));
         let summary = coverage(
-            CoverageScope::Cards("mh3.sink_into_stupor"),
+            CoverageScope::Cards("mh3.sink_into_stupor,shm.painters_servant,nph.phyrexian_metamorph,iko.indatha_triome"),
             24301,
             128,
             DEFAULT_CASE_TIMEOUT_MS,
@@ -3308,7 +3429,7 @@ mod tests {
         .unwrap();
         std::fs::remove_dir_all(root).unwrap();
         assert_eq!(summary.failures, 0, "{summary}");
-        assert_eq!(summary.applied, 1, "{summary}");
+        assert_eq!(summary.applied, 4, "{summary}");
     }
 
     #[test]

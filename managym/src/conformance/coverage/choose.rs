@@ -1,6 +1,6 @@
 use super::{
-    BurnTiming, CastProp, CastWindow, Exercise, Need, WalkerUse, BASIC_LANDS, FOOD_TOKEN,
-    FRIENDLY_TARGET_SPELL, OPPONENT_INTERACTION, SACRIFICE_CREATURE, SACRIFICE_OUTLET,
+    BurnTiming, CastProp, CastWindow, Exercise, Need, WalkerUse, ARTIFACT_OUTLET, BASIC_LANDS,
+    FOOD_TOKEN, FRIENDLY_TARGET_SPELL, OPPONENT_INTERACTION, SACRIFICE_CREATURE, SACRIFICE_OUTLET,
     SUPPORT_SPELLS, SUPPORT_TOKENS,
 };
 use crate::{
@@ -992,7 +992,8 @@ impl<'a> Chooser<'a> {
         if self.wait.pass {
             9
         } else if self.ctx.followup == Some(ActivationZone::Hand)
-            && (self.ctx.has_need(Need::Cast(CastProp::DiscardSource))
+            && (self.ctx.has_need(Need::Raid)
+                || self.ctx.has_need(Need::Cast(CastProp::DiscardSource))
                 || (self.ctx.has_need(Need::Defend)
                     && !self
                         .ctx
@@ -1074,6 +1075,14 @@ impl<'a> Chooser<'a> {
                 -1
             };
         }
+        if !ctx.player
+            && ctx.followup.is_some()
+            && ctx
+                .active_needs()
+                .any(|need| matches!(need, Need::OpposingSpell(spell) if *spell == name))
+        {
+            return 5;
+        }
         if !ctx.player && self.opposition.wants_target && OPPONENT_INTERACTION.contains(&name) {
             return match (ctx.combat_source(), name) {
                 (Some(target), FRIENDLY_TARGET_SPELL)
@@ -1119,6 +1128,17 @@ impl<'a> Chooser<'a> {
             }
             if self.offers.wants_back && profile == SpellProfile::BackFace {
                 return 8;
+            }
+            // Play the land before cycling it. A hand followup can still cycle.
+            if ctx.followup.is_none()
+                && !ctx
+                    .pack
+                    .definition(ctx.card)
+                    .unwrap()
+                    .replacement_effects
+                    .is_empty()
+            {
+                return 9;
             }
             return self.score_tested_card(false);
         }
@@ -1179,6 +1199,13 @@ impl<'a> Chooser<'a> {
             }
         }
         if let Some(score) = self.score_granted_ability(action) {
+            if ctx.combat_source() == Some(permanent)
+                && ctx.has_need(Need::Combat)
+                && ctx.pack.definition(ctx.card).unwrap().types.is_land()
+                && game.characteristics(permanent).is_creature()
+            {
+                return -1;
+            }
             return score;
         }
         if let Some(min) = self.walker.loyalty_to_remove {
@@ -1195,6 +1222,9 @@ impl<'a> Chooser<'a> {
                 return 0;
             };
             let row = &game.state[object];
+            if row.name == ARTIFACT_OUTLET && ctx.has_need(Need::StagePermanent(ARTIFACT_OUTLET)) {
+                return 6;
+            }
             return if (row.name == SACRIFICE_OUTLET && !self.combat.animate_vehicle)
                 || (self.deaths.wants_fodder
                     && ctx
@@ -1238,6 +1268,19 @@ impl<'a> Chooser<'a> {
         } else if let Some(score) = self.score_granted_ability(action) {
             score
         } else if self.ctx.player && self.offers.wants_bonus_mana {
+            if self
+                .ctx
+                .game
+                .permanent_object(permanent)
+                .is_some_and(|object| {
+                    let name = self.ctx.game.state[object].name.as_str();
+                    self.ctx
+                        .active_needs()
+                        .any(|need| matches!(need, Need::StagePermanent(prop) if *prop == name))
+                })
+            {
+                return 4;
+            }
             let view = self.ctx.game.characteristics(permanent);
             i32::from(view.types.is_land() && view.types.is_creature()) * 3
         } else {

@@ -4274,10 +4274,10 @@ impl Game {
         else {
             unreachable!("entry copy decision belongs to a zone move");
         };
-        pending
-            .applied
-            .push(self.own_entry_copy_id(*object_id, replacement_index));
+        let identity = self.own_entry_replacement_id(*object_id, replacement_index);
+        pending.applied.push(identity);
         let Some(of) = of else { return };
+        self.count_replacement(identity, &pending.event);
         let source = self.target_object(of).expect("offered model");
         let ReplacementEffect::EntersAsCopy {
             tapped,
@@ -4357,7 +4357,29 @@ impl Game {
         models
     }
 
-    fn own_entry_copy_id(&self, object: ObjectId, index: usize) -> ReplacementId {
+    pub(super) fn coverage_entry_value(&mut self, event: &ProposedEvent) {
+        if self.ability_coverage.is_none() {
+            return;
+        }
+        let ProposedEvent::ZoneMove {
+            object_id, entry, ..
+        } = event
+        else {
+            return;
+        };
+        if let Some(index) = self
+            .battlefield_entry_face(*object_id, entry)
+            .and_then(|face| {
+                face.replacement_effects
+                    .iter()
+                    .position(|effect| matches!(effect, ReplacementEffect::AsEntersChoose { .. }))
+            })
+        {
+            self.count_replacement(self.own_entry_replacement_id(*object_id, index), event);
+        }
+    }
+
+    fn own_entry_replacement_id(&self, object: ObjectId, index: usize) -> ReplacementId {
         ReplacementId {
             source: object,
             definition_index: index,
@@ -5695,7 +5717,7 @@ impl Game {
                     candidate.effect,
                     CandidateEffect::Declared(ReplacementEffect::EntersAsCopy { .. })
                 ) {
-                    candidate.identity = self.own_entry_copy_id(object, definition_index);
+                    candidate.identity = self.own_entry_replacement_id(object, definition_index);
                 }
                 Some(candidate)
             })
@@ -6009,14 +6031,20 @@ impl Game {
         }
     }
 
+    fn count_replacement(&mut self, identity: ReplacementId, event: &ProposedEvent) {
+        if self.ability_coverage.is_some() {
+            if let Some(key) = self.coverage_replacement(identity, event) {
+                self.coverage_sink().count(key).applied += 1;
+            }
+        }
+    }
+
     /// Automatic and player-chosen replacements consume their identity together
     /// with the transformation, so neither path can offer it a second time.
     fn apply_replacement(&mut self, pending: &mut PendingEvent, candidate: &ReplacementCandidate) {
         let identity = candidate.identity;
-        if candidate.printed && self.ability_coverage.is_some() {
-            if let Some(key) = self.coverage_replacement(identity, &pending.event) {
-                self.coverage_sink().count(key).applied += 1;
-            }
+        if candidate.printed {
+            self.count_replacement(identity, &pending.event);
         }
         pending.applied.push(identity);
         let effect = match &candidate.effect {

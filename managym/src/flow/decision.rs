@@ -805,13 +805,16 @@ impl EffectFrame {
         }
     }
 
-    fn bind_chosen_value(&mut self, entrant: Option<ObjectId>, value: ValueChoice) {
+    fn bind_chosen_value(
+        &mut self,
+        game: &mut Game,
+        entrant: Option<ObjectId>,
+        value: ValueChoice,
+    ) {
         if entrant.is_some() {
-            self.batch
-                .as_mut()
-                .expect("entry batch")
-                .cursor_entry_mut()
-                .chosen = Some(Arc::new(value));
+            let batch = self.batch.as_mut().expect("entry batch");
+            game.coverage_entry_value(&batch.events[batch.cursor].event);
+            batch.cursor_entry_mut().chosen = Some(Arc::new(value));
         } else {
             self.chosen_value = Some(Box::new(value));
         }
@@ -4996,7 +4999,9 @@ impl Game {
                                 return Err(error);
                             }
                         };
-                        suspended.frame.bind_chosen_value(question.object, value);
+                        suspended
+                            .frame
+                            .bind_chosen_value(self, question.object, value);
                         self.run_frame(suspended.frame);
                     }
                     None => {
@@ -6255,6 +6260,7 @@ impl Game {
                     }
                     AfterNaming::Entry { question } => {
                         suspended.frame.bind_chosen_value(
+                            self,
                             question.object,
                             ValueChoice::CardName(candidate.name.clone()),
                         );
