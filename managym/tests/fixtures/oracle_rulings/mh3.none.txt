@@ -3,11 +3,12 @@ mh3.deceptive_landscape
 mh3.foreboding_landscape
 mh3.furnace_hellkite
 mh3.malevolent_rumble
+mh3.planar_genesis
 mh3.psychic_frog
 mh3.ripples_of_undeath
 mh3.sheltering_landscape
+mh3.thraben_charm
 mh3.tranquil_landscape
 mh3.twisted_landscape
 mh3.warren_soultrader
 mh3.wight_of_the_reliquary
-mh3.thraben_charm
