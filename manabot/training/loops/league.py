@@ -336,14 +336,18 @@ def _open_profiled_env(
     return env, buffers
 
 
-def _load_frozen_policy(path: Path, settings: SelfPlay) -> tuple[Policy, Inference]:
+def _load_frozen_policy(
+    path: Path, settings: SelfPlay, *, compiled: bool | None = None
+) -> tuple[Policy, Inference]:
     with runtime.preserve_rng(settings.device):
         policy, space = load_policy(path)
     if space != settings.policy_space:
         raise ValueError(f"opponent checkpoint {path} has mismatched policy space")
     policy = policy.to(settings.device).requires_grad_(False).eval()
-    inference = fixed_inference(
-        policy, torch.device(settings.device), settings.precision
+    inference = (
+        Inference(policy, compiled=False)
+        if compiled is False
+        else fixed_inference(policy, torch.device(settings.device), settings.precision)
     )
     return policy, inference
 
@@ -529,6 +533,13 @@ def pool_league(
         )
 
         # Build static opponent pool entries + reusable lagged ring buffer slots.
+        # Large multi-opponent pools on 22 GiB CUDA cards offload opponent policies and
+        # EMA to CPU during the backward pass and skip per-opponent Inductor graphs.
+        external_pool_size = (
+            sum(1 for spec in league.opponents if spec.checkpoint is not None)
+            + league.max_lagged
+        )
+        offload_opponents = settings.device == "cuda" and external_pool_size > 2
         entries: list[_PoolEntry] = []
         for spec in league.opponents:
             if spec.checkpoint is None:
@@ -541,7 +552,9 @@ def pool_league(
                     )
                 )
             else:
-                opp_policy, opp_inf = _load_frozen_policy(spec.checkpoint, settings)
+                opp_policy, opp_inf = _load_frozen_policy(
+                    spec.checkpoint, settings, compiled=not offload_opponents
+                )
                 stack.callback(opp_inf.close)
                 entries.append(
                     _PoolEntry(
@@ -554,11 +567,16 @@ def pool_league(
                     )
                 )
         lag_indices: list[int] = []
+        lag_init_device = "cpu" if offload_opponents else settings.device
         for slot_i in range(league.max_lagged):
             lag_policy = deepcopy(ema if ema is not None else learner.agent)
-            lag_policy = lag_policy.to(settings.device).requires_grad_(False).eval()
-            lag_inf = fixed_inference(
-                lag_policy, torch.device(settings.device), settings.precision
+            lag_policy = lag_policy.to(lag_init_device).requires_grad_(False).eval()
+            lag_inf = (
+                Inference(lag_policy, compiled=False)
+                if offload_opponents
+                else fixed_inference(
+                    lag_policy, torch.device(settings.device), settings.precision
+                )
             )
             stack.callback(lag_inf.close)
             lag_indices.append(len(entries))
@@ -608,6 +626,8 @@ def pool_league(
             for idx, state_dict in payload.get("lag_weights", {}).items():
                 target = entries[int(idx)]
                 assert target.policy is not None and target.inference is not None
+                if target.active:
+                    target.policy.to(settings.device)
                 target.policy.load_state_dict(state_dict)
                 target.inference.close()
 
@@ -991,19 +1011,33 @@ def pool_league(
                 if league.entropy_pulse is not None
                 else settings.learning
             )
+            if offload_opponents:
+                for entry in entries:
+                    if not entry.is_self and entry.active and entry.policy is not None:
+                        entry.policy.to("cpu")
+                if ema is not None:
+                    ema.to("cpu")
             if settings.device == "cuda":
                 torch.cuda.empty_cache()
-            metrics = update_damped_iteration(
-                learner,
-                batch,
-                effective_learning,
-                update,
-                bootstrap_agent=learner.agent,
-                learner_transitions=step_transitions,
-            )
-            del batch
-            if settings.device == "cuda":
-                torch.cuda.empty_cache()
+            try:
+                metrics = update_damped_iteration(
+                    learner,
+                    batch,
+                    effective_learning,
+                    update,
+                    bootstrap_agent=learner.agent,
+                    learner_transitions=step_transitions,
+                )
+            finally:
+                del batch
+                if settings.device == "cuda":
+                    torch.cuda.empty_cache()
+                if offload_opponents:
+                    if ema is not None:
+                        ema.to(settings.device)
+                    for entry in entries:
+                        if not entry.is_self and entry.active and entry.policy is not None:
+                            entry.policy.to(settings.device)
             if ema is not None:
                 update_ema(ema, learner.agent, ema_decay(settings.learning, update - 1))
 
@@ -1017,6 +1051,7 @@ def pool_league(
                     target_entry.policy is not None
                     and target_entry.inference is not None
                 )
+                target_entry.policy.to(settings.device)
                 target_entry.policy.load_state_dict(source_policy.state_dict())
                 target_entry.inference.close()
                 target_entry.active = True
