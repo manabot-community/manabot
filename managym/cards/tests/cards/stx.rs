@@ -3112,7 +3112,7 @@ mod velomachus_lorehold {
     use managym::{
         agent::action::{Action, ActionSpaceKind},
         flow::turn::StepKind,
-        state::zone::ZoneType,
+        state::{game_object::PlayerId, zone::ZoneType},
     };
 
     /// Attacking looks at seven; only instants and sorceries with mana value
@@ -3175,6 +3175,36 @@ mod velomachus_lorehold {
         for o in &top {
             assert!(bottom.contains(&now(&s, *o)), "revealed cards go to the bottom");
         }
+    }
+
+    /// A free-cast `{X}` spell has X = 0 (ruling c53f4a43): Mind Twist makes
+    /// the opponent discard nothing. Only the immediate cast is offered, so
+    /// the revealed cards left on the stack/bottom are never castable later
+    /// (ruling 7830308a).
+    #[test]
+    fn a_free_cast_x_spell_uses_zero_and_is_cast_immediately() {
+        use crate::support::game::force_new_card_in_hand;
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Velomachus Lorehold", "Mind Twist", "Gray Ogre", "Forest"]);
+        let v = s.force_permanent_on_battlefield(0, "Velomachus Lorehold");
+        clear_summoning_sickness(&mut s, v);
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let hand_before = s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(1)).len();
+        let top = pin_top(&mut s, &["Gray Ogre", "Mind Twist", "Forest"]);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, v);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let twist = top[1];
+        choose(
+            &mut s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == twist),
+        );
+        assert_eq!(zone_of(&s, twist), Some(ZoneType::Stack), "cast at once");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        crate::support::play::settle(&mut s);
+        let hand_after = s.game().state.zones.zone_objects(ZoneType::Hand, PlayerId(1)).len();
+        assert_eq!(hand_after, hand_before, "X was 0, nothing discarded");
+        assert_eq!(zone_of(&s, now(&s, twist)), Some(ZoneType::Graveyard));
     }
 }
 

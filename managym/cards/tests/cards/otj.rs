@@ -2571,6 +2571,25 @@ mod rakdos_the_muscle {
         assert!(s.game().state.permanents[rakdos].as_ref().unwrap().tapped);
     }
 
+    /// Ruling f3fd3607 (CR 202.3e): `{X}` in the sacrificed creature's mana
+    /// cost counts as 0, so a Hangarback Walker with counters exiles nothing.
+    #[test]
+    fn a_sacrificed_x_creature_has_mana_value_zero() {
+        use crate::support::game::set_counters;
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Rakdos, the Muscle", "Hangarback Walker"]);
+        let rakdos = s.force_permanent_on_battlefield(0, "Rakdos, the Muscle");
+        clear_summoning_sickness(&mut s, rakdos);
+        let walker = s.force_permanent_on_battlefield(0, "Hangarback Walker");
+        set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 3);
+        let library = s.zone_size(1, ZoneType::Library);
+        activate(&mut s, rakdos, 0);
+        settle_with_target(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Hangarback Walker").is_empty());
+        assert_eq!(s.zone_size(1, ZoneType::Library), library, "mana value 0");
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+
     fn settle_with_target(s: &mut crate::support::game::Scenario) {
         use managym::agent::action::ActionSpaceKind;
         for _ in 0..20 {
@@ -2578,7 +2597,7 @@ mod rakdos_the_muscle {
                 ActionSpaceKind::ChooseTarget => {
                     assert!(s.choose_target(Target::Player(PlayerId(1))))
                 }
-                ActionSpaceKind::LookAndSelect => s.step_action(0),
+                ActionSpaceKind::LookAndSelect | ActionSpaceKind::OrderTriggers => s.step_action(0),
                 _ if s.game().state.stack_objects.is_empty()
                     && s.game().state.pending_triggers.is_empty() =>
                 {
