@@ -6871,13 +6871,12 @@ impl Game {
                 // A lone card placed on the bottom keeps a known position.
                 (LibraryEnd::BottomRandom, _) | (LibraryEnd::Bottom, 1) => {
                     // CR 401.2: only the player who chose the placement knows it.
-                    let foreign = end == LibraryEnd::Bottom && frame.controller != owner;
-                    let own = foreign.then(|| self.state.known_library_mut(owner).own.clone());
-                    self.place_library_order(owner, &mut objects, end);
-                    if let Some(own) = own {
-                        self.state.known_library_mut(owner).own = own;
-                        self.remember_opponent_library_objects(owner, &objects);
-                    }
+                    let chooser = if end == LibraryEnd::Bottom {
+                        frame.controller
+                    } else {
+                        owner
+                    };
+                    self.place_library_order_for(owner, chooser, &mut objects, end);
                 }
                 _ => {
                     for object in objects {
@@ -6904,6 +6903,18 @@ impl Game {
         objects: &mut [ObjectId],
         end: LibraryEnd,
     ) {
+        self.place_library_order_for(player, player, objects, end);
+    }
+
+    /// As `place_library_order`, with `chooser` the player who chose a
+    /// bottom placement: a foreign chooser alone learns the positions.
+    pub(crate) fn place_library_order_for(
+        &mut self,
+        player: PlayerId,
+        chooser: PlayerId,
+        objects: &mut [ObjectId],
+        end: LibraryEnd,
+    ) {
         match (end, &mut *objects) {
             (LibraryEnd::Top, _) => return self.put_on_top_of_library(player, objects),
             (LibraryEnd::BottomRandom, []) => return,
@@ -6926,8 +6937,10 @@ impl Game {
         }
         let random = end == LibraryEnd::BottomRandom && objects.len() > 1;
         self.put_on_bottom_of_library_in_order(player, objects, false, random);
-        if end == LibraryEnd::Bottom {
+        if end == LibraryEnd::Bottom && chooser == player {
             self.remember_library_objects(player, objects);
+        } else if end == LibraryEnd::Bottom {
+            self.remember_opponent_library_objects(player, objects);
         } else if objects.len() > 1 {
             self.forget_library_order(player);
         }

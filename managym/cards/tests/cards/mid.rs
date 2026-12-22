@@ -1608,5 +1608,10 @@ fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
         let knowledge = &s.game().state.players[1].known_library;
         assert!(knowledge.own.is_empty(), "pick {pick}: {knowledge:?}");
         assert!(knowledge.public.is_empty(), "pick {pick}");
+        // CR 401.2: the caster alone remembers the card they bottomed.
+        let bottomed = top[1 - pick];
+        let bottomed_def = s.game().state[bottomed].definition_id;
+        let seen = knowledge.opponent.as_ref().expect("caster saw the bottom");
+        assert!(seen.values().any(|d| *d == bottomed_def), "pick {pick}");
     }
 }
