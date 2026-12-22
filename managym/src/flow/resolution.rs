@@ -4193,6 +4193,7 @@ impl Game {
                 let library_top_departure = what.is_library_top();
                 let inspected_selection = frame.selected_from.is_none()
                     && !(*to == ZoneType::Hand && *unrevealed)
+                    && !(*to == ZoneType::Exile && *face_down)
                     && selects_scoped_partition(what);
                 let ninja_defender = frame.spent.returned_attack_target();
                 let mut events = Vec::new();

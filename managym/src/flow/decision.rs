@@ -6870,7 +6870,14 @@ impl Game {
                 }
                 // A lone card placed on the bottom keeps a known position.
                 (LibraryEnd::BottomRandom, _) | (LibraryEnd::Bottom, 1) => {
+                    // CR 401.2: only the player who chose the placement knows it.
+                    let foreign = end == LibraryEnd::Bottom && frame.controller != owner;
+                    let own = foreign.then(|| self.state.known_library_mut(owner).own.clone());
                     self.place_library_order(owner, &mut objects, end);
+                    if let Some(own) = own {
+                        self.state.known_library_mut(owner).own = own;
+                        self.remember_opponent_library_objects(owner, &objects);
+                    }
                 }
                 _ => {
                     for object in objects {
