@@ -1077,6 +1077,156 @@ fn phantasmal_image_as_steel_hellkite_uses_its_own_combat_damage_to_destroy_at_z
     assert_eq!(zone_of(&s, walker), Some(ZoneType::Graveyard));
 }
 
+mod image {
+    use super::*;
+    use crate::support::{
+        game::{clear_summoning_sickness, Scenario},
+        inspect::card_of,
+        play::{attack_with, pass_until, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PermanentId, Target},
+            player::ManaPayment,
+        },
+    };
+
+    const IMAGE: &str = "Phantasmal Image";
+
+    fn copy(s: &mut Scenario, original: PermanentId) -> PermanentId {
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let card = cast(s, IMAGE);
+        resolve_top(s);
+        assert!(s.choose_target(Target::Permanent(original)));
+        settle(s);
+        permanent_of(s, card).unwrap()
+    }
+
+    #[test]
+    fn copied_flying_restricts_blockers() {
+        let mut s = five_color_setup(&[IMAGE, "Wind Drake", "Gray Ogre"]);
+        let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let image = copy(&mut s, drake);
+        assert_eq!(s.battlefield_permanents_named(0, "Wind Drake"), [image]);
+        let blocks = crate::support::cards::blocks_against(&mut s, image);
+        assert!(blocks.contains(&(drake, vec![image])));
+        assert!(blocks.contains(&(ogre, vec![])));
+    }
+
+    #[test]
+    fn wurmcoil_copies_trade_in_combat_and_both_trigger() {
+        let mut s = five_color_setup(&[IMAGE, "Wurmcoil Engine"]);
+        let engine = s.force_permanent_on_battlefield(1, "Wurmcoil Engine");
+        let image = copy(&mut s, engine);
+        let cards = [card_of(&s, image), card_of(&s, engine)];
+        clear_summoning_sickness(&mut s, image);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, image);
+        pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+        s.declare_block();
+        s.advance_to_step(StepKind::EndOfCombat);
+        for (player, card) in cards.into_iter().enumerate() {
+            s.assert_life(player, 26);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            assert_eq!(
+                s.battlefield_permanents_named(player, "Phyrexian Wurm Token")
+                    .len(),
+                2
+            );
+        }
+    }
+
+    #[test]
+    fn targeted_image_dies_as_wurmcoil_or_returns_through_persist() {
+        for name in ["Wurmcoil Engine", "Kitchen Finks"] {
+            let mut s = five_color_setup(&[IMAGE, name, "Unsummon"]);
+            let original = s.force_permanent_on_battlefield(1, name);
+            let image = copy(&mut s, original);
+            let card = card_of(&s, image);
+            cast(&mut s, "Unsummon");
+            assert!(s.choose_target(Target::Permanent(image)));
+            if name == "Kitchen Finks" {
+                pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+                assert!(s.choose_target(Target::Permanent(original)));
+                settle(&mut s);
+                let returned = permanent_of(&s, card).unwrap();
+                assert_ne!(image, returned);
+                assert_eq!(s.game().characteristics(returned).pt(), (2, 1));
+                s.assert_life(0, 24);
+            } else {
+                settle(&mut s);
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+                assert_eq!(
+                    s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+                        .len(),
+                    2
+                );
+            }
+            assert_eq!(s.battlefield_permanents_named(1, name), [original]);
+        }
+    }
+
+    #[test]
+    fn image_copies_the_transformed_face_and_keeps_its_sacrifice_trigger() {
+        let mut s = five_color_setup(&[IMAGE, "Huntmaster of the Fells", "Unsummon"]);
+        let huntmaster = s.force_permanent_on_battlefield(1, "Huntmaster of the Fells");
+        s.game_mut().transform_permanent(
+            huntmaster,
+            managym::flow::zones::TransformCause::Instruction,
+        );
+        stack_departures(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 18);
+        let image = copy(&mut s, huntmaster);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Ravager of the Fells"),
+            [image]
+        );
+        let card = card_of(&s, image);
+        cast(&mut s, "Unsummon");
+        assert!(s.choose_target(Target::Permanent(image)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn only_kindred_keeps_illusion_when_animation_is_not_copied() {
+        for name in ["Chimeric Staff", "Cloak and Dagger"] {
+            let mut s = five_color_setup(&[IMAGE, name, "Ensoul Artifact", "Disenchant"]);
+            s.game_mut().mana_payment[0] = ManaPayment::Auto;
+            let artifact = s.force_permanent_on_battlefield(0, name);
+            cast(&mut s, "Ensoul Artifact");
+            assert!(s.choose_target(Target::Permanent(artifact)));
+            settle(&mut s);
+            let image = copy(&mut s, artifact);
+            assert!(s.game().characteristics(artifact).types.is_creature());
+            let view = s.game().characteristics(image);
+            assert!(view.types.is_artifact() && !view.types.is_creature());
+            assert_eq!(
+                view.subtypes.iter().any(|t| t == "Illusion"),
+                name == "Cloak and Dagger"
+            );
+            if name == "Cloak and Dagger" {
+                for subtype in ["Rogue", "Equipment"] {
+                    assert!(view.subtypes.iter().any(|t| t == subtype));
+                }
+            }
+            cast(&mut s, "Disenchant");
+            assert!(s.choose_target(Target::Permanent(image)));
+            resolve_top(&mut s);
+            assert!(s.game().state.permanents[image].is_none());
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                1,
+                "Disenchant still pending"
+            );
+            settle(&mut s);
+        }
+    }
+}
+
 /// CR 702.103d. The Horde checks the announced spell's types.
 #[test]
 fn garruks_horde_allows_only_the_creature_profile_of_bestow() {

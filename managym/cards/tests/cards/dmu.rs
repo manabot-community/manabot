@@ -1451,13 +1451,16 @@ mod serra_paragon {
     /// A land played from the graveyard gains the exile trigger (CR 611.2a).
     #[test]
     fn a_land_played_from_the_graveyard_is_exiled_with_two_life_when_it_dies() {
-        let mut s = paragon_setup(&["Dryad Arbor", "Lightning Bolt"]);
+        let mut s = paragon_setup(&["Dryad Arbor", "Lightning Bolt", "Forest"]);
         let land = move_from_library(&mut s, 0, "Dryad Arbor", ZoneType::Graveyard);
+        let second = move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
         s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(offers_land(&s, second));
         choose(
             &mut s,
             |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
         );
+        assert!(!offers_land(&s, second));
         let permanent = permanent_of(&s, land).unwrap();
         let life = s.life(0);
         bolt(&mut s, permanent);
@@ -1476,6 +1479,9 @@ mod serra_paragon {
         let bear = move_from_library(&mut s, 0, "Runeclaw Bear", ZoneType::Graveyard);
         let land = move_from_library(&mut s, 0, "Mountain", ZoneType::Graveyard);
         let other = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        s.set_player_mana_pool(0, FLUSH);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, other));
         cast_card(&mut s, bear);
         settle(&mut s);
         let permanent = permanent_of(&s, bear).unwrap();
@@ -1533,23 +1539,15 @@ mod serra_paragon {
     /// dies trigger and the granted exile trigger.
     #[test]
     fn a_sacrificed_permanent_fires_its_own_trigger_and_the_granted_one() {
-        use crate::support::{
-            inspect::{card_of, hand},
-            play::{activate, select_card},
-        };
-        let mut s = paragon_setup(&["Summit Sentinel", "Goblin Bombardment"]);
-        let sentinel = cast_from_graveyard(&mut s, "Summit Sentinel");
-        let sentinel_card = card_of(&s, permanent_of(&s, sentinel).unwrap());
-        let outlet = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
-        s.set_player_mana_pool(0, FLUSH);
+        use crate::support::{inspect::hand, play::activate};
+        let mut s = paragon_setup(&["Chromatic Star"]);
+        let star = cast_from_graveyard(&mut s, "Chromatic Star");
+        let permanent = permanent_of(&s, star).unwrap();
+        s.set_player_mana_pool(0, "1");
         let (life, cards) = (s.life(0), hand(&s, 0).len());
-        activate(&mut s, outlet, 0);
-        assert!(s.choose_target(managym::state::game_object::Target::Player(
-            managym::state::game_object::PlayerId(1)
-        )));
-        select_card(&mut s, sentinel_card);
+        activate(&mut s, permanent, 0);
         settle(&mut s);
-        assert_eq!(zone_of(&s, sentinel), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, star), Some(ZoneType::Exile));
         assert_eq!(s.life(0), life + 2, "granted trigger");
         assert_eq!(hand(&s, 0).len(), cards + 1, "its own dies trigger");
     }

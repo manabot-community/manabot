@@ -145,6 +145,39 @@ fn parallax_wave_returns_cards_to_owners_when_fading_fails() {
     assert!(s.battlefield_permanents_named(0, "Knight").is_empty());
 }
 
+/// CR 607.2a, 400.7. Each Wave returns itself before its older activation resolves.
+#[test]
+fn parallax_wave_self_exile_strands_each_pending_target() {
+    use crate::support::game::until_end_of_turn;
+
+    let mut s = five_color_setup(&["Parallax Wave", "Gray Ogre"]);
+    let card = enter_and_settle(&mut s, "Parallax Wave");
+    let mut stranded = Vec::new();
+    for _ in 0..2 {
+        let wave = permanent_of(&s, now(&s, card)).unwrap();
+        // Apply Opalescence's animation to each new appearance.
+        until_end_of_turn(
+            &mut s,
+            wave,
+            Modification::SetBasePt {
+                power: Some(4),
+                toughness: Some(4),
+            },
+        );
+        until_end_of_turn(&mut s, wave, Modification::BecomeCreature);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        stranded.push(card_of(&s, ogre));
+        activate_wave(&mut s, wave, ogre);
+        activate_wave(&mut s, wave, wave);
+        settle(&mut s);
+        let fresh = permanent_of(&s, now(&s, card)).unwrap();
+        assert_eq!(counters_of(&s, fresh, CounterKind::Fade), 5);
+        for &target in &stranded {
+            assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
+        }
+    }
+}
+
 /// CR 400.7 and 607.2a. The old return resolves before the second activation.
 /// Neither the old upkeep nor the new return can act on a different appearance.
 #[test]

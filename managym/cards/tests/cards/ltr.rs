@@ -2504,3 +2504,45 @@ mod samwise_gamgee {
         assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
     }
 }
+
+#[test]
+fn gandalf_doubles_only_death_triggers_that_include_the_artifact() {
+    use crate::support::inspect::counters_of;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Gandalf the White",
+        "Chainsaw",
+        "Ajani, Nacatl Pariah",
+        "Savannah Lions",
+        "Gingerbrute",
+        "Pyroclasm",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    let saw = s.force_permanent_on_battlefield(0, "Chainsaw");
+    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Nacatl Pariah");
+    crate::support::game::set_counters(&mut s, ajani, CounterKind::PlusOnePlusOne, 2);
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    s.force_permanent_on_battlefield(1, "Gingerbrute");
+    cast(&mut s, "Pyroclasm");
+    spend_colorless(&mut s);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Priority);
+    // Chainsaw sees both deaths as one event. Ajani sees only the Lions.
+    assert_eq!(s.game().state.stack_objects.len(), 3);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, saw, CounterKind::Rev), 2);
+}
+
+#[test]
+fn gandalf_doubles_a_single_trigger_for_two_artifact_tokens_entering() {
+    let watcher = "Mister Fantastic, Reed Richards";
+    let mut s = five_color_setup(&["Gandalf the White", watcher, "Bristlebud Farmer"]);
+    s.force_permanent_on_battlefield(0, "Gandalf the White");
+    s.force_permanent_on_battlefield(0, watcher);
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Bristlebud Farmer");
+    spend_colorless(&mut s);
+    crate::support::play::settle_answering_may(&mut s, true);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 2);
+}

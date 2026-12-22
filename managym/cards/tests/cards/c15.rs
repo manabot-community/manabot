@@ -96,26 +96,26 @@ fn command_beacon_sacrifice_ability_does_nothing_without_a_commander() {
     s.assert_zone_size(0, ZoneType::Battlefield, 0);
 }
 
-fn mastery_offer(s: &mut Scenario) -> (ObjectId, ObjectId, ObjectId) {
+fn mastery_offer(s: &mut Scenario, name: &str) -> (ObjectId, ObjectId, ObjectId) {
     use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
     use crate::support::play::{cast_card, pass_until};
 
-    let bolt = plant_in_graveyard(s, 0, "Lightning Bolt");
+    let original = plant_in_graveyard(s, 0, name);
     let mastery = force_new_card_in_hand(s, 0, "Mizzix's Mastery");
     s.set_player_mana_pool(0, "3R");
     cast_card(s, mastery);
-    assert!(s.choose_target(Target::GraveyardCard(bolt)));
+    assert!(s.choose_target(Target::GraveyardCard(original)));
     pass_until(s, ActionSpaceKind::LookAndSelect);
     let space = s.action_space();
     assert_eq!(space.player, Some(PlayerId(0)));
     let [Action::SelectCard { object, .. }, Action::Decline { .. }] = space.actions.as_slice()
     else {
-        panic!("expected a free Bolt cast and decline");
+        panic!("expected a free {name} cast and decline");
     };
-    assert_eq!(s.game().state[*object].name, "Lightning Bolt");
+    assert_eq!(s.game().state[*object].name, name);
     assert!(!s.game().state[*object].is_card());
     assert_eq!(s.game().state.zones.zone_of(*object), Some(ZoneType::Exile));
-    (bolt, mastery, *object)
+    (original, mastery, *object)
 }
 
 fn cast_bolt_copy(s: &mut Scenario, copy: ObjectId) {
@@ -135,7 +135,7 @@ fn cast_bolt_copy(s: &mut Scenario, copy: ObjectId) {
 #[test]
 fn mizzixs_mastery_casts_a_copy_of_the_exiled_card_and_exiles_itself() {
     let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt"]);
-    let (bolt, mastery, copy) = mastery_offer(&mut s);
+    let (bolt, mastery, copy) = mastery_offer(&mut s, "Lightning Bolt");
     s.assert_exact_restore(|s| {
         cast_bolt_copy(s, copy);
         settle(s);
@@ -183,7 +183,7 @@ fn prosper_ignores_the_copy_cast_by_mizzixs_mastery() {
     s.force_permanent_on_battlefield(0, "Appa, Steadfast Guardian");
     s.force_permanent_on_battlefield(0, "Shadow of the Goblin");
     let hand = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
-    let (bolt, mastery, copy) = mastery_offer(&mut s);
+    let (bolt, mastery, copy) = mastery_offer(&mut s, "Lightning Bolt");
     let chooser = Observation::for_player(s.game(), PlayerId(0));
     assert!(chooser
         .action_space
@@ -347,7 +347,7 @@ fn pathbreaker_ibex_with_negative_greatest_power_adds_nothing() {
 #[test]
 fn mizzixs_mastery_copy_that_is_not_cast_ceases_to_exist() {
     let mut s = five_color_setup(&["Mizzix's Mastery", "Lightning Bolt"]);
-    mastery_offer(&mut s);
+    mastery_offer(&mut s, "Lightning Bolt");
     settle(&mut s); // declines the offered cast
     assert_eq!(s.life(1), 20, "no copy was cast");
     s.assert_zone_size(0, ZoneType::Exile, 2);
@@ -701,5 +701,21 @@ fn fiery_confluence_with_every_target_illegal_does_not_resolve() {
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
         s.assert_life(1, if gone == 2 { 20 } else { 18 });
+    }
+}
+
+#[test]
+fn mastery_fireball_copy_is_cast_from_exile_for_five_damage() {
+    let name = "Delayed Blast Fireball";
+    let mut s = five_color_setup(&["Mizzix's Mastery", name]);
+    let (original, mastery, copy) = mastery_offer(&mut s, name);
+    crate::support::play::select_card(&mut s, copy);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15);
+    for card in [original, mastery] {
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Exile)
+        );
     }
 }

@@ -2484,6 +2484,30 @@ mod baleful_mastery {
     }
 
     #[test]
+    fn mastery_draw_ignores_hexproof_and_each_cast_chooses_its_own_cost() {
+        let mut s = five_color_unfunded_setup(&[SPELL, "Crystal Barricade", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Crystal Barricade");
+        let first = crate::support::game::force_new_card_in_hand(&mut s, 0, SPELL);
+        let second = crate::support::game::force_new_card_in_hand(&mut s, 0, SPELL);
+        let exile = |s: &mut Scenario, spell, alternative| {
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let target = card_of(s, ogre);
+            s.set_player_mana_pool(0, "3B");
+            cast_card(s, spell);
+            pay_or_decline(s, alternative);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            pay_rest(s);
+            settle(s);
+            assert_eq!(zone_of(s, target), Some(ZoneType::Exile));
+            assert_eq!(hand(s, 1).len(), 1);
+        };
+        exile(&mut s, first, true);
+        exile(&mut s, second, false);
+        let returned = move_card(&mut s, first, ZoneType::Hand);
+        exile(&mut s, returned, false);
+    }
+
+    #[test]
     fn illegal_target_stops_the_draw_and_recasting_starts_fresh() {
         let mut s = five_color_unfunded_setup(&[SPELL, "Gray Ogre", WALKER]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -3126,4 +3150,37 @@ mod velomachus_lorehold {
         );
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Stack));
     }
+}
+
+#[test]
+fn elite_spellbinder_tax_does_not_follow_the_cascade_hit() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, pin_library_top},
+        play::{cast_card, castable, enter_until_target, select_card},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s =
+        five_color_unfunded_setup(&["Elite Spellbinder", "Bloodbraid Elf", "Lightning Bolt"]);
+    let elf = force_new_card_in_hand(&mut s, 1, "Bloodbraid Elf");
+    enter_until_target(&mut s, "Elite Spellbinder");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, elf);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, elf), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Main);
+    let bolt = pin_library_top(&mut s, 1, &["Lightning Bolt"])[0];
+    s.game_mut().mana_payment[1] = ManaPayment::Auto;
+    let exiled = now(&s, elf);
+    s.set_player_mana_pool(1, "3RG");
+    assert!(!castable(&mut s, exiled));
+    s.set_player_mana_pool(1, "4RG");
+    cast_card(&mut s, exiled);
+    assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(s.life(0), 17);
+    assert_eq!(zone_of(&s, elf), Some(ZoneType::Battlefield));
 }

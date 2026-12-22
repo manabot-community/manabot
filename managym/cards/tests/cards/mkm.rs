@@ -2186,3 +2186,45 @@ mod teysa_opulent_oligarch {
         assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
     }
 }
+
+#[test]
+fn cryptic_coat_stays_attached_when_its_cloak_turns_up_after_ward_payment() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+        inspect::permanent,
+        play::{cast, cast_card},
+    };
+    use managym::agent::action::ActionType;
+    let mut s = five_color_unfunded_setup(&["Serra Angel", "Cryptic Coat", "Lightning Bolt"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let angel = pin_top(&mut s, &["Serra Angel"])[0];
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Cryptic Coat");
+    settle(&mut s);
+    let creature = permanent_of(&s, angel).unwrap();
+    let view = s.game().characteristics(creature);
+    assert_eq!((view.power, view.toughness), (3, 2));
+    s.advance_to_active_step(1, StepKind::Main);
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "2R");
+    s.set_player_mana_pool(0, "3WW");
+    let start = s.snapshot();
+    let play = |s: &mut Scenario| {
+        cast_card(s, bolt);
+        assert!(s.choose_target(Target::Permanent(creature)));
+        pass_until(s, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::PayCost));
+        assert_eq!(s.game().state.players[1].mana_pool.total(), 0);
+        s.pass_priority();
+        choose(s, |a| matches!(a, Action::TurnFaceUp { .. }));
+        settle(s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        let view = s.game().characteristics(creature);
+        assert_eq!((view.power, view.toughness), (5, 4));
+        assert_eq!(permanent(s, creature).damage, 3);
+        s.snapshot().state_digest().to_owned()
+    };
+    let digest = play(&mut s);
+    s.restore(&start);
+    assert_eq!(play(&mut s), digest);
+}

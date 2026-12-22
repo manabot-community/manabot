@@ -51,6 +51,36 @@ mod voq_torchbearer {
     }
 
     #[test]
+    fn voq_copies_the_front_face_and_can_decline_after_blinking() {
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[VOQ, "Delver of Secrets", "Ephemerate"]);
+        let delver = plant_in_graveyard(&mut s, 0, "Delver of Secrets");
+        s.set_player_mana_pool(0, "3B");
+        cast(&mut s, VOQ);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(delver)));
+        settle(&mut s);
+        let copy = s.battlefield_permanents_named(0, "Delver of Secrets")[0];
+        let view = s.game().characteristics(copy);
+        assert_eq!(view.pt(), (1, 1));
+        for subtype in ["Wizard", "Klingon"] {
+            assert!(view.subtypes.iter().any(|t| t == subtype));
+        }
+
+        s.set_player_mana_pool(0, "W");
+        cast(&mut s, "Ephemerate");
+        assert!(s.choose_target(Target::Permanent(copy)));
+        resolve_top(&mut s);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Delver of Secrets")
+            .is_empty());
+        let returned = s.battlefield_permanents_named(0, VOQ)[0];
+        assert_eq!(s.game().characteristics(returned).pt(), (4, 3));
+    }
+
+    #[test]
     fn declining_keeps_the_printed_four_three() {
         let mut s = five_color_setup(&[VOQ, "Craw Wurm"]);
         plant_in_graveyard(&mut s, 0, "Craw Wurm");

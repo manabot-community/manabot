@@ -383,3 +383,47 @@ mod selvala_heart_of_the_wilds {
         assert_eq!(hand(&s, 0).len(), before + 1);
     }
 }
+
+#[test]
+fn blinked_palace_jailer_releases_both_prisoners_when_the_other_jailer_takes_the_crown() {
+    use crate::support::{
+        game::enters_battlefield_with_triggers,
+        inspect::{card_of, zone_of},
+        play::{resolve_top, stack_departures},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Palace Jailer", "Gray Ogre", "Hill Giant", "Ephemerate"]);
+    let ours = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = ["Gray Ogre", "Hill Giant"].map(|name| s.force_permanent_on_battlefield(1, name));
+    let cards = theirs.map(|id| card_of(&s, id));
+    let jailer = enters_battlefield_with_triggers(&mut s, 0, "Palace Jailer");
+    stack_departures(&mut s);
+    for (i, target) in theirs.into_iter().enumerate() {
+        if i == 1 {
+            s.set_player_mana_pool(0, "W");
+            cast(&mut s, "Ephemerate");
+            assert!(s.choose_target(Target::Permanent(jailer)));
+            resolve_top(&mut s);
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        s.step_action(0);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(&mut s);
+    }
+    assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    let prisoner = card_of(&s, ours);
+    enters_battlefield_with_triggers(&mut s, 1, "Palace Jailer");
+    stack_departures(&mut s);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+    s.step_action(0);
+    assert!(s.choose_target(Target::Permanent(ours)));
+    settle(&mut s);
+    assert_eq!(s.game().state.monarch, Some(PlayerId(1)));
+    assert_eq!(zone_of(&s, prisoner), Some(ZoneType::Exile));
+    for card in cards {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+}

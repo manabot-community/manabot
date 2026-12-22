@@ -602,13 +602,18 @@ CARGO_BUILD_JOBS=2 cargo nextest run --manifest-path managym/Cargo.toml \
   Several rows may name one test. Removing the ignore restores default coverage.
 - **`needs`** — carries a nonempty `needs` list of lowercase kebab-case slugs
   naming the missing mechanics, subsystems, or card definitions. For example,
-  `["undying"]` names one mechanic and `["multi-kicker", "regeneration"]` names two.
+  `["undying"]` names one mechanic and `["modular", "sunburst"]` names two.
 - **`out-of-scope`** — carries `reason` for examples outside modeled 2-player
-  competitive rules. The ledger uses `multiplayer`, `table procedure` and
-  `unmodeled casual variant` (for example, stickers).
+  competitive rules. Both `cr_examples.jsonl` and `external_scenarios.jsonl`
+  enforce one of four reasons: `multiplayer`, `table procedure`,
+  `unmodeled casual variant` (for example, Commander or stickers), or
+  `upstream engine internals`. Missing catalog cards or unimplemented
+  two-player mechanics belong in `needs`, never `out-of-scope`.
 
-The guard checks the edition count, rule order, example numbers, paraphrases,
-status fields and referenced tests. [Ledger guard](tests/rules/cr_examples_ledger.rs)
+The [ledger guard](tests/rules/cr_examples_ledger.rs) checks the edition count,
+rule order, example numbers, paraphrases, status fields and referenced tests.
+Run `uv run --no-project python scripts/external_census.py` to find stale
+`needs` entries in both ledgers.
 
 To run a single referenced test from the repository root, select
 `--test rules_tests` for `rules::` entries. For `cards::` entries, select
@@ -695,12 +700,9 @@ card's rows by `source_file`) and describe the behavior in a one-line
   unauthored card definitions as lowercase kebab-case slugs (use the mechanic's
   slug when a mechanic is missing, or the card's name when only the definition
   is). Reuse slugs across both ledgers so one search finds all affected rules.
-  Reserve `needs` for work someone could author.
-- **`out-of-scope`** — carries `reason` for methods inside a covered whole file
-  that are not two-player Magic rules scenarios. Uses `multiplayer` (matching
-  `cr_examples.jsonl`) for multiplayer-only tests and `upstream engine internals`
-  for engine-specific assertions such as XMage turn rollback or Forge
-  cache/serialization checks.
+- **`out-of-scope`** — use one of the [four CR ledger reasons](#comprehensive-rules-example-ledger).
+  For example, XMage turn rollback and Forge cache checks cover
+  `upstream engine internals`.
 
 After adding a card batch, run the census from the repository root:
 
@@ -715,13 +717,16 @@ missing ledger rows: 0
 stale ledger rows: 0
 ```
 
-Add a classification to `external_scenarios.jsonl` for each missing `@Test`
-in whole-file scope. Stale diagnostics identify external test references
-absent at the pin and `needs` slugs that now match a catalog card in either
-ledger. Revisit those classifications using the available cards. External
-diagnostics identify the engine, source file and method. CR example diagnostics
-identify the rule and example number. Missing or malformed ledger files also
+Missing or stale rows cause exit 1. Missing or malformed ledger files also
 fail the run.
+
+- Classify each missing `@Test` in whole-file scope in `external_scenarios.jsonl`.
+- Check `no such test at the pin` against the pinned source file and method.
+- In either ledger, a stale `needs` slug matches a catalog face
+  (`now a catalog card`) or a normalized definition identifier in
+  `cards/data/*.json` (`now used by <file>.json`). Link or write a witness,
+  remove the satisfied slug if other blockers remain, or narrow an ambiguous
+  slug to the missing capability, such as `bestow-aura-fallback`.
 
 The census uses only the Python standard library and runs locally. The first
 run fetches pinned sparse checkouts under `.cache/external/`. Later runs reuse
@@ -729,9 +734,10 @@ the cache and expand older Forge checkouts to include `forge-game` for
 curated references. Whole-file discovery still uses the existing suite
 directories. Selected topic-file and Phase rows stay curated by hand.
 
-The offline Rust guards check row order, source uniqueness, status fields and
-registered test references. The external guard also requires a tested row for
-each engine. [External ledger guard](tests/rules/external_scenarios_ledger.rs)
+The offline Rust guards check row order, source uniqueness, status fields
+(including the four allowed `out-of-scope` reasons) and registered test
+references. The external guard also requires a tested row for each engine.
+[External ledger guard](tests/rules/external_scenarios_ledger.rs)
 
 ```bash
 # Check both ledgers offline.

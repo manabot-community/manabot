@@ -1339,3 +1339,33 @@ mod murderous_redcap {
         );
     }
 }
+
+#[test]
+fn wurmcoil_lifelink_precedes_kitchen_finks_persist_and_entry() {
+    use crate::support::{
+        game::{clear_summoning_sickness, response_priority_setup},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{attack_with, pass_until, resolve_top},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::zone::ZoneType};
+
+    let mut s = response_priority_setup(&["Kitchen Finks", "Wurmcoil Engine"]);
+    let wurm = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    let finks = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let card = card_of(&s, finks);
+    clear_summoning_sickness(&mut s, wurm);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with(&mut s, wurm);
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    s.assert_life(0, 26);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    let returned = permanent_of(&s, card).unwrap();
+    assert_eq!(s.game().characteristics(returned).pt(), (2, 1));
+    s.assert_life(1, 20);
+    resolve_top(&mut s);
+    s.assert_life(1, 22);
+}

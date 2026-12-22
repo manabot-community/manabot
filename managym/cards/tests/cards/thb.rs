@@ -1948,3 +1948,50 @@ mod klothys_god_of_destiny {
         assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
     }
 }
+
+#[test]
+fn akroan_war_forces_an_attack_then_kills_the_attacker_and_returns_the_stolen_creature() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, permanent, zone_of},
+        play::{attack_offers, attack_with, cast, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::{combat::AttackTarget, turn::StepKind},
+        state::{
+            game_object::{PlayerId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+    let mut s = five_color_unfunded_setup(&["The Akroan War", "Gray Ogre", "Llanowar Elves"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+    let attacker = card_of(&s, elves);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "3R");
+    cast(&mut s, "The Akroan War");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let war = card_of(&s, s.battlefield_permanents_named(0, "The Akroan War")[0]);
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    assert_eq!(
+        attack_offers(&s),
+        vec![Some(AttackTarget::Player(PlayerId(0)))]
+    );
+    attack_with(&mut s, elves);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(s.life(0), 19);
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(0));
+    s.advance_to_active_step(0, StepKind::Main);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, attacker), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, war), Some(ZoneType::Graveyard));
+    assert_eq!(permanent(&s, ogre).controller, PlayerId(1));
+}

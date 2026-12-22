@@ -378,3 +378,38 @@ fn elspeth_knight_errant_loyalty_abilities() {
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
     assert!(keywords(&s, land).has(Keyword::Indestructible));
 }
+
+#[test]
+fn each_tidehollow_sculler_returns_only_its_own_card_in_either_order() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{permanent_of, zone_of},
+        play::{bolt, cast, resolve_top, select_card, settle, target_opponent},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    const SCULLER: &str = "Tidehollow Sculler";
+    for first in [0, 1] {
+        let mut s = five_color_setup(&[SCULLER, "Lightning Bolt", "Gray Ogre", "Savannah Lions"]);
+        let cards =
+            ["Gray Ogre", "Savannah Lions"].map(|name| force_new_card_in_hand(&mut s, 1, name));
+        let scullers = cards.map(|card| {
+            let spell = cast(&mut s, SCULLER);
+            resolve_top(&mut s);
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                target_opponent(&mut s);
+            }
+            resolve_top(&mut s);
+            select_card(&mut s, card);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            permanent_of(&s, spell).unwrap()
+        });
+        bolt(&mut s, scullers[first]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cards[first]), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, cards[1 - first]), Some(ZoneType::Exile));
+        bolt(&mut s, scullers[1 - first]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, cards[1 - first]), Some(ZoneType::Hand));
+    }
+}

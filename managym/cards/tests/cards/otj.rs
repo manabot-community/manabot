@@ -1552,6 +1552,9 @@ fn doc_aurlock_reduces_the_generic_part_of_a_plot_cost() {
         "Plot {{1}}{{R}} costs two without Doc"
     );
     s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    assert!(!plottable(&mut s, "R"), "plot requires main phase timing");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
     assert!(!plottable(&mut s, "1"), "colored mana is not reduced");
     assert!(plottable(&mut s, "R"));
     assert!(offer_labels(&s)
@@ -1568,6 +1571,12 @@ fn doc_aurlock_reduces_the_generic_part_of_a_plot_cost() {
         s.game().state[now(&s, bird)].mana_value_with_x(0),
         mana_value
     );
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let plotted = now(&s, bird);
+    cast_card(&mut s, plotted);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Battlefield));
 }
 
 /// Doc Aurlock's first ability reduces only the generic part of a spell cast

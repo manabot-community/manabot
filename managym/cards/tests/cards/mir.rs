@@ -976,3 +976,28 @@ mod worldly_tutor {
         assert_eq!(library_top(&s, 0), now(&s, ogre));
     }
 }
+
+#[test]
+fn one_dreadnought_pays_for_another() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose, pass_until, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Phyrexian Dreadnought"]);
+    let old = s.force_permanent_on_battlefield(0, "Phyrexian Dreadnought");
+    let old = card_of(&s, old);
+    let new = cast(&mut s, "Phyrexian Dreadnought");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, old);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, old), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, new), Some(ZoneType::Battlefield));
+}

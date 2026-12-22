@@ -735,17 +735,28 @@ mod sauron {
     /// long as it has the counter (CR 611.2b), and removing it ends the effect.
     #[test]
     fn the_second_mode_turns_another_creature_into_a_dinosaur_until_the_counter_leaves() {
-        let mut s = five_color_setup(&["Sauron, Dino Devotee", "Gray Ogre"]);
-        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        use managym::state::mana::Color;
+        let mut s = five_color_setup(&["Sauron, Dino Devotee", "Steel Hellkite"]);
+        let dragon = s.force_permanent_on_battlefield(0, "Steel Hellkite");
+        set_counters(&mut s, dragon, CounterKind::PlusOnePlusOne, 1);
         attack_with_sauron(&mut s, 1);
-        s.choose_target_named("Gray Ogre");
+        assert!(!s.choose_target(Target::Permanent(permanent_named(
+            &s,
+            "Sauron, Dino Devotee"
+        ))));
+        assert!(s.choose_target(Target::Permanent(dragon)));
         settle(&mut s);
-        assert_eq!(counters_of(&s, ogre, CounterKind::Saurian), 1);
-        let view = s.game().characteristics(ogre);
-        assert_eq!(view.pt(), (5, 5));
-        assert!(view.subtypes.iter().any(|t| t.to_string() == "Dinosaur"));
-        set_counters(&mut s, ogre, CounterKind::Saurian, 0);
-        assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
+        assert_eq!(counters_of(&s, dragon, CounterKind::Saurian), 1);
+        let view = s.game().characteristics(dragon);
+        assert_eq!(view.pt(), (6, 6));
+        assert_eq!(view.colors, [Color::Green].into());
+        assert!(view.types.is_artifact() && view.keywords.has(Keyword::Flying));
+        assert!(view.subtypes.iter().any(|t| t == "Dinosaur"));
+        assert!(!view.subtypes.iter().any(|t| t == "Dragon"));
+        set_counters(&mut s, dragon, CounterKind::Saurian, 0);
+        let restored = s.game().characteristics(dragon);
+        assert!(restored.subtypes.iter().any(|t| t == "Dragon"));
+        assert!(restored.colors.is_empty());
     }
 
     /// The enters trigger offers the same modes: Cure Cancer gains 3 life.

@@ -1299,6 +1299,29 @@ mod nowhere_to_run {
     }
 
     #[test]
+    fn hexproof_still_protects_noncreature_lands() {
+        let mut s = five_color_setup(&["Nowhere to Run", "Lotus Field", "Forest", "Beast Within"]);
+        s.force_permanent_on_battlefield(0, "Nowhere to Run");
+        let field = s.force_permanent_on_battlefield(1, "Lotus Field");
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        cast(&mut s, "Beast Within");
+        crate::support::play::spend_colorless(&mut s);
+        let targets = offered_targets(&s);
+        assert!(targets.contains(&Target::Permanent(forest)));
+        assert!(!targets.contains(&Target::Permanent(field)));
+    }
+
+    #[test]
+    fn ward_still_triggers_for_the_enchantment_controllers_creature() {
+        let mut s = five_color_setup(&["Lightning Bolt", "Nowhere to Run", "Hamlet Vanguard"]);
+        s.force_permanent_on_battlefield(1, "Nowhere to Run");
+        let foe = s.force_permanent_on_battlefield(1, "Hamlet Vanguard");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(foe)));
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+    }
+
+    #[test]
     fn opposing_hexproof_creatures_become_targetable_but_keep_hexproof() {
         assert!(!bolt("Slippery Bogle", false).0);
         assert!(bolt("Slippery Bogle", true).0);
@@ -2086,6 +2109,31 @@ mod slice_7 {
         cast_card(s, spell);
         resolve_top(s);
         settle(s);
+    }
+
+    #[test]
+    fn screaming_nemesis_hitting_a_creature_allows_its_controller_to_gain_life() {
+        use managym::state::ability::{Effect, PlayerSelector};
+        let mut s = five_color_setup(&[
+            "Screaming Nemesis",
+            "Lightning Bolt",
+            "Unsummon",
+            "Gray Ogre",
+        ]);
+        let nemesis = s.force_permanent_on_battlefield(0, "Screaming Nemesis");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        bolt(&mut s, nemesis);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+        cast_effects(
+            &mut s,
+            vec![Effect::GainLife {
+                who: PlayerSelector::EachOpponent,
+                amount: 7.into(),
+            }],
+        );
+        assert_eq!(s.life(1), 27);
     }
 
     /// The player stays unable to gain life after the Nemesis has left the
@@ -3795,6 +3843,50 @@ mod unable_to_scream_layers {
     use crate::support::play::{activate, cast};
     use managym::state::game_object::Target;
 
+    #[test]
+    fn the_toy_keeps_its_creature_types_and_recovers_when_the_aura_leaves() {
+        let mut s = five_color_setup(&["Unable to Scream", "Llanowar Elves"]);
+        let elf = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        cast(&mut s, "Unable to Scream");
+        assert!(s.choose_target(Target::Permanent(elf)));
+        settle(&mut s);
+        let view = s.game().characteristics(elf);
+        assert!(view.types.is_artifact() && view.types.is_creature());
+        assert!(view.has_subtype("Elf") && view.has_subtype("Druid") && view.has_subtype("Toy"));
+        assert_eq!(view.pt(), (0, 2));
+        assert!(view.mana_abilities.is_empty());
+        let aura = permanent_named(&s, "Unable to Scream");
+        let object = s.game().permanent_object(aura).unwrap();
+        crate::support::game::move_card(&mut s, object, ZoneType::Graveyard);
+        let view = s.game().characteristics(elf);
+        assert!(!view.types.is_artifact() && !view.has_subtype("Toy"));
+        assert_eq!(view.pt(), (1, 1));
+        assert!(!view.mana_abilities.is_empty());
+    }
+
+    #[test]
+    fn eerie_checks_abilities_after_the_aura_attaches() {
+        for silence in [false, true] {
+            let mut s =
+                five_color_setup(&["Unable to Scream", "Optimistic Scavenger", "Gray Ogre"]);
+            let watcher = s.force_permanent_on_battlefield(0, "Optimistic Scavenger");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            cast(&mut s, "Unable to Scream");
+            let target = if silence { watcher } else { ogre };
+            assert!(s.choose_target(Target::Permanent(target)));
+            resolve_top(&mut s);
+            if !silence {
+                assert!(s.choose_target(Target::Permanent(watcher)));
+            }
+            settle(&mut s);
+            assert_eq!(s.game().characteristics(target).pt(), (0, 2));
+            assert_eq!(
+                crate::support::inspect::counters(&s, watcher),
+                if silence { 0 } else { 1 }
+            );
+        }
+    }
+
     fn scream_then(equipment: &str) -> (Scenario, managym::state::game_object::PermanentId) {
         let mut s = five_color_setup(&["Unable to Scream", "Gray Ogre", equipment]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
@@ -4899,4 +4991,46 @@ fn jolly_balloon_man_is_sorcery_speed_cannot_target_itself_and_chains() {
     // Not at instant speed: on the opponent's turn it is not offered.
     s.advance_to_active_step(1, StepKind::Main);
     assert!(!crate::support::inspect::can_activate(&s, jolly));
+}
+
+#[test]
+fn ghost_vacuum_spirit_draws_for_welcoming_vampire_and_blink_restores_printed_stats() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::hand,
+        play::{activate_named, cast, next_precombat_main_of, settle},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s = five_color_setup(&[
+        "Ghost Vacuum",
+        "Welcoming Vampire",
+        "Craw Wurm",
+        "Ephemerate",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ghost Vacuum");
+    s.force_permanent_on_battlefield(0, "Welcoming Vampire");
+    let wurm = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+    activate_named(&mut s, "Ghost Vacuum", 0);
+    assert!(s.choose_target(Target::GraveyardCard(wurm)));
+    settle(&mut s);
+    next_precombat_main_of(&mut s, 0);
+    let before = hand(&s, 0).len();
+    s.set_player_mana_pool(0, "6");
+    activate_named(&mut s, "Ghost Vacuum", 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let spirit = s.battlefield_permanents_named(0, "Craw Wurm")[0];
+    assert_eq!(s.game().characteristics(spirit).pt(), (1, 1));
+    assert!(s.game().characteristics(spirit).has_subtype("Spirit"));
+    assert_eq!(counters_of(&s, spirit, CounterKind::Flying), 1);
+
+    s.set_player_mana_pool(0, "W");
+    cast(&mut s, "Ephemerate");
+    assert!(s.choose_target(Target::Permanent(spirit)));
+    settle(&mut s);
+    let fresh = s.battlefield_permanents_named(1, "Craw Wurm")[0];
+    assert_eq!(s.game().characteristics(fresh).pt(), (6, 4));
+    assert!(!s.game().characteristics(fresh).has_subtype("Spirit"));
+    assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
 }

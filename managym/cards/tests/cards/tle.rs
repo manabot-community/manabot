@@ -1146,12 +1146,30 @@ fn fang_pumps_another_legendary_on_attack_and_returns_once_as_a_spirit() {
     bolt(&mut s, fang);
     settle(&mut s);
     let back = permanent_of(&s, now(&s, card)).expect("returned to the battlefield");
+    assert!(!tapped(&s, back));
     assert!(s.game().characteristics(back).has_subtype("Spirit"));
     assert!(s.game().characteristics(back).has_subtype("Dragon"));
     bolt(&mut s, back);
     bolt(&mut s, back);
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn fang_stays_exiled_when_crypt_responds_to_its_return_trigger() {
+    use crate::support::play::bolt;
+    let mut s = five_color_setup(&["Fang, Roku's Companion", "Lightning Bolt", "Tormod's Crypt"]);
+    let crypt = s.force_permanent_on_battlefield(0, "Tormod's Crypt");
+    let fang = s.force_permanent_on_battlefield(0, "Fang, Roku's Companion");
+    let card = card_of(&s, fang);
+    bolt(&mut s, fang);
+    bolt(&mut s, fang);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    activate(&mut s, crypt, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
 
 /// Mentor (CR 702.134a) puts a counter only on an attacking creature with

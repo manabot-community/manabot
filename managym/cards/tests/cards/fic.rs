@@ -678,6 +678,34 @@ mod summon_sagas {
         assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Exile));
     }
 
+    #[test]
+    fn valigarmanda_casts_burn_from_both_graveyards_on_separate_chapters() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            inspect::now,
+            play::{select_card, target_opponent},
+        };
+        let name = "Summon: Esper Valigarmanda";
+        let mut s = five_color_setup(&[name, "Lightning Bolt", "Shock"]);
+        let saga = s.force_permanent_on_battlefield(0, name);
+        let shock = plant_in_graveyard(&mut s, 0, "Shock");
+        let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        reach_chapter(&mut s, saga, 1);
+        resolve_top(&mut s);
+        select_card(&mut s, shock);
+        settle(&mut s);
+        for (chapter, spell, life) in [(2, shock, 18), (3, bolt, 15)] {
+            reach_chapter(&mut s, saga, chapter);
+            resolve_top(&mut s);
+            let exiled = now(&s, spell);
+            select_card(&mut s, exiled);
+            target_opponent(&mut s);
+            settle(&mut s);
+            assert_eq!(s.life(1), life);
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+        }
+    }
+
     /// Declining the cast during chapter II's resolution forfeits it: the
     /// exiled card is never offered later.
     #[test]
@@ -747,13 +775,14 @@ mod summon_ixion {
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
     }
 
-    /// Chapter II: counters on up to two creatures, then 2 life.
+    /// Chapters II and III each grant two life regardless of how many targets were chosen.
     #[test]
     fn counters_on_two_creatures_and_gains_two_life() {
-        let mut s = five_color_setup(&["Lightning Bolt", "Summon: Ixion", "Gray Ogre"]);
+        let mut s =
+            five_color_setup(&["Lightning Bolt", "Summon: Ixion", "Gray Ogre", "Hill Giant"]);
         let saga = s.force_permanent_on_battlefield(0, "Summon: Ixion");
         let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Hill Giant");
         reach_chapter(&mut s, saga, 2);
         assert!(s.choose_target(Target::Permanent(a)));
         assert!(s.choose_target(Target::Permanent(b)));
@@ -761,6 +790,15 @@ mod summon_ixion {
         assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
         assert_eq!(counters_of(&s, b, CounterKind::PlusOnePlusOne), 1);
         assert_eq!(s.life(0), 22);
+        reach_chapter(&mut s, saga, 3);
+        assert!(s.choose_target(Target::Permanent(b)));
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, b, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(s.life(0), 24);
     }
 
     /// CR 608.2b: a chapter whose every chosen target became illegal does
@@ -848,6 +886,28 @@ fn hildibrand_manderville_graveyard_cast_follows_adventure_timing_and_cost() {
     assert!(cast_profiles(&mut s, card).is_empty(), "the cost is unpaid");
     s.set_player_mana_pool(0, "2B");
     assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+
+    let mut cast = s.clone();
+    crate::support::play::cast_profile(&mut cast, card, SpellProfile::Adventure);
+    settle(&mut cast);
+    assert_eq!(zone_of(&cast, card), Some(ZoneType::Exile));
+    assert_eq!(
+        cast.battlefield_permanents_named(0, "Zombie Token").len(),
+        1
+    );
+    cast.advance_to_active_step(0, StepKind::Main);
+    cast.set_player_mana_pool(0, "3WW");
+    crate::support::play::cast_card(&mut cast, card);
+    settle(&mut cast);
+    assert_eq!(zone_of(&cast, card), Some(ZoneType::Battlefield));
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5WWBB");
+    assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "5WWBB");
+    assert!(cast_profiles(&mut s, card).is_empty());
 }
 
 mod yuffie {

@@ -118,6 +118,7 @@ mod comet {
 
     #[test]
     fn one_or_two_adds_two_loyalty_and_two_hasty_squirrels() {
+        use managym::flow::turn::StepKind;
         for face in [1, 2] {
             let (mut s, walker) = rolling(face, &[]);
             activate(&mut s, walker, 0);
@@ -125,13 +126,18 @@ mod comet {
             assert_eq!(loyalty(&s, walker), 7);
             let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
             assert_eq!(squirrels.len(), 2);
-            for squirrel in squirrels {
+            for &squirrel in &squirrels {
                 assert!(s
                     .game()
                     .characteristics(squirrel)
                     .keywords
                     .has(Keyword::Haste));
             }
+            assert!(!can_activate(&s, walker));
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            crate::support::play::attack_with_group(&mut s, &squirrels);
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            s.assert_life(1, 18);
         }
     }
 
@@ -144,6 +150,7 @@ mod comet {
         resolve_top(&mut s);
         select_card(&mut s, bolt);
         settle(&mut s);
+        assert!(!can_activate(&s, walker));
         assert_eq!(loyalty(&s, walker), 4);
         assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
         assert_eq!(zone_of(&s, angel), Some(ZoneType::Graveyard));
@@ -158,6 +165,7 @@ mod comet {
             choose_mode(&mut s, 1);
             settle(&mut s);
             assert_eq!(s.life(1), before - 5, "damage reads loyalty before the -2");
+            assert!(!can_activate(&s, walker));
             assert_eq!(loyalty(&s, walker), 3);
         }
     }
@@ -302,21 +310,87 @@ mod comet {
     }
 
     #[test]
+    fn five_marks_damage_on_a_creature() {
+        let (mut s, walker) = rolling(5, &["Ghalta, Primal Hunger"]);
+        let target = s.force_permanent_on_battlefield(1, "Ghalta, Primal Hunger");
+        roll(&mut s, walker);
+        choose_mode(&mut s, 0);
+        let object = crate::support::inspect::card_of(&s, target);
+        select_card(&mut s, object);
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::permanent(&s, target).damage, 5);
+        s.assert_life(1, 20);
+        assert_eq!(loyalty(&s, walker), 3);
+        assert!(!can_activate(&s, walker));
+    }
+
+    #[test]
     fn chained_sixes_stack_extra_activations() {
-        let (mut s, walker) = rolling(6, &[]);
-        for _ in 0..2 {
-            s.game_mut().reseed(D6_SEEDS[5]);
+        let (mut s, walker) = rolling(6, &["Ghalta, Primal Hunger"]);
+        let target = s.force_permanent_on_battlefield(1, "Ghalta, Primal Hunger");
+        for face in [6, 6, 1, 2] {
+            s.game_mut().reseed(D6_SEEDS[face - 1]);
             activate(&mut s, walker, 0);
             settle(&mut s);
-        }
-        assert_eq!(loyalty(&s, walker), 7);
-        for _ in 0..3 {
-            s.game_mut().reseed(D6_SEEDS[0]);
             assert!(can_activate(&s, walker));
+        }
+        assert_eq!(loyalty(&s, walker), 11);
+        assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 4);
+        s.game_mut().reseed(D6_SEEDS[3]);
+        roll(&mut s, walker);
+        choose_mode(&mut s, 0);
+        let object = crate::support::inspect::card_of(&s, target);
+        select_card(&mut s, object);
+        settle(&mut s);
+        assert_eq!(crate::support::inspect::permanent(&s, target).damage, 11);
+        assert_eq!(loyalty(&s, walker), 9);
+        assert!(!can_activate(&s, walker), "1 + 2 + 2 activations in all");
+    }
+
+    #[test]
+    fn carth_adds_loyalty_to_each_extra_activation() {
+        let (mut s, walker) = rolling(6, &["Carth the Lion"]);
+        s.force_permanent_on_battlefield(0, "Carth the Lion");
+        for face in [6, 1, 2] {
+            s.game_mut().reseed(D6_SEEDS[face - 1]);
+            let before = loyalty(&s, walker);
+            activate(&mut s, walker, 0);
+            assert_eq!(loyalty(&s, walker), before + 1);
+            settle(&mut s);
+        }
+        assert_eq!(loyalty(&s, walker), 13);
+        assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 4);
+        assert!(!can_activate(&s, walker));
+    }
+
+    #[test]
+    fn extra_activations_still_require_payment() {
+        use managym::state::{
+            ability::Actor,
+            card::CardType,
+            cost_modification::{CostModification, CostSubject},
+            predicate::CardPredicate,
+        };
+        let (mut s, walker) = rolling(6, &[]);
+        let source = s.force_permanent_on_battlefield(1, "Plains");
+        let card = crate::support::inspect::card_of(&s, source);
+        let walkers = CostSubject::activated(CardPredicate::card_type(CardType::Planeswalker));
+        s.game_mut().state[card].statics.push(
+            CostModification::increase(walkers, 1)
+                .who(Actor::Opponent)
+                .into(),
+        );
+        s.set_player_mana_pool(0, "2");
+        for face in [6, 1] {
+            s.game_mut().reseed(D6_SEEDS[face - 1]);
             activate(&mut s, walker, 0);
             settle(&mut s);
         }
-        assert!(!can_activate(&s, walker), "1 + 2 + 2 activations in all");
+        assert_eq!(loyalty(&s, walker), 8);
+        assert!(!can_activate(&s, walker));
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate(&s, walker));
     }
 
     #[test]
