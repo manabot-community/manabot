@@ -1489,3 +1489,54 @@ mod cryptbreaker {
         assert!(!offers_ability(&mut s, breaker, 1));
     }
 }
+
+mod thalia_heretic_cathar {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::{permanent, permanent_of},
+        play::{play_land_as, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    /// Creatures and nonbasic lands an opponent controls enter tapped; basic
+    /// lands do not.
+    #[test]
+    fn opponents_creatures_and_nonbasic_lands_enter_tapped_but_basics_do_not() {
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Gray Ogre", "Rishadan Port"]);
+        s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        s.advance_to_active_step(1, StepKind::Main);
+        let basic = play_land_as(&mut s, 1, "Forest");
+        assert!(!permanent(&s, basic).tapped, "basic land enters untapped");
+        // Only one land drop per turn, so move the nonbasic land directly.
+        let cove = force_new_card_in_hand(&mut s, 1, "Rishadan Port");
+        let cove = move_card(&mut s, cove, ZoneType::Battlefield);
+        settle(&mut s);
+        let cove = permanent_of(&s, cove).expect("land entered");
+        assert!(permanent(&s, cove).tapped, "nonbasic land enters tapped");
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Battlefield);
+        settle(&mut s);
+        let ogre = permanent_of(&s, ogre).expect("creature entered");
+        assert!(permanent(&s, ogre).tapped, "opponent creature enters tapped");
+    }
+
+    /// Thalia only taps opponents' permanents.
+    #[test]
+    fn your_own_creatures_and_nonbasic_lands_enter_untapped() {
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Gray Ogre", "Tranquil Cove"]);
+        s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        let cove = force_new_card_in_hand(&mut s, 0, "Tranquil Cove");
+        let cove = move_card(&mut s, cove, ZoneType::Battlefield);
+        settle(&mut s);
+        let cove = permanent_of(&s, cove).expect("land entered");
+        assert!(
+            permanent(&s, cove).tapped,
+            "Tranquil Cove is itself a tapland"
+        );
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let ogre = move_card(&mut s, ogre, ZoneType::Battlefield);
+        settle(&mut s);
+        let ogre = permanent_of(&s, ogre).expect("creature entered");
+        assert!(!permanent(&s, ogre).tapped, "own creature enters untapped");
+    }
+}

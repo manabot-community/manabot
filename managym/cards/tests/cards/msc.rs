@@ -774,3 +774,43 @@ mod sauron {
         assert_eq!(s.game().characteristics(ogre).pt(), (2, 2));
     }
 }
+
+mod queen_mother_ramonda {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{enter_and_settle, offers_attack},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    fn opponent_offers_attack(monarch: Option<usize>, attacker: &str) -> bool {
+        let mut s = five_color_setup(&["Queen Mother Ramonda", attacker]);
+        enter_and_settle(&mut s, "Queen Mother Ramonda");
+        s.game_mut().state.monarch = monarch.map(PlayerId);
+        let attacker = s.force_permanent_on_battlefield(1, attacker);
+        clear_summoning_sickness(&mut s, attacker);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        offers_attack(&mut s, attacker)
+    }
+
+    #[test]
+    fn enters_and_makes_you_the_monarch() {
+        let mut s = five_color_setup(&["Queen Mother Ramonda"]);
+        enter_and_settle(&mut s, "Queen Mother Ramonda");
+        assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    }
+
+    #[test]
+    fn small_creatures_cannot_attack_you_while_you_are_the_monarch() {
+        assert!(!opponent_offers_attack(Some(0), "Gray Ogre"));
+    }
+
+    #[test]
+    fn power_three_creatures_can_still_attack_you() {
+        assert!(opponent_offers_attack(Some(0), "Renegade Rallier"));
+    }
+
+    #[test]
+    fn small_creatures_can_attack_once_you_lose_the_monarchy() {
+        assert!(opponent_offers_attack(Some(1), "Gray Ogre"));
+    }
+}

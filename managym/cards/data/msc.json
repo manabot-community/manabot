@@ -276,6 +276,34 @@
     "text_box": "When Okoye enters, you become the monarch.\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature. Whenever that creature attacks the monarch this turn, it gains double strike and trample until end of turn."
   },
   {
+    "key": "msc.queen_mother_ramonda",
+    "scryfall_id": "6b971f0b-42de-46bc-8e26-51eb5be447ec",
+    "name": "Queen Mother Ramonda",
+    "mana_cost": "{3}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble"],
+    "power": 3,
+    "toughness": 5,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "BecomeMonarch"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"card_type": "Creature", "max_power": 2}}},
+        "kind": "CantAttackYou",
+        "unless": {"Not": {"if": "Monarch", "who": "You"}}
+      }
+    ],
+    "text_box": "When Queen Mother Ramonda enters, you become the monarch.\nAs long as you're the monarch, creatures with power 2 or less can't attack you."
+  },
+  {
     "key": "msc.sauron_dino_devotee",
     "scryfall_id": "6f8f9a5d-514b-491d-a802-3a7629340bca",
     "name": "Sauron, Dino Devotee",

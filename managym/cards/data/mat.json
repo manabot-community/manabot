@@ -221,5 +221,39 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, add one mana of any color. Then if this is the second time this ability has resolved this turn, reveal cards from the top of your library until you reveal an Elf or Elemental card. Put that card into your hand and the rest on the bottom of your library in a random order."
+  },
+  {
+    "key": "mat.pia_nalaar_consul_of_revival",
+    "scryfall_id": "0ae89461-4bce-4b49-b875-03afc2469fe7",
+    "name": "Pia Nalaar, Consul of Revival",
+    "mana_cost": "{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "Casts", "who": "You", "cast_from": "Exile", "card_only": true},
+              {"when": "PlaysLand", "who": "You", "played_from": "Exile"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "KeywordGrant",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Thopter"}}
+        },
+        "keywords": ["haste"]
+      }
+    ],
+    "text_box": "Thopters you control have haste.\nWhenever you play a land from exile or cast a spell from exile, create a 1/1 colorless Thopter artifact creature token with flying."
   }
 ]

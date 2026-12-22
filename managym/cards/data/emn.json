@@ -451,5 +451,34 @@
       }
     ],
     "text_box": "Return all land cards from your graveyard to the battlefield tapped."
+  },
+  {
+    "key": "emn.thalia_heretic_cathar",
+    "scryfall_id": "ab0cee38-5e24-49d0-870c-22843ed4e101",
+    "name": "Thalia, Heretic Cathar",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 3,
+    "toughness": 2,
+    "keywords": ["first_strike"],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {
+              "any_of": [
+                {"card_type": "Creature"},
+                {"none_of": [{"supertype": "basic"}], "card_type": "Land"}
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "First strike\nCreatures and nonbasic lands your opponents control enter tapped."
   }
 ]
