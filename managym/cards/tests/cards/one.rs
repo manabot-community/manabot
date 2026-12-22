@@ -2076,3 +2076,118 @@ fn the_eternal_wanderer_is_offered_to_only_one_attacker() {
         assert_eq!(remaining, 0, "second attacker cannot also attack her");
     }
 }
+
+/// Migloz, Maze Crusher enters with five oil counters; each activation
+/// removes its own number of them.
+#[test]
+fn migloz_maze_crusher_spends_its_oil_counters_on_three_abilities() {
+    use crate::support::{
+        game::enter_battlefield,
+        inspect::{counters_of, keywords},
+        play::{activate, resolve_everything, spend_colorless},
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+
+    let mut s =
+        crate::support::game::five_color_setup(&["Migloz, Maze Crusher", "Prophetic Prism"]);
+    let migloz = enter_battlefield(&mut s, "Migloz, Maze Crusher");
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 5);
+
+    activate(&mut s, migloz, 0);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 4);
+    assert!(keywords(&s, migloz).has(Keyword::Vigilance));
+    assert!(keywords(&s, migloz).has(Keyword::Menace));
+
+    activate(&mut s, migloz, 1);
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 2);
+    let view = s.game().characteristics(migloz);
+    assert_eq!((view.power, view.toughness), (6, 6));
+
+    // Two counters cannot pay for the three-counter ability.
+    assert!(!crate::support::play::offers_ability(&mut s, migloz, 2));
+}
+
+/// The third ability destroys an artifact or enchantment for three counters.
+#[test]
+fn migloz_maze_crusher_destroys_an_artifact_for_three_oil_counters() {
+    use crate::support::{
+        game::{enter_battlefield, put_onto_battlefield},
+        inspect::counters_of,
+        play::{activate, resolve_everything, spend_colorless},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind};
+
+    let mut s =
+        crate::support::game::five_color_setup(&["Migloz, Maze Crusher", "Prophetic Prism"]);
+    let migloz = enter_battlefield(&mut s, "Migloz, Maze Crusher");
+    resolve_everything(&mut s);
+    let prism = put_onto_battlefield(&mut s, 1, "Prophetic Prism");
+    activate(&mut s, migloz, 2);
+    assert!(s.choose_target(Target::Permanent(prism)));
+    spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    assert_eq!(counters_of(&s, migloz, CounterKind::Oil), 2);
+    assert!(s
+        .battlefield_permanents_named(1, "Prophetic Prism")
+        .is_empty());
+}
+
+/// Glissa Sunslayer's combat-damage trigger offers a draw-and-lose-life mode.
+#[test]
+fn glissa_sunslayer_combat_damage_draws_and_loses_one_life() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, choose_mode, resolve_everything},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Glissa Sunslayer", "Gray Ogre"]);
+    let glissa = s.force_permanent_on_battlefield(0, "Glissa Sunslayer");
+    clear_summoning_sickness(&mut s, glissa);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    attack_with(&mut s, glissa);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    choose_mode(&mut s, 0);
+    resolve_everything(&mut s);
+    s.assert_life(1, 17);
+    s.assert_life(0, 19);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand + 1
+    );
+}
+
+/// Glissa's third mode removes up to three counters from the target permanent, taken from
+/// any kinds it carries.
+#[test]
+fn glissa_sunslayer_removes_three_counters_across_kinds() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::counters_of,
+        play::{attack_with, choose_mode, resolve_everything},
+    };
+    use managym::{
+        flow::turn::StepKind, state::game_object::Target, state::permanent::CounterKind,
+    };
+
+    let mut s = five_color_setup(&["Glissa Sunslayer", "Gray Ogre"]);
+    let glissa = s.force_permanent_on_battlefield(0, "Glissa Sunslayer");
+    clear_summoning_sickness(&mut s, glissa);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, ogre, CounterKind::Oil, 2);
+    set_counters(&mut s, ogre, CounterKind::Charge, 2);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, glissa);
+    s.advance_to_active_step(0, StepKind::CombatDamage);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    let left = counters_of(&s, ogre, CounterKind::Oil) + counters_of(&s, ogre, CounterKind::Charge);
+    assert_eq!(left, 1, "three of the four counters were removed");
+}

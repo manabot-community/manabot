@@ -269,6 +269,79 @@
     "text_box": "Pyrogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.\nWhenever this creature or another Lhurgoyf creature you control enters, that creature deals damage equal to its power to any target."
   },
   {
+    "key": "m3c.satya_aetherflux_genius",
+    "scryfall_id": "0be45f11-e89b-4f21-9166-e67929f87636",
+    "name": "Satya, Aetherflux Genius",
+    "mana_cost": "{1}{W}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 3,
+    "toughness": 5,
+    "keywords": ["haste", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "none_of": [{"token": true}],
+                  "card_type": "Creature"
+                },
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "CreateTokenCopy", "of": "Target", "tapped_and_attacking": true},
+                {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 2},
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {"value": "Objects", "of": "CreatedThisWay"},
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [
+                    {
+                      "effect": "CreateDelayedTrigger",
+                      "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                      "frequency": "Once",
+                      "expiry": "Never",
+                      "remember": "CreatedThisWay",
+                      "program": [
+                        {
+                          "effect": "OptionalPayment",
+                          "cost": {
+                            "cost": "RemoveCountersValue",
+                            "from": {"Players": "You"},
+                            "kind": "energy",
+                            "count": {
+                              "value": "Property",
+                              "of": "Remembered",
+                              "property": "ManaValue"
+                            }
+                          },
+                          "if_declined": [{"effect": "Sacrifice", "what": "Remembered"}]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Menace, haste\nWhenever Satya attacks, create a tapped and attacking token that's a copy of up to one other target nontoken creature you control. You get {E}{E} (two energy counters). At the beginning of the next end step, sacrifice that token unless you pay an amount of {E} equal to its mana value."
+  },
+  {
     "key": "m3c.talon_gates_of_madara",
     "scryfall_id": "c565f8fe-acf7-40dd-8100-8f692d1e232c",
     "name": "Talon Gates of Madara",

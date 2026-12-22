@@ -1,0 +1,56 @@
+[
+  {
+    "key": "acr.basim_ibn_ishaq",
+    "scryfall_id": "0e74cc38-108d-46d4-9d4b-43ed5653982a",
+    "name": "Basim Ibn Ishaq",
+    "mana_cost": "{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Assassin"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "Casts",
+              "who": "You",
+              "predicate": {
+                "any_of": [
+                  {"card_type": "Artifact"},
+                  {"supertype": "Legendary"},
+                  {"subtype": "Saga"}
+                ]
+              }
+            }
+          },
+          "program": [
+            {"effect": "DrawCards", "count": 1},
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"Restriction": "CantBeBlocked"},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a historic spell, draw a card. Basim Ibn Ishaq can't be blocked this turn. This ability triggers only once each turn. (Artifacts, legendaries, and Sagas are historic.)\nWhenever Basim Ibn Ishaq deals combat damage to a player, put a +1/+1 counter on it."
+  }
+]

@@ -1147,3 +1147,60 @@ fn commit_tucks_uncounterable_spells_into_any_library_and_copies_cease() {
         "the original resolved"
     );
 }
+
+/// Hazoret the Fervent attacks only while its controller holds one or fewer
+/// cards, and its attack stays declared when the hand refills afterwards.
+#[test]
+fn hazoret_the_fervent_attacks_only_with_one_or_fewer_cards_in_hand() {
+    use crate::support::{
+        game::{clear_hand, clear_summoning_sickness},
+        play::{attack_with, offers_attack},
+    };
+    use managym::flow::turn::StepKind;
+
+    for (hand, attacks) in [(0, true), (1, true), (2, false)] {
+        let mut s = five_color_setup(&["Hazoret the Fervent", "Gray Ogre"]);
+        let god = s.force_permanent_on_battlefield(0, "Hazoret the Fervent");
+        clear_summoning_sickness(&mut s, god);
+        clear_hand(&mut s, 0);
+        for _ in 0..hand {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers_attack(&mut s, god), attacks, "{hand} cards in hand");
+    }
+
+    let mut s = five_color_setup(&["Hazoret the Fervent", "Gray Ogre"]);
+    let god = s.force_permanent_on_battlefield(0, "Hazoret the Fervent");
+    clear_summoning_sickness(&mut s, god);
+    clear_hand(&mut s, 0);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, god);
+    for _ in 0..3 {
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    }
+    assert!(crate::support::inspect::tapped(&s, god), "still attacking");
+}
+
+/// Hazoret's discard ability deals 2 damage to each opponent.
+#[test]
+fn hazoret_the_fervent_discards_a_card_to_hit_each_opponent_for_two() {
+    use crate::support::{
+        game::clear_hand,
+        play::{activate, select_cost_cards, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Hazoret the Fervent", "Gray Ogre"]);
+    let god = s.force_permanent_on_battlefield(0, "Hazoret the Fervent");
+    clear_hand(&mut s, 0);
+    s.force_card_in_hand(0, "Gray Ogre");
+    let before = s.life(1);
+    activate(&mut s, god, 0);
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, before - 2);
+    s.assert_life(0, 20);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}

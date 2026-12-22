@@ -179,6 +179,8 @@ pub enum CounterKind {
     Experience,
     /// No rules meaning of its own; Twitching Doll counts it.
     Nest,
+    /// CR 122.1: no rules meaning of its own; Sauron, Dino Devotee tracks it.
+    Saurian,
 }
 
 impl CounterKind {
@@ -263,6 +265,7 @@ impl CounterKind {
             CounterKind::Mining => "mining",
             CounterKind::Experience => "experience",
             CounterKind::Nest => "nest",
+            CounterKind::Saurian => "saurian",
         }
     }
 
@@ -301,7 +304,7 @@ impl CounterKind {
             .find(|kind| kind.keyword() == Some(keyword))
     }
 
-    pub const ALL: [CounterKind; 78] = [
+    pub const ALL: [CounterKind; 79] = [
         CounterKind::PlusOnePlusOne,
         CounterKind::Stun,
         CounterKind::Fire,
@@ -380,6 +383,7 @@ impl CounterKind {
         CounterKind::Mining,
         CounterKind::Experience,
         CounterKind::Nest,
+        CounterKind::Saurian,
     ];
 }
 
