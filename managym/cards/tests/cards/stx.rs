@@ -2619,7 +2619,7 @@ mod witherbloom_command {
     fn returns_a_land_it_just_milled() {
         use crate::support::{
             game::pin_library_top,
-            inspect::{zone_of},
+            inspect::zone_of,
             play::select_card,
         };
         use managym::state::{game_object::Target, zone::ZoneType};
