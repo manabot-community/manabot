@@ -660,12 +660,32 @@ fn satya_with_chatterfang_sacrifices_the_added_squirrel_with_the_copy() {
         .is_empty());
 }
 
-/// If the copy has left the battlefield before the end step, nothing is paid and nothing
-/// is sacrificed.
+/// CR 608.2h: if the copy left the battlefield before the end step, the delayed
+/// trigger still reads its last-known mana value and offers the energy payment
+/// when affordable; either choice leaves nothing to sacrifice.
 #[test]
-fn satya_copy_that_already_left_costs_no_energy_at_the_end_step() {
+fn satya_departed_copy_still_offers_last_known_energy_payment_at_end_step() {
     use crate::support::play::{move_and_settle, resolve_everything};
     use managym::state::zone::ZoneType;
+    // With 3 energy available (1 starting + 2 from attack) against Gray Ogre's
+    // last-known mana value of 3, both paying and declining are offered.
+    for (pay, remaining) in [(true, 0), (false, 3)] {
+        let (mut s, token) = satya_attacks("Gray Ogre", 1);
+        let object = card_of(&s, token);
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        s.pass_priority();
+        s.pass_priority();
+        let labels = crate::support::inspect::offer_labels(&s);
+        assert!(labels.len() >= 2, "pay or decline: {labels:?}");
+        s.step_action(if pay { 0 } else { labels.len() - 1 });
+        settle(&mut s);
+        assert_eq!(energy_of(&s, 0), remaining, "pay={pay} labels={labels:?}");
+        assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
+    }
+
+    // With only 2 energy against last-known mana value 3, payment cannot be
+    // made and the trigger resolves without spending energy.
     let (mut s, token) = satya_attacks("Gray Ogre", 0);
     let object = card_of(&s, token);
     move_and_settle(&mut s, object, ZoneType::Graveyard);
@@ -673,6 +693,6 @@ fn satya_copy_that_already_left_costs_no_energy_at_the_end_step() {
     s.pass_priority();
     s.pass_priority();
     resolve_everything(&mut s);
-    assert_eq!(energy_of(&s, 0), 2, "no payment was offered or made");
+    assert_eq!(energy_of(&s, 0), 2);
     assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
 }
