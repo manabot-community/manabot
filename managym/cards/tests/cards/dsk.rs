@@ -4815,6 +4815,38 @@ fn under_the_skin_returns_a_permanent_card_from_the_graveyard() {
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
 }
 
+/// Under the Skin's return is optional: declining leaves the graveyard card.
+#[test]
+fn under_the_skin_may_decline_the_return() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top, plant_in_graveyard},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Under the Skin", "Gray Ogre", "Hill Giant"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    pin_library_top(&mut s, 0, &["Hill Giant", "Forest", "Forest"]);
+    cast(&mut s, "Under the Skin");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let first = offered_cards(&s)[0];
+    select_card(&mut s, first);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let decline = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Decline { .. }))
+        .expect("the return is optional");
+    s.step_action(decline);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
 /// Unnerving Grasp bounces up to one nonland permanent, then manifests dread
 /// even with no target.
 #[test]
