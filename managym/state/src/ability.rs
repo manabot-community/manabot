@@ -10816,6 +10816,15 @@ mod tests {
                 Some(TargetRelation::OwnedByEarlier(2))
             ]
         );
+        // A lone shifted clause cannot borrow its unshifted requirement directly.
+        let requirement = TargetRequirement {
+            relation: Some(TargetRelation::OwnedByEarlier(0)),
+            ..TargetRequirement::one(TargetSpec::creature())
+        };
+        let shifted = super::TargetClauseRef::from(&requirement).after(2);
+        let reqs = super::clause_requirements(smallvec::smallvec![shifted]);
+        assert!(matches!(reqs, std::borrow::Cow::Owned(_)));
+        assert_eq!(reqs[0].relation, Some(TargetRelation::OwnedByEarlier(2)));
     }
 
     #[test]

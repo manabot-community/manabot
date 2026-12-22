@@ -2192,23 +2192,31 @@ fn glissa_sunslayer_removes_three_counters_across_kinds() {
     assert_eq!(left, 1, "three of the four counters were removed");
 }
 
-/// Tyvar's Stand gives +X/+X, hexproof, and indestructible, and X may be zero.
+/// Tyvar's Stand gives +X/+X, hexproof, and indestructible, X may be zero, and
+/// it only targets a creature you control.
 #[test]
 fn tyvars_stand_pumps_by_x_and_protects() {
     use crate::support::{
         game::five_color_setup,
         inspect::keywords,
-        play::{cast, choose_mode, settle},
+        play::{cast, choose_mode, settle, spend_colorless},
     };
     use managym::state::{card::Keyword, game_object::Target};
-    let mut s = five_color_setup(&["Tyvar's Stand", "Gray Ogre"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    cast(&mut s, "Tyvar's Stand");
-    choose_mode(&mut s, 3);
-    crate::support::play::spend_colorless(&mut s);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
-    assert!(keywords(&s, ogre).has(Keyword::Hexproof));
-    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+
+    for (x, expected_pt) in [(0, (2, 2)), (3, (5, 5))] {
+        let mut s = five_color_setup(&["Tyvar's Stand", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let opposing = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Tyvar's Stand");
+        choose_mode(&mut s, x);
+        if x > 0 {
+            spend_colorless(&mut s);
+        }
+        assert!(!s.choose_target(Target::Permanent(opposing)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), expected_pt);
+        assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+        assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    }
 }
