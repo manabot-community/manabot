@@ -258,7 +258,7 @@ assert ogre.chosen_modes == []
 | Field on `Permanent` | Meaning | Default (omitted in JSON) | Clears when |
 | --- | --- | --- | --- |
 | `phased_out` | Phased-out status (CR 110.5, 702.26); card definitions phase permanents out with `Effect::PhaseOut { what }` | `false` | Phases in or leaves the battlefield |
-| `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3), `"monstrous"` (CR 701.37b), `"ring_bearer"` (CR 701.54a–b); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect; `"ring_bearer"` also clears on control change or when that player chooses another Ring-bearer) |
+| `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3), `"monstrous"` (CR 701.37b), `"ring_bearer"` (CR 701.54a–b), `"left_door_unlocked"` and `"right_door_unlocked"` (CR 709.5); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect; `"ring_bearer"` also clears on control change or when that player chooses another Ring-bearer) |
 | `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 717.2b, 717.2d) | `0` | Leaves the battlefield |
 | `chosen_modes` | Sorted distinct zero-based mode indices already chosen on this permanent for `unchosen` / `unchosen_this_turn` triggered or activated abilities (CR 700.2; tracked per ability internally with no 8-mode cap) | `[]` | Leaves the battlefield (next turn for `unchosen_this_turn`, CR 514.3a) |
 
@@ -268,9 +268,25 @@ Observation JSON (`Observation.toJSON()`) and Experience/Academy omit each key
 at its default so unaffected states keep byte-identical JSON and hashes; absent
 keys in older captures read as defaults while historical continuous-effect
 records remain readable in text and Academy fallbacks. Semantic text renders
-these fields from the permanent. The graph encodes them as sparse programs on the
-permanent node (`phased_out`, `harnessed`, `suspected`, `prepared`,
-`monstrous`, `ring_bearer`, `class_level`, `chosen_mode`).
+these fields from the permanent, formatting every designation uniformly in
+kebab-case (`ring-bearer`, `left-door-unlocked`, `right-door-unlocked`). The
+graph encodes them as sparse programs on the permanent node (`phased_out`,
+`harnessed`, `suspected`, `prepared`, `monstrous`, `ring_bearer`,
+`left_door_unlocked`, `right_door_unlocked`, `class_level`, `chosen_mode`).
+
+Battle cards, permanents, stack spells, and public definitions expose their
+starting defense through `characteristics.printed_defense` (mirroring
+`printed_loyalty` on planeswalkers):
+
+```python
+invasion = next(c for c in obs.agent_cards if c.characteristics.name == "Invasion of Gobakhan")
+assert invasion.characteristics.printed_defense == 3
+```
+
+Observation JSON, Experience v1, and public definitions omit `printed_defense`
+when absent so all non-Battle records keep byte-identical JSON and hashes.
+Semantic text renders `printed defense N` on Battle cards, permanents, and
+definitions, and Academy Inspect shows `Starting defense N`.
 
 `Permanent.colors` reports a permanent's effective colors in WUBRG order
 whenever a Layer 5 effect changes them from its visible copiable colors (or
@@ -3431,9 +3447,11 @@ gets no counters and triggers nothing.
 
 `Effect::ControlPlayer` delegates decisions during the target's next combat
 phase (`NextCombat`) or turn (`NextTurn`). The target stays active and spends
-their own resources. The controller sees the target's permitted in-game
-information, including their hand and face-down cards, but never their
-sideboard. When control ends, inspection ends and learned card names remain.
+their own resources. While control is active, the controller sees the target's
+permitted in-game information, including their hand and face-down cards, but
+never their sideboard; scheduled control (`active: false`) grants no extra
+visibility before the controlled interval begins. When control ends, inspection
+ends and learned card names remain.
 
 [Emrakul, the Promised End](../managym/cards/data/emn.json) sets
 `extra_turn_after: true` on its cast trigger. Countering the spell leaves the
@@ -3449,11 +3467,21 @@ trigger on the stack. Once it resolves, the schedule follows three rules.
 - Cleanup removes only active turn controls. A new control created during
   that turn can therefore apply to the compensating turn.
 
+Both `PolicyInput` layouts project each entry in `TurnState.player_controls` as
+an `Effect` node (`viewer_controls` for the controlling seat, an
+`Effect::ControlPlayer` program carrying `duration` and `extra_turn_after`, and
+an `Affects` edge to the controlled player) with zero new fixed columns. Across
+Emrakul's lifecycle, the hand-off stays aligned across every consumer:
+
+| Stage | `PolicyInput` | Continuation kind 13 | Academy player plate |
+| --- | --- | --- | --- |
+| Scheduled (`active: false`) | Control `Effect` node with `extra_turn_after: true` | `6` (`NextTurn` + pending extra turn) | Scheduled control line noting the extra turn after |
+| Active at untap (`active: true`) | Control `Effect` node clears `extra_turn_after` and adds `player_control_active`; `TextTerm::ExtraTurn` appears on the controlled player | `2` (`NextTurn`) | Active control line beside the queued extra turn count |
+| After cleanup | Control `Effect` node removed; `TextTerm::ExtraTurn` remains until that turn starts | Absent | Queued extra turn count remains until that turn starts |
+
 Card definitions, canonical state and `PlayerControlView` omit
 `extra_turn_after` when false. Continuation kind 13 encodes combat as 1
-and turn as 2, adding 4 for a pending extra turn. Emrakul's value drops
-from 6 to 2 at untap, when both `PolicyInput` layouts start reporting the
-scheduled turn through `TextTerm::ExtraTurn`.
+and turn as 2, adding 4 for a pending extra turn.
 
 
 ### The Ring tempts you
@@ -4682,7 +4710,7 @@ planeswalker’s last loyalty counter.
 | --- | --- | --- |
 | Loyalty (CR 306, 606) | Loyalty counters | Pay the signed cost and put an ability on the stack |
 | Class (CR 717) | Class level | Pay mana to activate the next level ability at sorcery timing |
-| Room (CR 709) | Which doors are unlocked | Pay a door’s mana cost as a special action |
+| Room (CR 709) | Which doors are unlocked | Pay a door’s mana cost as a special action (`Action::UnlockDoor`, focusing the live permanent's `permanent.id`) |
 
 The permanent's counter program records current loyalty. Each available
 loyalty activation names its cost and effect in the shared offer.
@@ -5812,7 +5840,7 @@ single attention token):
   programs for counters, counters put this turn, `entered_this_turn` (when true),
   `power_up_activations` with the activation count (when non-zero), permanent
   status and designations (`phased_out`, `harnessed`, `suspected`, `prepared`,
-  `monstrous`, `ring_bearer`),
+  `monstrous`, `ring_bearer`, `left_door_unlocked`, `right_door_unlocked`),
   `class_level` (when non-zero), `chosen_mode` indices, and effective
   characteristics (so an animated or earthbent land reads as a creature with its
   granted keywords, counters such as `+1/+1` or loyalty are preserved, and
@@ -5864,7 +5892,8 @@ disclose that inventory on its own.
 Effects hold text for abilities, continuous rules (including
 `NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
 `GraveyardInstead` replacements, continuous `MinBlockers`, and
-`AttackRequirement`),
+`AttackRequirement`), scheduled and active player controls
+(`Effect::ControlPlayer`, carrying `player_control_active` once active),
 and resolving instructions, linked to their subject permanent or player by
 `Affects` edges (and to their required defender by an `Attacks` edge for
 `AttackRequirement`). The turn node holds the game clock (turn, phase, step, step
@@ -5968,7 +5997,7 @@ turns and combats appear in play order per player, with consecutive identical
 entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
 phased-out status, designations (`harnessed`, `suspected`, `prepared`,
-`monstrous`, `ring_bearer`), Class
+`monstrous`, `ring_bearer`, `left_door_unlocked`, `right_door_unlocked`), Class
 level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
 permanents cast via a keyword alternative, a marked printed alternative
 (`AlternativeCost`), or a play permission such as `Flashback`. `EntryController` identifies the original controller after
@@ -6018,8 +6047,10 @@ roster-relevant `DealtCombatDamageTo` edges and its stacked trigger carries
 the `AbilityResolved` count.
 
 **Coverage.** The inventory checks every field of `TurnData`, `PlayerData`,
-`PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData` and
-`SpellData`. The graph omits five fields. It shows live
+`PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData`,
+`SpellData`, `decision_view::PendingPrograms`, and `PlayerControl`, so adding a
+new scheduled or pending concept fails to compile until classified. The graph
+omits five field categories. It shows live
 zones, the unseen pool and the remaining sideboard, so it omits initial main
 and sideboard counts. Permanent and keyword counter timestamps are inputs to
 layer evaluation. The legacy `CardData.x` field is empty on non-stack
