@@ -2627,3 +2627,16 @@ fn satoru_draws_when_creatures_enter_without_being_cast() {
     enter_and_settle(&mut s, "Runeclaw Bear");
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }
+
+/// Wizards ruling 2024-04-12: tokens are not nontoken creatures, so the two
+/// Thopters made by Pia and Kiran's own entry trigger add no draw; only Pia
+/// (not cast) draws, once.
+#[test]
+fn satoru_ignores_token_creatures_entering() {
+    let mut s = five_color_setup(&["Satoru, the Infiltrator", "Pia and Kiran Nalaar"]);
+    s.force_permanent_on_battlefield(0, "Satoru, the Infiltrator");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Pia and Kiran Nalaar");
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 2);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
