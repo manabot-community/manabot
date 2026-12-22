@@ -6604,3 +6604,29 @@ mod ripples_of_undeath {
         }
     }
 }
+
+/// Etherium Pteramander's Adapt costs {1} less per other artifact, and Adapt
+/// does nothing once it has +1/+1 counters (CR 701.46a).
+#[test]
+fn etherium_pteramander_adapts_once_with_artifact_discount() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters_of, permanent_named},
+        play::{activate, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Etherium Pteramander", "Ichor Wellspring", "Monoskelion"]);
+    let p = s.force_permanent_on_battlefield(0, "Etherium Pteramander");
+    clear_summoning_sickness(&mut s, p);
+    s.force_permanent_on_battlefield(0, "Ichor Wellspring");
+    s.force_permanent_on_battlefield(0, "Monoskelion");
+    s.set_player_mana_pool(0, "4B");
+    activate(&mut s, p, 0);
+    settle(&mut s);
+    let p = permanent_named(&s, "Etherium Pteramander");
+    assert_eq!(counters_of(&s, p, CounterKind::PlusOnePlusOne), 4);
+    s.set_player_mana_pool(0, "4B");
+    activate(&mut s, p, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, p, CounterKind::PlusOnePlusOne), 4);
+}

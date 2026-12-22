@@ -200,6 +200,8 @@ export interface PermanentState {
   phased_out?: boolean;
   /** Designations held, by lowercase name. */
   designations?: string[];
+  /** Mana types last noted by the permanent's linked ability, e.g. blue, colorless. */
+  noted_mana_types?: string[];
   /** Class level; absent is level 1 or not a Class. */
   class_level?: number;
   /** Modes a modal trigger already chose on this permanent. */

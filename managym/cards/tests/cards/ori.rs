@@ -1970,3 +1970,62 @@ fn an_animated_gideon_you_gave_away_is_attacked_and_blocks_at_once() {
         |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(t), .. } if *blocker == gideon && *t == attacker),
     );
 }
+
+/// Hangarback Walker's dies trigger counts the +1/+1 counters it had on the
+/// battlefield (CR 603.10a), and its tap ability grows it.
+#[test]
+fn hangarback_walker_grows_then_dies_into_a_thopter_per_counter() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, set_counters},
+        inspect::{counters_of, permanent_named},
+        play::{activate, cast_card},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+    let mut s = five_color_setup(&["Hangarback Walker", "Lightning Bolt"]);
+    let walker = s.force_permanent_on_battlefield(0, "Hangarback Walker");
+    clear_summoning_sickness(&mut s, walker);
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    let walker = permanent_named(&s, "Hangarback Walker");
+    assert_eq!(counters_of(&s, walker, CounterKind::PlusOnePlusOne), 2);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 2);
+}
+
+/// Hangarback Walker rulings 2015-06-22: both X values are equal, and a
+/// simultaneous lethal -1/-1 batch still counts its +1/+1 counters.
+#[test]
+fn hangarback_walker_pays_both_x_and_counts_counters_before_a_lethal_batch() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
+        inspect::{counters_of, permanent_named},
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Hangarback Walker"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Hangarback Walker");
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    let walker = permanent_named(&s, "Hangarback Walker");
+    assert_eq!(counters_of(&s, walker, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "X paid twice"
+    );
+
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 3);
+    set_counters(&mut s, walker, CounterKind::MinusOneMinusOne, 4);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 3);
+}

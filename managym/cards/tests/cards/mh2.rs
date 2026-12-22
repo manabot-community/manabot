@@ -4538,3 +4538,25 @@ mod sanctum_weaver {
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     }
 }
+
+/// Monoskelion enters with a +1/+1 counter and pings by removing it.
+#[test]
+fn monoskelion_enters_with_a_counter_and_removes_it_to_ping() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{counters_of, permanent_named},
+        play::{activate, enter_and_settle, settle, target_opponent},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = crate::support::game::five_color_setup(&["Monoskelion"]);
+    enter_and_settle(&mut s, "Monoskelion");
+    let m = permanent_named(&s, "Monoskelion");
+    assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 1);
+    clear_summoning_sickness(&mut s, m);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, m, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.life(1), 19);
+}

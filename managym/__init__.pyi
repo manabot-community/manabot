@@ -1225,6 +1225,8 @@ class Permanent:
     phased_out: bool
     # Designations held, by lowercase name (harnessed, suspected, prepared, monstrous, ring_bearer, solved).
     designations: list[str]
+    # Mana types last noted by the permanent's linked ability, lowercase (e.g. blue, colorless).
+    noted_mana_types: list[str]
     # Class level; 0 is level 1 or not a Class.
     class_level: int
     # Modes a modal trigger already chose on this permanent.

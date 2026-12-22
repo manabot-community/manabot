@@ -1066,6 +1066,51 @@
     "text_box": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\nChannel — {2}{U}, Discard this card: Counter target spell or ability unless its controller pays {3}."
   },
   {
+    "key": "neo.oni_cult_anvil",
+    "scryfall_id": "c84db1e2-855c-4169-a9cc-a54c73c14e0c",
+    "name": "Oni-Cult Anvil",
+    "mana_cost": "{B}{R}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "While",
+              "holds": "YourTurn",
+              "condition": {
+                "when": "LeavesTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Artifact"}
+                  }
+                },
+                "per": "Batch"
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.construct_1_1_c", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}},
+          {"effect": "GainLife", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Whenever one or more artifacts you control leave the battlefield during your turn, create a 1/1 colorless Construct artifact creature token. This ability triggers only once each turn.\n{T}, Sacrifice an artifact: This artifact deals 1 damage to each opponent. You gain 1 life."
+  },
+  {
     "key": "neo.otawara_soaring_city",
     "scryfall_id": "486d7edc-d983-41f0-8b78-c99aecd72996",
     "name": "Otawara, Soaring City",
@@ -1114,6 +1159,28 @@
     ],
     "mana_abilities": [{"mana": "{U}"}],
     "text_box": "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control."
+  },
+  {
+    "key": "neo.patchwork_automaton",
+    "scryfall_id": "7a4e1580-dd26-4f4b-ac98-3e6fa7b879d5",
+    "name": "Patchwork Automaton",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Artifact"}},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhenever you cast an artifact spell, put a +1/+1 counter on this creature."
   },
   {
     "key": "neo.rabbit_battery",

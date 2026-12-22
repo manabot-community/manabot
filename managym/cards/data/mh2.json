@@ -1057,6 +1057,40 @@
     "text_box": "If it's your turn, you may sacrifice a Mountain rather than pay this spell's mana cost.\nMine Collapse deals 5 damage to target creature or planeswalker."
   },
   {
+    "key": "mh2.monoskelion",
+    "scryfall_id": "4736aae2-5136-4f8f-9283-baf6b542a6a8",
+    "name": "Monoskelion",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "RemoveCounters", "from": "This", "kind": "plus_one_plus_one", "count": 1}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
+    ],
+    "text_box": "This creature enters with a +1/+1 counter on it.\n{1}, Remove a +1/+1 counter from this creature: It deals 1 damage to any target."
+  },
+  {
     "key": "mh2.murktide_regent",
     "scryfall_id": "20c4aae1-7665-4df7-bd51-a1d95bf8a17d",
     "name": "Murktide Regent",

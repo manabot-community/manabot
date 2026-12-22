@@ -82,6 +82,33 @@
     "text_box": "{T}: Add {G}."
   },
   {
+    "key": "ice.jeweled_amulet",
+    "scryfall_id": "34f7bad2-d28f-42d2-9246-fe3545ef49a7",
+    "name": "Jeweled Amulet",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "restrictions": {"condition": {"Not": {"if": "SourceMatches", "with_counter": "charge"}}},
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "charge", "amount": 1},
+          "NoteManaTypeSpent"
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}
+        ],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": "LastNoted"}]
+      }
+    ],
+    "text_box": "{1}, {T}: Put a charge counter on this artifact. Note the type of mana spent to pay this activation cost. Activate only if there are no charge counters on this artifact.\n{T}, Remove a charge counter from this artifact: Add one mana of this artifact's last noted type."
+  },
+  {
     "key": "ice.lost_order_of_jarkeld",
     "scryfall_id": "0f8fe1e5-69d2-401f-97cb-3cc01064bad3",
     "name": "Lost Order of Jarkeld",

@@ -723,8 +723,11 @@ fn departure_reads(
             predicate,
             colors_only: false,
         }),
-        // A fixed combination needs its choices expanded, but reads no permanents.
-        Effect::AddManaCombination {
+        // Linked notes and fixed combinations do not read other permanents.
+        Effect::AddManaOfType {
+            of: ManaTypeSource::LastNoted,
+        }
+        | Effect::AddManaCombination {
             amount: EffectValue::Fixed(_),
             ..
         } => {}

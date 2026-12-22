@@ -293,6 +293,32 @@
     "text_box": "Flying\nFirst strike (This creature deals combat damage before creatures without first strike.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)\nOther Angels you control get +1/+1 and have lifelink."
   },
   {
+    "key": "dom.mox_amber",
+    "scryfall_id": "66024e69-ad60-4c9a-a0ca-da138d33ad80",
+    "name": "Mox Amber",
+    "mana_cost": "{0}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddManaOfType",
+            "of": {
+              "ColorsAmong": {
+                "supertype": "legendary",
+                "any_of": [{"card_type": "Creature"}, {"card_type": "Planeswalker"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add one mana of any color among legendary creatures and planeswalkers you control."
+  },
+  {
     "key": "dom.muldrotha_the_gravetide",
     "scryfall_id": "c654737d-34ac-42ff-ae27-3a3bbb930fc1",
     "name": "Muldrotha, the Gravetide",
