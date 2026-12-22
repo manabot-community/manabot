@@ -4458,10 +4458,7 @@ impl CompanionCondition {
             count += 1;
             let value = card.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
             match self {
-                Self::NoRepeatedManaSymbols => card
-                    .mana_cost
-                    .as_ref()
-                    .is_none_or(|cost| !cost.has_repeated_symbols()),
+                Self::NoRepeatedManaSymbols => !card.has_repeated_mana_symbols(),
                 Self::CreaturesMatchSubtypes(subtypes) => {
                     !card.types.is_creature()
                         || card.has_all_creature_types()
@@ -5908,6 +5905,23 @@ impl PrintedCharacteristics {
             Some((left, right)) => accepts(&left.name) || accepts(&right.name),
             None => accepts(&self.name),
         }
+    }
+
+    fn has_repeated_mana_symbols(&self) -> bool {
+        if self
+            .mana_cost
+            .as_ref()
+            .is_some_and(ManaCost::has_repeated_symbols)
+        {
+            return true;
+        }
+        // CR 709.4b counts both printed generic symbols even though the
+        // combined cost stores only their sum.
+        self.split_halves().is_some_and(|(left, right)| {
+            let generic = |half: &Self| half.mana_cost.as_ref().map_or(0, ManaCost::generic);
+            let amount = generic(left);
+            amount != 0 && amount == generic(right)
+        })
     }
 
     /// Compile the off-stack characteristics from both halves (CR 709.4).
