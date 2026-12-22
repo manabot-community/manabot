@@ -1123,6 +1123,27 @@ fn snapcaster_flashback_keeps_x_and_applies_cost_increases() {
     assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
 }
 
+/// XMage `FlashbackTest::testSnapcasterMageWithRepeal`: Repeal cast with
+/// granted flashback for X = 2 bounces Snapcaster Mage itself, then exiles.
+#[test]
+fn snapcaster_flashback_repeal_bounces_the_mage_and_exiles() {
+    use crate::support::game::plant_in_graveyard;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::{choose_mode, spend_colorless};
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Repeal"]);
+    let repeal = plant_in_graveyard(&mut s, 0, "Repeal");
+    let mage = grant_snapcaster_flashback(&mut s, repeal);
+    cast_card(&mut s, repeal);
+    choose_mode(&mut s, 2);
+    let target = permanent_of(&s, mage).unwrap();
+    assert!(s.choose_target(Target::Permanent(target)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mage), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, repeal), Some(ZoneType::Exile));
+}
+
 #[test]
 fn snapcaster_flashback_requires_altar_s_reap_sacrifice() {
     use crate::support::game::plant_in_graveyard;
