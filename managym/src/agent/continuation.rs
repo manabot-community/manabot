@@ -1101,10 +1101,23 @@ impl Game {
         programs: &mut FramePrograms<'a>,
         mut parent: Option<usize>,
     ) {
+        let visible = self.visible_objects(viewer);
         for part in suspended.continuation() {
             let mut frame = match part {
                 ResolutionRef::Frame(effect) => {
-                    let mut frame = self.program_frame(self.effect_program(effect, viewer));
+                    // Keep each frame's full observation, resolving inherited
+                    // captures only once for this viewer.
+                    let mut remembered = Vec::with_capacity(effect.remembered.len());
+                    let suffix = effect.new_captures();
+                    if suffix.len() < effect.remembered.len() {
+                        if let Some(index) = parent {
+                            remembered.extend_from_slice(&frames[index].remembered);
+                        }
+                    }
+                    debug_assert_eq!(remembered.len() + suffix.len(), effect.remembered.len());
+                    remembered.extend(suffix.iter().map(|b| visible.reference(b.object)));
+                    let mut frame =
+                        self.program_frame(self.effect_program(effect, viewer, remembered));
                     frame.kind = kind::RESOLUTION;
                     programs.write(&effect.program, frames, &mut frame);
                     frame

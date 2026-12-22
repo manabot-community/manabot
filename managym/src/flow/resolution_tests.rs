@@ -1653,6 +1653,27 @@ fn spell_and_ability_target_offers_share_newest_first_order() {
     );
 }
 
+#[test]
+fn repeat_pass_captures_keep_changes_to_viewer_knowledge() {
+    let player = PlayerId(0);
+    let (mut game, first, second) = fixture(player);
+    let mut frame = super::EffectFrame::new(player, vec![]);
+    frame.remember_exact(game.permanent_object(first).unwrap());
+    frame.repeat_pass(vec![]);
+    let mut next = frame.remembered[0].clone();
+    next.object = game.permanent_object(second).unwrap();
+    frame.remembered.push(next);
+    let mut expected = frame.remembered.clone();
+    frame.repeat_pass(vec![pause()]);
+    frame.remembered[0].known_to[0] = true;
+    expected.extend_from_slice(&frame.remembered);
+    game.run_frame(frame);
+    assert_eq!(
+        game.captured_bindings().cloned().collect::<Vec<_>>(),
+        expected
+    );
+}
+
 /// The selector is evaluated at creation; expiry and a response-time blink
 /// cannot make its effects follow the physical card into another incarnation.
 #[test]

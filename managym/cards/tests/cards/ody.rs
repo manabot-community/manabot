@@ -1065,6 +1065,19 @@ mod tainted_pact_tests {
             [PlayerId(0), PlayerId(1)].map(|player| Observation::for_player(s.game(), player))
         };
         let before = views(&s);
+        let passes: Vec<_> = before[0]
+            .continuation
+            .iter()
+            .map(|frame| frame.remembered.as_slice())
+            .filter(|bindings| !bindings.is_empty())
+            .collect();
+        assert!(passes
+            .windows(2)
+            .any(|pair| pair[0].len() == 1 && pair[1].len() == 2 && pair[1].starts_with(pair[0])));
+        assert!(before[1]
+            .continuation
+            .iter()
+            .all(|frame| frame.remembered.is_empty()));
         answer(&mut take, true);
         assert!(!prompted(&take));
         assert_eq!(names(&take, ZoneType::Exile), ["Forest", "Island"]);

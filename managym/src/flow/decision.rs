@@ -824,6 +824,17 @@ impl EffectFrame {
         self.completion = FrameCompletion::Frame(Box::new(parent));
     }
 
+    /// A repeat pass inherits its parent's captures. Compare entire bindings
+    /// so a replacement witness or changed knowledge is still visited.
+    pub(crate) fn new_captures(&self) -> &[ObjectBinding] {
+        if let FrameCompletion::Pass(parent) = &self.completion {
+            if let Some(suffix) = self.remembered.strip_prefix(parent.remembered.as_slice()) {
+                return suffix;
+            }
+        }
+        &self.remembered
+    }
+
     /// Run one pass of a repeated process in its own scope, so the pass's
     /// results, a selection's movement included, are its own.
     pub(crate) fn repeat_pass(&mut self, effects: Vec<Effect>) {

@@ -639,7 +639,11 @@ impl Game {
     ) -> Option<i32> {
         match part {
             ResolutionRef::Frame(effect) => {
-                let program = self.effect_program(effect, viewer);
+                let program = self.effect_program(
+                    effect,
+                    viewer,
+                    self.remembered_references(&effect.remembered, viewer),
+                );
                 let source = program.source.object;
                 holder.programs.push(program);
                 source
@@ -1000,7 +1004,12 @@ impl Game {
         (player != chooser).then_some(Delegation { chooser, player })
     }
 
-    pub(crate) fn effect_program(&self, effect: &EffectFrame, viewer: PlayerId) -> DecisionProgram {
+    pub(crate) fn effect_program(
+        &self,
+        effect: &EffectFrame,
+        viewer: PlayerId,
+        remembered: Vec<VisibleReference>,
+    ) -> DecisionProgram {
         let mut program =
             DecisionProgram::new(ProgramHolder::Resolution, effect.controller, viewer);
         program.source = self.effect_source_reference(effect, viewer);
@@ -1025,7 +1034,7 @@ impl Game {
                 division: slot.division,
             })
             .collect();
-        program.remembered = self.remembered_references(&effect.remembered, viewer);
+        program.remembered = remembered;
         program.context = effect.context.map(|t| self.target_reference(t, viewer));
         program
     }

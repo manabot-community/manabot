@@ -894,14 +894,14 @@ impl Game {
             .is_none_or(|definition| self.state[object].retained_base().0 == definition)
     }
 
-    /// Every retained capture: trigger occurrences first, then the frames of
+    /// Retained captures: trigger occurrences first, then the frames of
     /// the suspended continuation, outermost first.
     pub(crate) fn captured_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
         let frames = self
             .resolution_continuation()
             .into_iter()
             .filter_map(|part| match part {
-                ResolutionRef::Frame(frame) => Some(&frame.remembered),
+                ResolutionRef::Frame(frame) => Some(frame.new_captures()),
                 ResolutionRef::Decision(_) => None,
             });
         self.state.trigger_bindings().chain(frames.flatten())
