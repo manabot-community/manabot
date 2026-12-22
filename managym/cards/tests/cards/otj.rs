@@ -2558,6 +2558,34 @@ mod highway_robbery {
         assert_eq!(resolve(false), 1);
     }
 
+    /// Plot {1}{R}: exiled on the turn it is plotted, then cast free on a
+    /// later turn, where its optional payment still draws two.
+    #[test]
+    fn plotted_copy_casts_free_later_and_still_draws_two() {
+        let mut s = five_color_unfunded_setup(&["Highway Robbery", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        in_hand(&mut s, 0, "Bear Cub");
+        let card = in_hand(&mut s, 0, "Highway Robbery");
+        s.set_player_mana_pool(0, "1R");
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, Action::Plot { object, .. } if *object == card),
+        );
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        assert_eq!(pool(&s, 0), 0);
+        next_main(&mut s);
+        let before = hand(&s, 0).len();
+        cast_card(&mut s, card);
+        assert_eq!(pool(&s, 0), 0);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 0, .. }));
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before + 1, "discard one, draw two");
+    }
+
     /// Ruling 2024-04-12: with no cards in hand or no lands, the payment is
     /// not offered.
     #[test]
