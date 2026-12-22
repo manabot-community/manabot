@@ -1670,11 +1670,11 @@ impl<'a> ReferenceCensus<'a> {
         {
             self.mark_object(*source);
         }
-        if let Some(TargetIteration {
-            remaining,
-            effects: _,
-        }) = iteration
-        {
+        if let Some(iteration) = iteration {
+            let TargetIteration {
+                remaining,
+                effects: _,
+            } = iteration.as_ref();
             for ResolutionTarget {
                 target,
                 requirement: _,
@@ -1685,7 +1685,7 @@ impl<'a> ReferenceCensus<'a> {
                 self.mark_target(*target);
             }
         }
-        for binding in remembered {
+        for binding in remembered.iter() {
             self.walk_object_binding(binding);
         }
         if let Some(source) = source_identity {
@@ -1766,10 +1766,10 @@ impl<'a> ReferenceCensus<'a> {
                 self.walk_activated_ability_on_stack(ability);
                 self.mark_opt_object(*source_after_cost);
             }
+            FrameCompletion::Pass(frame) => self.walk_effect_frame(frame),
             FrameCompletion::Frame(frame)
             | FrameCompletion::Manifested(frame)
             | FrameCompletion::Selection(frame)
-            | FrameCompletion::Pass(frame)
             | FrameCompletion::ResolutionPayment(frame) => self.walk_effect_frame(frame),
             FrameCompletion::Connive {
                 frame, remaining, ..

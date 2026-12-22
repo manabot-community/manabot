@@ -145,8 +145,8 @@ impl AbilityCoverageSink {
                 FrameCompletion::Frame(parent)
                 | FrameCompletion::Manifested(parent)
                 | FrameCompletion::Selection(parent)
-                | FrameCompletion::Connive { frame: parent, .. }
-                | FrameCompletion::Pass(parent) => completion = &parent.completion,
+                | FrameCompletion::Connive { frame: parent, .. } => completion = &parent.completion,
+                FrameCompletion::Pass(parent) => completion = &parent.completion,
                 _ => break None,
             }
         };

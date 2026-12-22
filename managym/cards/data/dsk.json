@@ -1843,5 +1843,24 @@
       }
     ],
     "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
+  },
+  {
+    "key": "dsk.valgavoths_onslaught",
+    "scryfall_id": "3518fbe6-5640-4aca-a2fd-e83c82d2e2fd",
+    "name": "Valgavoth's Onslaught",
+    "mana_cost": "{X}{X}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Repeat",
+        "count": "X",
+        "then": {
+          "effect": "Sequence",
+          "effects": ["ManifestDread", {"effect": "Remember", "what": "Moved"}]
+        }
+      },
+      {"effect": "PutCounters", "on": "Remembered", "kind": "plus_one_plus_one", "amount": "X"}
+    ],
+    "text_box": "Manifest dread X times, then put X +1/+1 counters on each of those creatures. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   }
 ]

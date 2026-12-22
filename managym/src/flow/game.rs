@@ -554,6 +554,18 @@ impl GameState {
             .unwrap_or_else(|_| self.objects.retained_base(source).expect("source printing"))
     }
 
+    /// The printed spell `object` was cast as (front face, inset Adventure or
+    /// Omen, or back face) from its retained base.
+    pub(crate) fn recorded_spell_printing(
+        &self,
+        object: ObjectId,
+        profile: SpellProfile,
+    ) -> &crate::state::card::PrintedCharacteristics {
+        let (definition, printing) = self.source_base(object);
+        crate::cards::content_pack::default_content_pack()
+            .recorded_spell(definition, printing, profile)
+    }
+
     /// The battlefield permanent this appearance is.
     pub fn permanent_of(&self, object: ObjectId) -> Option<PermanentId> {
         self.live(object)?;
@@ -1489,6 +1501,26 @@ impl TrackedState {
         self.state
             .effects
             .deplete_redirection(timestamp, moved, |effect| removed.add_effect(effect));
+        self.note_shield_removed(removed);
+    }
+
+    /// CR 615.7: spend a finite prevention shield without a blanket
+    /// `DerefMut` invalidation.
+    pub(super) fn spend_prevention(
+        &mut self,
+        timestamp: crate::state::game_object::Timestamp,
+        prevented: u32,
+    ) {
+        use super::mana::BoardArithmeticProfile;
+        let mut removed = BoardArithmeticProfile::default();
+        self.state
+            .effects
+            .spend_prevention(timestamp, prevented, |effect| removed.add_effect(effect));
+        self.note_shield_removed(removed);
+    }
+
+    fn note_shield_removed(&mut self, removed: super::mana::BoardArithmeticProfile) {
+        use super::mana::BoardArithmeticProfile;
         // ModifyDamage contributes no BoardFeatures. Its payment reads are
         // still covered as soon as the remaining profile subsumes them.
         if removed != BoardArithmeticProfile::default() {
@@ -2624,6 +2656,16 @@ impl TrackedState {
             PlayerHistoryFact::SpellsCast,
             HistoryTurn::ThisTurn,
         ));
+        if cast.profile != SpellProfile::FaceDown {
+            let name = &self
+                .state
+                .recorded_spell_printing(cast.object, cast.profile)
+                .name;
+            if crate::cards::content_pack::default_content_pack().watches_cast_name(name) {
+                let name = name.clone();
+                self.state.turn.casts_mut().record_name(player, &name);
+            }
+        }
         self.state.turn.casts_mut().this_turn[player.0].push(cast);
     }
 

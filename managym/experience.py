@@ -788,6 +788,7 @@ class LegacyPlayerView(ProtocolModel):
     cast_in_earlier_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    names_cast: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_upkeep_steps: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
@@ -875,6 +876,7 @@ class StackEntryView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     buyback: bool = Field(default=False, exclude_if=lambda value: not value)
+    evidence_collected: bool = Field(default=False, exclude_if=lambda value: not value)
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     flash_cleanup_sacrifice: bool = Field(

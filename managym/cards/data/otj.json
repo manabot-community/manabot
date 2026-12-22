@@ -1006,6 +1006,32 @@
     "text_box": "Flash\nFlying\nThis creature has hexproof as long as you haven't cast a spell this turn."
   },
   {
+    "key": "otj.this_town_ain_t_big_enough",
+    "scryfall_id": "bb206e27-da4d-4abe-9d8c-6d18c5f2f52a",
+    "name": "This Town Ain't Big Enough",
+    "mana_cost": "{4}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "max": 2
+        },
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "This spell costs {3} less to cast if it targets a permanent you control.\nReturn up to two target nonland permanents to their owners' hands."
+  },
+  {
     "key": "otj.three_steps_ahead",
     "scryfall_id": "8fffd839-2337-4a14-9312-cee085a17f4b",
     "name": "Three Steps Ahead",

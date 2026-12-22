@@ -597,6 +597,7 @@ def _serialize_player(
             else {}
         ),
         **({"cast_in_earlier_turn": True} if player.cast_in_earlier_turn else {}),
+        **({"names_cast": list(player.names_cast)} if player.names_cast else {}),
         **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats
@@ -864,6 +865,7 @@ def stack_entries(
             if entry.gift_recipient is not None
             else None,
             "buyback": entry.buyback,
+            "evidence_collected": entry.evidence_collected,
             "from_prepared": entry.from_prepared,
             "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",

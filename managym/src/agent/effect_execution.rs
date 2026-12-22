@@ -671,7 +671,8 @@ impl<'a> Projection<'a> {
             let name = if spell.profile.is_front() {
                 Self::label(definition)
             } else {
-                game.recorded_spell_printing(spell.object, spell.profile)
+                game.state
+                    .recorded_spell_printing(spell.object, spell.profile)
                     .name
                     .clone()
             };

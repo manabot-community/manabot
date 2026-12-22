@@ -757,7 +757,7 @@ impl Game {
         let viewers = [PlayerId(0), PlayerId(1)].map(|viewer| self.visible_objects(viewer));
         let remembered = (objects.len() > 1 && frame.remembered.len() > 16).then(|| {
             let mut index = BTreeMap::new();
-            for binding in &frame.remembered {
+            for binding in frame.remembered.iter() {
                 index.entry(binding.object).or_insert(binding);
             }
             index
@@ -894,15 +894,25 @@ impl Game {
             .is_none_or(|definition| self.state[object].retained_base().0 == definition)
     }
 
-    /// Every retained capture: trigger occurrences first, then the frames of
+    /// Retained captures: trigger occurrences first, then the frames of
     /// the suspended continuation, outermost first.
     pub(crate) fn captured_bindings(&self) -> impl Iterator<Item = &ObjectBinding> {
         let frames = self
-            .resolution_continuation()
+            .state
+            .cast_caller
+            .as_deref()
             .into_iter()
-            .filter_map(|part| match part {
-                ResolutionRef::Frame(frame) => Some(&frame.remembered),
-                ResolutionRef::Decision(_) => None,
+            .chain(self.state.suspended_decision.as_ref())
+            .flat_map(|suspended| {
+                suspended
+                    .callers()
+                    .filter_map(|(frame, _)| {
+                        let captures = frame.new_captures();
+                        (!captures.is_empty()).then_some(captures)
+                    })
+                    .collect::<smallvec::SmallVec<[_; 4]>>()
+                    .into_iter()
+                    .rev()
             });
         self.state.trigger_bindings().chain(frames.flatten())
     }
@@ -949,11 +959,11 @@ impl Game {
         self.state
             .suspended_decision
             .iter()
-            .flat_map(|suspended| suspended.continuation())
-            .filter_map(|part| match part {
-                ResolutionRef::Frame(frame) => frame.batch.as_ref(),
-                ResolutionRef::Decision(_) => None,
-            })
+            .flat_map(|suspended| suspended.callers())
+            .filter_map(|(frame, _)| frame.batch.as_ref())
+            .collect::<smallvec::SmallVec<[_; 2]>>()
+            .into_iter()
+            .rev()
     }
 
     /// Library cards a pending batch moves after a private choice from a
@@ -964,12 +974,12 @@ impl Game {
             return Vec::new();
         };
         let mut movers = Vec::new();
-        suspended.for_each_frame(&mut |frame| {
+        for (frame, _) in suspended.callers() {
             let Some(batch) = frame.batch.as_ref() else {
-                return;
+                continue;
             };
             if !self.shares_information(viewer, frame.controller) {
-                return;
+                continue;
             }
             for (object, from, _, entry) in batch.pending_movers() {
                 if from == ZoneType::Library
@@ -978,7 +988,7 @@ impl Game {
                     movers.push(object);
                 }
             }
-        });
+        }
         if movers.is_empty() {
             return movers;
         }
@@ -1770,6 +1780,7 @@ impl Game {
         rebind(
             frame
                 .remembered
+                .edit()
                 .iter_mut()
                 .map(|binding| &mut binding.object),
             objects,
@@ -1802,10 +1813,12 @@ impl Game {
         rebinding: &Rebinding<'_>,
     ) {
         match completion {
+            FrameCompletion::Pass(parent) => {
+                self.rebind_frame_selection(std::sync::Arc::make_mut(parent), rebinding)
+            }
             FrameCompletion::Frame(parent)
             | FrameCompletion::Manifested(parent)
             | FrameCompletion::Selection(parent)
-            | FrameCompletion::Pass(parent)
             | FrameCompletion::ResolutionPayment(parent)
             | FrameCompletion::Connive { frame: parent, .. }
             | FrameCompletion::Event { frame: parent, .. } => {

@@ -1537,6 +1537,66 @@ impl EffectRecords {
         self.write().push(record);
     }
 
+    /// CR 615.7: use up `prevented` points of the finite prevention shield
+    /// recorded at `timestamp`, ending the record when nothing remains.
+    pub fn spend_prevention(
+        &mut self,
+        timestamp: Timestamp,
+        prevented: u32,
+        mut removed: impl FnMut(&Modification),
+    ) {
+        let shield = |record: &ContinuousEffect| match &record.modification {
+            Modification::Replacement(effect) if record.timestamp == timestamp => {
+                matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        transform: crate::card::DamageTransform::PreventNextAmount(_),
+                        ..
+                    }
+                )
+            }
+            _ => false,
+        };
+        let remaining_of = |record: &ContinuousEffect| match &record.modification {
+            Modification::Replacement(effect) => match &**effect {
+                ReplacementEffect::ModifyDamage {
+                    transform: crate::card::DamageTransform::PreventNextAmount(remaining),
+                    ..
+                } => *remaining,
+                _ => 0,
+            },
+            _ => 0,
+        };
+        // Filter before taking a writable fork, as `deplete_redirection` does.
+        let mut partial = false;
+        self.retain(|record| {
+            if shield(record) {
+                if remaining_of(record) <= prevented {
+                    removed(&record.modification);
+                    return false;
+                }
+                partial = true;
+            }
+            true
+        });
+        if partial {
+            for record in &mut self.write().records {
+                if record.timestamp != timestamp {
+                    continue;
+                }
+                if let Modification::Replacement(effect) = &mut record.modification {
+                    if let ReplacementEffect::ModifyDamage {
+                        transform: crate::card::DamageTransform::PreventNextAmount(remaining),
+                        ..
+                    } = &mut **effect
+                    {
+                        *remaining -= prevented;
+                    }
+                }
+            }
+        }
+    }
+
     pub fn extend(&mut self, records: impl IntoIterator<Item = ContinuousEffect>) {
         let mut records = records.into_iter();
         let Some(first) = records.next() else {

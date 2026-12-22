@@ -114,6 +114,26 @@ pub(super) fn count_distinct_names<'a>(
         .count()
 }
 
+// Multiple target clauses can select the same object (CR 201.2).
+fn shares_name<'a, 'b>(
+    owners: &mut BTreeMap<std::borrow::Cow<'a, str>, ObjectId>,
+    object: ObjectId,
+    name: &'b str,
+    key: impl Fn(&'b str) -> std::borrow::Cow<'a, str>,
+) -> bool {
+    let mut shared = |half: &'b str| {
+        !half.is_empty()
+            && owners
+                .insert(key(half), object)
+                .is_some_and(|other| other != object)
+    };
+    if name.as_bytes().contains(&b'/') {
+        name.split(" // ").any(shared)
+    } else {
+        shared(name)
+    }
+}
+
 /// The largest number of the nonempty `names` that are equal.
 pub(super) fn most_shared_name<'a>(names: impl Iterator<Item = &'a str>) -> usize {
     let mut counts = std::collections::BTreeMap::new();
@@ -2574,18 +2594,6 @@ impl Game {
         self.recorded_spell_matches_predicate(object, profile, predicate, asker)
     }
 
-    /// The printed spell `object` was cast as (front face, inset Adventure or
-    /// Omen, or back face) from its retained base.
-    pub(crate) fn recorded_spell_printing(
-        &self,
-        object: ObjectId,
-        profile: SpellProfile,
-    ) -> &crate::state::card::PrintedCharacteristics {
-        let (definition, printing) = self.state.source_base(object);
-        crate::cards::content_pack::default_content_pack()
-            .recorded_spell(definition, printing, profile)
-    }
-
     fn recorded_spell_matches_predicate(
         &self,
         object: ObjectId,
@@ -2601,7 +2609,7 @@ impl Game {
             .objects
             .provenance(object)
             .expect("recorded provenance");
-        let spell = self.recorded_spell_printing(object, profile);
+        let spell = self.state.recorded_spell_printing(object, profile);
         self.with_predicate_source(asker, predicate, |source| {
             predicate.matches_printed_spell(
                 Some(object),
@@ -2659,7 +2667,7 @@ impl Game {
         let predicate = match scope {
             StaticScope::This => return source == Some(target),
             StaticScope::Attached => {
-                return source.and_then(|id| self.attached_permanent(id)) == Some(target)
+                return source.and_then(|id| self.attached_permanent(id)) == Some(target);
             }
             StaticScope::AttachedToThis(predicate)
                 if source.is_some() && self.attached_permanent(target) == source =>
@@ -2669,7 +2677,7 @@ impl Game {
             StaticScope::AttackingEnchantedPlayer => {
                 return source
                     .and_then(|id| self.state.permanents[id].as_ref()?.attached_player())
-                    .is_some_and(|player| self.attacking_player(target, player))
+                    .is_some_and(|player| self.attacking_player(target, player));
             }
             StaticScope::SpellsYouControl(_) => return false,
             StaticScope::Matching {
@@ -3422,6 +3430,18 @@ impl Game {
                         .first()
                         .map_or(true, |cast| Some(cast.object) == source)
             }
+            Condition::CastAnotherNamedThisGame { named: name } => {
+                let casts = &self.state.turn.casts;
+                let own = source.is_some_and(|source| {
+                    casts.this_turn[controller.0].iter().any(|cast| {
+                        cast.object == source
+                            && cast.profile != SpellProfile::FaceDown
+                            && self.state.recorded_spell_printing(cast.object, cast.profile).name
+                                == **name
+                    })
+                });
+                casts.times_cast_named(controller, name) > u8::from(own)
+            }
             Condition::CastAnotherThisTurn(predicate) => self.state.turn.casts.this_turn
                 [controller.0]
                 .iter()
@@ -3752,6 +3772,17 @@ impl Game {
                     first.iter_mut().zip(Color::COLORS).any(|(seen, color)| {
                         colors & color.bit() != 0 && *seen.get_or_insert(object) != object
                     })
+                })
+            }),
+            Condition::ObjectsShareName { of } => frame.is_some_and(|frame| {
+                let mut owners = BTreeMap::new();
+                self.select(of, frame).into_iter().any(|object| {
+                    let view = self.state.permanent_of(object).map(|id| self.layer_view(id));
+                    // Layer views are local to this scan. Printed names live on the game.
+                    match view {
+                        Some(view) => shares_name(&mut owners, object, &view.name, |s| s.to_owned().into()),
+                        None => shares_name(&mut owners, object, &self.state[object].name, std::borrow::Cow::Borrowed),
+                    }
                 })
             }),
             Condition::ObjectsShareCardType { of } => frame.is_some_and(|frame| {
@@ -5199,6 +5230,51 @@ mod cache_tests {
                 .cost,
             ManaCost::parse("2R").cost,
         );
+    }
+
+    #[test]
+    fn shared_names_require_distinct_objects_and_use_current_layer_names() {
+        let players =
+            ["a", "b"].map(|name| PlayerConfig::new(name, [("Sol Ring".into(), 40)].into()));
+        let mut game = Game::new(Vec::from(players), 418, true);
+        game.play().unwrap();
+        let player = PlayerId(0);
+        let [first, second] = [(); 2].map(|_| {
+            game.scenario_force_battlefield(player, "Sol Ring", true)
+                .unwrap()
+        });
+        let mut frame = EffectFrame::new(player, vec![]);
+        frame.remember_exact(game.permanent_object(first).unwrap());
+        frame.remembered.push(frame.remembered[0].clone());
+        let shares = |game: &Game, frame: &EffectFrame| {
+            game.condition_holds(
+                &Condition::ObjectsShareName {
+                    of: Box::new(ObjectSelector::Remembered),
+                },
+                player,
+                Some(frame),
+                None,
+                None,
+            )
+        };
+        assert!(!shares(&game, &frame));
+        frame.remembered.edit()[1].object = game.permanent_object(second).unwrap();
+        assert!(shares(&game, &frame));
+        for (id, name, expected) in [
+            (first, "", false),
+            (second, "", false),
+            (first, "Fire // Ice", false),
+            (second, "Ice // Water", true),
+        ] {
+            game.apply_continuous(
+                None,
+                player,
+                [game.affected_permanent(id).unwrap()],
+                Modification::SetName(name.into()),
+                EffectDuration::Indefinite,
+            );
+            assert_eq!(shares(&game, &frame), expected, "{name}");
+        }
     }
 
     #[test]
