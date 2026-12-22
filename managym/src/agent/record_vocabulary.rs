@@ -925,6 +925,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AddKeywords(Keywords::of(&[Keyword::Haste])),
         SetBasePt { power: Some(1), toughness: Some(1) },
         SetLoyalty(3),
+        AddColors(Default::default()),
     );
     witnesses!(out, Modification;
         SetName("Mountain".into()),

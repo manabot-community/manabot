@@ -4,7 +4,7 @@ use crate::support::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
         pin_top, set_counters, until_end_of_turn, Scenario,
     },
-    inspect::{counters_of, keywords, permanent, permanent_named, permanent_of},
+    inspect::{counters_of, keywords, permanent, permanent_named, permanent_of, tapped},
     play::{
         attack_with_group, cast_card, castable, choose, pass_until, pay_rest, resolve_top, settle,
     },
@@ -4778,4 +4778,125 @@ fn valgavoth_ward_is_paid_with_three_nonland_permanents_or_counters_the_spell() 
         assert_ne!(zone_of(&s, card), Some(ZoneType::Battlefield));
     }
     assert_eq!(damage(&s), 3, "the Bolt resolved after the ward was paid");
+}
+
+/// Copy `target` with The Jolly Balloon Man's ability and return the token.
+fn jolly_balloon_copy(
+    s: &mut Scenario,
+    jolly: PermanentId,
+    name: &str,
+    target: PermanentId,
+) -> PermanentId {
+    use crate::support::play::activate;
+    use managym::state::game_object::Target;
+    let before = s.battlefield_permanents_named(0, name);
+    activate(s, jolly, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(s);
+    settle(s);
+    let after = s.battlefield_permanents_named(0, name);
+    assert_eq!(after.len(), before.len() + 1, "one token copy of {name}");
+    *after.iter().find(|id| !before.contains(id)).unwrap()
+}
+
+/// CR 707.9b: the copy is 1/1, red in addition to its other colors, a Balloon
+/// in addition to its other types, with flying and haste; sacrificed at the
+/// next end step.
+#[test]
+fn jolly_balloon_man_copies_with_extra_red_and_a_balloon_that_is_sacrificed() {
+    use crate::support::{
+        inspect::{card_of, current_object, observed},
+        play::resolve_top,
+    };
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wind Drake", "Juggernaut"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", drake);
+    let object = current_object(&s, card_of(&s, token));
+    assert!(object.colors().contains(&Color::Blue));
+    assert!(object.colors().contains(&Color::Red));
+    assert!(object.subtypes.iter().any(|t| t == "Balloon"));
+    assert!(object.subtypes.iter().any(|t| t == "Drake"));
+    let data = observed(&s, token);
+    assert_eq!(
+        (data.characteristics.power, data.characteristics.toughness),
+        (1, 1)
+    );
+    let held = keywords(&s, token);
+    assert!(held.has(Keyword::Flying) && held.has(Keyword::Haste));
+    assert!(tapped(&s, jolly));
+
+    // The original is untouched.
+    assert!(!current_object(&s, card_of(&s, drake))
+        .colors()
+        .contains(&Color::Red));
+
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Wind Drake").len(), 1);
+
+    // A colorless artifact creature becomes a red Balloon artifact creature.
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Juggernaut"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let ju = s.force_permanent_on_battlefield(0, "Juggernaut");
+    let token = jolly_balloon_copy(&mut s, jolly, "Juggernaut", ju);
+    let object = current_object(&s, card_of(&s, token));
+    assert_eq!(
+        object.colors().into_iter().collect::<Vec<_>>(),
+        vec![Color::Red]
+    );
+    assert!(object
+        .types
+        .types
+        .contains(&managym::state::card::CardType::Artifact));
+}
+
+/// Another creature only; sorcery speed only; the copy of a Balloon keeps the
+/// exceptions (CR 707.9b, 707.2); an enters trigger fires on the copy.
+#[test]
+fn jolly_balloon_man_is_sorcery_speed_cannot_target_itself_and_chains() {
+    use crate::support::{
+        inspect::{card_of, current_object, offered_targets},
+        play::activate,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wall of Omens", "Wind Drake"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    s.force_permanent_on_battlefield(1, "Wind Drake");
+
+    activate(&mut s, jolly, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(wall)));
+    assert!(!offered.contains(&Target::Permanent(jolly)), "another");
+    assert_eq!(offered.len(), 1, "opponent's creature is not offered");
+    assert!(s.choose_target(Target::Permanent(wall)));
+    pay_rest(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    // Wall of Omens' enters trigger draws a card for the copy.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    // A copy of a copy keeps the Balloon exceptions.
+    let balloon = s
+        .battlefield_permanents_named(0, "Wall of Omens")
+        .into_iter()
+        .find(|&id| id != wall)
+        .unwrap();
+    s.game_mut().state.permanents[jolly]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    let again = jolly_balloon_copy(&mut s, jolly, "Wall of Omens", balloon);
+    let object = current_object(&s, card_of(&s, again));
+    assert!(object.colors().contains(&Color::Red));
+    assert!(object.colors().contains(&Color::White));
+    assert!(keywords(&s, again).has(Keyword::Flying));
+
+    // Not at instant speed: on the opponent's turn it is not offered.
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!crate::support::inspect::can_activate(&s, jolly));
 }

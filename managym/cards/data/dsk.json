@@ -1460,6 +1460,62 @@
     "text_box": "When this creature enters, draw a card. Then discard a card unless you control another creature with power 2 or less."
   },
   {
+    "key": "dsk.the_jolly_balloon_man",
+    "scryfall_id": "594df270-02d0-438b-a758-c32d71e8d4ff",
+    "name": "The Jolly Balloon Man",
+    "mana_cost": "{1}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Clown"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["haste"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "CreateTokenCopy",
+                "of": "Target",
+                "exceptions": [
+                  {"SetBasePt": {"power": 1, "toughness": 1}},
+                  {"AddColors": ["Red"]},
+                  "BecomeCreature",
+                  {"AddSubtypes": ["Balloon"]},
+                  {"AddKeywords": ["flying", "haste"]}
+                ]
+              },
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "CreatedThisWay",
+                "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\n{1}, {T}: Create a token that's a copy of another target creature you control, except it's a 1/1 red Balloon creature in addition to its other colors and types and it has flying and haste. Sacrifice it at the beginning of the next end step. Activate only as a sorcery."
+  },
+  {
     "key": "dsk.thornspire_verge",
     "scryfall_id": "7e1cdc03-6faa-4138-9a52-caafbe34fb59",
     "name": "Thornspire Verge",
