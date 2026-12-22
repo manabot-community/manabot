@@ -65,5 +65,17 @@
       "scryfall": "Gingerbrute Token",
       "reason": "CR 111.11 / WotC ruling 2026-08-21: Ginger, Queen of Sweets creates a token copy of the card Gingerbrute, which is named \"Gingerbrute\"; Scryfall tfrc #1 appends \" Token\"."
     }
+  },
+  "30d12226-6417-4b98-beb5-89a36c774141": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Shark Typhoon (iko) sets its base power and toughness to X at creation; tiko prints */* with no characteristic-defining text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Shark Typhoon (iko) sets its base power and toughness to X at creation; tiko prints */* with no characteristic-defining text."
+    }
   }
 }

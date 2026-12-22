@@ -4119,6 +4119,322 @@ fn unidentified_hovership_still_exiles_the_target_after_leaving_first() {
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
 
+/// CR 700.2, 509.1b: Silent Hallcreeper can't be blocked and, on combat
+/// damage to a player, offers only the modes it can use (no copy target).
+#[test]
+fn silent_hallcreeper_omits_the_copy_mode_without_another_creature() {
+    use crate::support::inspect::mode_labels;
+    let mut s = five_color_setup(&["Silent Hallcreeper"]);
+    let creeper = s.force_permanent_on_battlefield(0, "Silent Hallcreeper");
+    clear_summoning_sickness(&mut s, creeper);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[creeper]);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(mode_labels(&s).len(), 2, "no other creature to copy yet");
+    crate::support::play::choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(
+        counters_of(
+            &s,
+            creeper,
+            managym::state::permanent::CounterKind::PlusOnePlusOne
+        ),
+        2
+    );
+}
+
+/// CR 707.2, 707.9: choosing the copy mode makes Silent Hallcreeper a copy of
+/// another creature you control, replacing its own abilities and counters.
+#[test]
+fn silent_hallcreeper_copy_mode_becomes_the_chosen_creature() {
+    use crate::support::inspect::mode_labels;
+    use managym::state::target::Target;
+    let mut s = five_color_setup(&["Silent Hallcreeper", "Gray Ogre"]);
+    let creeper = s.force_permanent_on_battlefield(0, "Silent Hallcreeper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, creeper);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    attack_with_group(&mut s, &[creeper]);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(mode_labels(&s).len(), 3);
+    crate::support::play::choose_mode(&mut s, 2);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+}
+
+mod enduring_tenacity {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{bolt, cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    const TENACITY: &str = "Enduring Tenacity";
+
+    /// Whenever you gain life, target opponent loses that much life: the
+    /// amount is the life actually gained, not a fixed number.
+    #[test]
+    fn life_gain_makes_the_opponent_lose_that_much() {
+        for (victim, gained) in [("Gray Ogre", 2), ("Craw Wurm", 6)] {
+            let mut s = five_color_setup(&[TENACITY, victim, "Swords to Plowshares"]);
+            s.force_permanent_on_battlefield(0, TENACITY);
+            let creature = s.force_permanent_on_battlefield(0, victim);
+            cast(&mut s, "Swords to Plowshares");
+            assert!(s.choose_target(Target::Permanent(creature)));
+            s.pass_priority();
+            s.pass_priority();
+            // Tenacity's only legal player target is the opponent.
+            let _ = s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
+            settle(&mut s);
+            assert_eq!(s.life(0), 20 + gained, "{victim}");
+            assert_eq!(s.life(1), 20 - gained, "{victim}");
+        }
+    }
+
+    /// CR 614.1c / 700.4: dying as a creature returns it to the battlefield
+    /// as an Enchantment that is not a creature, and the returned permanent
+    /// still has its life-gain trigger.
+    #[test]
+    fn returns_as_an_enchantment_and_keeps_its_trigger() {
+        let mut s = five_color_setup(&[
+            TENACITY,
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Swords to Plowshares",
+        ]);
+        let id = s.force_permanent_on_battlefield(0, TENACITY);
+        assert!(s.game().characteristics(id).is_creature());
+        bolt(&mut s, id);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(0, TENACITY);
+        assert_eq!(back.len(), 1);
+        let chars = s.game().characteristics(back[0]);
+        assert!(chars.types.is_enchantment() && !chars.types.is_creature());
+        assert_eq!(s.life(0), 20);
+
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        s.pass_priority();
+        s.pass_priority();
+        let _ = s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
+        settle(&mut s);
+        assert_eq!(s.life(1), 18);
+    }
+
+    /// A nontoken copy of Tenacity (a Clone card) that dies returns to the
+    /// battlefield as an enchantment that is not a creature.
+    #[test]
+    fn a_nontoken_copy_returns_as_an_enchantment_only() {
+        use crate::support::play::cast_clone_as;
+        let mut s = five_color_setup(&[TENACITY, "Clone", "Lightning Bolt"]);
+        let original = s.force_permanent_on_battlefield(0, TENACITY);
+        let clone = cast_clone_as(&mut s, original);
+        let copy = s
+            .battlefield_permanents_named(0, TENACITY)
+            .into_iter()
+            .find(|id| *id != original)
+            .expect("Clone entered as Tenacity");
+        bolt(&mut s, copy);
+        settle(&mut s);
+        let _ = clone;
+        let back = s.battlefield_permanents_named(0, "Clone");
+        assert_eq!(back.len(), 1, "the card returned as itself");
+        let chars = s.game().characteristics(back[0]);
+        assert!(chars.types.is_enchantment() && !chars.types.is_creature());
+    }
+
+    /// Exiled instead of dying: no return, since the trigger is a dies trigger.
+    #[test]
+    fn exile_does_not_return_it() {
+        let mut s = five_color_setup(&[TENACITY, "Swords to Plowshares"]);
+        let id = s.force_permanent_on_battlefield(0, TENACITY);
+        cast(&mut s, "Swords to Plowshares");
+        assert!(s.choose_target(Target::Permanent(id)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, TENACITY).is_empty());
+        let _ = zone_of;
+        let _ = ZoneType::Exile;
+    }
+}
+
+mod silent_hallcreeper_rulings {
+    use super::*;
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, mode_labels},
+        play::choose_mode,
+    };
+    use managym::state::game_object::Target;
+
+    const CREEPER: &str = "Silent Hallcreeper";
+
+    /// Attacks with `id` and stops at the combat-damage mode choice.
+    fn attack_to_modal(s: &mut Scenario, id: PermanentId) -> usize {
+        pass_until(s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(s, &[id]);
+        pass_until(s, ActionSpaceKind::Modal);
+        mode_labels(s).len()
+    }
+
+    fn next_own_turn(s: &mut Scenario) {
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        s.advance_to_active_step(0, StepKind::Main);
+    }
+
+    /// Each chosen mode is spent for that object, and a flickered Hallcreeper
+    /// is a new object that offers every mode again.
+    #[test]
+    fn modes_are_spent_per_object_and_a_flicker_resets_them() {
+        let mut s = five_color_setup(&[CREEPER, "Gray Ogre"]);
+        let creeper = s.force_permanent_on_battlefield(0, CREEPER);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, creeper);
+        assert_eq!(attack_to_modal(&mut s, creeper), 3);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        next_own_turn(&mut s);
+        assert_eq!(attack_to_modal(&mut s, creeper), 2);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+
+        let card = card_of(&s, creeper);
+        move_card(&mut s, card, ZoneType::Exile);
+        move_card(&mut s, card, ZoneType::Battlefield);
+        settle(&mut s);
+        let fresh = s.battlefield_permanents_named(0, CREEPER)[0];
+        clear_summoning_sickness(&mut s, fresh);
+        next_own_turn(&mut s);
+        assert_eq!(attack_to_modal(&mut s, fresh), 3);
+    }
+
+    /// After all three modes are chosen for one object, its trigger offers no
+    /// further mode on later attacks.
+    #[test]
+    fn all_three_modes_spent_leaves_nothing_to_choose() {
+        let mut s = five_color_setup(&[CREEPER, "Gray Ogre"]);
+        let creeper = s.force_permanent_on_battlefield(0, CREEPER);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, creeper);
+        for offered in [3, 2, 1] {
+            assert_eq!(attack_to_modal(&mut s, creeper), offered);
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+            if crate::support::inspect::has_action(&s, |a| matches!(a, Action::ChooseTarget { .. }))
+            {
+                choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+            }
+            settle(&mut s);
+            next_own_turn(&mut s);
+        }
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[creeper]);
+        settle(&mut s);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Modal);
+    }
+
+    /// An illegal target on resolution makes the whole ability do nothing.
+    #[test]
+    fn copy_mode_with_an_illegal_target_does_nothing() {
+        let mut s = five_color_setup(&[CREEPER, "Gray Ogre"]);
+        let creeper = s.force_permanent_on_battlefield(0, CREEPER);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, creeper);
+        attack_to_modal(&mut s, creeper);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let ogre_card = card_of(&s, ogre);
+        move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        settle(&mut s);
+        let perm = s.battlefield_permanents_named(0, CREEPER);
+        assert_eq!(perm.len(), 1, "still a Silent Hallcreeper");
+    }
+
+    /// The copy takes printed values only (no counters), loses its own
+    /// abilities, and neither enters nor leaves, so no enter trigger fires.
+    #[test]
+    fn becoming_a_copy_takes_printed_values_and_triggers_no_enter_ability() {
+        let mut s = five_color_setup(&[CREEPER, "Wall of Omens"]);
+        let creeper = s.force_permanent_on_battlefield(0, CREEPER);
+        let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+        set_counters(&mut s, wall, CounterKind::PlusOnePlusOne, 2);
+        clear_summoning_sickness(&mut s, creeper);
+        let hand_before = s.zone_size(0, ZoneType::Hand);
+        attack_to_modal(&mut s, creeper);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(wall)));
+        settle(&mut s);
+        let chars = s.game().characteristics(creeper);
+        assert_eq!(chars.name, "Wall of Omens");
+        assert_eq!(
+            (chars.power, chars.toughness),
+            (0, 4),
+            "printed, no counters"
+        );
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand_before,
+            "no enters-the-battlefield draw"
+        );
+    }
+
+    /// Copying a creature that is itself a copy yields the original.
+    #[test]
+    fn copying_a_copy_becomes_what_that_copy_copied() {
+        let mut s = five_color_setup(&[CREEPER, "Gray Ogre"]);
+        let first = s.force_permanent_on_battlefield(0, CREEPER);
+        let second = s.force_permanent_on_battlefield(0, CREEPER);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, first);
+        clear_summoning_sickness(&mut s, second);
+        attack_to_modal(&mut s, first);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(first).name, "Gray Ogre");
+        // The copy lost Hallcreeper's abilities: its damage offers no mode.
+        next_own_turn(&mut s);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with_group(&mut s, &[first]);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+        assert_eq!(s.life(1), 20 - 1 - 2);
+        next_own_turn(&mut s);
+        attack_to_modal(&mut s, second);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(first)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(second).name, "Gray Ogre");
+    }
+
+    /// Copying a token copies the characteristics the token's effect gave it.
+    #[test]
+    fn copying_a_token_copies_the_tokens_original_characteristics() {
+        let mut s = five_color_setup(&[CREEPER, "Retrofitter Foundry"]);
+        let creeper = s.force_permanent_on_battlefield(0, CREEPER);
+        let foundry = s.force_permanent_on_battlefield(0, "Retrofitter Foundry");
+        clear_summoning_sickness(&mut s, creeper);
+        clear_summoning_sickness(&mut s, foundry);
+        crate::support::play::activate(&mut s, foundry, 1);
+        settle(&mut s);
+        let servo = s.battlefield_permanents_named(0, "Servo Token")[0];
+        attack_to_modal(&mut s, creeper);
+        choose_mode(&mut s, 2);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(servo)));
+        settle(&mut s);
+        let chars = s.game().characteristics(creeper);
+        assert_eq!(chars.name, "Servo Token");
+        assert_eq!((chars.power, chars.toughness), (1, 1));
+    }
+}
+
 /// Patchwork Beastie can't attack without delirium (CR 508.1c); four card
 /// types among cards in its controller's graveyard lift the restriction.
 #[test]

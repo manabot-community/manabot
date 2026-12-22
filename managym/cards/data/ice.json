@@ -230,6 +230,51 @@
     "text_box": "Search your library for a Forest card, put that card onto the battlefield, then shuffle."
   },
   {
+    "key": "ice.necropotence",
+    "scryfall_id": "54d7a0c1-efb4-4a8d-ad92-a96d43835052",
+    "name": "Necropotence",
+    "mana_cost": "{B}{B}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "You",
+            "per": "Object",
+            "card": {"Matching": {}}
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Matching", "of": "Triggering", "in_zone": "Graveyard"},
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "Move", "face_down": true, "what": {"LibraryTop": 1}, "to": "Exile"},
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End", "whose": "You"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "Skip", "who": "You", "what": {"Step": "Draw"}}],
+    "text_box": "Skip your draw step.\nWhenever you discard a card, exile that card from your graveyard.\nPay 1 life: Exile the top card of your library face down. Put that card into your hand at the beginning of your next end step."
+  },
+  {
     "key": "ice.orcish_lumberjack",
     "scryfall_id": "21ef13e3-658c-43a3-a290-4c5dde8e8b55",
     "name": "Orcish Lumberjack",

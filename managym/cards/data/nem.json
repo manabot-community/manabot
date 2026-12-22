@@ -51,6 +51,32 @@
     "text_box": "Fading 5 (This enchantment enters with five fade counters on it. At the beginning of your upkeep, remove a fade counter from it. If you can't, sacrifice it.)\nRemove a fade counter from this enchantment: Exile target creature.\nWhen this enchantment leaves the battlefield, each player returns to the battlefield all cards they own exiled with it."
   },
   {
+    "key": "nem.seal_of_fire",
+    "scryfall_id": "37eaf1f6-4bdc-4669-9a15-50b65e016ccf",
+    "name": "Seal of Fire",
+    "mana_cost": "{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice this enchantment: It deals 2 damage to any target."
+  },
+  {
     "key": "nem.tangle_wire",
     "scryfall_id": "ad62f313-8a8a-4ffa-ada2-b12b76288729",
     "name": "Tangle Wire",

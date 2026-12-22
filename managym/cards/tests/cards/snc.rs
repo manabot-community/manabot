@@ -1466,3 +1466,79 @@ mod titan_of_industry {
             .is_empty());
     }
 }
+
+/// Hideaway 5, then the combat trigger: the +1/+1 counter lands first, so a
+/// 6-power creature reaches 7 and unlocks the free play of the hidden land.
+fn fight_rigging_at_combat(
+    counters: i32,
+    hidden: &str,
+) -> (Scenario, managym::state::game_object::ObjectId) {
+    use crate::support::game::pin_top;
+    use crate::support::play::{pass_until, select_card};
+    let mut s = five_color_setup(&["Fight Rigging", "Gray Ogre", "Gray Ogre", "Plains"]);
+    let top = pin_top(&mut s, &[hidden, "Gray Ogre", "Plains", "Island", "Swamp"]);
+    let rigging = crate::support::inspect::library_card(&s, 0, "Fight Rigging");
+    move_card(&mut s, rigging, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
+    );
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(
+        &mut s,
+        ogre,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        counters,
+    );
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    (s, top[0])
+}
+
+#[test]
+fn fight_rigging_plays_the_hidden_land_only_once_a_creature_reaches_power_seven() {
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::resolve_top;
+    for (counters, plays) in [(3, false), (4, true)] {
+        let (mut s, card) = fight_rigging_at_combat(counters, "Forest");
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        resolve_top(&mut s);
+        let exiled = now(&s, card);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled));
+        assert_eq!(offered, plays, "{counters} counters before the trigger");
+    }
+}
+
+/// The hidden card may also be a nonland spell, cast without paying its mana
+/// cost once a creature reaches power seven (and not before).
+#[test]
+fn fight_rigging_casts_a_hidden_spell_for_free_only_at_power_seven() {
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::resolve_top;
+    for (counters, casts) in [(3, false), (4, true)] {
+        let (mut s, card) = fight_rigging_at_combat(counters, "Gray Ogre");
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        resolve_top(&mut s);
+        let exiled = now(&s, card);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == exiled));
+        assert_eq!(offered, casts, "{counters} counters before the trigger");
+        if casts {
+            crate::support::play::select_card(&mut s, exiled);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+        } else {
+            assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        }
+    }
+}

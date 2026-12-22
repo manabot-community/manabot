@@ -362,7 +362,11 @@ impl CostComponent {
             Self::Blight(count) => format!("Blight {count}"),
             Self::Choose(clause) => crate::agent::ability_description::choose_description(clause),
             Self::Reveal(_) => "Reveal a card".into(),
-            Self::Discard | Self::DiscardMatching(_) => "Discard a card".into(),
+            Self::Discard => "Discard a card".into(),
+            Self::DiscardMatching(predicate) => format!(
+                "Discard {}",
+                crate::agent::ability_description::predicate_description(predicate, "a card")
+            ),
             Self::DiscardAtRandom => "Discard a card at random".into(),
             Self::DiscardHand => "Discard your hand".into(),
             Self::Life(life) => format!("Pay {life} life"),
@@ -1951,6 +1955,49 @@ impl Game {
             )
     }
 
+    fn hand_cost_candidates(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        reserved: Option<ObjectId>,
+        asker: Asker<'_>,
+        part: &CostComponent,
+    ) -> Option<(Vec<ObjectId>, usize)> {
+        match part {
+            CostComponent::ExileFromHand {
+                predicate,
+                remaining,
+                ..
+            } => Some((
+                self.hand_exile_objects(player, Some(source), predicate),
+                usize::from(*remaining),
+            )),
+            _ => self
+                .discard_slot(player, reserved, asker, part)
+                .map(|cards| (cards.collect(), 1)),
+        }
+    }
+
+    fn discard_slot<'a>(
+        &'a self,
+        player: PlayerId,
+        reserved: Option<ObjectId>,
+        asker: Asker<'a>,
+        part: &'a CostComponent,
+    ) -> Option<impl Iterator<Item = ObjectId> + 'a> {
+        let predicate = match part {
+            CostComponent::Discard => None,
+            CostComponent::DiscardMatching(predicate) => Some(predicate),
+            _ => return None,
+        };
+        Some(
+            self.discard_candidates(player, reserved)
+                .filter(move |&card| {
+                    predicate.is_none_or(|p| self.object_matches_predicate(card, p, asker))
+                }),
+        )
+    }
+
     /// Whether `player` can pay every nonmana part `source` announces, before
     /// any of it is paid. Mana is priced and checked separately. `reserved`
     /// is the hand card the operation itself commits (the spell being cast,
@@ -1962,6 +2009,25 @@ impl Game {
         parts: impl IntoIterator<Item = impl Borrow<CostComponent>>,
         reserved: Option<ObjectId>,
     ) -> bool {
+        self.nonmana_parts_payable_as(
+            player,
+            source,
+            parts,
+            reserved,
+            Asker::if_present(Some(source)),
+        )
+    }
+
+    /// [`Game::nonmana_parts_payable`] reading "shares a color with" against
+    /// `asker`, which names the face a spell is being cast as (CR 601.2a).
+    pub(crate) fn nonmana_parts_payable_as(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        parts: impl IntoIterator<Item = impl Borrow<CostComponent>>,
+        reserved: Option<ObjectId>,
+        asker: Asker<'_>,
+    ) -> bool {
         let parts: SmallVec<[_; 4]> = parts
             .into_iter()
             .filter(|part| {
@@ -1972,11 +2038,16 @@ impl Game {
         if parts.is_empty() {
             return true;
         }
+        let first = parts[0].borrow();
+        if parts.len() == 1 {
+            if let Some(mut cards) = self.discard_slot(player, reserved, asker, first) {
+                return cards.next().is_some();
+            }
+        }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
         // CR 118.10: identical sacrifices share one set of distinct candidates.
         // Only mixed costs need to match competing claims on the same object.
-        let first = parts[0].borrow();
         if let CostComponent::Sacrifice(cost, _) = first {
             if parts.len() > 1 && parts[1..].iter().all(|part| part.borrow() == first) {
                 let candidates =
@@ -1988,47 +2059,31 @@ impl Game {
         let mut hand_slots = Vec::new();
         for part in &parts {
             let part = part.borrow();
-            let (slots, candidates, count) = match part {
-                CostComponent::Discard => (
-                    &mut hand_slots,
-                    self.discard_candidates(player, reserved).collect(),
-                    1,
-                ),
-                CostComponent::DiscardMatching(predicate) => {
-                    let asker = Asker::if_present(Some(source));
-                    let cards = self
-                        .discard_candidates(player, reserved)
-                        .filter(|&card| self.object_matches_predicate(card, predicate, asker))
-                        .collect();
-                    (&mut hand_slots, cards, 1)
-                }
-                CostComponent::ExileFromHand {
-                    predicate,
-                    remaining,
-                    ..
-                } => (
-                    &mut hand_slots,
-                    self.hand_exile_objects(player, Some(source), predicate),
-                    usize::from(*remaining),
-                ),
-                CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => (
-                    &mut departures,
-                    self.cost_objects(player, Some(source), &frame, part, &receipt, &[]),
-                    cost.count,
-                ),
-                // Graveyard cards are checked with mana (graveyard_shortfall),
-                // and counter costs are checked together below.
-                CostComponent::ExileFromGraveyard { .. }
-                | CostComponent::CollectEvidence { .. }
-                | CostComponent::RemoveCounters { .. } => continue,
-                _ => {
-                    if let Some(object) = part.fixed_departure(Some(source)) {
-                        departures.push(vec![object]);
+            let (slots, candidates, count) = if let Some((cards, count)) =
+                self.hand_cost_candidates(player, source, reserved, asker, part)
+            {
+                (&mut hand_slots, cards, count)
+            } else {
+                match part {
+                    CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => (
+                        &mut departures,
+                        self.cost_objects(player, Some(source), &frame, part, &receipt, &[]),
+                        cost.count,
+                    ),
+                    // Graveyard cards are checked with mana (graveyard_shortfall),
+                    // and counter costs are checked together below.
+                    CostComponent::ExileFromGraveyard { .. }
+                    | CostComponent::CollectEvidence { .. }
+                    | CostComponent::RemoveCounters { .. } => continue,
+                    _ => {
+                        if let Some(object) = part.fixed_departure(Some(source)) {
+                            departures.push(vec![object]);
+                        }
+                        if !self.can_pay_component(player, Some(source), &frame, part, &receipt) {
+                            return false;
+                        }
+                        continue;
                     }
-                    if !self.can_pay_component(player, Some(source), &frame, part, &receipt) {
-                        return false;
-                    }
-                    continue;
                 }
             };
             if candidates.len() < count {
@@ -2041,8 +2096,8 @@ impl Game {
         }
         // CR 118.10: each departure needs a distinct object, even when one
         // is fixed and another is chosen.
-        (departures.len() < 2 || every_slot_fills(&departures))
-            && (hand_slots.len() < 2 || every_slot_fills(&hand_slots))
+        (departures.len() < 2 || every_slot_fills(&departures, None))
+            && (hand_slots.len() < 2 || every_slot_fills(&hand_slots, None))
             && self.can_pay_player_counter_components(player, parts.iter().map(Borrow::borrow))
             && self.counter_costs_payable(&parts, &frame, &receipt, None)
     }
@@ -2348,10 +2403,15 @@ impl Game {
         }
         let source = payment.entry.or_else(|| resolving.source_ref());
         // CR 118.3: the front discard draws on the same hand as the tail's.
-        let mut discards = 0;
+        let mut discard_slots = Vec::new();
         for (index, component) in payment.owed.iter().enumerate() {
+            if let Some(cards) =
+                self.discard_slot(payment.player, None, Asker::if_present(source), component)
+            {
+                discard_slots.push(cards.collect());
+                continue;
+            }
             match component {
-                CostComponent::Discard | CostComponent::DiscardMatching(_) => discards += 1,
                 _ if index == 0 => continue,
                 CostComponent::Mana { cost, .. } => {
                     if !self.can_pay_mana_cost(payment.player, cost) {
@@ -2375,7 +2435,7 @@ impl Game {
         }
         (matches!(payment.current(), Some(CostComponent::Mana { .. }))
             || self.can_pay_life(payment.player, payment.tail_life()))
-            && (discards == 0 || self.state.zones.size(ZoneType::Hand, payment.player) >= discards)
+            && every_slot_fills(&discard_slots, None)
     }
 
     /// The untapped permanent a resolving "tap this" payment taps. It is not
@@ -3162,10 +3222,24 @@ impl Game {
             .chain(payment.receipt.reserved_hand_exiles())
             .collect();
         match &payment.operation {
-            Operation::Spell { object, .. } => self
-                .discard_candidates(player, Some(*object))
-                .filter(|object| !chosen.contains(object))
-                .collect(),
+            Operation::Spell { object, cast, .. } => {
+                let asker = Asker::PendingSpell(cast.spell(&self.state[*object]));
+                let mut slots = payment.owed.iter().flat_map(|part| {
+                    let (mut cards, count) = self
+                        .hand_cost_candidates(player, *object, Some(*object), asker, part)
+                        .unwrap_or_default();
+                    cards.retain(|card| !chosen.contains(card));
+                    std::iter::repeat_n(cards, count)
+                });
+                let Some(mut candidates) = slots.next() else {
+                    return Vec::new();
+                };
+                let later: Vec<_> = slots.collect();
+                if !later.is_empty() {
+                    candidates.retain(|&card| every_slot_fills(&later, Some(card)));
+                }
+                candidates
+            }
             Operation::Activation {
                 source, ability, ..
             } => {
@@ -3297,7 +3371,7 @@ impl Game {
             }
             slots.extend(std::iter::repeat_n(candidates, count));
         }
-        every_slot_fills(&slots)
+        every_slot_fills(&slots, None)
     }
 
     fn counter_choices(
@@ -5406,18 +5480,60 @@ fn excluded_tap_source<A>(
     }
 }
 
-/// Whether every slot can take its own candidate.
-fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>]) -> bool {
+/// Whether every slot can take a distinct, unreserved candidate.
+fn every_slot_fills<T: Copy + PartialEq>(slots: &[Vec<T>], reserved: Option<T>) -> bool {
+    match slots {
+        [] => return true,
+        [only] => return only.iter().any(|&candidate| Some(candidate) != reserved),
+        _ => {}
+    }
     let takes = |candidate| (0..slots.len()).filter(move |&slot| slots[slot].contains(&candidate));
+    let mut remaining = slots.len();
     let mut assigned = vec![None; slots.len()];
     let mut seen = vec![false; slots.len()];
     let mut tried = Vec::new();
     for &candidate in slots.iter().flatten() {
-        if !tried.contains(&candidate) {
+        if Some(candidate) != reserved && !tried.contains(&candidate) {
             tried.push(candidate);
             seen.fill(false);
-            super::matching::augment(candidate, &takes, &mut assigned, &mut seen);
+            if super::matching::augment(candidate, &takes, &mut assigned, &mut seen) {
+                remaining -= 1;
+                if remaining == 0 {
+                    return true;
+                }
+            }
         }
     }
-    assigned.iter().all(Option::is_some)
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{every_slot_fills, CostComponent};
+    use crate::state::predicate::{CardPredicate, SourceRelation};
+
+    #[test]
+    fn remaining_costs_need_distinct_unreserved_objects() {
+        assert!(every_slot_fills(&[], Some(1)));
+        assert!(!every_slot_fills(&[vec![1]], Some(1)));
+        assert!(every_slot_fills(&[vec![1, 2]], Some(1)));
+        // Move 1 to the second slot so 2 can take the first.
+        let slots = [vec![1, 2], vec![1]];
+        assert!(every_slot_fills(&slots, None));
+        assert!(!every_slot_fills(&slots, Some(2)));
+    }
+
+    /// CR 118.9: a Dream Halls discard reads differently from a plain discard.
+    #[test]
+    fn a_matching_discard_names_its_predicate() {
+        let matching = CostComponent::DiscardMatching(Box::new(
+            CardPredicate::default().with_source(SourceRelation::SharesColorWithSource),
+        ));
+        assert_ne!(matching.label(), CostComponent::Discard.label());
+        assert!(
+            matching.label().contains("shares a color"),
+            "{}",
+            matching.label()
+        );
+    }
 }
