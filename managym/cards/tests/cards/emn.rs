@@ -1575,6 +1575,44 @@ mod thalia_heretic_cathar {
         let ogre = permanent_of(&s, ogre).expect("creature entered");
         assert!(!permanent(&s, ogre).tapped, "own creature enters untapped");
     }
+
+    /// Ruling 2a01b6a1: permanents entering at the same time as Thalia are
+    /// not affected by her (Living End returns both graveyards together).
+    #[test]
+    fn permanents_entering_with_thalia_are_not_affected() {
+        use crate::support::{game::plant_in_graveyard, play::spend_colorless};
+        let mut s = five_color_setup(&["Thalia, Heretic Cathar", "Gray Ogre", "Living End"]);
+        plant_in_graveyard(&mut s, 0, "Thalia, Heretic Cathar");
+        plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 0, "Living End");
+        s.set_player_mana_pool(0, "2BB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let suspend = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::Suspend { .. }))
+            .expect("Living End can be suspended");
+        s.step_action(suspend);
+        spend_colorless(&mut s);
+        s.advance_until(
+            |s| {
+                s.action_space()
+                    .actions
+                    .iter()
+                    .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+            },
+            "free cast never offered".into(),
+        );
+        s.step_action(0);
+        settle(&mut s);
+        let thalia = s.battlefield_permanents_named(0, "Thalia, Heretic Cathar");
+        assert_eq!(thalia.len(), 1);
+        let ogre = s.battlefield_permanents_named(1, "Gray Ogre");
+        assert_eq!(ogre.len(), 1);
+        assert!(!permanent(&s, ogre[0]).tapped, "entered simultaneously");
+    }
+
     /// A land that enters tapped "unless" its condition holds still enters
     /// tapped under Thalia even when the condition is true.
     #[test]

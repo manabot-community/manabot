@@ -553,7 +553,7 @@ fn riku_of_many_paths_keeps_its_count_when_the_spell_is_countered() {
 /// and timing, so a land can't be played while the spell is on the stack.
 #[test]
 fn riku_of_many_paths_exiled_land_follows_normal_timing() {
-    use crate::support::{game::pin_library_top, inspect::can_play_land};
+    use crate::support::{game::pin_library_top, inspect::{can_play_land, now}};
     let mut s = five_color_unfunded_setup(&["Requisition Raid", "Sol Ring", "Riku of Many Paths"]);
     s.force_permanent_on_battlefield(0, "Riku of Many Paths");
     let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
@@ -2590,6 +2590,27 @@ mod rakdos_the_muscle {
         assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
     }
 
+    /// Ruling f1cb8160: cards exiled by Rakdos follow normal timing, so an
+    /// exiled land is playable in your main phase but not in combat.
+    #[test]
+    fn an_exiled_land_follows_normal_timing() {
+        use crate::support::{game::pin_library_top, inspect::{can_play_land, now}};
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Rakdos, the Muscle", "Gray Ogre", "Forest"]);
+        let rakdos = s.force_permanent_on_battlefield(0, "Rakdos, the Muscle");
+        clear_summoning_sickness(&mut s, rakdos);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let exiled = pin_library_top(&mut s, 1, &["Forest", "Forest", "Forest"]);
+        activate(&mut s, rakdos, 0);
+        settle_with_target(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 3);
+        let forest = now(&s, exiled[0]);
+        assert!(can_play_land(&s, forest), "main phase, empty stack");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        let forest = now(&s, exiled[0]);
+        assert!(!can_play_land(&s, forest), "not during combat");
+    }
+
     fn settle_with_target(s: &mut crate::support::game::Scenario) {
         use managym::agent::action::ActionSpaceKind;
         for _ in 0..20 {
@@ -2645,6 +2666,52 @@ fn satoru_draws_when_creatures_enter_without_being_cast() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
     enter_and_settle(&mut s, "Runeclaw Bear");
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+/// Ruling a2788a39: a creature cast without paying its mana cost still counts
+/// as cast with mana when a cost increase was paid, so Satoru does not draw.
+#[test]
+fn satoru_does_not_draw_for_a_free_cast_that_paid_a_cost_increase() {
+    let hands = [false, true].map(|golem| {
+        let mut s = five_color_setup(&[
+            "Satoru, the Infiltrator",
+            "Bloodbraid Elf",
+            "Runeclaw Bear",
+            "Lodestone Golem",
+        ]);
+        s.force_permanent_on_battlefield(0, "Satoru, the Infiltrator");
+        if golem {
+            s.force_permanent_on_battlefield(1, "Lodestone Golem");
+        }
+        let elf = crate::support::game::move_to_hand(&mut s, "Bloodbraid Elf");
+        let pinned = crate::support::game::pin_top(&mut s, &["Runeclaw Bear"]);
+        s.set_player_mana_pool(0, "4RG");
+        cast_card(&mut s, elf);
+        spend_colorless(&mut s);
+        while s.action_space().kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.len() > 1
+        {
+            s.pass_priority();
+        }
+        let bear = now(&s, pinned[0]);
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect
+            || s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == bear))
+        {
+            choose(
+                &mut s,
+                |a| matches!(a, Action::SelectCard { object, .. } if *object == bear),
+            );
+        }
+        let before = s.zone_size(0, ZoneType::Hand);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Runeclaw Bear").len(), 1);
+        s.zone_size(0, ZoneType::Hand) > before
+    });
+    assert_eq!(hands, [true, false], "only the untaxed free cast draws");
 }
 
 /// Wizards ruling 2024-04-12: tokens are not nontoken creatures, so the two

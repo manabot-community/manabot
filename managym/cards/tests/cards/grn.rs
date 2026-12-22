@@ -1029,8 +1029,7 @@ mod trostani_discordant {
     /// Entering makes two lifelink Soldiers, each pumped by Trostani's anthem.
     #[test]
     fn enters_with_two_lifelink_soldiers_that_get_the_anthem() {
-        let mut s = five_color_setup(&["Trostani Discordant"]);
-        s.set_player_mana_pool(0, "WWWWW");
+        let mut s = five_color_setup(&["Trostani Discordant", "Control Magic"]);
         cast(&mut s, "Trostani Discordant");
         settle(&mut s);
         let soldiers = s.battlefield_permanents_named(0, "Soldier Token");
@@ -1039,5 +1038,73 @@ mod trostani_discordant {
             assert!(crate::support::inspect::keywords(&s, id)
                 .has(managym::state::card::Keyword::Lifelink));
         }
+    }
+
+    /// Player 1 casts Control Magic on `target` during their own turn.
+    fn opponent_steals(s: &mut crate::support::game::Scenario, target: managym::state::game_object::PermanentId) {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(1, "2UU");
+        let card = force_new_card_in_hand(s, 1, "Control Magic");
+        cast_card(s, card);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
+        settle(s);
+    }
+
+    /// Ruling c70bcbf9: a creature that returns to its owner during the end
+    /// step does not trigger its "beginning of your end step" ability.
+    #[test]
+    fn a_creature_regained_at_the_end_step_misses_its_own_end_step_trigger() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Trostani Discordant", "Biogenic Ooze", "Control Magic"]);
+        s.force_permanent_on_battlefield(0, "Trostani Discordant");
+        let ooze = s.force_permanent_on_battlefield(0, "Biogenic Ooze");
+        opponent_steals(&mut s, ooze);
+        assert!(s.battlefield_permanents_named(1, "Biogenic Ooze").len() == 1);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Biogenic Ooze").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Ooze Token").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Ooze Token").is_empty());
+    }
+
+    /// Ruling e29f2592: a token's owner is the player who created it, so
+    /// Trostani returns a stolen token to its creator.
+    #[test]
+    fn a_stolen_token_returns_to_the_player_who_created_it() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Trostani Discordant", "Control Magic"]);
+        cast(&mut s, "Trostani Discordant");
+        settle(&mut s);
+        let soldier = s.battlefield_permanents_named(0, "Soldier Token")[0];
+        opponent_steals(&mut s, soldier);
+        assert_eq!(s.battlefield_permanents_named(1, "Soldier Token").len(), 1);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Soldier Token").len(), 2);
+        assert!(s.battlefield_permanents_named(1, "Soldier Token").is_empty());
+    }
+
+    /// Ruling fa5832cc: damage stays marked, so a creature that survived only
+    /// because of Trostani's +1/+1 dies once Trostani leaves.
+    #[test]
+    fn damage_marked_under_the_anthem_turns_lethal_when_trostani_leaves() {
+        use crate::support::play::{cast, settle};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&["Trostani Discordant", "Hill Giant", "Lightning Bolt", "Go for the Throat"]);
+        let trostani = s.force_permanent_on_battlefield(0, "Trostani Discordant");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Lightning Bolt");
+        let ogre = s.battlefield_permanents_named(0, "Hill Giant")[0];
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1, "4/4 survives 3");
+        cast(&mut s, "Go for the Throat");
+        assert!(s.choose_target(Target::Permanent(trostani)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Trostani Discordant").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
     }
 }

@@ -4887,6 +4887,30 @@ mod tourach_dread_cantor {
         assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 0);
     }
 
+    /// Ruling 5edd745b: triggers go on the stack in turn order, so on your
+    /// turn an opponent's madness trigger resolves before Tourach's counter.
+    #[test]
+    fn a_madness_trigger_resolves_before_tourach_on_your_turn() {
+        use crate::support::{inspect::offer_labels, play::resolve_top};
+        let mut s = five_color_setup(&["Tourach, Dread Cantor", "Hymn to Tourach", "Fiery Temper"]);
+        let t = s.force_permanent_on_battlefield(0, "Tourach, Dread Cantor");
+        clear_hand(&mut s, 1);
+        force_new_card_in_hand(&mut s, 1, "Fiery Temper");
+        s.set_player_mana_pool(0, "1BB");
+        cast(&mut s, "Hymn to Tourach");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 0);
+        assert!(offer_labels(&s)
+            .iter()
+            .any(|l| l.contains("Cast Fiery Temper with madness")));
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 1);
+    }
+
     /// Only the opponent's discards count: Hymn to Tourach on yourself adds nothing.
     #[test]
     fn own_discard_adds_nothing() {

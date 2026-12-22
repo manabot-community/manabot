@@ -377,6 +377,38 @@ mod pia_nalaar_consul_of_revival {
         }
     }
 
+    /// Ruling c6df7146: removing Pia after a Thopter attacked does not take
+    /// that Thopter out of combat.
+    #[test]
+    fn an_attacking_thopter_stays_in_combat_after_pia_leaves() {
+        use crate::support::play::attack_with;
+        use managym::{flow::turn::StepKind, state::game_object::Target};
+        let mut s = five_color_setup(&[
+            "Pia Nalaar, Consul of Revival",
+            "Pia and Kiran Nalaar",
+            "Lightning Bolt",
+        ]);
+        let pia = s.force_permanent_on_battlefield(0, "Pia Nalaar, Consul of Revival");
+        enter_and_settle(&mut s, "Pia and Kiran Nalaar");
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        // Identical Thopters are offered as one interchangeable attacker.
+        let thopter = match s.action_space().actions[0] {
+            managym::agent::action::Action::DeclareAttacker { permanent, .. } => permanent,
+            _ => panic!("attackers offered"),
+        };
+        attack_with(&mut s, thopter);
+        s.set_player_mana_pool(0, "RR");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(pia)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Pia Nalaar, Consul of Revival")
+            .is_empty());
+        assert!(!keywords(&s, thopter).has(Keyword::Haste));
+        let combat = s.game().state.combat.as_ref().expect("still in combat");
+        assert!(combat.attack_targets.iter().any(|(id, _)| *id == thopter));
+    }
+
     #[test]
     fn casting_from_hand_makes_no_thopter() {
         let mut s = five_color_setup(&["Pia Nalaar, Consul of Revival", "Gray Ogre"]);
