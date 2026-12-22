@@ -271,3 +271,82 @@ fn fire_ice_halves_divide_damage_and_tap_then_draw() {
     assert!(s.game().state.permanents[ring].as_ref().unwrap().tapped);
     assert_eq!(hand(&s, 0).len(), before - 1 + 1);
 }
+
+mod pernicious_deed {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{activate, cast, choose_mode, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    fn deed_with(
+        x: usize,
+        names: &[&str],
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::ObjectId>,
+    ) {
+        let mut all = vec!["Pernicious Deed"];
+        all.extend_from_slice(names);
+        let mut s = five_color_setup(&all);
+        let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
+        let cards: Vec<_> = names
+            .iter()
+            .map(|n| {
+                let p = s.force_permanent_on_battlefield(1, n);
+                card_of(&s, p)
+            })
+            .collect();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, deed, 0);
+        choose_mode(&mut s, x);
+        pay_rest(&mut s);
+        settle(&mut s);
+        (s, cards)
+    }
+
+    /// Destroys each artifact, creature and enchantment with mana value X or
+    /// less; lands and larger permanents stay.
+    #[test]
+    fn destroys_each_nonland_permanent_up_to_x() {
+        let (s, c) = deed_with(
+            3,
+            &[
+                "Sol Ring",
+                "Selfless Spirit",
+                "Gray Ogre",
+                "Craw Wurm",
+                "Seal of Fire",
+                "Opposition",
+                "Forest",
+            ],
+        );
+        let dead: Vec<bool> = c
+            .iter()
+            .map(|&o| zone_of(&s, o) == Some(ZoneType::Graveyard))
+            .collect();
+        assert_eq!(dead, vec![true, true, true, false, true, false, false]);
+    }
+
+    /// X = 0 destroys only mana-value-0 permanents, tokens included.
+    #[test]
+    fn x_zero_destroys_tokens_only() {
+        let mut s = five_color_setup(&["Pernicious Deed", "Dragon Fodder", "Selfless Spirit"]);
+        let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
+        s.force_permanent_on_battlefield(0, "Selfless Spirit");
+        cast(&mut s, "Dragon Fodder");
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 2);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, deed, 0);
+        choose_mode(&mut s, 0);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 0);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Selfless Spirit").len(),
+            1
+        );
+    }
+}

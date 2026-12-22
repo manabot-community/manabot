@@ -139,6 +139,33 @@
     "text_box": "Flash\nWhen this creature enters, counter target spell."
   },
   {
+    "key": "apc.pernicious_deed",
+    "scryfall_id": "ae4cbb33-4947-49f0-b612-a92141fbfaa6",
+    "name": "Pernicious Deed",
+    "mana_cost": "{1}{B}{G}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{X}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "card_types_any": ["Artifact", "Creature", "Enchantment"]
+              },
+              "max_mana_value": "X"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{X}, Sacrifice this enchantment: Destroy each artifact, creature, and enchantment with mana value X or less."
+  },
+  {
     "key": "apc.phyrexian_arena",
     "scryfall_id": "84e19975-e3e1-453b-b902-a1b1fc1d8504",
     "name": "Phyrexian Arena",
