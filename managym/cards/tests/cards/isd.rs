@@ -1670,3 +1670,23 @@ fn dead_weight_shrinks_and_kills() {
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+#[test]
+fn snapcaster_grants_each_half_of_fire_ice_its_own_flashback_cost() {
+    use crate::support::{game::plant_in_graveyard, play::cast_profiles};
+    use managym::state::card::SpellProfile::{SplitLeft, SplitRight};
+
+    let mut s = five_color_setup(&["Snapcaster Mage", "Fire // Ice"]);
+    let card = plant_in_graveyard(&mut s, 0, "Fire // Ice");
+    grant_snapcaster_flashback(&mut s, card);
+    for (pool, halves) in [
+        ("1RU", vec![SplitLeft, SplitRight]),
+        ("1R", vec![SplitLeft]),
+        ("1U", vec![SplitRight]),
+        ("RU", vec![SplitLeft, SplitRight]),
+        ("R", vec![]),
+    ] {
+        s.set_player_mana_pool(0, pool);
+        assert_eq!(cast_profiles(&mut s, card), halves, "{pool}");
+    }
+}

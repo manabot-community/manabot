@@ -1190,10 +1190,16 @@ fn ajani_returns_transformed_when_cat_is_sacrificed_to_goblin_bombardment() {
         play::{enter_and_settle, select_card},
     };
 
-    let mut s = five_color_setup(&["Ajani, Nacatl Pariah", "Goblin Bombardment"]);
+    let mut s = five_color_setup(&[
+        "Ajani, Nacatl Pariah",
+        "Goblin Bombardment",
+        "Guide of Souls",
+    ]);
+    s.force_permanent_on_battlefield(0, "Guide of Souls");
     let front = enter_and_settle(&mut s, "Ajani, Nacatl Pariah");
     let cat = permanent_named(&s, "Cat Warrior Token");
     let cat_card = card_of(&s, cat);
+    s.assert_life(0, 22);
     let outlet = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
     activate(&mut s, outlet, 0);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
@@ -6604,4 +6610,16 @@ fn etherium_pteramander_adapts_once_with_artifact_discount() {
     activate(&mut s, p, 0);
     settle(&mut s);
     assert_eq!(counters_of(&s, p, CounterKind::PlusOnePlusOne), 4);
+}
+
+#[test]
+fn ajani_can_decline_transformation_when_only_the_other_cat_dies() {
+    let mut s = five_color_setup(&["Ajani, Nacatl Pariah", "Savannah Lions", "Lightning Bolt"]);
+    let ajani = s.force_permanent_on_battlefield(0, "Ajani, Nacatl Pariah");
+    let cat = s.force_permanent_on_battlefield(0, "Savannah Lions");
+    crate::support::play::bolt(&mut s, cat);
+    resolve_top(&mut s);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    assert_eq!(permanent_named(&s, "Ajani, Nacatl Pariah"), ajani);
 }

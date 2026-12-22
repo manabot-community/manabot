@@ -1199,6 +1199,7 @@ fn crucible_dreadhorde_arcanist_casts_during_resolution_using_last_known_power()
     for (spell, power, leaves) in [
         ("Lightning Bolt", 1, false),
         ("Lightning Bolt", 1, true),
+        ("Lightning Strike", 2, false),
         ("Lightning Strike", 2, true),
     ] {
         let mut s = five_color_setup(&["Dreadhorde Arcanist", spell, "Consider"]);

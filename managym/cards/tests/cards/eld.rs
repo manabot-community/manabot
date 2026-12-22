@@ -1729,15 +1729,23 @@ fn crucible_bonecrusher_triggers_once_for_repeated_target() {
 }
 
 #[test]
-fn crucible_borrower_without_a_target_offers_neither_face_for_two_islands() {
-    use crate::support::game::{five_color_unfunded_setup, move_to_hand};
+fn brazen_borrower_faces_require_enough_mana_and_a_legal_adventure_target() {
     use crate::support::play::cast_profiles;
+    use managym::state::card::SpellProfile::{Adventure, Front};
 
-    let mut s = five_color_unfunded_setup(&["Brazen Borrower"]);
-    s.force_permanent_on_battlefield(0, "Island");
-    s.force_permanent_on_battlefield(0, "Island");
+    let mut s = five_color_unfunded_setup(&["Brazen Borrower", "Hill Giant"]);
     let borrower = move_to_hand(&mut s, "Brazen Borrower");
+    s.force_permanent_on_battlefield(0, "Island");
+    let mut without_target = s.clone();
+    without_target.force_permanent_on_battlefield(0, "Island");
+    assert!(cast_profiles(&mut without_target, borrower).is_empty());
+
+    s.force_permanent_on_battlefield(1, "Hill Giant");
     assert!(cast_profiles(&mut s, borrower).is_empty());
+    s.force_permanent_on_battlefield(0, "Island");
+    assert_eq!(cast_profiles(&mut s, borrower), [Adventure]);
+    s.force_permanent_on_battlefield(0, "Island");
+    assert_eq!(cast_profiles(&mut s, borrower), [Front, Adventure]);
 }
 
 #[test]

@@ -2442,8 +2442,8 @@ fn animate_dead_blink_separates_old_sacrifice_and_new_return_in_both_orders() {
 #[test]
 fn animate_dead_returned_creatures_entry_trigger_survives_its_death() {
     for kill in [false, true] {
-        let mut s = five_color_setup(&["Animate Dead", "Archaeomancer", "Lightning Bolt"]);
-        let wizard = library_card(&s, 0, "Archaeomancer");
+        let mut s = five_color_setup(&["Animate Dead", "Eternal Witness", "Lightning Bolt"]);
+        let wizard = library_card(&s, 1, "Eternal Witness");
         let recovered = library_card(&s, 0, "Lightning Bolt");
         let wizard = move_card(&mut s, wizard, ZoneType::Graveyard);
         let recovered = move_card(&mut s, recovered, ZoneType::Graveyard);
