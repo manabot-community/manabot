@@ -2583,6 +2583,49 @@ mod phantom_interference {
         assert_eq!(pool(&s, 0), 0);
     }
 
+    /// The counter mode alone (+{1}) counters unless its controller pays {2};
+    /// choosing both modes also creates the Spirit before any payment.
+    #[test]
+    fn counter_mode_counters_unless_two_paid_and_pairs_with_the_spirit() {
+        let setup = |modes: &[usize], pool: &str| {
+            let mut s = five_color_unfunded_setup(&["Phantom Interference", "Craw Wurm"]);
+            s.set_player_mana_pool(0, "4GG");
+            let wurm = cast(&mut s, "Craw Wurm");
+            spend_colorless(&mut s);
+            s.set_player_mana_pool(0, pool);
+            let spell = in_hand(&mut s, 0, "Phantom Interference");
+            cast_card(&mut s, spell);
+            choose_modes(&mut s, modes);
+            assert!(s.choose_target(Target::StackSpell(wurm)));
+            s.set_player_mana_pool(0, "2");
+            s.pass_priority();
+            s.pass_priority();
+            (s, wurm)
+        };
+        let (mut s, wurm) = setup(&[1], "1U");
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
+
+        let (mut s, wurm) = setup(&[1], "1U");
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Battlefield));
+
+        let (mut s, wurm) = setup(&[0, 1], "4U1");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Spirit Token").len(),
+            1,
+            "the Spirit is created before the payment is asked"
+        );
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+    }
+
     #[test]
     fn needs_one_affordable_mode() {
         let mut s = five_color_unfunded_setup(&["Phantom Interference"]);
