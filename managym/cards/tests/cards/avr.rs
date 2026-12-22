@@ -677,3 +677,53 @@ fn blood_artist_offers_both_players_as_targets() {
     s.assert_life(1, 19);
     s.assert_life(0, 21);
 }
+
+#[test]
+fn cavern_of_souls_colorless_mana_does_not_protect_a_sorcery() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand},
+        inspect::{permanent_named, top_spell, zone_of},
+        play::{cast_card, choose, choose_entry_value, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Cavern of Souls",
+        "Return to the Ranks",
+        "Llanowar Elves",
+        "Counterspell",
+    ]);
+    let land = move_to_hand(&mut s, "Cavern of Souls");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+    );
+    choose_entry_value(&mut s, "Elf");
+    let cavern = permanent_named(&s, "Cavern of Souls");
+    let ranks = move_to_hand(&mut s, "Return to the Ranks");
+    let elf = crate::support::game::plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    s.set_player_mana_pool(0, "WW");
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == cavern),
+    );
+    cast_card(&mut s, ranks);
+    crate::support::play::choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::GraveyardCard(elf)));
+    pay_rest(&mut s);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ranks), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, counter), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, elf), Some(ZoneType::Graveyard));
+}

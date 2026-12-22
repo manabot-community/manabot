@@ -1673,6 +1673,50 @@ mod chromatic_star {
     use managym::state::zone::ZoneType;
 
     #[test]
+    fn filters_floated_or_chained_mana_and_draws_after_activation() {
+        use crate::support::{
+            inspect::tapped,
+            play::{activate, choose, choose_mode, pay_rest, tap_for_mana},
+        };
+        use managym::agent::action::{Action, ActionSpaceKind};
+        use managym::state::{mana::Mana, player::ManaPayment};
+        for (payment, float) in [
+            (ManaPayment::Manual, true),
+            (ManaPayment::Manual, false),
+            (ManaPayment::Auto, false),
+        ] {
+            let mut s = five_color_unfunded_setup(&["Chromatic Star"]);
+            let star = s.force_permanent_on_battlefield(0, "Chromatic Star");
+            let card = card_of(&s, star);
+            let plains = s.force_permanent_on_battlefield(0, "Plains");
+            let before = hand(&s, 0).len();
+            s.game_mut().mana_payment[0] = payment;
+            s.allow_priority_floats();
+            if float {
+                tap_for_mana(&mut s, plains);
+            }
+            activate(&mut s, star, 0);
+            for _ in 0..3 {
+                if s.action_space().kind == ActionSpaceKind::Modal {
+                    break;
+                }
+                choose(&mut s, |a| {
+                    matches!(a, Action::PayCost { .. })
+                        || matches!(a, Action::TapForMana { permanent, .. } if *permanent == plains)
+                });
+            }
+            choose_mode(&mut s, 3);
+            pay_rest(&mut s);
+            assert!(tapped(&s, plains));
+            assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            assert_eq!(hand(&s, 0).len(), before);
+            settle(&mut s);
+            assert_eq!(hand(&s, 0).len(), before + 1);
+        }
+    }
+
+    #[test]
     fn it_pays_inline_for_a_spell_and_draws_when_sacrificed() {
         let mut s = five_color_unfunded_setup(&["Chromatic Star", "Savannah Lions"]);
         let star = s.force_permanent_on_battlefield(0, "Chromatic Star");
