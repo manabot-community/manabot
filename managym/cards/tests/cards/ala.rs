@@ -431,7 +431,12 @@ fn cruel_ultimatum_returns_the_creature_the_opponent_sacrificed() {
         state::{game_object::Target, zone::ZoneType},
     };
     let select_cost_cards_once = |s: &mut crate::support::game::Scenario| s.step_action(0);
-    let mut s = five_color_setup(&["Cruel Ultimatum", "Control Magic", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Cruel Ultimatum",
+        "Control Magic",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let ogre_card = s.game().permanent_object(ogre).expect("ogre object");
     s.advance_to_active_step(1, StepKind::Main);
@@ -474,9 +479,7 @@ fn cruel_ultimatum_fizzles_when_the_opponent_protects_themselves() {
     use crate::support::{
         game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
         inspect::zone_of,
-        play::{
-            cast, cast_card, resolve_everything, settle, spend_colorless, target_opponent,
-        },
+        play::{cast, cast_card, resolve_everything, settle, spend_colorless, target_opponent},
     };
     use managym::state::zone::ZoneType;
     for protection in ["Veil of Summer", "Teferi's Protection"] {
@@ -499,17 +502,32 @@ fn cruel_ultimatum_fizzles_when_the_opponent_protects_themselves() {
         spend_colorless(&mut s);
         s.pass_priority();
         let answer = force_new_card_in_hand(&mut s, 1, protection);
-        s.set_player_mana_pool(1, if protection == "Veil of Summer" { "G" } else { "2WW" });
+        s.set_player_mana_pool(
+            1,
+            if protection == "Veil of Summer" {
+                "G"
+            } else {
+                "2WW"
+            },
+        );
         cast_card(&mut s, answer);
         spend_colorless(&mut s);
         resolve_everything(&mut s);
         settle(&mut s);
-        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1, "{protection}");
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            1,
+            "{protection}"
+        );
         // Veil of Summer draws off the opponent's black spell.
         let hand = if protection == "Veil of Summer" { 4 } else { 3 };
         assert_eq!(s.zone_size(1, ZoneType::Hand), hand, "{protection}");
         assert_eq!((s.life(0), s.life(1)), (20, 20), "{protection}");
-        assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard), "{protection}");
+        assert_eq!(
+            zone_of(&s, giant),
+            Some(ZoneType::Graveyard),
+            "{protection}"
+        );
         assert_eq!(s.zone_size(0, ZoneType::Library), library, "{protection}");
     }
 }
