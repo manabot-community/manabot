@@ -282,10 +282,12 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
         .concat(),
     );
     let mut post_counters = Vec::new();
+    let mut tapped_blockers = false;
     let mut props = Vec::new();
     let mut planeswalkers: [Option<(Prop, i32)>; 2] = [None, None];
     if let Some((_, wanted)) = followup {
         for need in wanted.values().flat_map(|needs| *needs) {
+            tapped_blockers |= matches!(need, Need::TappedBlockers);
             if matches!(need, Need::MeldPartner(_)) {
                 continue; // Fold with meld issuer needs below, in their original order.
             }
@@ -327,11 +329,6 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
             props.push(prop);
         }
     }
-    let tapped_blockers = followup.is_some_and(|(_, wanted)| {
-        wanted
-            .values()
-            .any(|needs| needs.contains(&Need::TappedBlockers))
-    });
     let mut sacrifice_outlet = false;
     if let Some((
         origin @ (ActivationZone::Battlefield | ActivationZone::Graveyard | ActivationZone::Exile),
@@ -461,12 +458,6 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
         if !is_support(prop.name) {
             continue;
         }
-        if prop.zone == ZoneType::Graveyard {
-            if !graveyard.contains(&prop.name) {
-                graveyard.push(prop.name);
-            }
-            continue;
-        }
         let placements = [
             (&mut hand, &mut battlefield),
             (&mut opponent_hand, &mut opponent_board),
@@ -476,6 +467,7 @@ fn start_for(id: CardDefId, followup: Option<(ActivationZone, &Exercise<'_>)>) -
                 let cards = match prop.zone {
                     ZoneType::Hand => hand,
                     ZoneType::Battlefield => board,
+                    ZoneType::Graveyard if seat == 0 => &mut graveyard,
                     _ => unreachable!("coverage prop zone"),
                 };
                 if !cards.contains(&prop.name) {
@@ -3098,34 +3090,12 @@ mod tests {
     }
 
     #[test]
-    fn coverage_resolves_graveyard_entries_and_combat_programs() {
-        use ActivationZone::*;
-        for (card, kind, index, origin) in [
-            (
-                "bro.phyrexian_dragon_engine",
-                AbilityKind::Triggered,
-                0,
-                Graveyard,
-            ),
-            ("spm.oscorp_industries", AbilityKind::Triggered, 0, Hand),
-            (
-                "eoe.haliya_ascendant_cadet",
-                AbilityKind::Triggered,
-                1,
-                Battlefield,
-            ),
-            ("woe.horned_loch_whale", AbilityKind::Adventure, 0, Hand),
-        ] {
-            let id = inventory(CoverageScope::Cards(card)).unwrap()[0].id;
-            let key = CoverageKey(id, kind, index);
-            let count = solo_followup_counts(card, id, key, &needs(id, key), origin);
-            assert!(count.resolved > 0, "{card}: {count:?}");
-        }
-    }
-
-    #[test]
     fn coverage_resolves_staged_programs_and_land_mana() {
         let cards = [
+            ("bro.phyrexian_dragon_engine", AbilityKind::Triggered, 0),
+            ("spm.oscorp_industries", AbilityKind::Triggered, 0),
+            ("eoe.haliya_ascendant_cadet", AbilityKind::Triggered, 1),
+            ("woe.horned_loch_whale", AbilityKind::Adventure, 0),
             ("kld.aetherflux_reservoir", AbilityKind::Activated, 0),
             ("woe.restless_cottage", AbilityKind::Triggered, 0),
             ("mh1.fallen_shinobi", AbilityKind::Activated, 0),

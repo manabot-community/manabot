@@ -1132,19 +1132,24 @@ impl<'a> Chooser<'a> {
         }
     }
 
+    fn discard_source(&self, object: ObjectId) -> bool {
+        self.cast_props.wants_discard
+            && self.ctx.is_card(object)
+            && self
+                .ctx
+                .game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(0))
+                .contains(object)
+    }
+
     fn score_land(&self, object: ObjectId, profile: SpellProfile) -> i32 {
         let ctx = &self.ctx;
+        if self.discard_source(object) {
+            return -2;
+        }
         if ctx.player && ctx.is_card(object) {
-            if self.cast_props.wants_discard
-                && ctx
-                    .game
-                    .state
-                    .zones
-                    .zone_objects(ZoneType::Hand, PlayerId(0))
-                    .contains(object)
-            {
-                return -2;
-            }
             if self.offers.wants_back && profile == SpellProfile::BackFace {
                 return 8;
             }
@@ -1390,15 +1395,7 @@ impl<'a> Chooser<'a> {
             return -2;
         }
         // Abandon Attachments selects a hand card before discarding it.
-        if self.cast_props.wants_discard
-            && ctx.is_card(object)
-            && ctx
-                .game
-                .state
-                .zones
-                .zone_objects(ZoneType::Hand, PlayerId(0))
-                .contains(object)
-        {
+        if self.discard_source(object) {
             return 5;
         }
         if self.deaths.wants_creature_deaths
