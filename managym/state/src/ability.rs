@@ -4917,20 +4917,12 @@ impl Modes {
         chosen.iter().flat_map(|&index| &self.modes[index])
     }
 
-    /// Each chosen mode's instructions with the count of target clauses the
-    /// chosen modes before it declare (CR 700.2). Modes number their clauses
-    /// from zero.
-    pub fn scopes<'a>(&'a self, chosen: &[usize]) -> Vec<(usize, &'a [Effect])> {
-        let mut before = 0;
-        chosen
-            .iter()
-            .map(|&index| {
-                let effects = self.modes[index].as_slice();
-                let start = before;
-                before += effect_target_clauses(effects).len();
-                (start, effects)
-            })
-            .collect()
+    /// Each chosen mode's instructions, one slice per mode (CR 700.2).
+    pub fn selected_modes<'a, 'm>(
+        &'a self,
+        chosen: &'m [usize],
+    ) -> impl Iterator<Item = &'a [Effect]> + use<'a, 'm> {
+        chosen.iter().map(|&index| self.modes[index].as_slice())
     }
 
     /// The chosen modes' target clauses in order, each read after the clauses
@@ -10381,7 +10373,7 @@ pub fn effect_target_requirements<'a>(
 pub fn clause_requirements(clauses: TargetClauses<'_>) -> Cow<'_, [TargetRequirement]> {
     match clauses.as_slice() {
         [] => Cow::Borrowed(&[]),
-        [clause] if clause.explicit().is_some() => {
+        [clause] if clause.clause_offset == 0 && clause.explicit().is_some() => {
             Cow::Borrowed(std::slice::from_ref(clause.explicit().unwrap()))
         }
         clauses => Cow::Owned(
