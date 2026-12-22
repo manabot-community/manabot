@@ -1157,6 +1157,31 @@ mod life_from_the_loam {
         assert_eq!(zone_of(&s, loam_card), Some(ZoneType::Hand));
     }
 
+    /// The Dredge order offer reaches the viewer's Observation and the
+    /// serialized decision capture, which PolicyInput is built from.
+    #[test]
+    fn dredge_offer_reaches_observation_and_capture() {
+        use managym::{agent::observation::Observation, state::game_object::PlayerId};
+        let mut s = five_color_setup(&[LOAM, "Divination"]);
+        let spell_card = spell(&mut s);
+        loam_in_graveyard(&mut s);
+        s.game_mut().state[spell_card].spell_effects = draw(1).into();
+        s.set_player_mana_pool(0, "2U");
+        cast_card(&mut s, spell_card);
+        for _ in 0..20 {
+            if offer_labels(&s).iter().any(|l| l.contains("Dredge")) {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(offer_labels(&s).iter().any(|l| l.contains("Dredge 3")));
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        assert!(observation.decision.is_some());
+        let capture = s.game().capture_decision(PlayerId(0), 0).unwrap();
+        let json = serde_json::to_string(&capture).unwrap();
+        assert!(json.contains("Dredge"), "capture omits the Dredge offer");
+    }
+
     /// CR 702.52a: "may" — declining draws the top card normally.
     #[test]
     fn declining_draws_normally() {
