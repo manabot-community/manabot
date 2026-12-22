@@ -825,3 +825,23 @@ fn sylvan_scrying_fetches_a_nonbasic_land_and_reveals_it() {
     settle(&mut s);
     assert_eq!(zone_of(&s, ground), Some(ZoneType::Hand));
 }
+
+/// Shrapnel Blast's artifact is sacrificed as a cost: it is gone before the
+/// opponent can respond, and the spell is not castable without one.
+#[test]
+fn shrapnel_blast_sacrifices_its_artifact_before_anyone_can_respond() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, castable_with_pool, select_cost_cards},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Shrapnel Blast", "Sol Ring", "Sol Ring"]);
+    let blast = force_new_card_in_hand(&mut s, 0, "Shrapnel Blast");
+    assert!(!castable_with_pool(&mut s, "1R", blast));
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Shrapnel Blast");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_cost_cards(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+}

@@ -1030,3 +1030,38 @@ fn rampant_growth_fetches_a_tapped_basic_land() {
         .battlefield_permanents_named(0, "Stomping Ground")
         .is_empty());
 }
+
+/// Rampant Growth's land does not use the land drop, and finding nothing
+/// declines the choice yet still shuffles the library.
+#[test]
+fn rampant_growth_keeps_the_land_drop_and_may_find_nothing() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{can_play_land, library, offered_cards},
+        play::{cast, choose, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Rampant Growth", "Forest", "Forest", "Forest"]);
+    let land = force_new_card_in_hand(&mut s, 0, "Forest");
+    let mut declined = s.clone();
+    cast(&mut s, "Rampant Growth");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert!(can_play_land(&s, land));
+
+    cast(&mut declined, "Rampant Growth");
+    spend_colorless(&mut declined);
+    pass_until(&mut declined, ActionSpaceKind::LookAndSelect);
+    let mut order = library(&declined, 0);
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert!(declined.battlefield_permanents_named(0, "Forest").is_empty());
+    let mut shuffled = library(&declined, 0);
+    assert_ne!(shuffled, order);
+    order.sort();
+    shuffled.sort();
+    assert_eq!(shuffled, order);
+}

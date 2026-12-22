@@ -588,3 +588,46 @@ fn replenish_aura_attaches_to_a_hexproof_host() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Pacifism").len(), 1);
 }
+
+/// Replenish picks its enchantments when resolution starts, so an Aura cannot
+/// enter attached to an enchantment creature returning in the same event.
+#[test]
+fn replenish_leaves_an_aura_with_only_a_simultaneous_host_in_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Replenish", "Pacifism", "Sanctum Weaver"]);
+    let aura = plant_in_graveyard(&mut s, 0, "Pacifism");
+    let weaver = plant_in_graveyard(&mut s, 0, "Sanctum Weaver");
+    cast(&mut s, "Replenish");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sanctum Weaver").len(), 1);
+    assert_eq!(zone_of(&s, weaver), Some(ZoneType::Battlefield));
+    assert!(s.battlefield_permanents_named(0, "Pacifism").is_empty());
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+}
+
+/// Replenish never returns itself or cards that reach the graveyard after its
+/// resolution began: only the enchantments present at that moment return.
+#[test]
+fn replenish_returns_only_enchantments_present_when_it_resolves() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Replenish", "Honor of the Pure", "Gray Ogre"]);
+    let honor = plant_in_graveyard(&mut s, 0, "Honor of the Pure");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let replenish = cast(&mut s, "Replenish");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, honor), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, replenish), Some(ZoneType::Graveyard));
+}
