@@ -467,6 +467,36 @@
     "text_box": "Whenever you cast a creature spell, choose one —\n• Create a 1/1 colorless Gnome artifact creature token.\n• Create a token that's a copy of target artifact token you control."
   },
   {
+    "key": "big.pest_control",
+    "scryfall_id": "a4a01b92-dafb-4ea6-8eff-29f881f6be24",
+    "name": "Pest Control",
+    "mana_cost": "{W}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "none_of": [{"card_type": "Land"}],
+            "max_mana_value": 1
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Destroy all nonland permanents with mana value 1 or less.\nCycling {2} ({2}, Discard this card: Draw a card.)"
+  },
+  {
     "key": "big.sandstorm_salvager",
     "scryfall_id": "13b0f27c-a359-4702-833a-82fec161eeec",
     "name": "Sandstorm Salvager",

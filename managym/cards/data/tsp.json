@@ -125,6 +125,27 @@
     "text_box": "If this card is in your opening hand and you're not the starting player, you may begin the game with Gemstone Caverns on the battlefield with a luck counter on it. If you do, exile a card from your hand.\n{T}: Add {C}. If Gemstone Caverns has a luck counter on it, instead add one mana of any color."
   },
   {
+    "key": "tsp.grapeshot",
+    "scryfall_id": "4ee33cb6-768e-44a0-b6f4-b8638aa84330",
+    "name": "Grapeshot",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "keywords": ["storm"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 1,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "Grapeshot deals 1 damage to any target.\nStorm (When you cast this spell, copy it for each spell cast before it this turn. You may choose new targets for the copies.)"
+  },
+  {
     "key": "tsp.greater_gargadon",
     "scryfall_id": "653ddfa0-2088-4503-a3ab-b0f1d55d8351",
     "name": "Greater Gargadon",
@@ -146,6 +167,22 @@
     ],
     "statics": [{"static": "Suspend", "time": 10, "cost": "{R}"}],
     "text_box": "Suspend 10—{R}\nSacrifice an artifact, creature, or land: Remove a time counter from this card. Activate only if this card is suspended."
+  },
+  {
+    "key": "tsp.lightning_axe",
+    "scryfall_id": "1b748290-04b0-48a9-81aa-ab43182cf339",
+    "name": "Lightning Axe",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"AnyOf": ["Discard", {"Mana": "{5}"}]}}],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, discard a card or pay {5}.\nLightning Axe deals 5 damage to target creature."
   },
   {
     "key": "tsp.living_end",

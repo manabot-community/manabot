@@ -136,6 +136,28 @@
     "text_box": "{3}, {T}: Target player mills two cards. If two cards that share a color were milled this way, repeat this process."
   },
   {
+    "key": "tmp.living_death",
+    "scryfall_id": "6c820476-fbda-4073-baf6-51e71f45ed58",
+    "name": "Living Death",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Graveyard"], "card_type": "Creature"}},
+        "to": "Exile"
+      },
+      {"effect": "Remember", "what": "Moved"},
+      {
+        "effect": "Sacrifice",
+        "who": "EachPlayer",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      },
+      {"effect": "Move", "what": "Remembered", "to": "Battlefield", "under": "Owner"}
+    ],
+    "text_box": "Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield."
+  },
+  {
     "key": "tmp.lobotomy",
     "scryfall_id": "ee7ba92d-d327-4b1c-be40-708c5abb27df",
     "name": "Lobotomy",
@@ -228,6 +250,24 @@
       }
     ],
     "text_box": "Creatures you control get +3/+3 and gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)"
+  },
+  {
+    "key": "tmp.perish",
+    "scryfall_id": "e47ace1d-73de-44aa-a3fe-2e2a21ebec79",
+    "name": "Perish",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "colors_any": ["Green"], "card_type": "Creature"}
+        },
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy all green creatures. They can't be regenerated."
   },
   {
     "key": "tmp.reanimate",

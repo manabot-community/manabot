@@ -1475,6 +1475,60 @@
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nAt the beginning of combat on your turn, target Mouse you control gains your choice of double strike or trample until end of turn."
   },
   {
+    "key": "blb.might_of_the_meek",
+    "scryfall_id": "509bf254-8a2b-4dfa-9ae5-386321b35e8b",
+    "name": "Might of the Meek",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Mouse"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          },
+          {"effect": "DrawCards", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "Target creature gains trample until end of turn. It also gets +1/+0 until end of turn if you control a Mouse.\nDraw a card."
+  },
+  {
     "key": "blb.mockingbird",
     "scryfall_id": "5ed827d1-a374-48b4-8b65-abec9044de85",
     "name": "Mockingbird",

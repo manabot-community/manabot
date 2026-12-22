@@ -1002,3 +1002,35 @@ fn birthing_pod_reads_token_x_and_copy_mana_values() {
         "a Clone of Gray Ogre has mana value 3, not 4: {offered:?}"
     );
 }
+
+/// Gut Shot: {R/P}, 1 damage to any target.
+mod gut_shot {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    #[test]
+    fn pings_a_player_for_one() {
+        let mut s = five_color_setup(&["Gut Shot"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Gut Shot");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 19);
+    }
+
+    #[test]
+    fn paid_with_two_life_when_no_mana_is_available() {
+        let mut s = crate::support::game::five_color_unfunded_setup(&["Gut Shot"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Gut Shot");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        crate::support::play::pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 18);
+        s.assert_life(1, 19);
+    }
+}

@@ -281,6 +281,24 @@
     "text_box": "{2}{G}: Adapt 2. (If this creature has no +1/+1 counters on it, put two +1/+1 counters on it.)\nWhenever one or more +1/+1 counters are put on this creature, you may search your library for a card named Growth-Chamber Guardian, reveal it, put it into your hand, then shuffle."
   },
   {
+    "key": "rna.growth_spiral",
+    "scryfall_id": "7c77a6b1-ef06-4da5-8e86-a5204216cb77",
+    "name": "Growth Spiral",
+    "mana_cost": "{U}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 1},
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "predicate": {"card_type": "Land"},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+      }
+    ],
+    "text_box": "Draw a card. You may put a land card from your hand onto the battlefield."
+  },
+  {
     "key": "rna.judith_the_scourge_diva",
     "scryfall_id": "0a742125-730d-4082-bfd8-5feb7733def4",
     "name": "Judith, the Scourge Diva",

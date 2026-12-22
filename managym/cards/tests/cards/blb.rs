@@ -4841,3 +4841,31 @@ fn beza_the_bounding_spring_rewards_each_deficit_independently() {
         assert_eq!(s.zone_size(0, ZoneType::Hand), behind as usize);
     }
 }
+
+/// Might of the Meek: trample, +1/+0 with a Mouse, and a card.
+mod might_of_the_meek {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{keywords, pt_modifications},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    #[test]
+    fn grants_trample_and_draws_without_a_mouse() {
+        let mut s = five_color_setup(&["Might of the Meek", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let before = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+        let spell = force_new_card_in_hand(&mut s, 0, "Might of the Meek");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Trample));
+        assert_eq!(pt_modifications(&s, ogre), (0, 0));
+        assert_eq!(
+            s.zone_size(0, managym::state::zone::ZoneType::Hand),
+            before + 1
+        );
+    }
+}

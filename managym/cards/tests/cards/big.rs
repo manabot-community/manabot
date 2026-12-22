@@ -1077,3 +1077,28 @@ fn ancient_cornucopia_gains_one_life_for_a_monocolor_multi_pip_spell() {
     }
     s.assert_life(0, 21);
 }
+
+/// Pest Control: destroy all nonland permanents with mana value 1 or less.
+mod pest_control {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn destroys_cheap_nonland_permanents_only() {
+        let mut s = five_color_setup(&["Pest Control", "Llanowar Elves", "Gray Ogre"]);
+        let elves_p = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let elves = card_of(&s, elves_p);
+        let ogre_p = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre = card_of(&s, ogre_p);
+        let spell = force_new_card_in_hand(&mut s, 0, "Pest Control");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, elves), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    }
+}

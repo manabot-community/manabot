@@ -1218,6 +1218,29 @@
     "text_box": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library."
   },
   {
+    "key": "eld.mystical_dispute",
+    "scryfall_id": "fbe04cb8-a8b9-4241-baae-b398a2509a3a",
+    "name": "Mystical Dispute",
+    "mana_cost": "{2}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{3}"}
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"predicate": {"colors_any": ["Blue"]}}},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "This spell costs {2} less to cast if it targets a blue spell.\nCounter target spell unless its controller pays {3}."
+  },
+  {
     "key": "eld.oko_thief_of_crowns",
     "scryfall_id": "3462a3d0-5552-49fa-9eb7-100960c55891",
     "name": "Oko, Thief of Crowns",

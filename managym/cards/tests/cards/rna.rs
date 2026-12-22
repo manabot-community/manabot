@@ -926,3 +926,28 @@ mod judith {
         assert_eq!(s.life(1), 20, "Judith's ping never happened");
     }
 }
+
+/// Growth Spiral: draw a card, then may put a land from hand onto the battlefield.
+mod growth_spiral {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle},
+    };
+
+    #[test]
+    fn puts_a_land_from_hand_onto_the_battlefield() {
+        let mut s = five_color_setup(&["Growth Spiral", "Forest"]);
+        let before = s.battlefield_permanents_named(0, "Forest").len();
+        let land = force_new_card_in_hand(&mut s, 0, "Forest");
+        let spell = force_new_card_in_hand(&mut s, 0, "Growth Spiral");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        crate::support::play::resolve_top(&mut s);
+        crate::support::play::select_card(&mut s, land);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            before + 1
+        );
+    }
+}

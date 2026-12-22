@@ -1221,3 +1221,55 @@ fn altar_of_dementia_uses_last_known_power_and_a_short_library_survives() {
         "no draw from an empty library yet"
     );
 }
+
+/// Perish: destroy all green creatures; they can't be regenerated.
+mod perish {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn destroys_green_creatures_and_spares_others() {
+        let mut s = five_color_setup(&["Perish", "Craw Wurm", "Gray Ogre"]);
+        let wurm_p = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm = card_of(&s, wurm_p);
+        let ogre_p = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre = card_of(&s, ogre_p);
+        let spell = force_new_card_in_hand(&mut s, 0, "Perish");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    }
+}
+
+/// Living Death: both players swap graveyard creatures onto the battlefield.
+mod living_death {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn graveyard_creatures_return_and_battlefield_creatures_die() {
+        let mut s = five_color_setup(&["Living Death", "Gray Ogre", "Craw Wurm"]);
+        let alive_p = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let alive = card_of(&s, alive_p);
+        let dead = plant_in_graveyard(&mut s, 1, "Craw Wurm");
+        let spell = force_new_card_in_hand(&mut s, 0, "Living Death");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, alive), Some(ZoneType::Graveyard));
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, dead)),
+            Some(ZoneType::Battlefield)
+        );
+    }
+}

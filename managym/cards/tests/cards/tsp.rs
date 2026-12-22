@@ -1691,3 +1691,62 @@ mod chromatic_star {
         );
     }
 }
+
+/// Grapeshot: 1 damage to any target, with storm (CR 702.40a).
+mod grapeshot {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+
+    #[test]
+    fn deals_one_damage_with_no_prior_spell() {
+        let mut s = five_color_setup(&["Grapeshot"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Grapeshot");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 19);
+    }
+
+    #[test]
+    fn storm_copies_once_per_spell_cast_before_it() {
+        let mut s = five_color_setup(&["Grapeshot", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let spell = force_new_card_in_hand(&mut s, 0, "Grapeshot");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 20 - 3 - 1 - 1);
+    }
+}
+
+/// Lightning Axe: discard a card or pay {5} as an additional cost.
+mod lightning_axe {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn five_damage_to_a_creature_paying_the_mana_branch() {
+        let mut s = five_color_setup(&["Lightning Axe", "Craw Wurm"]);
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let wurm_card = card_of(&s, wurm);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Axe");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, wurm_card), Some(ZoneType::Graveyard));
+    }
+}
