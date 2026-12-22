@@ -1210,6 +1210,76 @@ mod approach_of_the_second_sun {
             1,
             "only the original was cast"
         );
+        let size = library(&s, 0).len();
+        resolve_top(&mut s);
+        s.assert_life(0, 27);
+        assert_eq!(library(&s, 0).len(), size);
+        resolve_top(&mut s);
+        s.assert_life(0, 34);
+        assert_eq!(library(&s, 0).len(), size + 1);
+        assert!(s.game().winner_index().is_none());
+    }
+
+    #[test]
+    fn drawing_and_recasting_the_same_approach_wins() {
+        use crate::support::{inspect::now, play::cast_card};
+        let mut s = five_color_setup(&[APPROACH]);
+        let card = cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.game_mut().draw_cards(PlayerId(0), 7);
+        let drawn = now(&s, card);
+        s.set_player_mana_pool(0, "6W");
+        cast_card(&mut s, drawn);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    #[test]
+    fn approach_cast_outside_hand_counts_but_cannot_win() {
+        use crate::support::{
+            game::{force_new_card_in_hand, move_card},
+            play::{cast_card, pass_until, settle},
+        };
+        use managym::{
+            agent::action::ActionSpaceKind,
+            flow::cast_permission::PlayGrant,
+            state::{game_object::Target, permission::PlayDuration},
+        };
+        const MASTERY: &str = "Mizzix's Mastery";
+        for copy in [false, true] {
+            let mut s = five_color_setup(&[APPROACH, MASTERY]);
+            for life in [27, 34] {
+                let card = force_new_card_in_hand(&mut s, 0, APPROACH);
+                let grave = move_card(&mut s, card, ZoneType::Graveyard);
+                let mastery = copy.then(|| force_new_card_in_hand(&mut s, 0, MASTERY));
+                let size = library(&s, 0).len();
+                if let Some(mastery) = mastery {
+                    s.set_player_mana_pool(0, "3R");
+                    cast_card(&mut s, mastery);
+                    assert!(s.choose_target(Target::GraveyardCard(grave)));
+                    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+                    s.step_action(0);
+                } else {
+                    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+                        grave,
+                        PlayerId(0),
+                        PlayDuration::ThisTurn,
+                        Default::default(),
+                    ));
+                    s.set_player_mana_pool(0, "6W");
+                    cast_card(&mut s, grave);
+                }
+                settle(&mut s);
+                assert!(s.game().winner_index().is_none());
+                s.assert_life(0, life);
+                assert_eq!(library(&s, 0).len(), size + usize::from(!copy));
+            }
+            s.set_player_mana_pool(0, "6W");
+            cast(&mut s, APPROACH);
+            resolve_top(&mut s);
+            s.assert_winner(0);
+        }
     }
 
     /// A card in the graveyard that was never cast does not count either.

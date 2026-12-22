@@ -2227,6 +2227,23 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
     }
 }
 
+#[test]
+fn heartflame_slash_has_lifelink_when_it_kills_the_duelist() {
+    use crate::support::{game::five_color_setup, play::cast_profile};
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Heartflame Duelist"]);
+    let duelist = s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+    let card = card_of(&s, duelist);
+    let slash = force_new_card_in_hand(&mut s, 0, "Heartflame Duelist");
+    cast_profile(&mut s, slash, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(duelist)));
+    settle(&mut s);
+    s.assert_life(0, 23);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, slash), Some(ZoneType::Exile));
+}
+
 /// The second spell each turn costs {1} less (generic only); the Mouse itself
 /// is not on the battlefield when cast, so it never discounts itself.
 #[test]
@@ -3295,91 +3312,44 @@ fn restless_spire_has_first_strike_only_on_its_controllers_turn_and_scries() {
     pass_until(&mut s, ActionSpaceKind::Scry);
 }
 
-/// Exile a creature from the top five, rest to the bottom, cast it this turn,
-/// and at the next combat the creature you control fights-by-damage.
+}
+
 #[test]
-fn feral_encounter_exiles_a_creature_and_lets_it_be_cast_this_turn() {
+fn expensive_taste_offers_both_modal_faces_and_only_the_affordable_split_half() {
     use crate::support::{
-        game::{five_color_setup, pin_top},
-        inspect::{can_cast, now, zone_of},
-        play::{cast, resolve_top, select_card, settle},
+        game::{move_to_hand, pin_library_top},
+        inspect::can_play_land,
+        play::{cast_profile, cast_profiles},
     };
-    use managym::state::zone::ZoneType;
-    let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Divination"]);
-    let top = pin_top(
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&[
+        "Decadent Dragon",
+        "Glasspool Mimic",
+        "Fire // Ice",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let top = pin_library_top(&mut s, 1, &["Glasspool Mimic", "Fire // Ice"]);
+    let dragon = move_to_hand(&mut s, "Decadent Dragon");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2B");
+    cast_profile(&mut s, dragon, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2U");
+    let mimic = now(&s, top[0]);
+    assert!(castable(&mut s, mimic));
+    assert!(can_play_land(&s, mimic));
+    assert_eq!(cast_profiles(&mut s, top[1]), [SpellProfile::SplitRight]);
+    choose(
         &mut s,
-        &[
-            "Divination",
-            "Gray Ogre",
-            "Divination",
-            "Divination",
-            "Divination",
-        ],
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == mimic),
     );
-    cast(&mut s, "Feral Encounter");
-    resolve_top(&mut s);
-    select_card(&mut s, top[1]);
     settle(&mut s);
-    assert_eq!(zone_of(&s, now(&s, top[1])), Some(ZoneType::Exile));
-    assert!(can_cast(&s, now(&s, top[1])));
-    for other in [top[0], top[2], top[3], top[4]] {
-        assert_eq!(zone_of(&s, now(&s, other)), Some(ZoneType::Library));
-    }
-}
-
-/// [2023-09-01] With no combat phase after Feral Encounter resolves, the delayed
-/// trigger never happens and no damage is dealt.
-#[test]
-fn feral_encounter_does_nothing_if_no_combat_phase_follows() {
-    use crate::support::{
-        game::five_color_setup,
-        play::{cast, choose, resolve_top, settle},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        flow::turn::StepKind,
-    };
-    let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Hill Giant"]);
-    s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    s.advance_to_active_step(0, StepKind::PostcombatMain);
-    s.set_player_mana_pool(0, "4GG");
-    cast(&mut s, "Feral Encounter");
-    resolve_top(&mut s);
-    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    }
-    settle(&mut s);
-    s.advance_to_active_step(1, StepKind::Upkeep);
-    s.advance_to_active_step(0, StepKind::PostcombatMain);
-    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
-}
-
-/// At the beginning of combat, your creature deals damage equal to its power to
-/// up to one creature you don't control.
-#[test]
-fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
-    use crate::support::{
-        game::five_color_setup,
-        play::{cast, choose, resolve_top, settle},
-    };
-    use managym::{
-        agent::action::{Action, ActionSpaceKind},
-        flow::turn::StepKind,
-        state::game_object::Target,
-    };
-    let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Hill Giant"]);
-    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
-    cast(&mut s, "Feral Encounter");
-    resolve_top(&mut s);
-    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
-        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
-    }
-    settle(&mut s);
-    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    let shore = s.battlefield_permanents_named(0, "Glasspool Shore")[0];
+    assert!(crate::support::inspect::permanent(&s, shore).tapped);
+    cast_profile(&mut s, top[1], SpellProfile::SplitRight);
     assert!(s.choose_target(Target::Permanent(ogre)));
-    assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);
-    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
-}
+    assert!(crate::support::inspect::permanent(&s, ogre).tapped);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));

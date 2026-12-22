@@ -1123,6 +1123,12 @@ fn spliced_through_the_breach_declined_leaves_only_journeys_delayed_trigger() {
     settle(&mut s);
     assert_eq!(s.game().state.delayed_triggers.len(), 1);
     assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+
+    // CR 702.47a: revealing the card to splice leaves that same card castable.
+    assert_eq!(zone_of(&s, breach), Some(ZoneType::Hand));
+    s.set_player_mana_pool(0, "4R");
+    crate::support::play::cast_card(&mut s, breach);
+    assert_eq!(zone_of(&s, breach), Some(ZoneType::Stack));
 }
 
 #[test]

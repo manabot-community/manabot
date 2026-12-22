@@ -135,7 +135,7 @@ mod glimmer_lens {
 
 mod otharri {
     use crate::support::{
-        game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard, Scenario},
+        game::{five_color_setup, plant_in_graveyard, Scenario},
         inspect::{permanent_named, tapped},
         play::{activate_card, attack_with, settle},
     };
@@ -148,36 +148,25 @@ mod otharri {
             .get(CounterKind::Experience)
     }
 
-    fn attack_once(s: &mut Scenario, extra_experience: i32) {
+    #[test]
+    fn successive_attacks_accumulate_experience_and_attacking_rebels() {
+        let mut s = five_color_setup(&["Otharri, Suns' Glory"]);
         let otharri = s.force_permanent_on_battlefield(0, "Otharri, Suns' Glory");
-        clear_summoning_sickness(s, otharri);
-        s.game_mut().state.players[0]
-            .counters
-            .change(CounterKind::Experience, extra_experience);
-        s.advance_to_active_step(0, StepKind::DeclareAttackers);
-        attack_with(s, otharri);
-        settle(s);
-    }
-
-    /// The first attack gets one counter and one tapped Rebel.
-    #[test]
-    fn first_attack_makes_one_tapped_rebel() {
-        let mut s = five_color_setup(&["Otharri, Suns' Glory"]);
-        attack_once(&mut s, 0);
-        assert_eq!(experience(&s), 1);
-        let rebels = s.battlefield_permanents_named(0, "Rebel Token");
-        assert_eq!(rebels.len(), 1);
-        assert!(tapped(&s, rebels[0]));
-    }
-
-    /// Experience belongs to the player: with one already, the next attack
-    /// makes two Rebels.
-    #[test]
-    fn a_later_attack_makes_a_rebel_per_counter() {
-        let mut s = five_color_setup(&["Otharri, Suns' Glory"]);
-        attack_once(&mut s, 1);
-        assert_eq!(experience(&s), 2);
-        assert_eq!(s.battlefield_permanents_named(0, "Rebel Token").len(), 2);
+        for (turn, count, life) in [(1, 1, 15), (2, 3, 8)] {
+            s.advance_to_active_step(0, StepKind::DeclareAttackers);
+            attack_with(&mut s, otharri);
+            settle(&mut s);
+            assert_eq!(experience(&s), turn);
+            let rebels = s.battlefield_permanents_named(0, "Rebel Token");
+            assert_eq!(rebels.len(), count);
+            assert_eq!(
+                rebels.iter().filter(|&&p| tapped(&s, p)).count(),
+                turn as usize
+            );
+            s.advance_to_active_step(0, StepKind::PostcombatMain);
+            s.assert_life(0, 20 + 3 * turn);
+            s.assert_life(1, life);
+        }
     }
 
     /// Tapping an untapped Rebel pays the graveyard ability's cost.

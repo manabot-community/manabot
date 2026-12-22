@@ -44,6 +44,39 @@ fn next_upkeep(s: &mut Scenario, owner: usize, chooser: usize) {
 }
 
 #[test]
+fn emrakul_cast_on_the_opponents_turn_controls_only_their_next_turn() {
+    let teferi = "Teferi, Mage of Zhalfir";
+    let mut s = five_color_setup(&[EMRAKUL, teferi]);
+    s.force_permanent_on_battlefield(1, teferi);
+    let card = force_new_card_in_hand(&mut s, 1, EMRAKUL);
+    s.set_player_mana_pool(1, "13");
+    s.pass_priority();
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    next_upkeep(&mut s, 1, 1);
+    next_upkeep(&mut s, 0, 1);
+    next_upkeep(&mut s, 0, 0);
+}
+
+#[test]
+fn emrakul_cost_reduction_applies_on_top_of_the_library() {
+    use crate::support::game::{enter_battlefield, pin_library_top};
+    let vivien = "Vivien, Monsters' Advocate";
+    let mut s = five_color_setup(&[EMRAKUL, vivien, "Gray Ogre", "Lightning Bolt"]);
+    enter_battlefield(&mut s, vivien);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let card = pin_library_top(&mut s, 0, &[EMRAKUL])[0];
+    assert!(!castable_with_pool(&mut s, "10", card));
+    assert!(castable_with_pool(&mut s, "11", card));
+    cast_card(&mut s, card);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
+#[test]
 fn emrakul_counts_distinct_owned_graveyard_types() {
     let mut s = five_color_setup(&[
         EMRAKUL,

@@ -1341,6 +1341,7 @@ mod portable_hole {
     fn exiles_a_cheap_permanent_until_the_hole_leaves() {
         let mut s = five_color_setup(&["Portable Hole", "Llanowar Elves", "Gray Ogre", "Forest"]);
         let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let card = crate::support::inspect::card_of(&s, elves);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         let land = s.force_permanent_on_battlefield(1, "Forest");
         let hole = enter_until_target(&mut s, "Portable Hole");
@@ -1351,6 +1352,7 @@ mod portable_hole {
         assert!(s
             .battlefield_permanents_named(1, "Llanowar Elves")
             .is_empty());
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
         let cur = crate::support::inspect::now(&s, hole);
         move_card(&mut s, cur, ZoneType::Graveyard);
         settle(&mut s);

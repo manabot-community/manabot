@@ -1265,8 +1265,14 @@ const JACE_PRODIGY: &str = "Jace, Vryn's Prodigy";
 const JACE_TELEPATH: &str = "Jace, Telepath Unbound";
 
 fn jace_with_graveyard(cards: usize) -> Scenario {
+    jace_with_spells(cards, &["Lightning Bolt"])
+}
+
+fn jace_with_spells(cards: usize, spells: &[&str]) -> Scenario {
     use crate::support::game::{force_new_card_in_hand, move_card};
-    let mut s = five_color_setup(&[JACE_PRODIGY, "Forest", "Lightning Bolt", "Gray Ogre"]);
+    let mut deck = vec![JACE_PRODIGY, "Forest", "Gray Ogre"];
+    deck.extend_from_slice(spells);
+    let mut s = five_color_setup(&deck);
     s.force_permanent_on_battlefield(0, JACE_PRODIGY);
     for _ in 0..cards {
         let id = force_new_card_in_hand(&mut s, 0, "Forest");
@@ -2030,32 +2036,76 @@ fn hangarback_walker_pays_both_x_and_counts_counters_before_a_lethal_batch() {
     assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 3);
 }
 
-/// Spell mastery counts instant and sorcery cards in the graveyard; Dark
-/// Petition itself is still on the stack and does not count.
-#[test]
-fn dark_petition_adds_bbb_only_with_two_instants_or_sorceries_in_the_graveyard() {
-    use crate::support::{
-        game::{five_color_unfunded_setup, plant_in_graveyard},
-        inspect::hand,
-        play::{cast, resolve_top, search_select},
-    };
-    for (spells, mana) in [(0, 0), (1, 0), (2, 3)] {
-        let mut s = five_color_unfunded_setup(&["Dark Petition", "Serra Angel", "Lightning Bolt"]);
-        for _ in 0..spells {
-            plant_in_graveyard(&mut s, 0, "Lightning Bolt");
-        }
-        s.set_player_mana_pool(0, "3BB");
-        cast(&mut s, "Dark Petition");
-        resolve_top(&mut s);
-        let offered = search_select(&mut s, |name| name == "Serra Angel");
-        assert!(offered.iter().any(|n| n == "Serra Angel"));
-        assert!(hand(&s, 0)
-            .iter()
-            .any(|id| s.game().state[*id].name == "Serra Angel"));
-        assert_eq!(
-            s.game().state.players[0].mana_pool.total(),
-            mana,
-            "{spells}"
-        );
     }
 }
+
+#[test]
+fn impersonator_looting_as_jace_stays_exiled_when_it_cannot_return_transformed() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{activate, cast, resolve_top, select_card},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s = five_color_setup(&[JACE_PRODIGY, "Clever Impersonator", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Forest");
+    }
+    let jace = s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    let original = card_of(&s, jace);
+    let card = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(jace)));
+    let copy = permanent_of(&s, card).unwrap();
+    let keep = card_of(&s, copy);
+    select_card(&mut s, keep);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    clear_summoning_sickness(&mut s, copy);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copy, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(s.battlefield_permanents_named(0, JACE_TELEPATH).is_empty());
+}
+
+#[test]
+fn jace_casts_ice_or_a_modal_front_from_the_graveyard_and_exiles_the_card() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, now, permanent_named, tapped, zone_of},
+        play::{activate, cast_card, cast_profile},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+
+    for (name, mana) in [("Fire // Ice", "1U"), ("Sink into Stupor", "1UU")] {
+        let mut s = jace_with_spells(4, &[name]);
+        let jace = permanent_named(&s, JACE_PRODIGY);
+        activate(&mut s, jace, 0);
+        settle(&mut s);
+        let walker = permanent_named(&s, JACE_TELEPATH);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let creature = card_of(&s, ogre);
+        let spell = plant_in_graveyard(&mut s, 0, name);
+        activate(&mut s, walker, 1);
+        assert!(s.choose_target(Target::GraveyardCard(now(&s, spell))));
+        settle(&mut s);
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        if name == "Fire // Ice" {
+            cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        } else {
+            cast_card(&mut s, spell);
+        }
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        if name == "Fire // Ice" {
+            assert!(tapped(&s, ogre));
+            s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+        } else {
+            assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
+        }

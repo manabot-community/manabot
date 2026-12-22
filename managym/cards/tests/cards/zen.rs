@@ -1600,3 +1600,50 @@ fn journey_to_nowhere_exiles_a_creature_until_it_leaves_the_battlefield() {
         Some(ZoneType::Battlefield)
     );
 }
+
+#[test]
+fn recast_journey_returns_only_its_second_target() {
+    use crate::support::{
+        inspect::{now, zone_of},
+        play::{cast, cast_card, enter_until_target, pass_until},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Journey to Nowhere",
+        "Into the Roil",
+        "Disenchant",
+        "Gray Ogre",
+        "Bear Cub",
+    ]);
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Bear Cub");
+    let ogre = card_of(&s, first);
+    let bear = card_of(&s, second);
+    let journey = enter_until_target(&mut s, "Journey to Nowhere");
+    assert!(s.choose_target(Target::Permanent(first)));
+    let original = permanent_named(&s, "Journey to Nowhere");
+    let roil = library_card(&s, 1, "Into the Roil");
+    let roil = s.game_mut().move_object(roil, ZoneType::Hand);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, roil);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert!(s.choose_target(Target::Permanent(original)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+
+    let returned = now(&s, journey);
+    cast_card(&mut s, returned);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(second)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bear), Some(ZoneType::Exile));
+    let new_journey = permanent_named(&s, "Journey to Nowhere");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(new_journey)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bear), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}

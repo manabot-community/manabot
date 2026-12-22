@@ -965,6 +965,63 @@ fn wasteland_taps_for_colorless_and_stays() {
     assert_eq!(s.battlefield_permanents_named(0, "Wasteland").len(), 1);
 }
 
+fn painted_grindstone(cards: &[&str]) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_library_top},
+        inspect::library,
+        play::{activate_named, cast, choose_entry_value, resolve_top, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Grindstone", "Painter's Servant", cards[0]]);
+    s.force_permanent_on_battlefield(0, "Grindstone");
+    let keep = pin_library_top(&mut s, 1, cards);
+    for card in library(&s, 1) {
+        if !keep.contains(&card) {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    s.set_player_mana_pool(0, "2");
+    cast(&mut s, "Painter's Servant");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "3");
+    activate_named(&mut s, "Grindstone", 0);
+    target_opponent(&mut s);
+    s
+}
+
+#[test]
+fn grindstone_cannot_follow_progenitus_into_the_library() {
+    use crate::support::play::settle;
+    use managym::state::zone::ZoneType;
+    // CR 701.17c only follows milled cards into public zones.
+    for count in 1..=2 {
+        let mut s = painted_grindstone(&vec!["Progenitus"; count]);
+        settle(&mut s);
+        assert!(!s.game().is_game_over());
+        assert_eq!(s.zone_size(1, ZoneType::Library), count);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    }
+}
+
+#[test]
+fn grindstone_finishes_before_ulamogs_shuffle_triggers() {
+    use crate::support::play::{resolve_top, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = painted_grindstone(&[
+        "Ulamog, the Infinite Gyre",
+        "Ulamog, the Infinite Gyre",
+        "Plains",
+        "Forest",
+    ]);
+    resolve_top(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 4);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Library), 4);
+}
+
 #[test]
 fn grindstone_mills_two_and_repeats_while_the_milled_cards_share_a_color() {
     use crate::support::{

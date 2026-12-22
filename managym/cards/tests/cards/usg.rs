@@ -1456,3 +1456,13 @@ fn voltaic_key_untaps_any_artifact_including_itself() {
     assert!(tapped(&s, key), "the tap cost stays paid");
     assert!(!tapped(&s, ring));
 }
+
+#[test]
+fn reflecting_pool_and_gaeas_cradle_each_produce_green_with_one_creature() {
+    let mut s = five_color_setup(&["Gaea's Cradle", "Reflecting Pool", "Gray Ogre"]);
+    let cradle = s.force_permanent_on_battlefield(0, "Gaea's Cradle");
+    let pool = s.force_permanent_on_battlefield(0, "Reflecting Pool");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(tapped_for(&mut s, cradle), Mana::parse("G"));
+    assert_eq!(tapped_for(&mut s, pool), Mana::parse("G"));
+}

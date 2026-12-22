@@ -1686,7 +1686,7 @@ mod abuelos_awakening {
         crate::support::game::Scenario,
         managym::state::game_object::ObjectId,
     ) {
-        let mut s = five_color_setup(&["Abuelo's Awakening", card]);
+        let mut s = five_color_setup(&["Abuelo's Awakening", card, "Lightning Bolt"]);
         let target = plant_in_graveyard(&mut s, 0, card);
         let spell = force_new_card_in_hand(&mut s, 0, "Abuelo's Awakening");
         cast_card(&mut s, spell);
@@ -1708,6 +1708,20 @@ mod abuelos_awakening {
         assert_eq!((view.power, view.toughness), (3, 3));
         assert!(keywords(&s, perm).has(Keyword::Flying));
         let _ = now(&s, target);
+    }
+
+    #[test]
+    fn awakened_artifact_dies_to_lethal_damage() {
+        use crate::support::{inspect::zone_of, play::bolt};
+        use managym::state::zone::ZoneType;
+        let (mut s, card) = awaken("Sol Ring", 2);
+        let ring = permanent_of(&s, card).unwrap();
+        assert_eq!(counters(&s, ring), 2);
+        let view = s.game().characteristics(ring);
+        assert!(view.has_subtype("Spirit"));
+        assert_eq!(view.pt(), (3, 3));
+        bolt(&mut s, ring);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 
     #[test]

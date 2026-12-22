@@ -310,6 +310,7 @@ fn laelia_grows_once_when_a_graveyard_is_exiled_at_once_whoever_exiles_it() {
         "Gray Ogre",
     ]);
     let laelia = s.force_permanent_on_battlefield(0, "Laelia, the Blade Reforged");
+    let other = s.force_permanent_on_battlefield(1, "Laelia, the Blade Reforged");
     for _ in 0..3 {
         plant_in_graveyard(&mut s, 0, "Gray Ogre");
         plant_in_graveyard(&mut s, 1, "Gray Ogre");
@@ -321,12 +322,17 @@ fn laelia_grows_once_when_a_graveyard_is_exiled_at_once_whoever_exiles_it() {
     assert!(opponents.choose_target(Target::Player(PlayerId(1))));
     settle(&mut opponents);
     assert_eq!(
+        counters_of(&opponents, other, CounterKind::PlusOnePlusOne),
+        1
+    );
+    assert_eq!(
         counters_of(&opponents, laelia, CounterKind::PlusOnePlusOne),
         0,
         "you exiled only your opponent's cards"
     );
     assert!(s.choose_target(Target::Player(PlayerId(0))));
     settle(&mut s);
+    assert_eq!(counters_of(&s, other, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(
         counters_of(&s, laelia, CounterKind::PlusOnePlusOne),
         1,

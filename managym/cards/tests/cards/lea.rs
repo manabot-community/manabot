@@ -398,6 +398,26 @@ fn clone_enters_as_a_copy_and_leaves_as_clone() {
     assert!(s.game().state[clone].copy().is_none());
 }
 
+/// CR 702.79a, 707.2. The nonactive player's Clone returns first, with
+/// nothing left to copy. The original still has its own persist trigger.
+#[test]
+fn clone_persists_before_the_original_after_a_wipe() {
+    let mut s = five_color_setup(&["Clone", "Kitchen Finks", "Day of Judgment"]);
+    let original = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let clone = cast_clone_as(&mut s, original);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    let wipe = crate::support::game::force_new_card_in_hand(&mut s, 1, "Day of Judgment");
+    s.set_player_mana_pool(1, "2WW");
+    cast_card(&mut s, wipe);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "both copies persist");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+    let returned = s.battlefield_permanents_named(1, "Kitchen Finks");
+    assert_eq!(returned.len(), 1);
+    assert_eq!(s.game().characteristics(returned[0]).pt(), (2, 1));
+}
+
 /// The copied creature's own entry replacement applies (CR 614.12): a copy
 /// of Wolf Cove Villager enters tapped. Declining leaves a 0/0 Clone, which
 /// dies.
@@ -2442,8 +2462,8 @@ fn animate_dead_blink_separates_old_sacrifice_and_new_return_in_both_orders() {
 #[test]
 fn animate_dead_returned_creatures_entry_trigger_survives_its_death() {
     for kill in [false, true] {
-        let mut s = five_color_setup(&["Animate Dead", "Archaeomancer", "Lightning Bolt"]);
-        let wizard = library_card(&s, 0, "Archaeomancer");
+        let mut s = five_color_setup(&["Animate Dead", "Eternal Witness", "Lightning Bolt"]);
+        let wizard = library_card(&s, 1, "Eternal Witness");
         let recovered = library_card(&s, 0, "Lightning Bolt");
         let wizard = move_card(&mut s, wizard, ZoneType::Graveyard);
         let recovered = move_card(&mut s, recovered, ZoneType::Graveyard);
@@ -3196,14 +3216,32 @@ mod hypnotic_specter {
 }
 
 #[test]
-fn wrath_of_god_destroys_every_creature() {
+fn wrath_of_god_bypasses_regeneration_but_spares_indestructible() {
     use crate::support::{inspect::card_of, play::cast};
-    let mut s = five_color_setup(&["Wrath of God", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Wrath of God",
+        "Gray Ogre",
+        "Hill Giant",
+        "Darksteel Colossus",
+    ]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
     let victims = [card_of(&s, mine), card_of(&s, theirs)];
+    let survivor = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    let colossus = card_of(&s, survivor);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        theirs,
+        managym::state::effect::Modification::Replacement(Box::new(
+            managym::state::card::ReplacementEffect::Regenerate,
+        )),
+    );
     cast(&mut s, "Wrath of God");
     settle(&mut s);
+    assert_eq!(
+        zone_of(&s, colossus),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
     for victim in victims {
         assert_eq!(
             zone_of(&s, victim),

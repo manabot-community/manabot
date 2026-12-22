@@ -782,10 +782,13 @@ fn auriok_salvagers_returns_a_cheap_artifact_only() {
 fn crucible_of_worlds_plays_your_graveyard_lands_only() {
     use crate::support::{
         game::{five_color_setup, plant_in_graveyard},
-        inspect::can_play_land,
+        inspect::{can_play_land, permanent_of, zone_of},
+        play::choose,
     };
+    use managym::{agent::action::Action, state::zone::ZoneType};
     let mut s = five_color_setup(&["Crucible of Worlds", "Gray Ogre"]);
     let mine = plant_in_graveyard(&mut s, 0, "Forest");
+    let second = plant_in_graveyard(&mut s, 0, "Plains");
     let theirs = plant_in_graveyard(&mut s, 1, "Forest");
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     s.game_mut().scenario_refresh_priority().unwrap();
@@ -795,6 +798,14 @@ fn crucible_of_worlds_plays_your_graveyard_lands_only() {
     assert!(can_play_land(&s, mine));
     assert!(!can_play_land(&s, theirs));
     assert!(!can_play_land(&s, ogre));
+    assert!(can_play_land(&s, second));
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == mine),
+    );
+    assert!(permanent_of(&s, mine).is_some());
+    assert!(!can_play_land(&s, second));
+    assert_eq!(zone_of(&s, second), Some(ZoneType::Graveyard));
 }
 
 #[allow(unused_imports)]
