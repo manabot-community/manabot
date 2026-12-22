@@ -968,7 +968,14 @@ impl<'a> Chooser<'a> {
             } => self.score_blocker(blocker, attacker),
             Action::Decline { .. } if self.deaths.exploiting => -1,
             Action::PayCost { .. } => 2,
-            Action::ActivateCardAbility { .. } if self.wanted_offer(action) => 8,
+            Action::ActivateCardAbility { .. }
+                if self.ctx.player
+                    && self.ctx.game.coverage_offer_matches(action, |key| {
+                        self.ctx.wants(key) || self.ctx.reaches_with(key)
+                    }) =>
+            {
+                8
+            }
             _ => 0,
         }
     }
@@ -984,6 +991,15 @@ impl<'a> Chooser<'a> {
     fn score_pass(&self, player: PlayerId) -> i32 {
         if self.wait.pass {
             9
+        } else if self.ctx.followup == Some(ActivationZone::Hand)
+            && (self.ctx.has_need(Need::Cast(CastProp::DiscardSource))
+                || (self.ctx.has_need(Need::Defend)
+                    && !self
+                        .ctx
+                        .active_needs()
+                        .any(|need| matches!(need, Need::Cast(_)))))
+        {
+            4
         } else if self.ctx.followup == Some(ActivationZone::Battlefield)
             || self.host.exercise_host
             || !self.ctx.game.mana_float_mode(player).is_off()
@@ -1091,6 +1107,16 @@ impl<'a> Chooser<'a> {
     fn score_land(&self, object: ObjectId, profile: SpellProfile) -> i32 {
         let ctx = &self.ctx;
         if ctx.player && ctx.is_card(object) {
+            if self.cast_props.wants_discard
+                && ctx
+                    .game
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Hand, PlayerId(0))
+                    .contains(object)
+            {
+                return -2;
+            }
             if self.offers.wants_back && profile == SpellProfile::BackFace {
                 return 8;
             }
@@ -1291,15 +1317,27 @@ impl<'a> Chooser<'a> {
         {
             return 6;
         }
-        if ctx.space.kind == ActionSpaceKind::Discard {
-            if (self.wait.night_entry && ctx.is_card(object))
-                || Wait::reserve_upkeep_spell(ctx, object)
-            {
-                return -2;
-            }
-            if self.cast_props.wants_discard && ctx.is_card(object) {
-                return 5;
-            }
+        // Keep the defending spell through cleanup until the opponent attacks.
+        if ctx.space.kind == ActionSpaceKind::Discard
+            && (Wait::reserve_upkeep_spell(ctx, object)
+                || (ctx.is_card(object)
+                    && (self.wait.night_entry
+                        || (ctx.followup == Some(ActivationZone::Hand)
+                            && ctx.has_need(Need::Defend)))))
+        {
+            return -2;
+        }
+        // Abandon Attachments selects a hand card before discarding it.
+        if self.cast_props.wants_discard
+            && ctx.is_card(object)
+            && ctx
+                .game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, PlayerId(0))
+                .contains(object)
+        {
+            return 5;
         }
         if self.deaths.wants_creature_deaths
             && ctx.paying_sacrifice
@@ -1328,7 +1366,7 @@ impl<'a> Chooser<'a> {
 
     fn score_attacker(&self, permanent: PermanentId) -> i32 {
         let ctx = &self.ctx;
-        if self.wait.night_entry {
+        if self.wait.night_entry || (ctx.player && ctx.defending) {
             return -1;
         }
         if (!ctx.player && ctx.defending) || (ctx.player && self.combat.raid) {

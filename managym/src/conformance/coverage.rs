@@ -1414,19 +1414,27 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
         }
         _ => None,
     };
-    if spell.is_some_and(|spell| {
-        spell.target_requirements().iter().any(|target| {
-            target.min > 0
-                && target.spec.permanent_clause().is_some_and(|clause| {
-                    clause.branches_in(ZoneType::Battlefield).any(|branch| {
-                        (branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you())
-                            && branch.predicate.card_type == Some(CardType::Creature)
-                            && branch.predicate.none_of.iter().any(|p| p.subtype.is_some())
-                    })
-                })
-        })
-    }) {
-        needs.push(Need::NonChangelingTarget);
+    if let Some(spell) = spell {
+        for target in spell
+            .target_requirements()
+            .iter()
+            .filter(|target| target.min > 0)
+        {
+            let Some(clause) = target.spec.permanent_clause() else {
+                continue;
+            };
+            for branch in clause.branches_in(ZoneType::Battlefield) {
+                if branch.predicate.attacking && branch.whose.controlled_by.is_opponent() {
+                    needs.push(Need::Defend);
+                }
+                if (branch.whose.controlled_by.is_you() || branch.whose.owned_by.is_you())
+                    && branch.predicate.card_type == Some(CardType::Creature)
+                    && branch.predicate.none_of.iter().any(|p| p.subtype.is_some())
+                {
+                    needs.push(Need::NonChangelingTarget);
+                }
+            }
+        }
     }
     let floats = match kind {
         AbilityKind::Mana | AbilityKind::TriggeredMana => true,
@@ -1544,11 +1552,6 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
             }
         }
         visit_trigger(condition, None, &mut |event, from| {
-            let mut require = |required, need| {
-                if required {
-                    needs.push(need);
-                }
-            };
             let discards = discard_this(event);
             let defends = defending_event(event);
             let opposing_target = targeted_by(event, Actor::Opponent);
@@ -1583,6 +1586,60 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                     ..
                 }
             );
+            let graveyard_entry = self_entry && from == Some(ZoneType::Graveyard);
+            let discard_land = graveyard_entry
+                && printed.play_permissions().any(|play| {
+                    play.from == PlayScope::ThisCard(ZoneType::Graveyard)
+                        && play.terms.play_lands
+                        && play.terms.predicate.discarded_this_turn
+                });
+            if graveyard_entry && !discard_land {
+                if let Some(index) = printed.activated_abilities.iter().position(|ability| {
+                    ability.zone == ActivationZone::Graveyard
+                        && ability.effects.all_effects().any(|e| {
+                            matches!(
+                                e,
+                                Effect::Move {
+                                    what: ObjectSelector::This,
+                                    to: ZoneType::Battlefield,
+                                    ..
+                                }
+                            )
+                        })
+                }) {
+                    needs.push(Need::StartInGraveyard);
+                    needs.push(Need::ReachWith(CoverageKey(
+                        face,
+                        AbilityKind::Activated,
+                        index,
+                    )));
+                }
+            }
+            let subject = match event {
+                TriggerCondition::DealsCombatDamage { subject, .. }
+                | TriggerCondition::Attacks { subject, .. }
+                | TriggerCondition::Dies { subject, .. }
+                | TriggerCondition::LeavesTheBattlefield { subject, .. } => Some(subject),
+                _ => None,
+            };
+            if let Some(TriggerSubject::Matching {
+                predicate,
+                whose,
+                another: false,
+            }) = subject
+            {
+                if let Some(kind) = predicate
+                    .with_counter
+                    .filter(|_| !whose.controlled_by.is_opponent())
+                {
+                    needs.push(Need::CounterAtLeast(kind, 1));
+                }
+            }
+            let mut require = |required, need| {
+                if required {
+                    needs.push(need);
+                }
+            };
             enters |= self_entry;
             require(
                 defends
@@ -1606,7 +1663,10 @@ fn needs(front: CardDefId, key: CoverageKey) -> Vec<Need> {
                 matches!(event, TriggerCondition::InGraveyard { .. }),
                 Need::StartInGraveyard,
             );
-            require(discards, Need::Cast(CastProp::DiscardSource));
+            require(
+                discards || discard_land,
+                Need::Cast(CastProp::DiscardSource),
+            );
             require(defends, Need::Defend);
             require(combat_trigger(event), Need::Combat);
             require(host_attacks, Need::AttackWithHost);
@@ -2925,6 +2985,32 @@ mod tests {
             let key = CoverageKey(back, AbilityKind::Triggered, index);
             let setup = needs(front, key);
             let count = solo_followup_counts(card, front, key, &setup, origin);
+            assert!(count.resolved > 0, "{card}: {count:?}");
+        }
+    }
+
+    #[test]
+    fn coverage_resolves_graveyard_entries_and_combat_programs() {
+        use ActivationZone::*;
+        for (card, kind, index, origin) in [
+            (
+                "bro.phyrexian_dragon_engine",
+                AbilityKind::Triggered,
+                0,
+                Graveyard,
+            ),
+            ("spm.oscorp_industries", AbilityKind::Triggered, 0, Hand),
+            (
+                "eoe.haliya_ascendant_cadet",
+                AbilityKind::Triggered,
+                1,
+                Battlefield,
+            ),
+            ("woe.horned_loch_whale", AbilityKind::Adventure, 0, Hand),
+        ] {
+            let id = inventory(CoverageScope::Cards(card)).unwrap()[0].id;
+            let key = CoverageKey(id, kind, index);
+            let count = solo_followup_counts(card, id, key, &needs(id, key), origin);
             assert!(count.resolved > 0, "{card}: {count:?}");
         }
     }
