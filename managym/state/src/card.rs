@@ -1285,18 +1285,17 @@ impl DamageTransform {
 
 impl DamageTransform {
     /// A prevention whose non-prevention side effect still applies while
-    /// damage can't be prevented (CR 615.12): a shield counter comes off and
-    /// an incarnation counter goes on, though the damage is dealt anyway.
+    /// damage can't be prevented (CR 615.12): counters still come off (one
+    /// shield counter, or one per point of damage for other kinds) and an
+    /// incarnation counter goes on, though the damage is dealt anyway.
     pub fn applies_when_unpreventable(&self) -> bool {
         matches!(
             self,
-            Self::PreventAndRemoveCounters {
-                kind: CounterKind::Shield,
-                ..
-            } | Self::PreventAndAddCounters {
-                amount: PreventionCounterAmount::Fixed(_),
-                ..
-            }
+            Self::PreventAndRemoveCounters { .. }
+                | Self::PreventAndAddCounters {
+                    amount: PreventionCounterAmount::Fixed(_),
+                    ..
+                }
         )
     }
 }

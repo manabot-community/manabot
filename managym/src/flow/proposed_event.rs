@@ -6467,6 +6467,7 @@ impl Game {
                         amount: match kind {
                             CounterKind::Shield if unpreventable => 1,
                             CounterKind::Shield => std::mem::take(amount).min(1),
+                            _ if unpreventable => *amount,
                             _ => std::mem::take(amount),
                         },
                         then: then.clone(),

@@ -966,7 +966,10 @@ fn pelt_collector_with_negative_power_grows_for_a_zero_power_creature() {
 }
 
 mod trostani_discordant {
-    use crate::support::{game::five_color_setup, play::{cast, settle}};
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
 
     /// Entering makes two lifelink Soldiers, each pumped by Trostani's anthem.
     #[test]

@@ -2082,13 +2082,22 @@ mod zur_eternal_schemer {
     /// value, and only enchantment creatures gain the three keywords.
     #[test]
     fn animates_an_enchantment_that_then_gains_zurs_keywords() {
-        let mut s = five_color_setup(&["Zur, Eternal Schemer", "Kumano Faces Kakkazan", "Gray Ogre"]);
+        let mut s =
+            five_color_setup(&["Zur, Eternal Schemer", "Kumano Faces Kakkazan", "Gray Ogre"]);
         let zur = s.force_permanent_on_battlefield(0, "Zur, Eternal Schemer");
         clear_summoning_sickness(&mut s, zur);
         let saga = s.force_permanent_on_battlefield(0, "Kumano Faces Kakkazan");
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        assert!(!s.game().characteristics(saga).keywords.has(Keyword::Lifelink));
-        assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Lifelink));
+        assert!(!s
+            .game()
+            .characteristics(saga)
+            .keywords
+            .has(Keyword::Lifelink));
+        assert!(!s
+            .game()
+            .characteristics(ogre)
+            .keywords
+            .has(Keyword::Lifelink));
         s.set_player_mana_pool(0, "1W");
         activate(&mut s, zur, 0);
         assert!(s.choose_target(Target::Permanent(saga)));
@@ -2099,6 +2108,10 @@ mod zur_eternal_schemer {
         for k in [Keyword::Deathtouch, Keyword::Lifelink, Keyword::Hexproof] {
             assert!(c.keywords.has(k));
         }
-        assert!(!s.game().characteristics(ogre).keywords.has(Keyword::Hexproof));
+        assert!(!s
+            .game()
+            .characteristics(ogre)
+            .keywords
+            .has(Keyword::Hexproof));
     }
 }

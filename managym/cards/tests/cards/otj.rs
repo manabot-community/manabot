@@ -2498,9 +2498,7 @@ fn gisa_the_hellraiser_has_ward_and_gives_zombies_menace() {
 mod tinybones_the_pickpocket {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, plant_in_graveyard},
-        play::{
-            attack_with, command, resolve_everything, resolve_top, spend_colorless,
-        },
+        play::{attack_with, command, resolve_everything, resolve_top, spend_colorless},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -2556,7 +2554,11 @@ mod rakdos_the_muscle {
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
         assert_eq!(s.zone_size(1, ZoneType::Library), library - 3);
         assert_eq!(s.zone_size(1, ZoneType::Exile), 3);
-        assert!(s.game().characteristics(rakdos).keywords.has(Keyword::Indestructible));
+        assert!(s
+            .game()
+            .characteristics(rakdos)
+            .keywords
+            .has(Keyword::Indestructible));
         assert!(s.game().state.permanents[rakdos].as_ref().unwrap().tapped);
     }
 

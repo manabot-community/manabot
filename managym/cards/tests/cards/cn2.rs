@@ -362,11 +362,7 @@ mod recruiter_of_the_guard {
 
 mod selvala_heart_of_the_wilds {
     use super::settle_accepting;
-    use crate::support::{
-        game::five_color_setup,
-        inspect::hand,
-        play::cast,
-    };
+    use crate::support::{game::five_color_setup, inspect::hand, play::cast};
 
     /// A creature with strictly greater power than every other creature draws
     /// its controller a card; a tie does not (ruling 2018-04-27).
