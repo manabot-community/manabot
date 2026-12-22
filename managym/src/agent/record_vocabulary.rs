@@ -723,6 +723,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         },
         RedirectToAttached,
         PreventNext { then: vec![] },
+        PreventNextAmount(1),
         PreventAndRetaliate,
         ReplaceWithCounters(counter),
         RedirectNext { amount: 1, to: RedirectTarget::Selected },
@@ -1120,6 +1121,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
                     Squad,
                     AnyNumber,
                     Casualty,
+                    CollectEvidence,
                 ]
                 .into_iter()
                 .enumerate()

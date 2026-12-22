@@ -1212,6 +1212,10 @@ pub enum DamageTransform {
     PreventNext {
         then: Vec<Effect>,
     },
+    /// "Prevent the next N damage that would be dealt to [recipient]" (CR
+    /// 615.7): a prevention shield that each prevented point uses up. The
+    /// record keeps the remaining amount and ends at zero.
+    PreventNextAmount(u32),
     /// "Prevent all damage that sources would deal to [recipient]. This deals
     /// that much damage to the source, or to its controller if it isn't a
     /// creature" (CR 615.1, 615.5): the damage is dealt inline with the
@@ -1265,7 +1269,8 @@ impl DamageTransform {
             | Self::PreventAndRemoveCounters { .. }
             | Self::PreventAndAddCounters { .. }
             | Self::PreventAndRetaliate
-            | Self::PreventNext { .. } => true,
+            | Self::PreventNext { .. }
+            | Self::PreventNextAmount(_) => true,
             Self::Double
             | Self::Triple
             | Self::Add(_)
@@ -4898,7 +4903,7 @@ impl AdditionalCost {
             | Self::Squad(cost)
             | Self::FlashSurcharge(cost)
             | Self::Casualty { cost, .. } => Some(cost),
-            Self::Bargain | Self::Gift(_) | Self::Replicate(_) => None,
+            Self::Bargain | Self::CollectEvidence(_) | Self::Gift(_) | Self::Replicate(_) => None,
         }
     }
 
@@ -4956,6 +4961,11 @@ pub enum AdditionalCost {
     /// token as you cast this spell." Chosen like kicker, which marks the
     /// spell kicked ("if this spell was bargained").
     Bargain,
+    /// Collect evidence N (CR 701.59a): "As an additional cost to cast this
+    /// spell, you may collect evidence N." Never marks the cast kicked; the
+    /// spell's own "if evidence was collected" reads
+    /// `Condition::AdditionalCostPaid` (CR 701.59c).
+    CollectEvidence(u16),
     /// Gift (CR 702.174): the caster may promise an opponent a gift as the
     /// spell is cast. Chosen like kicker, which marks the spell kicked ("if
     /// the gift was promised"); the opponent gets it before the spell's other
@@ -6163,6 +6173,7 @@ impl AdditionalCost {
                 ..
             }) => Some(5),
             Self::Bargain => Some(6),
+            Self::CollectEvidence(_) => Some(6),
             Self::Gift(_) => Some(7),
             Self::Kicker(_) | Self::Entwine(_) | Self::Optional(_) => Some(8),
             Self::Offspring(_) => Some(9),
@@ -6197,7 +6208,7 @@ impl AdditionalCost {
             | Self::FlashSurcharge(cost)
             | Self::Casualty { cost, .. } => cost.may_spend_mana(),
             Self::Replicate(cost) => spends(cost),
-            Self::Bargain | Self::Gift(_) => false,
+            Self::Bargain | Self::CollectEvidence(_) | Self::Gift(_) => false,
         }
     }
 
@@ -6213,6 +6224,7 @@ impl AdditionalCost {
             | Self::Bargain
             | Self::Gift(_) => true,
             Self::FlashSurcharge(_)
+            | Self::CollectEvidence(_)
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)
@@ -6238,6 +6250,7 @@ impl AdditionalCost {
             Self::Bargain => ("bargained", "bargain"),
             Self::Gift(_) => ("cast with its gift promised", "gift"),
             Self::FlashSurcharge(_)
+            | Self::CollectEvidence(_)
             | Self::Offspring(_)
             | Self::Buyback(_)
             | Self::Pay(_)

@@ -77,6 +77,25 @@
     "text_box": "Whenever a creature deals combat damage to you, that creature's controller gains control of this land.\n{T}: Add {C}.\n{1}, {T}: Attacking creatures get +1/+0 until end of turn."
   },
   {
+    "key": "mbs.go_for_the_throat",
+    "scryfall_id": "1c665cfc-7e9a-444b-96b5-e8e4ef57a98a",
+    "name": "Go for the Throat",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"card_type": "Artifact"}],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target nonartifact creature."
+  },
+  {
     "key": "mbs.green_suns_zenith",
     "scryfall_id": "02335747-54e3-4827-ae19-4e362863da9b",
     "name": "Green Sun's Zenith",

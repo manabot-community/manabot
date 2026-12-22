@@ -19,6 +19,7 @@ pub enum AnnouncedPrintedCost {
     Kicker,
     Optional,
     Bargain,
+    CollectEvidence,
     Gift(GiftKind),
     FlashSurcharge,
     Replicate,
@@ -57,6 +58,7 @@ pub enum AdditionalCostKind {
     AnyNumber,
     Squad,
     Casualty,
+    CollectEvidence,
 }
 
 impl AnnouncedPrintedCost {
@@ -65,6 +67,7 @@ impl AnnouncedPrintedCost {
             Self::Kicker => AdditionalCostKind::Kicker,
             Self::Optional => AdditionalCostKind::Optional,
             Self::Bargain => AdditionalCostKind::Bargain,
+            Self::CollectEvidence => AdditionalCostKind::CollectEvidence,
             Self::Gift(_) => AdditionalCostKind::Gift,
             Self::FlashSurcharge => AdditionalCostKind::FlashSurcharge,
             Self::Replicate => AdditionalCostKind::Replicate,
@@ -169,6 +172,7 @@ impl AnnouncedCosts {
             AdditionalCost::Entwine(_) => Kind::Entwine,
             AdditionalCost::Optional(_) => Kind::Optional,
             AdditionalCost::Bargain => Kind::Bargain,
+            AdditionalCost::CollectEvidence(_) => Kind::CollectEvidence,
             AdditionalCost::Gift(gift) => Kind::Gift(*gift),
             AdditionalCost::FlashSurcharge(_) => Kind::FlashSurcharge,
             AdditionalCost::AnyNumber(_) => Kind::AnyNumber,
@@ -219,6 +223,11 @@ impl AnnouncedCosts {
 
     pub fn was_optional_paid(&self) -> bool {
         self.paid_count(AdditionalCostKind::Optional) > 0
+    }
+
+    /// CR 701.59c: evidence was collected as the spell was cast.
+    pub fn was_evidence_collected(&self) -> bool {
+        self.paid_count(AdditionalCostKind::CollectEvidence) > 0
     }
 
     /// In a two-player game the caster promises the gift to their only opponent.

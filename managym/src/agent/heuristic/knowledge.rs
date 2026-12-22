@@ -355,6 +355,7 @@ impl Effects {
                 | Effect::ForEachTarget { effects }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
+                | Effect::Sequence { effects }
                 | Effect::MayOnceEachTurn { effects } => {
                     self.visit(effects, kicked, weight, repeat);
                 }
