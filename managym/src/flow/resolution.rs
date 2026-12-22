@@ -6067,6 +6067,26 @@ impl Game {
                 frame.batch = Some(self.event_batch(EventBinding::Shuffle { players }, events));
                 None
             }
+            Effect::NoteManaTypeSpent => {
+                // CR 607.2a: a source that left is a new object (CR 400.7).
+                let id = frame
+                    .source()
+                    .and_then(|source| self.state.permanent_of(source))?;
+                let mut noted = crate::state::mana::ManaTypeSet::EMPTY;
+                for unit in frame.spent.mana() {
+                    noted.insert(crate::state::mana::ManaTypeSet::bit(usize::from(
+                        unit.color,
+                    )));
+                }
+                if self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|permanent| permanent.noted_mana_types != noted)
+                {
+                    self.state
+                        .edit_permanent(id, |permanent| permanent.noted_mana_types = noted);
+                }
+                None
+            }
             Effect::ShuffleLibrary => {
                 self.shuffle_library(frame.controller);
                 None
@@ -8681,6 +8701,17 @@ impl Game {
             )),
             PaymentCost::LifeValue(value) => {
                 PaymentCost::Life(self.effect_value(value, frame).max(0) as u32)
+            }
+            PaymentCost::RemoveCountersValue { from, kind, count } => {
+                let count = self
+                    .effect_value(count, frame)
+                    .clamp(0, i32::from(u16::MAX)) as u16;
+                // CR 118.5: a zero-counter cost is still a choice, paying nothing.
+                PaymentCost::RemoveCounters {
+                    from: from.clone(),
+                    kind: Some(*kind),
+                    count,
+                }
             }
             PaymentCost::ObjectManaCost { of, reduce_generic } => self
                 .select_one_or_lki(of, frame)

@@ -2637,3 +2637,91 @@ mod gonti_lord_of_luxury {
         assert!(castable(&mut s, card));
     }
 }
+
+/// Aetherflux Reservoir gains life equal to the spells its controller has
+/// cast this turn, counting the one just cast, and pays 50 life for 50 damage.
+#[test]
+fn aetherflux_reservoir_gains_life_per_spell_cast_this_turn() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate, cast_card, target_opponent},
+    };
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt"]);
+    let reservoir = s.force_permanent_on_battlefield(0, "Aetherflux Reservoir");
+    s.set_player_mana_pool(0, "RR");
+    for expected in [21, 23] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(0, expected);
+    }
+    s.game_mut().state.players[0].life = 50;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, reservoir, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 0);
+    assert!(s.game().is_game_over(), "paying 50 life at 50 life loses");
+}
+
+/// Aetherflux Reservoir counts spells when its trigger resolves (so a
+/// response spell raises both gains), includes spells cast before it entered,
+/// and does not trigger on casting itself.
+#[test]
+fn aetherflux_reservoir_counts_spells_when_the_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "4RR");
+    let reservoir = force_new_card_in_hand(&mut s, 0, "Aetherflux Reservoir");
+    cast_card(&mut s, reservoir);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    s.assert_life(0, 26);
+}
+
+/// Aetherflux Reservoir's gain counts every spell cast this turn when the
+/// trigger resolves, including one that was countered. Only your own spells count.
+#[test]
+fn aetherflux_reservoir_counts_a_countered_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, pay_rest, settle, target_opponent},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Aetherflux Reservoir");
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    let bolt = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 23);
+}

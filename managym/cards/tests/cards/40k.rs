@@ -439,3 +439,42 @@ fn old_one_eye_makes_a_tyranid_and_gives_other_creatures_trample() {
     assert!(keywords(&s, ogre).has(Keyword::Trample));
     assert!(!keywords(&s, theirs).has(Keyword::Trample));
 }
+
+/// Night Scythe makes a 2/2 Necron Warrior when it enters.
+#[test]
+fn night_scythe_creates_a_necron_warrior() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Night Scythe"]);
+    enter_and_settle(&mut s, "Night Scythe");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Necron Warrior Token")
+            .len(),
+        1
+    );
+}
+
+/// Necron Deathmark's enter trigger destroys up to one creature and mills
+/// the targeted player three cards.
+#[test]
+fn necron_deathmark_destroys_a_creature_and_mills_three() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::library_card,
+        play::{pass_until, settle, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Necron Deathmark", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let lib = s.zone_size(1, ZoneType::Library);
+    let id = library_card(&s, 0, "Necron Deathmark");
+    s.game_mut().move_object(id, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    s.choose_target_named("Gray Ogre");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), lib - 3);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 0);
+}

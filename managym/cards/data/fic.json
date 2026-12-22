@@ -73,6 +73,46 @@
     "text_box": "When Celes enters, discard any number of cards, then draw that many cards plus one.\nWhenever one or more other creatures you control enter, if one or more of them entered from a graveyard or was cast from a graveyard, put a +1/+1 counter on each creature you control."
   },
   {
+    "key": "fic.gau_feral_youth",
+    "scryfall_id": "89175ce1-0746-4ba1-970e-617d134b0527",
+    "name": "Gau, Feral Youth",
+    "mana_cost": "{1}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Berserker"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "CardsLeftGraveyard"},
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "This", "property": "Power"},
+              "what": {"Players": "EachOpponent"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Rage — Whenever Gau attacks, put a +1/+1 counter on it.\nAt the beginning of each end step, if a card left your graveyard this turn, Gau deals damage equal to its power to each opponent."
+  },
+  {
     "key": "fic.hildibrand_manderville",
     "scryfall_id": "60aed76e-2265-471d-8e41-1d8605603b78",
     "name": "Hildibrand Manderville",

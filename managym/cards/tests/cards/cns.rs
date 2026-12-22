@@ -626,3 +626,13 @@ fn dack_fayden_emblem_still_steals_when_the_spell_is_countered() {
         PlayerId(0)
     );
 }
+
+/// Cogwork Librarian is a vanilla 3/3 artifact creature in gameplay; its
+/// draft text has no rules effect once the game starts.
+#[test]
+fn cogwork_librarian_is_a_vanilla_three_three() {
+    let mut s = crate::support::game::five_color_setup(&["Cogwork Librarian"]);
+    let c = s.force_permanent_on_battlefield(0, "Cogwork Librarian");
+    let ch = s.game().characteristics(c);
+    assert_eq!((ch.power, ch.toughness), (3, 3));
+}

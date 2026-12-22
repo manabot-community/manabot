@@ -858,6 +858,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         OpponentGainsLife(3),
         GetCounters { kind: counter, count: 1 },
         LifeValue(Box::new(EffectValue::Fixed(1))),
+        RemoveCountersValue { from: ObjectSelector::This, kind: counter, count: Box::new(EffectValue::Fixed(1)) },
         ObjectManaCost { of: ObjectSelector::Moved, reduce_generic: 2 },
         Discard,
         DiscardMatching(predicate()),
@@ -1052,7 +1053,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         Regenerate,
         ShieldDestruction,
         DestroyInstead { whose, predicate: Box::new(creature()), another: true, remove: CounterKind::PlusOnePlusOne },
-        AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1 },
+        AddTokens { predicate: creature(), token: "token.spirit".into(), count: 1, per_token: true },
         ReplaceTokenCreation {
             predicate: creature(),
             with: TokenReplacement::Token("token.spirit".into()),

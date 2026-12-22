@@ -978,6 +978,65 @@
     "text_box": "At the beginning of combat on your turn, exile up to one target card from a graveyard.\n{1}{B}: Adapt 2.\nWhenever one or more +1/+1 counters are put on this creature, put a creature card exiled with this creature onto the battlefield under your control with a finality counter on it. It gains haste. Sacrifice it at the beginning of the next end step."
   },
   {
+    "key": "mh3.etherium_pteramander",
+    "scryfall_id": "3abd093b-c1d6-400e-bc26-1aa045fe47b8",
+    "name": "Etherium Pteramander",
+    "mana_cost": "{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Salamander", "Drake"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Artifact"
+                      },
+                      "except": "This"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "mana_cost": "{6}{B}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              },
+              "op": "Eq",
+              "right": 0
+            },
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 4}
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"BlockRestriction": {"CantBlock": {"none_of": [{"keyword": "flying"}]}}}],
+    "text_box": "Flying\nThis creature can block only creatures with flying.\n{6}{B}: Adapt 4. This ability costs {1} less to activate for each other artifact you control. (If this creature has no +1/+1 counters on it, put four +1/+1 counters on it.)"
+  },
+  {
     "key": "mh3.fanatic_of_rhonas",
     "scryfall_id": "1f9fb33a-3b39-4aff-93b8-aedafe0ea694",
     "name": "Fanatic of Rhonas",

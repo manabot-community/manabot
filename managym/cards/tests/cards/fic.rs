@@ -1147,3 +1147,60 @@ mod celes_rune_knight {
         assert_eq!(counters(&s, celes), 0);
     }
 }
+
+/// Gau's Rage puts a +1/+1 counter on it each time it attacks.
+#[test]
+fn gau_feral_youth_grows_each_time_it_attacks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gau, Feral Youth"]);
+    let gau = s.force_permanent_on_battlefield(0, "Gau, Feral Youth");
+    clear_summoning_sickness(&mut s, gau);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gau);
+    settle(&mut s);
+    assert_eq!(counters(&s, gau), 1);
+    assert_eq!(s.game().characteristics(gau).power, 3);
+}
+
+/// Gau's end-step ability checks at the trigger moment whether a card left your graveyard
+/// this turn: with none it never triggers, with one it deals Gau's power to each opponent,
+/// and a trigger already on the stack still deals Gau's last-known power after Gau dies.
+#[test]
+fn gau_feral_youth_end_step_damage_needs_a_card_to_leave_your_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{bolt, move_and_settle, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    const GAU: &str = "Gau, Feral Youth";
+
+    let mut s = five_color_setup(&[GAU, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, GAU);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    s.assert_life(1, 20);
+
+    let mut s = five_color_setup(&[GAU, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, GAU);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    move_and_settle(&mut s, ogre, ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    s.assert_life(1, 18);
+
+    let mut s = five_color_setup(&[GAU, "Gray Ogre", "Lightning Bolt"]);
+    let gau = s.force_permanent_on_battlefield(0, GAU);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    move_and_settle(&mut s, ogre, ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Gau's trigger waits");
+    bolt(&mut s, gau);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, GAU).is_empty());
+    s.assert_life(1, 18);
+}

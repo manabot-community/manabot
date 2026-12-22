@@ -2422,6 +2422,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "has_exile_link": "holds exile link",
         "exile_if_dies_this_turn": "exile if dies this turn",
         "chosen": "chosen color, creature type or card name",
+        "noted_mana_types": "noted mana <types>",
         "temp_subtypes": "temporary subtypes",
         "counters": "<kind> counters",
         "effects": "effect",

@@ -84,6 +84,9 @@ pub struct PermanentData {
     /// Designations it holds (CR 701.60 suspected, 701.64 harnessed, 723.3
     /// prepared), by lowercase name; an open vocabulary.
     pub designations: Vec<String>,
+    /// Types of mana last noted by this permanent's linked ability (CR 607.2,
+    /// 106.1b), by lowercase name; empty until one is noted.
+    pub noted_mana_types: crate::state::mana::ManaTypeSet,
     /// Class level (CR 717.2d); `0` means level 1 or not a Class.
     pub class_level: u8,
     /// Indices of the modes a modal trigger already chose on this permanent

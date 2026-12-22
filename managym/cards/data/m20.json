@@ -733,6 +733,37 @@
     "text_box": "{1}, {T}: Untap another target artifact.\n{3}, {T}: Target creature can't be blocked this turn."
   },
   {
+    "key": "m20.mystic_forge",
+    "scryfall_id": "924a24e7-91b8-4ceb-a136-7a765d98c994",
+    "name": "Mystic Forge",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"}]
+      }
+    ],
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {
+          "predicate": {
+            "any_of": [
+              {"card_type": "Artifact"},
+              {"none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}]}
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may cast artifact spells and colorless spells from the top of your library.\n{T}, Pay 1 life: Exile the top card of your library."
+  },
+  {
     "key": "m20.nightpack_ambusher",
     "scryfall_id": "2c9b1f70-9861-4c66-a52f-c40002679e75",
     "name": "Nightpack Ambusher",

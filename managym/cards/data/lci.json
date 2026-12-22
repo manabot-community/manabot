@@ -194,6 +194,42 @@
     "text_box": "Flying, lifelink\nWhen this creature enters, look at target opponent's hand. You may exile a nonland card from it until this creature leaves the battlefield."
   },
   {
+    "key": "lci.dusk_rose_reliquary",
+    "scryfall_id": "a5f231ef-4167-4b0a-b54c-a098b2eb2f6f",
+    "name": "Dusk Rose Reliquary",
+    "mana_cost": "{W}",
+    "types": ["Artifact"],
+    "additional_costs": [
+      {"Pay": {"cost": "Sacrifice", "predicate": {"card_types_any": ["Artifact", "Creature"]}}}
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_types_any": ["Artifact", "Creature"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact or creature.\nWard {2}\nWhen this artifact enters, exile target artifact or creature an opponent controls until this artifact leaves the battlefield."
+  },
+  {
     "key": "lci.eaten_by_piranhas",
     "scryfall_id": "b0c504ef-2382-4174-9b1d-5f38e12a28fc",
     "notes": ["One effect across layers 4, 5, 6 and 7b; the name is unchanged."],

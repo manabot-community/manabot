@@ -1600,6 +1600,8 @@ class _Renderer:
                 optional += "; phased out"
             for designation in permanent.designations:
                 optional += f"; {designation.replace('_', '-')}"
+            if permanent.noted_mana_types:
+                optional += f"; noted mana {', '.join(permanent.noted_mana_types)}"
             if permanent.class_level:
                 optional += f"; class level {permanent.class_level}"
             if permanent.chosen_modes:
