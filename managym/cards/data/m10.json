@@ -166,7 +166,11 @@
                     "replace": "ModifyDamage",
                     "source": "Selected",
                     "recipient": {
-                      "Matching": {"players": "You", "permanents": {}, "whose": {"controlled_by": "You"}}
+                      "Matching": {
+                        "players": "You",
+                        "whose": {"controlled_by": "You"},
+                        "permanents": {}
+                      }
                     },
                     "transform": {"RedirectNext": {"amount": 2, "to": "Selected"}}
                   }
