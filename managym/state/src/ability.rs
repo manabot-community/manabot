@@ -4937,9 +4937,10 @@ impl Modes {
     /// of the modes before it.
     pub fn selected_clauses<'a>(&'a self, chosen: &[usize]) -> TargetClauses<'a> {
         let mut clauses = TargetClauses::new();
-        for (before, effects) in self.scopes(chosen) {
+        for &index in chosen {
+            let before = clauses.len();
             clauses.extend(
-                effect_target_clauses(effects)
+                effect_target_clauses(&self.modes[index])
                     .into_iter()
                     .map(|clause| clause.after(before)),
             );

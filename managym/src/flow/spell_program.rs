@@ -99,7 +99,8 @@ impl<'a, 'b> SpellProgram<'a, 'b> {
     pub(super) fn clauses(&self) -> TargetClauses<'a> {
         let mut clauses = self.face.target_clauses_for_modes(self.modes);
         for face in self.appended() {
-            clauses.extend(face.target_clauses());
+            let before = clauses.len();
+            clauses.extend(face.target_clauses().into_iter().map(|c| c.after(before)));
         }
         clauses
     }
