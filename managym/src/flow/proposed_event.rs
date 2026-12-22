@@ -5455,16 +5455,53 @@ impl Game {
                     &applies,
                 ));
             }
-            out.extend(matching_records(
-                self.player_effects(affected_controller),
-                |record| {
-                    Some((
-                        record.source_object.or(damaged_object).or(damage_source)?,
-                        affected_controller,
-                    ))
-                },
-                |source, controller, effect| applies_to(true, source, controller, effect),
-            ));
+            // PreventAll ends the event even in a mixed pool. Once a live
+            // round has an unused shield, later shields need no matching.
+            // Audit rounds still enumerate every matching identity.
+            let mut kept_shield = applied.is_some_and(|used| {
+                out.iter().any(|candidate| {
+                    matches!(
+                        candidate.damage_transform(),
+                        Some(DamageTransform::PreventAll)
+                    ) && !used.contains(&candidate.identity)
+                })
+            });
+            for record in self.player_effects(affected_controller) {
+                let Modification::Replacement(effect) = &record.modification else {
+                    continue;
+                };
+                let shield = matches!(
+                    &**effect,
+                    ReplacementEffect::ModifyDamage {
+                        transform: DamageTransform::PreventAll,
+                        ..
+                    }
+                );
+                if shield && kept_shield {
+                    continue;
+                }
+                let Some(source) = record.source_object.or(damaged_object).or(damage_source) else {
+                    continue;
+                };
+                if !applies_to(true, source, affected_controller, effect) {
+                    continue;
+                }
+                if let Some(used) = applied.filter(|_| shield) {
+                    if used
+                        .iter()
+                        .any(|id| id.source == source && id.effect == Some(record.timestamp))
+                    {
+                        continue;
+                    }
+                    kept_shield = true;
+                }
+                out.push(ReplacementCandidate::effect_replacement(
+                    source,
+                    record,
+                    affected_controller,
+                    (**effect).clone(),
+                ));
+            }
         }
         let Some(object) = damaged_object else {
             self.add_player_protection(&mut out, affected_controller, damage_source);
@@ -5987,7 +6024,7 @@ impl Game {
             DamageSource::This => damage_source == Some(replacement_source),
             DamageSource::Exact(chosen) => damage_source == Some(*chosen),
             // Pinned to `Exact` before any record exists.
-            DamageSource::Selected => false,
+            DamageSource::Selected | DamageSource::Target => false,
             DamageSource::Attached => {
                 let host = self
                     .state
@@ -9317,6 +9354,49 @@ mod tests {
                 1,
             );
             assert_eq!(game.live_permanent(defender).damage, 0);
+        }
+    }
+
+    #[test]
+    fn prevent_all_keeps_first_unused_shield_in_live_rounds() {
+        use crate::state::effect::{Affected, EffectDuration, Modification};
+
+        let (mut game, ogre) = game_with_ogre();
+        let dealer = game.permanent_object(ogre).unwrap();
+        let defender = PlayerId(1);
+        for (affected, source) in [
+            (Affected::Object(dealer), DamageSource::This),
+            (Affected::Player(defender), DamageSource::This),
+            (Affected::Player(defender), DamageSource::Exact(dealer)),
+        ] {
+            game.apply_continuous(
+                Some(dealer),
+                defender,
+                [affected],
+                Modification::replacement(ReplacementEffect::ModifyDamage {
+                    source,
+                    recipient: DamageRecipient::any(),
+                    kind: DamageKind::Any,
+                    transform: DamageTransform::PreventAll,
+                }),
+                EffectDuration::EndOfTurn,
+            );
+        }
+        let event = ProposedEvent::Damage {
+            source: Some(dealer),
+            target: ProposedDamageTarget::Player(defender),
+            combat: false,
+            amount: 2,
+            cant_be_prevented: false,
+        };
+        let raw = game.collect_replacements(&event, None, None);
+        assert_eq!(raw.len(), 3);
+        for (index, expected) in raw.iter().enumerate() {
+            let applied: Vec<_> = raw[..index].iter().map(|r| r.identity).collect();
+            let mut live = game.collect_replacements(&event, None, Some(&applied));
+            live.retain(|r| !applied.contains(&r.identity));
+            assert_eq!(live.len(), 1);
+            assert_eq!(live[0].identity, expected.identity);
         }
     }
 

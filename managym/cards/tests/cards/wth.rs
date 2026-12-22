@@ -387,3 +387,71 @@ fn gemstone_mine_last_counter_pays_a_two_mana_spell_in_either_payment_mode() {
         );
     }
 }
+
+fn disrupt_against(
+    target: &str,
+    spare: usize,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::stack_spell_card,
+        play::{cast, cast_card},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_unfunded_setup(&["Disrupt", target]);
+    s.set_player_mana_pool(0, "2RG");
+    let spell = move_to_hand(&mut s, target);
+    cast_card(&mut s, spell);
+    crate::support::play::target_opponent(&mut s);
+    let spell = stack_spell_card(&s, target);
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Disrupt");
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    s.set_player_mana_pool(0, &spare.to_string());
+    s.pass_priority();
+    s.pass_priority();
+    (s, spell)
+}
+
+/// [2008-04-01] Disrupt draws a card whether or not the spell's controller pays {1}.
+#[test]
+fn disrupt_counters_an_instant_unless_one_is_paid_and_always_draws() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionType, state::zone::ZoneType};
+    let (mut s, bolt) = disrupt_against("Lightning Bolt", 1);
+    let library = s.zone_size(0, ZoneType::Library);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert_eq!(s.life(1), 20);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    let (mut s, bolt) = disrupt_against("Lightning Bolt", 1);
+    let library = s.zone_size(0, ZoneType::Library);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 17, "the paid-for Lightning Bolt resolved");
+    let _ = bolt;
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+}
+
+#[test]
+fn disrupt_cannot_target_a_creature_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{cast_card, castable},
+    };
+    let mut s = five_color_unfunded_setup(&["Disrupt", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    s.set_player_mana_pool(0, "U");
+    let disrupt = move_to_hand(&mut s, "Disrupt");
+    assert!(!castable(&mut s, disrupt));
+}

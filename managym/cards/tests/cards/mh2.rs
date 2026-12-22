@@ -4864,3 +4864,127 @@ fn chatterfang_counts_the_tokens_created_by_manufactor_if_applied_second() {
     counts.sort();
     assert_eq!(counts, [1, 3]);
 }
+
+fn faithless_salvaging_discard(s: &mut crate::support::game::Scenario) {
+    use managym::agent::action::{Action, ActionSpaceKind};
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        crate::support::play::choose(s, |a| {
+            matches!(a, Action::SelectCard { .. } | Action::ChooseMode { .. })
+        });
+    }
+}
+
+/// [2021-06-18] Cast from hand it is exiled as it resolves, then rebounds at the
+/// next upkeep and goes to the graveyard.
+#[test]
+fn faithless_salvaging_rebounds_once_then_goes_to_the_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Faithless Salvaging", "Forest"]);
+    let spell = cast(&mut s, "Faithless Salvaging");
+    faithless_salvaging_discard(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    faithless_salvaging_discard(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+/// [2021-06-18] With no card to discard, the spell still draws a card.
+#[test]
+fn faithless_salvaging_draws_even_with_an_empty_hand() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Faithless Salvaging"]);
+    clear_hand(&mut s, 0);
+    let spell = move_to_hand(&mut s, "Faithless Salvaging");
+    cast_card(&mut s, spell);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+}
+
+/// [2021-06-18] Casting the card from exile with rebound is optional; declining
+/// leaves it exiled for good.
+#[test]
+fn faithless_salvaging_rebound_can_be_declined() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Faithless Salvaging", "Forest"]);
+    let spell = cast(&mut s, "Faithless Salvaging");
+    faithless_salvaging_discard(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+/// [2021-06-18] A countered spell never resolves, so it does not rebound.
+#[test]
+fn a_countered_faithless_salvaging_does_not_rebound() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{now, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Faithless Salvaging", "Counterspell"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Faithless Salvaging");
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    cast_card(&mut s, spell);
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+    s.advance_until(
+        |s| zone_of(s, spell) == Some(ZoneType::Graveyard),
+        "Counterspell countered Faithless Salvaging".into(),
+    );
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}

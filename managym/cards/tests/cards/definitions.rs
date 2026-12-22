@@ -1039,19 +1039,21 @@ impl TargetAudit {
             }
         }
 
-        // Check each placed program with only its chosen effects.
+        // Always audit each bullet alone because clause indices are local to it.
         let mut choices = vec![Vec::new()];
         for i in 0..bullets.len() {
             for j in 0..choices.len() {
-                if choices[j].len() < max {
+                if choices[j].len() < max.max(1) {
                     let mut chosen = choices[j].clone();
                     chosen.push(i);
                     choices.push(chosen);
                 }
             }
         }
-        for chosen in choices.into_iter().filter(|modes| modes.len() >= min) {
-            self.placement(modes.selected(&chosen), &format!("{path}/modes/{chosen:?}"));
+        for chosen in choices {
+            if chosen.len() == 1 || chosen.len() >= min {
+                self.placement(modes.selected(&chosen), &format!("{path}/modes/{chosen:?}"));
+            }
         }
     }
 
@@ -1905,6 +1907,36 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
     assert!(
         finding.ends_with("target clause index is out of bounds"),
         "{finding}"
+    );
+}
+
+/// `ClauseTarget(i)` is local to its bullet (CR 700.2): an index that fits
+/// another bullet's clauses but not its own is rejected.
+#[test]
+fn modal_bullet_clause_index_must_fit_its_own_bullet() {
+    use managym::state::ability::TargetSpec;
+
+    let clause = |effects| Effect::TargetClause {
+        requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
+        effects,
+    };
+    let damage = |index| Effect::deal_damage(1, ObjectSelector::ClauseTarget(index));
+    let modes = Modes {
+        min: 2,
+        up_to: Some(2.into()),
+        modes: vec![vec![clause(vec![damage(0)])], vec![clause(vec![damage(1)])]],
+        ..Default::default()
+    };
+    let mut audit = TargetAudit::default();
+    audit.modal(&modes, "/fixture");
+    assert!(
+        audit
+            .findings
+            .iter()
+            .any(|finding| finding.contains("/modes/[1]/")
+                && finding.ends_with("target clause index is out of bounds")),
+        "{:?}",
+        audit.findings
     );
 }
 
@@ -3266,6 +3298,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Don't Move",
             "Dorothea's Retribution",
             "Dorothea, Vengeful Victim",
+            "Feral Encounter",
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",

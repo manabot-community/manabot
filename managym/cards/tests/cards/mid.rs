@@ -1615,3 +1615,29 @@ fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
         assert!(seen.values().any(|d| *d == bottomed_def), "pick {pick}");
     }
 }
+
+/// Fading Hope returns the creature to its owner's hand and scries only if its mana value was 3 or less.
+#[test]
+fn fading_hope_scries_only_for_mana_value_three_or_less() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    for (name, scries) in [("Gray Ogre", true), ("Serra Angel", false)] {
+        let mut s = five_color_setup(&["Fading Hope", name]);
+        let target = s.force_permanent_on_battlefield(1, name);
+        let card = card_of(&s, target);
+        cast(&mut s, "Fading Hope");
+        assert!(s.choose_target(Target::Permanent(target)));
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        assert_eq!(s.action_space().kind != ActionSpaceKind::Priority, scries);
+        settle(&mut s);
+    }
+}

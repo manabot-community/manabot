@@ -66,3 +66,4 @@ lea.basalt_monolith	6b8cf2a0-b045-4d91-9d91-c602d40c6237	2ed 2xm 30a 3ed c13 c15
 lea.control_magic	cd0d7141-46d2-4aa3-bc77-6b3b4513803e	2ed 30a 3ed 4bb 4ed aa2 brb c13 ced cei cma ddm ema fbb leb me4 prm ptc sld sum vma	2ed 3ed 4ed ema fbb lea leb me4 sum vma
 lea.winter_orb	1dcbd583-3388-4b34-a7cd-131648aa6abd	2ed 30a 3ed 4bb 4ed 5ed ced cei ema fbb leb me1 prm ptc sld sum wc97	2ed 3ed 4ed 5ed ema fbb lea leb me1 sum
 lea.regrowth	e6e4a8bd-5c40-4654-8de1-0da9afed90fd	2ed 30a 3ed a25 ced cei ddl fbb g05 gn3 leb me4 mh1 plst prm sld sta sum vma	2ed 3ed a25 fbb lea leb me4 mh1 stx sum vma
+lea.blue_elemental_blast	65e1558c-6b09-4ddc-b520-f19f4fb972af	2ed 30a 3ed 4bb 4ed a25 ced cei fbb leb me4 plst pmei prm sld ss1 sum	2ed 3ed 4ed a25 fbb lea leb me4 sum

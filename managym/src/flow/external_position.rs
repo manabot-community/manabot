@@ -1360,6 +1360,12 @@ impl Game {
                         effects: ability.map_or_else(Vec::new, |ability| {
                             ability.effects.selected(&announced.modes).into_owned()
                         }),
+                        requirement_bases: ability.and_then(|ability| {
+                            ability
+                                .effects
+                                .modes()
+                                .and_then(|modes| modes.requirement_bases(&announced.modes))
+                        }),
                         copiable_ability: None,
                         program: ability.is_none(),
                         cant_be_copied: ability.is_some_and(|ability| ability.cant_be_copied),

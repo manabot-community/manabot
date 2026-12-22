@@ -461,6 +461,31 @@
     }
   },
   {
+    "key": "mid.fading_hope",
+    "scryfall_id": "c2fb1fff-12be-4bd5-8dba-c36e84d49651",
+    "name": "Fading Hope",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Hand"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "Target", "property": "ManaValue"},
+          "op": "Le",
+          "right": 3
+        },
+        "then": [{"effect": "Scry", "count": 1}]
+      }
+    ],
+    "text_box": "Return target creature to its owner's hand. If its mana value was 3 or less, scry 1. (Look at the top card of your library. You may put that card on the bottom.)"
+  },
+  {
     "key": "mid.graveyard_trespasser",
     "scryfall_id": "daa2a273-488f-4285-a069-ad159ad2d393",
     "name": "Graveyard Trespasser",

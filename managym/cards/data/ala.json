@@ -29,6 +29,51 @@
     "text_box": "Reveal the top card of your library and put that card into your hand. You lose life equal to its mana value. You may repeat this process any number of times."
   },
   {
+    "key": "ala.cruel_ultimatum",
+    "scryfall_id": "0d267804-23de-4521-ae64-4dd5cd836c6c",
+    "name": "Cruel Ultimatum",
+    "mana_cost": "{U}{U}{B}{B}{B}{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "Target",
+            "effects": [
+              {
+                "effect": "Sacrifice",
+                "what": {
+                  "select": "Chosen",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                }
+              },
+              {"effect": "Discard", "count": 3},
+              {"effect": "LoseLife", "player": "You", "amount": 5}
+            ]
+          },
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Graveyard"},
+            "predicate": {"card_type": "Creature"},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+          },
+          {"effect": "DrawCards", "count": 3},
+          {"effect": "GainLife", "amount": 5}
+        ]
+      }
+    ],
+    "text_box": "Target opponent sacrifices a creature of their choice, discards three cards, then loses 5 life. You return a creature card from your graveyard to your hand, draw three cards, then gain 5 life."
+  },
+  {
     "key": "ala.death_baron",
     "scryfall_id": "4d59b5e5-fc16-4f1a-9f17-f42908473531",
     "notes": [

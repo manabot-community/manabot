@@ -3359,7 +3359,10 @@ fn run(
                 ))
             || (layer == "step:land"
                 && !recipe.state.starts_with("kuruk-waterbend")
-                && recipe.state != "fin_exile_play_grants")
+                && !matches!(
+                    recipe.state.as_str(),
+                    "fin_exile_play_grants" | "explore-lands"
+                ))
         {
             continue;
         }

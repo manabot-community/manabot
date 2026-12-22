@@ -1097,6 +1097,29 @@
     "text_box": "{T}: Add {G}.\nFerocious — {T}: Add {G}{G}{G}{G}. Activate only if you control a creature with power 4 or greater.\nEternalize {2}{G}{G} ({2}{G}{G}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Druid with no mana cost. Eternalize only as a sorcery.)"
   },
   {
+    "key": "mh3.flare_of_denial",
+    "scryfall_id": "71a98efb-9b0a-496b-ac21-8d70527ea544",
+    "name": "Flare of Denial",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {
+            "cost": "Sacrifice",
+            "predicate": {
+              "colors_any": ["Blue"],
+              "none_of": [{"token": true}],
+              "card_type": "Creature"
+            }
+          }
+        }
+      }
+    ],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "text_box": "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost.\nCounter target spell."
+  },
+  {
     "key": "mh3.flare_of_fortitude",
     "scryfall_id": "37b41b59-0296-443b-8a62-8d5c4641ef66",
     "name": "Flare of Fortitude",
