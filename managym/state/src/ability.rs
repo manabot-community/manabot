@@ -10787,9 +10787,7 @@ mod tests {
 
     #[test]
     fn modes_selected_clauses_rebase_each_mode_after_earlier_ones() {
-        use super::{
-            Effect, Modes, ObjectSelector, TargetRelation, TargetRequirement, TargetSpec,
-        };
+        use super::{Effect, Modes, ObjectSelector, TargetRelation, TargetRequirement, TargetSpec};
 
         let clause = |relation| Effect::TargetClause {
             requirement: Box::new(TargetRequirement {
