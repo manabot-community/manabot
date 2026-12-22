@@ -2747,6 +2747,121 @@ mod yorion_sky_nomad {
     }
 }
 
+/// Cranial Insertion 3548 q3: an overloaded Cyclonic Rift still has mana
+/// value 2 (CR 202.3), so the Shark is 2/2 whatever mana was spent.
+#[test]
+fn overloaded_cyclonic_rift_makes_a_shark_of_its_printed_mana_value() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_profile, settle},
+    };
+    use managym::state::card::{SpellProfile, TextSwap};
+    let mut s = five_color_unfunded_setup(&["Shark Typhoon", "Cyclonic Rift"]);
+    s.force_permanent_on_battlefield(0, "Shark Typhoon");
+    let rift = force_new_card_in_hand(&mut s, 0, "Cyclonic Rift");
+    s.set_player_mana_pool(0, "6U");
+    cast_profile(&mut s, rift, SpellProfile::Swapped(TextSwap::Overload));
+    settle(&mut s);
+    let made = s.battlefield_permanents_named(0, "Shark Token");
+    assert_eq!(made.len(), 1);
+    assert_eq!(s.game().characteristics(made[0]).pt(), (2, 2));
+}
+
+mod shark_typhoon {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{keywords, zone_of},
+        play::{cast, choose, choose_mode, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    const TYPHOON: &str = "Shark Typhoon";
+
+    fn sharks(s: &crate::support::game::Scenario) -> Vec<managym::state::game_object::PermanentId> {
+        s.battlefield_permanents_named(0, "Shark Token")
+    }
+
+    /// Casting a noncreature spell creates a Shark whose size is that
+    /// spell's mana value, read from the spell as cast (CR 202.3).
+    #[test]
+    fn noncreature_spell_makes_a_shark_of_its_mana_value() {
+        for (spell, mv) in [("Lightning Bolt", 1), ("Divination", 3)] {
+            let mut s = five_color_setup(&[TYPHOON, spell, "Gray Ogre"]);
+            s.force_permanent_on_battlefield(0, TYPHOON);
+            let id = cast(&mut s, spell);
+            let _ = s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
+            let _ = id;
+            settle(&mut s);
+            let made = sharks(&s);
+            assert_eq!(made.len(), 1, "{spell}");
+            assert_eq!(s.game().characteristics(made[0]).pt(), (mv, mv), "{spell}");
+            assert!(keywords(&s, made[0]).has(managym::state::card::Keyword::Flying));
+        }
+    }
+
+    /// A creature spell does not trigger Shark Typhoon.
+    #[test]
+    fn creature_spell_makes_no_shark() {
+        let mut s = five_color_setup(&[TYPHOON, "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, TYPHOON);
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert!(sharks(&s).is_empty());
+    }
+
+    /// Cycling announces X before payment; the cycling trigger makes an X/X
+    /// Shark (a 0/0 dies at X=0) and the cycling draw still happens.
+    #[test]
+    fn cycling_x_makes_an_x_by_x_shark() {
+        for x in [0usize, 2] {
+            let mut s = five_color_unfunded_setup(&[TYPHOON, "Forest"]);
+            let card = force_new_card_in_hand(&mut s, 0, TYPHOON);
+            s.set_player_mana_pool(0, "5U");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+            );
+            choose_mode(&mut s, x);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            let made = sharks(&s);
+            if x == 0 {
+                assert!(made.is_empty(), "0/0 Shark dies to state-based actions");
+            } else {
+                assert_eq!(made.len(), 1);
+                assert_eq!(s.game().characteristics(made[0]).pt(), (x as i32, x as i32));
+            }
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "the cycled card draws");
+        }
+    }
+
+    /// The cycling trigger goes on the stack above the cycling ability, so the
+    /// Shark exists before the cycling draw resolves.
+    #[test]
+    fn cycling_trigger_resolves_before_the_cycling_draw() {
+        let mut s = five_color_unfunded_setup(&[TYPHOON, "Forest"]);
+        let card = force_new_card_in_hand(&mut s, 0, TYPHOON);
+        s.set_player_mana_pool(0, "5U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+        );
+        choose_mode(&mut s, 2);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(sharks(&s).len(), 1, "the trigger resolved first");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            0,
+            "the draw is still pending"
+        );
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
+}
+
 /// Kogla fights up to one target creature you don't control when it enters.
 #[test]
 fn kogla_the_titan_ape_fights_an_opposing_creature_on_entering() {
