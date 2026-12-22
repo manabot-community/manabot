@@ -1707,7 +1707,10 @@ fn unburial_rites_reanimates_and_flashes_back() {
     cast(&mut s, "Unburial Rites");
     spend_colorless(&mut s);
     let offered = offered_targets(&s);
-    assert!(!offered.contains(&Target::GraveyardCard(bolt)), "{offered:?}");
+    assert!(
+        !offered.contains(&Target::GraveyardCard(bolt)),
+        "{offered:?}"
+    );
     assert!(s.choose_target(Target::GraveyardCard(ogre)));
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);

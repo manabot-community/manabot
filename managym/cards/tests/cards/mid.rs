@@ -1569,10 +1569,17 @@ fn siphon_insight_exiles_one_face_down_and_bottoms_the_other() {
     select_card(&mut s, top[0]);
     settle(&mut s);
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
-    assert_eq!(library(&s, 1).last(), Some(&top[1]), "bottom of the library");
+    assert_eq!(
+        library(&s, 1).first(),
+        Some(&top[1]),
+        "bottom of the library"
+    );
     assert!(can_play_land(&s, top[0]), "the exiled land is playable");
     let opponent = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
-    assert!(!opponent.contains("Hill Giant"), "bottomed card stays hidden");
+    assert!(
+        !opponent.contains("Hill Giant"),
+        "bottomed card stays hidden"
+    );
 }
 
 /// An opponent who knew their top card cannot tell whether Siphon Insight
@@ -1588,7 +1595,10 @@ fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
         let mut s = five_color_setup(&["Siphon Insight", "Forest", "Hill Giant"]);
         let top = pin_library_top(&mut s, 1, &["Forest", "Hill Giant", "Forest"]);
         let known = s.game().state[top[0]].definition_id;
-        s.game_mut().state.players[1].known_library.own.insert(0, known);
+        s.game_mut().state.players[1]
+            .known_library
+            .own
+            .insert(0, known);
         cast(&mut s, "Siphon Insight");
         spend_colorless(&mut s);
         target_opponent(&mut s);

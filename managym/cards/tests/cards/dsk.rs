@@ -4792,14 +4792,20 @@ fn under_the_skin_returns_a_permanent_card_from_the_graveyard() {
         play::{cast, pass_until, select_card, settle, spend_colorless},
     };
     use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
-    let mut s = five_color_setup(&["Under the Skin", "Gray Ogre", "Lightning Bolt", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Under the Skin",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Hill Giant",
+    ]);
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
     pin_library_top(&mut s, 0, &["Hill Giant", "Forest", "Forest"]);
     cast(&mut s, "Under the Skin");
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, offered_cards(&s)[0]);
+    let first = offered_cards(&s)[0];
+    select_card(&mut s, first);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let offered = offered_cards(&s);
     assert!(offered.contains(&ogre));
@@ -4813,17 +4819,26 @@ fn under_the_skin_returns_a_permanent_card_from_the_graveyard() {
 /// even with no target.
 #[test]
 fn unnerving_grasp_resolves_with_no_target_and_still_manifests_dread() {
+    use crate::support::inspect::offered_cards;
     use crate::support::{
         game::five_color_setup,
         play::{cast, pass_until, select_card, settle, spend_colorless},
     };
-    use crate::support::inspect::offered_cards;
     use managym::agent::action::ActionSpaceKind;
     let mut s = five_color_setup(&["Unnerving Grasp"]);
     cast(&mut s, "Unnerving Grasp");
     spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-    select_card(&mut s, offered_cards(&s)[0]);
+    let first = offered_cards(&s)[0];
+    select_card(&mut s, first);
     settle(&mut s);
-    assert_eq!(s.game().state.permanents.iter().flatten().filter(|p| p.face_down).count(), 1);
+    let manifested = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| s.game().state[p.object].is_face_down())
+        .count();
+    assert_eq!(manifested, 1);
 }

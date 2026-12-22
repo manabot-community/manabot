@@ -2194,14 +2194,17 @@ fn worldsouls_rage_deals_x_and_drops_lands_from_hand_and_graveyard() {
         inspect::{offered_cards, tapped},
         play::{cast, choose_mode, pass_until, select_card, settle, spend_colorless},
     };
-    use managym::{agent::action::ActionSpaceKind, state::game_object::{PlayerId, Target}};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PlayerId, Target},
+    };
     let mut s = five_color_setup(&["Worldsoul's Rage", "Forest", "Plains"]);
     let hand_land = force_new_card_in_hand(&mut s, 0, "Forest");
     let grave_land = plant_in_graveyard(&mut s, 0, "Plains");
     cast(&mut s, "Worldsoul's Rage");
     choose_mode(&mut s, 2);
-    spend_colorless(&mut s);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let offered = offered_cards(&s);
     assert!(offered.contains(&hand_land) && offered.contains(&grave_land));

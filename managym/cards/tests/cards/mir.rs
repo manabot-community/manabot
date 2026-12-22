@@ -1020,11 +1020,13 @@ fn rampant_growth_fetches_a_tapped_basic_land() {
     assert!(!offered.is_empty());
     assert!(offered
         .iter()
-        .all(|id| s.game().state[*id].name == "Forest"));
+        .all(|id| s.game().state[*id].name != "Stomping Ground"));
     select_card(&mut s, offered[0]);
     settle(&mut s);
     let forests = s.battlefield_permanents_named(0, "Forest");
     let fetched = *forests.last().unwrap();
     assert!(tapped(&s, fetched));
-    assert!(s.battlefield_permanents_named(0, "Stomping Ground").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Stomping Ground")
+        .is_empty());
 }

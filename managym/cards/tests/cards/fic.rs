@@ -1274,7 +1274,12 @@ fn yunas_decision_find_another_way_returns_permanent_cards() {
         play::{cast, choose_mode, settle, spend_colorless},
     };
     use managym::state::{game_object::Target, zone::ZoneType};
-    let mut s = five_color_setup(&["Yuna's Decision", "Gray Ogre", "Hill Giant", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "Yuna's Decision",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
     let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
     let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
     let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");

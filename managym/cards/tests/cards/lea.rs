@@ -2250,7 +2250,7 @@ fn animate_dead_moves_its_attachment_to_the_returned_incarnation() {
             .as_ref()
             .unwrap()
             .attached_to,
-        Some(AttachmentTarget::GraveyardCard(graveyard))
+        Some(AttachmentTarget::Card(graveyard))
     );
     let observed = Observation::for_player(s.game(), PlayerId(0));
     let graveyard_row = observed
@@ -3677,7 +3677,10 @@ fn regrowth_returns_any_card_type_from_your_graveyard() {
     cast(&mut s, "Regrowth");
     spend_colorless(&mut s);
     let offered = offered_targets(&s);
-    assert!(!offered.contains(&Target::GraveyardCard(theirs)), "{offered:?}");
+    assert!(
+        !offered.contains(&Target::GraveyardCard(theirs)),
+        "{offered:?}"
+    );
     assert!(s.choose_target(Target::GraveyardCard(bolt)), "{offered:?}");
     settle(&mut s);
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));

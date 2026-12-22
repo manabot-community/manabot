@@ -7105,7 +7105,11 @@ fn tune_the_narrative_draws_and_gains_two_energy() {
     cast(&mut s, "Tune the Narrative");
     settle(&mut s);
     assert_eq!(energy_of(&s, 0), 2);
-    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), before);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        before + 1,
+        "the spell joined the hand and a card was drawn"
+    );
 }
 
 /// Wrath of the Skies gives X energy, then destroys artifacts, creatures and

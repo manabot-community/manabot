@@ -704,13 +704,20 @@ fn traverse_the_ulvenwald_upgrades_its_search_with_delirium() {
             .map(|id| s.game().state[*id].name.clone())
             .collect()
     };
-    let deck = ["Traverse the Ulvenwald", "Gray Ogre", "Stomping Ground", "Forest"];
+    let deck = [
+        "Traverse the Ulvenwald",
+        "Gray Ogre",
+        "Stomping Ground",
+        "Forest",
+    ];
     let mut plain = five_color_setup(&deck);
     cast(&mut plain, "Traverse the Ulvenwald");
     spend_colorless(&mut plain);
     pass_until(&mut plain, ActionSpaceKind::LookAndSelect);
     let basic = names(&plain);
-    assert!(basic.iter().all(|n| n != "Gray Ogre" && n != "Stomping Ground"));
+    assert!(basic
+        .iter()
+        .all(|n| n != "Gray Ogre" && n != "Stomping Ground"));
 
     let mut delirious = five_color_setup(&[
         "Traverse the Ulvenwald",
@@ -719,9 +726,9 @@ fn traverse_the_ulvenwald_upgrades_its_search_with_delirium() {
         "Lightning Bolt",
         "Sol Ring",
         "Plains",
-        "Counterspell",
+        "Hill Giant",
     ]);
-    for card in ["Lightning Bolt", "Sol Ring", "Plains", "Counterspell"] {
+    for card in ["Lightning Bolt", "Sol Ring", "Plains", "Hill Giant"] {
         plant_in_graveyard(&mut delirious, 0, card);
     }
     cast(&mut delirious, "Traverse the Ulvenwald");
@@ -729,5 +736,8 @@ fn traverse_the_ulvenwald_upgrades_its_search_with_delirium() {
     pass_until(&mut delirious, ActionSpaceKind::LookAndSelect);
     let upgraded = names(&delirious);
     assert!(upgraded.iter().any(|n| n == "Gray Ogre"), "{upgraded:?}");
-    assert!(upgraded.iter().any(|n| n == "Stomping Ground"), "{upgraded:?}");
+    assert!(
+        upgraded.iter().any(|n| n == "Stomping Ground"),
+        "{upgraded:?}"
+    );
 }
