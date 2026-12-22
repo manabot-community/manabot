@@ -1261,6 +1261,37 @@
     "text_box": "({U/R} can be paid with either {U} or {R}.)\nWhen you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy."
   },
   {
+    "key": "stx.velomachus_lorehold",
+    "scryfall_id": "04ea9067-ad50-4c43-ae4d-3f66890cd898",
+    "name": "Velomachus Lorehold",
+    "mana_cost": "{3}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying", "haste", "vigilance"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "MayCast",
+              "from": {"LookLibraryTop": 7},
+              "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+              "mana_value": {
+                "TotalAtMost": {"value": "Property", "of": "This", "property": "Power"}
+              },
+              "cost": "WithoutPayingManaCost"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying, vigilance, haste\nWhenever Velomachus Lorehold attacks, look at the top seven cards of your library. You may cast an instant or sorcery spell with mana value less than or equal to Velomachus Lorehold's power from among them without paying its mana cost. Put the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "stx.waterfall_aerialist",
     "scryfall_id": "7bc6966c-18d9-4675-9594-6f0b2d11c405",
     "name": "Waterfall Aerialist",

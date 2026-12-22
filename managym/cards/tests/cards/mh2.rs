@@ -4774,3 +4774,74 @@ fn monoskelion_enters_with_a_counter_and_removes_it_to_ping() {
     assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 0);
     assert_eq!(s.life(1), 19);
 }
+
+mod tourach_dread_cantor {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{counters_of, permanent_named},
+        play::{cast, cast_card, choose, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    fn opponent_with_hand(s: &mut Scenario, n: usize) {
+        clear_hand(s, 1);
+        for _ in 0..n {
+            force_new_card_in_hand(s, 1, "Gray Ogre");
+        }
+    }
+
+    /// Kicker `{B}{B}`: the kicked ETB makes the opponent discard two at
+    /// random, and each discard puts a +1/+1 counter on Tourach.
+    #[test]
+    fn kicked_entry_discards_two_and_grows() {
+        let mut s = five_color_setup(&["Tourach, Dread Cantor", "Gray Ogre"]);
+        opponent_with_hand(&mut s, 3);
+        s.set_player_mana_pool(0, "BBBB");
+        let card = force_new_card_in_hand(&mut s, 0, "Tourach, Dread Cantor");
+        cast_card(&mut s, card);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.assert_zone_size(1, ZoneType::Hand, 1);
+        s.assert_zone_size(1, ZoneType::Graveyard, 2);
+        let t = permanent_named(&s, "Tourach, Dread Cantor");
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Unkicked entry discards nothing.
+    #[test]
+    fn unkicked_entry_discards_nothing() {
+        let mut s = five_color_setup(&["Tourach, Dread Cantor", "Gray Ogre"]);
+        opponent_with_hand(&mut s, 3);
+        cast(&mut s, "Tourach, Dread Cantor");
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_zone_size(1, ZoneType::Hand, 3);
+        let t = permanent_named(&s, "Tourach, Dread Cantor");
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 0);
+    }
+
+    /// Only the opponent's discards count: Hymn to Tourach on yourself adds nothing.
+    #[test]
+    fn own_discard_adds_nothing() {
+        let mut s = five_color_setup(&["Tourach, Dread Cantor", "Hymn to Tourach", "Gray Ogre"]);
+        let t = s.force_permanent_on_battlefield(0, "Tourach, Dread Cantor");
+        for _ in 0..2 {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        cast(&mut s, "Hymn to Tourach");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, t, CounterKind::PlusOnePlusOne), 0);
+    }
+}

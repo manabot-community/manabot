@@ -3078,3 +3078,47 @@ mod dragonsguard_elite {
         assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 6);
     }
 }
+
+mod velomachus_lorehold {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{attack_with, choose, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+
+    /// Attacking looks at seven; only instants and sorceries with mana value
+    /// at most Velomachus's power (5) are offered, and it is cast for free.
+    #[test]
+    fn attack_offers_only_cheap_instants_and_sorceries() {
+        let mut s = five_color_setup(&["Velomachus Lorehold", "Lightning Bolt", "Gray Ogre", "Forest"]);
+        let v = s.force_permanent_on_battlefield(0, "Velomachus Lorehold");
+        clear_summoning_sickness(&mut s, v);
+        let top = pin_top(
+            &mut s,
+            &["Gray Ogre", "Lightning Bolt", "Forest"],
+        );
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, v);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let offered: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .collect();
+        let bolt = top[1];
+        assert!(offered.contains(&bolt));
+        assert!(!offered.contains(&top[0]), "creatures are not offered");
+        assert!(!offered.contains(&top[2]), "lands are not offered");
+        choose(&mut s, |a| matches!(a, Action::SelectCard { object, .. } if *object == bolt));
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Stack));
+    }
+}

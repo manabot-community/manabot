@@ -799,7 +799,13 @@
         "Triggered": {
           "condition": {
             "when": "Sacrificed",
-            "subject": {"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}, "another": true}}
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
           },
           "program": [
             {

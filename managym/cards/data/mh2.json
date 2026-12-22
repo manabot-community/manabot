@@ -2200,6 +2200,57 @@
     "text_box": "Landfall — Whenever a land you control enters, create a Food token or a Treasure token. (Food is an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\" Treasure is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "mh2.tourach_dread_cantor",
+    "scryfall_id": "f3526751-0101-4d91-a496-c53cd92326e0",
+    "name": "Tourach, Dread Cantor",
+    "mana_cost": "{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "additional_costs": [{"Kicker": {"Mana": "{B}{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"select": "ZoneOf", "player": "Target", "zone": "Hand"},
+                  "min": 2,
+                  "max": 2,
+                  "random": true,
+                  "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Discards",
+            "who": "Opponent",
+            "per": "Object",
+            "card": {"Matching": {}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [{"Protection": {"Color": "White"}}],
+    "text_box": "Kicker {B}{B}\nProtection from white\nWhen Tourach enters, if it was kicked, target opponent discards two cards at random.\nWhenever an opponent discards a card, put a +1/+1 counter on Tourach."
+  },
+  {
     "key": "mh2.unholy_heat",
     "scryfall_id": "2b73d294-6ab1-4051-9b0f-d8e335d37674",
     "name": "Unholy Heat",
