@@ -1115,6 +1115,37 @@ fn bolass_citadel_casts_permanents_for_their_mana_value_in_life() {
 }
 
 #[test]
+fn bolass_citadel_offers_both_faces_of_a_creature_land_on_top() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, pin_top},
+        inspect::{current_object, permanent_of},
+        play::{castable, choose},
+    };
+    use managym::{agent::action::Action, state::card::SpellProfile};
+
+    let mut s = five_color_unfunded_setup(&["Bolas's Citadel", "Witch Enchanter"]);
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    let top = pin_top(&mut s, &["Witch Enchanter"])[0];
+    let life = s.life(0);
+    assert!(castable(&mut s, top));
+
+    let mut land = s.clone();
+    choose(
+        &mut land,
+        |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == top),
+    );
+    settle(&mut land);
+    assert!(permanent_of(&land, top).is_some());
+    assert_eq!(current_object(&land, top).name, "Witch-Blessed Meadow");
+
+    cast_card(&mut s, top);
+    settle(&mut s);
+    assert!(permanent_of(&s, top).is_some());
+    assert_eq!(current_object(&s, top).name, "Witch Enchanter");
+    assert_eq!(s.life(0), life - 4);
+}
+
+#[test]
 fn bolass_citadel_charges_for_the_adventure_then_the_creature_costs_mana() {
     use crate::support::{
         game::{five_color_unfunded_setup, pin_top},

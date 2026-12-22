@@ -1666,6 +1666,10 @@ fn tibalt_emblem_keeps_exiled_cards_playable_after_tibalt_leaves() {
     settle(&mut s);
     let walker = permanent_of(&s, tibalt).expect("Tibalt on the battlefield");
     assert_eq!(
+        crate::support::inspect::current_object(&s, tibalt).mana_value_with_x(0),
+        7
+    );
+    assert_eq!(
         s.game().characteristics(walker).name,
         "Tibalt, Cosmic Impostor"
     );

@@ -787,3 +787,78 @@ fn squee_goblin_nabob_does_not_trigger_when_it_arrives_after_upkeep_began() {
     assert_eq!(zone_of(&s, squee), Some(ZoneType::Graveyard));
     assert!(s.game().state.stack_objects.is_empty());
 }
+
+#[test]
+fn misdirection_returns_the_casters_creature_instead_of_the_opponents() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast, cast_card, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Unsummon", "Gray Ogre", "Misdirection"]);
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let returned = card_of(&s, own);
+    let saved = card_of(&s, other);
+    let misdirection = force_new_card_in_hand(&mut s, 1, "Misdirection");
+    let bounce = cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(other)));
+    s.pass_priority();
+    cast_card(&mut s, misdirection);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(own)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, saved), Some(ZoneType::Battlefield));
+    for spell in [bounce, misdirection] {
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn misdirection_cannot_redirect_opponent_only_discard_to_the_caster() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{
+            cast, cast_card, pass_until, pay_rest, select_card, settle, spend_colorless,
+            target_opponent,
+        },
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    for redirect in [false, true] {
+        let mut s = five_color_setup(&[
+            "Heartless Pillage",
+            "Gray Ogre",
+            "Hill Giant",
+            "Misdirection",
+        ]);
+        let keep = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        let discard = [0, 1].map(|_| force_new_card_in_hand(&mut s, 1, "Gray Ogre"));
+        let response = redirect.then(|| force_new_card_in_hand(&mut s, 1, "Misdirection"));
+        cast(&mut s, "Heartless Pillage");
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        if let Some(spell) = response {
+            s.pass_priority();
+            cast_card(&mut s, spell);
+            pay_rest(&mut s);
+        }
+        for card in discard {
+            pass_until(&mut s, ActionSpaceKind::Discard);
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, keep), Some(ZoneType::Hand));
+        for card in discard {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+    }
+}
