@@ -1704,4 +1704,43 @@ mod memory_deluge {
         settle(&mut s);
         assert_eq!(hand(&s, 0).len(), 2, "the original looked at four");
     }
+
+    /// The look is private: the opponent's view and the pending decision
+    /// reveal none of the four cards, while the caster sees all of them.
+    #[test]
+    fn the_look_stays_private_from_the_opponent() {
+        use managym::{agent::observation::Observation, state::game_object::PlayerId};
+        let mut s = five_color_unfunded_setup(&["Memory Deluge", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &FOUR);
+        s.set_player_mana_pool(0, "2UU");
+        let spell = force_new_card_in_hand(&mut s, 0, "Memory Deluge");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::LookAndSelect,
+            "no selection".into(),
+        );
+        s.drain_events();
+        let mine = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(mine.agent.known_library.len(), 4);
+        let mut sampled = s.game().clone();
+        sampled.determinize(PlayerId(1), 4012).unwrap();
+        for game in [s.game(), &sampled] {
+            let other = Observation::for_player(game, PlayerId(1));
+            assert!(other.opponent.known_library.is_empty());
+            assert!(!other
+                .opponent_cards
+                .iter()
+                .any(|c| c.zone == ZoneType::Library));
+            assert!(game
+                .state
+                .suspended_decision
+                .as_ref()
+                .unwrap()
+                .decision
+                .publicly_revealed()
+                .is_empty());
+        }
+    }
 }
