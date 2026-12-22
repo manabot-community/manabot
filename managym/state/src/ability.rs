@@ -10768,6 +10768,76 @@ mod tests {
     use super::TriggerCondition;
 
     #[test]
+    fn target_relation_shift_moves_only_clause_references() {
+        use super::TargetRelation as R;
+        assert_eq!(R::OwnedByEarlier(0).shift(2), R::OwnedByEarlier(2));
+        assert_eq!(R::AttachedToEarlier(1).shift(1), R::AttachedToEarlier(2));
+        assert_eq!(R::SameControllerAs(0).shift(3), R::SameControllerAs(3));
+        assert_eq!(
+            R::DifferentControllerFrom(0).shift(1),
+            R::DifferentControllerFrom(1)
+        );
+        assert_eq!(
+            R::OwnedByControllerOf(0).shift(1),
+            R::OwnedByControllerOf(1)
+        );
+        assert_eq!(R::DistinctFromEarlier.shift(5), R::DistinctFromEarlier);
+        assert_eq!(R::OtherThanHost.shift(5), R::OtherThanHost);
+    }
+
+    #[test]
+    fn modes_selected_clauses_rebase_each_mode_after_earlier_ones() {
+        use super::{
+            Effect, Modes, ObjectSelector, TargetRelation, TargetRequirement, TargetSpec,
+        };
+
+        let clause = |relation| Effect::TargetClause {
+            requirement: Box::new(TargetRequirement {
+                relation,
+                ..TargetRequirement::one(TargetSpec::creature())
+            }),
+            effects: vec![Effect::deal_damage(1, ObjectSelector::ClauseTarget(0))],
+        };
+        let modes = Modes {
+            modes: vec![
+                vec![clause(None)],
+                vec![
+                    clause(None),
+                    clause(Some(TargetRelation::OwnedByEarlier(0))),
+                ],
+            ],
+            ..Default::default()
+        };
+        let relations = |chosen: &[usize]| -> Vec<_> {
+            modes
+                .selected_clauses(chosen)
+                .iter()
+                .map(|clause| clause.relation())
+                .collect()
+        };
+        // A lone mode reads its own numbering.
+        assert_eq!(
+            relations(&[1]),
+            [None, Some(TargetRelation::OwnedByEarlier(0))]
+        );
+        // After a one-clause mode, the second mode's reference moves up one.
+        assert_eq!(
+            relations(&[0, 1]),
+            [None, None, Some(TargetRelation::OwnedByEarlier(1))]
+        );
+        // Choosing a mode twice rebases the repeat after its first copy.
+        assert_eq!(
+            relations(&[1, 1]),
+            [
+                None,
+                Some(TargetRelation::OwnedByEarlier(0)),
+                None,
+                Some(TargetRelation::OwnedByEarlier(2))
+            ]
+        );
+    }
+
+    #[test]
     fn player_selectors_supply_trigger_reads_and_target_specs() {
         use super::{ContextRead, Effect, PlayerSelector, TargetSpec};
 

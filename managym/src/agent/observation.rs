@@ -2921,14 +2921,18 @@ impl Observation {
                         let card = &game.state[spell.object];
                         let mut details = Vec::new();
                         if spell.chosen_modes.len() > 1 {
-                            details.push(super::ability_description::effects_description(
-                                &SpellProgram::new(
+                            details.extend(
+                                SpellProgram::new(
                                     card,
                                     &spell.chosen_modes,
                                     &spell.announced_costs,
                                 )
-                                .effects(),
-                            ));
+                                .described()
+                                .iter()
+                                .map(|effects| {
+                                    super::ability_description::effects_description(effects)
+                                }),
+                            );
                         }
                         if spell.answers.divisions.iter().any(|&amount| amount > 0) {
                             details.push(super::effect_execution::division_description(

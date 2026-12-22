@@ -2760,7 +2760,7 @@ mod quandrix_command {
         play::{cast_card, choose_mode, pay_rest, resolve_top, settle},
     };
     use managym::{
-        agent::action::Action,
+        agent::{action::Action, observation::Observation},
         state::{
             game_object::{PlayerId, Target},
             zone::ZoneType,
@@ -2841,6 +2841,46 @@ mod quandrix_command {
         assert_eq!(crate::support::inspect::counters(&s, lions), 2);
         assert_eq!(library(&s, 1).len(), before.len());
         assert_ne!(library(&s, 1), before);
+    }
+
+    /// CR 700.2: each chosen mode numbers its own clauses, so the stack text
+    /// reads the shuffle mode's player and cards as clauses 1 and 2.
+    #[test]
+    fn the_stack_text_numbers_each_modes_clauses_from_one() {
+        let mut s = five_color_setup(&["Quandrix Command", "Savannah Lions", "Plains"]);
+        let lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let theirs = plant_in_graveyard(&mut s, 1, "Plains");
+        cast_with_modes(&mut s, [0, 3]);
+        assert!(s.choose_target(Target::Permanent(lions)));
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        pay_rest(&mut s);
+        let observation = Observation::for_player(s.game(), PlayerId(0));
+        let text = observation.stack_objects[0].description.as_deref().unwrap();
+        assert!(text.contains("the targets of clause 2"), "{text}");
+        assert!(!text.contains("clause 3"), "{text}");
+        assert!(text.contains("clause 1"), "{text}");
+    }
+
+    /// CR 608.2b, ruling: with every target illegal the spell is countered on
+    /// resolution and none of its modes happens.
+    #[test]
+    fn fizzles_when_every_target_of_both_modes_is_gone() {
+        let mut s = five_color_setup(&["Quandrix Command", "Savannah Lions", "Plains"]);
+        let theirs_lions = s.force_permanent_on_battlefield(1, "Savannah Lions");
+        let theirs_card = card_of(&s, theirs_lions);
+        let ours = s.force_permanent_on_battlefield(0, "Savannah Lions");
+        let ours_card = card_of(&s, ours);
+        cast_with_modes(&mut s, [0, 2]);
+        assert!(s.choose_target(Target::Permanent(theirs_lions)));
+        assert!(s.choose_target(Target::Permanent(ours)));
+        pay_rest(&mut s);
+        move_card(&mut s, theirs_card, ZoneType::Exile);
+        move_card(&mut s, ours_card, ZoneType::Exile);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, ours_card), Some(ZoneType::Exile));
     }
 
     /// CR 608.2b: when the creature target is illegal the other mode still

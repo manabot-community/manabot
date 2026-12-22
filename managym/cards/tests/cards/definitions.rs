@@ -1,5 +1,7 @@
 //! Audit the bindings and target slots authored card programs can read.
 
+use std::borrow::Cow;
+
 use managym::agent::continuation::delayed_event_code;
 use managym::flow::modification_has_layer;
 use managym::flow::trigger::DelayedTriggerEvent;
@@ -1005,7 +1007,7 @@ impl TargetAudit {
     }
 
     fn program(&mut self, effects: &[Effect], path: &str) {
-        self.placement(effects.iter(), path);
+        self.placement(effects.iter(), effect_target_requirements(effects), path);
     }
 
     fn modal(&mut self, modes: &Modes, path: &str) {
@@ -1052,13 +1054,21 @@ impl TargetAudit {
         }
         for chosen in choices {
             if chosen.len() == 1 || chosen.len() >= min {
-                self.placement(modes.selected(&chosen), &format!("{path}/modes/{chosen:?}"));
+                self.placement(
+                    modes.selected(&chosen),
+                    clause_requirements(modes.selected_clauses(&chosen)),
+                    &format!("{path}/modes/{chosen:?}"),
+                );
             }
         }
     }
 
-    fn placement<'a>(&mut self, effects: impl Iterator<Item = &'a Effect> + Clone, path: &str) {
-        let clauses = effect_target_requirements(effects.clone());
+    fn placement<'a>(
+        &mut self,
+        effects: impl Iterator<Item = &'a Effect> + Clone,
+        clauses: Cow<'_, [TargetRequirement]>,
+        path: &str,
+    ) {
         let explicit = effects
             .clone()
             .any(|effect| matches!(effect, Effect::TargetClause { .. }));

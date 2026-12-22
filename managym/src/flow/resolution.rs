@@ -2164,6 +2164,7 @@ impl Game {
                 announced_costs: frame.announced_costs.clone(),
                 x: frame.x,
                 spent: frame.spent.clone(),
+                chosen_value: frame.chosen_value.clone(),
                 completion: frame.completion,
                 ..EffectFrame::for_stack(spell.controller, effects, local, None)
             };
