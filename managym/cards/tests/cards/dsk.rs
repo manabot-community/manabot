@@ -4842,3 +4842,32 @@ fn unnerving_grasp_resolves_with_no_target_and_still_manifests_dread() {
         .count();
     assert_eq!(manifested, 1);
 }
+
+/// A chosen target that has left the battlefield by resolution makes Unnerving
+/// Grasp fizzle: it does not manifest dread.
+#[test]
+fn unnerving_grasp_fizzles_without_manifesting_when_its_target_is_gone() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, move_and_settle, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Unnerving Grasp", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Unnerving Grasp");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    move_and_settle(&mut s, card, ZoneType::Exile);
+    settle(&mut s);
+    let manifested = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| s.game().state[p.object].is_face_down())
+        .count();
+    assert_eq!(manifested, 0);
+}

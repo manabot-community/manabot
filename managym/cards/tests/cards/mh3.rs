@@ -7156,5 +7156,8 @@ fn wrath_of_the_skies_paying_zero_destroys_mana_value_zero_permanents() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
     assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
-    assert_eq!(s.battlefield_permanents_named(0, "Thraben Inspector").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Thraben Inspector").len(),
+        1
+    );
 }

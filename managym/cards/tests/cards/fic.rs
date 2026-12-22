@@ -1332,5 +1332,9 @@ fn yunas_decision_continue_the_pilgrimage_sacrifices_draws_and_drops_cards() {
         2,
         "the sacrificed creature and the spell"
     );
-    assert_eq!(hand(&s, 0).len(), before - 1, "one card drawn, two put onto the battlefield");
+    assert_eq!(
+        hand(&s, 0).len(),
+        before - 1,
+        "one card drawn, two put onto the battlefield"
+    );
 }
