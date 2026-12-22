@@ -74,7 +74,7 @@
         ]
       }
     ],
-    "text_box": "Return target nonland permanent with mana value X to its owner's hand. Draw a card."
+    "text_box": "Return target nonland permanent with mana value X to its owner's hand.\nDraw a card."
   },
   {
     "key": "gpt.shattering_spree",

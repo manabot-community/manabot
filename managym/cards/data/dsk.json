@@ -1653,7 +1653,7 @@
         "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
       }
     ],
-    "text_box": "Manifest dread. Then you may return a permanent card from your graveyard to your hand. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+    "text_box": "Manifest dread.\nYou may return a permanent card from your graveyard to your hand. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
     "key": "dsk.unholy_annex",
@@ -1921,6 +1921,6 @@
         ]
       }
     ],
-    "text_box": "Target creature gets +1/+0 and gains first strike until end of turn.\nDelirium — If there are four or more card types among cards in your graveyard, that creature also gains double strike until end of turn."
+    "text_box": "Target creature gets +1/+0 and gains first strike until end of turn.\nDelirium — If there are four or more card types among cards in your graveyard, that creature gains double strike until end of turn."
   }
 ]

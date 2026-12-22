@@ -242,7 +242,7 @@
         ]
       }
     ],
-    "text_box": "Target creature gains double strike until end of turn. Ferocious — If you control a creature with power 4 or greater, that creature also gains trample until end of turn."
+    "text_box": "Target creature gains double strike until end of turn.\nFerocious — That creature also gains trample until end of turn if you control a creature with power 4 or greater."
   },
   {
     "key": "frf.valorous_stance",
