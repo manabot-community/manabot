@@ -4550,6 +4550,7 @@ fn once_upon_a_time_can_pay_or_cast_free_and_take_a_creature() {
 
 /// Mystical Dispute: needs a spell to target.
 mod mystical_dispute {
+    use super::{settle, zone_of, ActionSpaceKind, ZoneType};
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},
         play::castable,
@@ -4560,5 +4561,66 @@ mod mystical_dispute {
         let mut s = five_color_setup(&["Mystical Dispute"]);
         let spell = force_new_card_in_hand(&mut s, 0, "Mystical Dispute");
         assert!(!castable(&mut s, spell));
+    }
+
+    /// Cast `target_card` as player 0, then Mystical Dispute targeting it with `pool`.
+    /// Returns the scenario with the "pays {3}" choice pending when the Dispute resolves.
+    fn dispute(
+        target_card: &str,
+        target_pool: &str,
+        dispute_pool: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+    ) {
+        use crate::support::{game::five_color_unfunded_setup, inspect::stack_spell_card};
+        use managym::state::game_object::Target;
+        let mut s = five_color_unfunded_setup(&["Mystical Dispute", target_card]);
+        s.set_player_mana_pool(0, target_pool);
+        crate::support::play::cast(&mut s, target_card);
+        let target = stack_spell_card(&s, target_card);
+        s.set_player_mana_pool(0, dispute_pool);
+        crate::support::play::cast(&mut s, "Mystical Dispute");
+        assert!(s.choose_target(Target::StackSpell(target)));
+        (s, target)
+    }
+
+    #[test]
+    fn costs_only_u_against_a_blue_spell() {
+        let (s, _) = dispute("Divination", "2U", "U");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    #[test]
+    fn costs_two_u_against_a_non_blue_spell() {
+        let (s, _) = dispute("Gray Ogre", "2R", "2U");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    #[test]
+    fn the_spells_controller_pays_three_or_it_is_countered() {
+        use crate::support::play::spend_colorless;
+        use managym::agent::action::ActionType;
+        for paid in [false, true] {
+            let (mut s, target) = dispute("Divination", "2U", "U");
+            s.set_player_mana_pool(0, "3");
+            s.pass_priority();
+            s.pass_priority();
+            assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+            if paid {
+                assert!(s.take_action_by_type(ActionType::PayCost));
+                spend_colorless(&mut s);
+            } else {
+                assert!(s.take_action_by_type(ActionType::DeclineChoice));
+            }
+            settle(&mut s);
+            let hand = s.zone_size(0, ZoneType::Hand);
+            assert_eq!(
+                hand,
+                if paid { 2 } else { 0 },
+                "Divination draws only if paid"
+            );
+            assert_eq!(zone_of(&s, target), Some(ZoneType::Graveyard));
+        }
     }
 }
