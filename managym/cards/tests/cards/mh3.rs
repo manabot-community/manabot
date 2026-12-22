@@ -2171,9 +2171,10 @@ fn six_gives_a_flash_creature_no_retrace_on_the_opponents_turn() {
 fn six_grants_retrace_to_the_creature_face_of_an_adventure_card_only() {
     use crate::support::{
         game::{five_color_unfunded_setup, plant_in_graveyard},
-        inspect::now,
-        play::cast_profiles,
+        inspect::{find_owned_card, now, zone_of},
+        play::{cast_card, cast_profiles, select_card, settle},
     };
+    use managym::state::zone::ZoneType;
     let mut s = five_color_unfunded_setup(&["Six", "Bonecrusher Giant", "Forest"]);
     s.force_permanent_on_battlefield(0, "Six");
     let giant = plant_in_graveyard(&mut s, 0, "Bonecrusher Giant");
@@ -2184,6 +2185,42 @@ fn six_grants_retrace_to_the_creature_face_of_an_adventure_card_only() {
     let profiles = cast_profiles(&mut s, giant);
     assert!(profiles.contains(&SpellProfile::Front), "{profiles:?}");
     assert!(!profiles.contains(&SpellProfile::Adventure), "{profiles:?}");
+    let forest = find_owned_card(&s, 0, "Forest");
+    cast_card(&mut s, giant);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Bonecrusher Giant").len(),
+        1
+    );
+}
+
+#[test]
+fn six_allows_retrace_on_both_permanent_faces_of_valki() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_profile, cast_profiles, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Six", "Valki, God of Lies", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Six");
+    let valki = plant_in_graveyard(&mut s, 0, "Valki, God of Lies");
+    let forest = move_to_hand(&mut s, "Forest");
+    s.set_player_mana_pool(0, "5BR");
+    let profiles = cast_profiles(&mut s, valki);
+    assert!(profiles.contains(&SpellProfile::Front));
+    assert!(profiles.contains(&SpellProfile::BackFace));
+    cast_profile(&mut s, valki, SpellProfile::BackFace);
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Tibalt, Cosmic Impostor")
+            .len(),
+        1
+    );
 }
 
 /// Malevolent Rumble reveals four cards, puts a permanent card among them into
@@ -6389,6 +6426,9 @@ mod eladamri_korvecdal {
         }
         settle(&mut s);
         assert_eq!(s.untapped_permanents_named(0, ELADAMRI), 0);
+        for helper in ["Gray Ogre", "Runeclaw Bear"] {
+            assert_eq!(s.untapped_permanents_named(0, helper), 0);
+        }
         zone_of(&s, now(&s, revealed))
     }
 

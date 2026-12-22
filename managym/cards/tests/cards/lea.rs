@@ -398,6 +398,26 @@ fn clone_enters_as_a_copy_and_leaves_as_clone() {
     assert!(s.game().state[clone].copy().is_none());
 }
 
+/// CR 702.79a, 707.2. The nonactive player's Clone returns first, with
+/// nothing left to copy. The original still has its own persist trigger.
+#[test]
+fn clone_persists_before_the_original_after_a_wipe() {
+    let mut s = five_color_setup(&["Clone", "Kitchen Finks", "Day of Judgment"]);
+    let original = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let clone = cast_clone_as(&mut s, original);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    let wipe = crate::support::game::force_new_card_in_hand(&mut s, 1, "Day of Judgment");
+    s.set_player_mana_pool(1, "2WW");
+    cast_card(&mut s, wipe);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "both copies persist");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+    let returned = s.battlefield_permanents_named(1, "Kitchen Finks");
+    assert_eq!(returned.len(), 1);
+    assert_eq!(s.game().characteristics(returned[0]).pt(), (2, 1));
+}
+
 /// The copied creature's own entry replacement applies (CR 614.12): a copy
 /// of Wolf Cove Villager enters tapped. Declining leaves a 0/0 Clone, which
 /// dies.

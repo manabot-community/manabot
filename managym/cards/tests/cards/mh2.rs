@@ -3900,17 +3900,24 @@ mod hard_evidence_persist_tests {
 
     #[test]
     fn persist_returns_a_one_toughness_creature_only_to_die_to_state_based_actions() {
-        let mut s = five_color_setup(&["Persist", "Savannah Lions"]);
-        let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        use crate::support::inspect::hand;
+        let mut s = five_color_setup(&["Persist", "Helpful Hunter"]);
+        let hunter = plant_in_graveyard(&mut s, 0, "Helpful Hunter");
         let card = force_new_card_in_hand(&mut s, 0, "Persist");
         s.set_player_mana_pool(0, "1B");
+        let before = hand(&s, 0).len();
         cast_card(&mut s, card);
-        assert!(s.choose_target(Target::GraveyardCard(lions)));
+        assert!(s.choose_target(Target::GraveyardCard(hunter)));
         resolve_everything(&mut s);
+        assert_eq!(
+            hand(&s, 0).len(),
+            before,
+            "the Hunter drew a card after dying"
+        );
         assert!(s
-            .battlefield_permanents_named(0, "Savannah Lions")
+            .battlefield_permanents_named(0, "Helpful Hunter")
             .is_empty());
-        assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, hunter), Some(ZoneType::Graveyard));
     }
 
     #[test]

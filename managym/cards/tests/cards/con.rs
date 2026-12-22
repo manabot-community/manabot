@@ -214,7 +214,7 @@ fn path_to_exile_fizzles_against_a_target_that_became_illegal() {
 fn crucible_rotting_rats_unearths_with_haste_and_exiles_at_end_step() {
     use crate::support::game::{five_color_setup, plant_in_graveyard};
     use crate::support::inspect::{keywords, permanent_of, zone_of};
-    use crate::support::play::{activate_card, pay_rest, settle};
+    use crate::support::play::{activate_card, attack_with, pay_rest, settle};
     use managym::flow::turn::StepKind;
     use managym::state::card::Keyword;
     use managym::state::zone::ZoneType;
@@ -226,7 +226,11 @@ fn crucible_rotting_rats_unearths_with_haste_and_exiles_at_end_step() {
     settle(&mut s);
     let rat = permanent_of(&s, card).unwrap();
     assert!(keywords(&s, rat).has(Keyword::Haste));
+    let life = s.life(1);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, rat);
     s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.life(1), life - 1);
     settle(&mut s);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
