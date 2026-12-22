@@ -94,3 +94,65 @@ fn cr_303_4i_an_aura_enters_only_if_it_can_enchant_the_specified_host() {
         }
     }
 }
+
+#[test]
+fn replenish_preserves_host_order_inside_and_after_entry_choices() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{choose_mode, resolve_top, spend_colorless},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::game_object::{PlayerId, Target},
+    };
+
+    for mixed in [false, true] {
+        let mut s = five_color_setup(&[
+            "Replenish",
+            "Pacifism",
+            "Barrensteppe Siege",
+            "Gray Ogre",
+            "Hill Giant",
+            "Ureni, the Song Unending",
+        ]);
+        s.force_permanent_on_battlefield(0, "Ureni, the Song Unending");
+        let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let other = s.force_permanent_on_battlefield(1, "Hill Giant");
+        plant_in_graveyard(&mut s, 0, "Pacifism");
+        if mixed {
+            plant_in_graveyard(&mut s, 0, "Barrensteppe Siege");
+        }
+        plant_in_graveyard(&mut s, 0, "Pacifism");
+        cast(&mut s, "Replenish");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_exact_restore(|line| {
+            if mixed {
+                assert_eq!(line.action_space().actions.len(), 3);
+                // Pick the last Aura while the Siege still needs a choice.
+                choose_mode(line, 2);
+            }
+            let hosts = [Target::Permanent(own), Target::Permanent(other)];
+            for (index, host) in hosts.into_iter().enumerate() {
+                assert_eq!(offered_targets(line), hosts);
+                let view = |seat| Observation::for_player(line.game(), PlayerId(seat)).action_space;
+                assert_eq!(view(0).actions.len(), 2);
+                assert!(view(1).actions.is_empty());
+                assert!(line.choose_target(host));
+                if mixed && index == 0 {
+                    choose_mode(line, 1); // Siege
+                    choose_mode(line, 0); // Abzan
+                }
+            }
+            settle(line);
+            let auras = line.battlefield_permanents_named(0, "Pacifism");
+            assert_eq!(auras.len(), 2);
+            for host in [own, other] {
+                assert!(auras
+                    .iter()
+                    .any(|&id| permanent(line, id).attached_object() == Some(card_of(line, host))));
+            }
+        });
+    }
+}
