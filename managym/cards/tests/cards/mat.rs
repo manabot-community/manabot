@@ -386,7 +386,9 @@ mod pia_nalaar_consul_of_revival {
         cast_card(&mut s, ogre);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
-        assert!(s.battlefield_permanents_named(0, "Thopter Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Thopter Token")
+            .is_empty());
     }
 
     #[test]
@@ -402,7 +404,9 @@ mod pia_nalaar_consul_of_revival {
         s.set_player_mana_pool(0, "RR");
         cast(&mut s, "Reckless Impulse");
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Thopter Token").is_empty());
+        assert!(s
+            .battlefield_permanents_named(0, "Thopter Token")
+            .is_empty());
         s.set_player_mana_pool(0, "2R");
         let ogre = now(&s, cards[1]);
         cast_card(&mut s, ogre);

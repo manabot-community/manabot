@@ -990,6 +990,47 @@
     "text_box": "Flying, vigilance\nWhen this creature enters, draw two cards. Then discard two cards unless you discard an instant or sorcery card or a creature card with flying."
   },
   {
+    "key": "mkm.teysa_opulent_oligarch",
+    "scryfall_id": "9b5a13dd-c2fd-432e-bc49-cc62d94d62a0",
+    "name": "Teysa, Opulent Oligarch",
+    "mana_cost": "{1}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Advisor"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "EachOpponent", "count": "LifeLost"},
+            "op": "Gt",
+            "right": 0
+          },
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "Dies",
+              "subject": {
+                "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Clue"}}
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.spirit_1_1_wb_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nAt the beginning of your end step, investigate for each opponent who lost life this turn.\nWhenever a Clue you control is put into a graveyard from the battlefield, create a 1/1 white and black Spirit creature token with flying. This ability triggers only once each turn."
+  },
+  {
     "key": "mkm.thundering_falls",
     "scryfall_id": "17260fff-b239-4af4-9306-3236ae3fa5a5",
     "name": "Thundering Falls",

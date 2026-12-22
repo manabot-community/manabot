@@ -2466,3 +2466,41 @@ fn anduril_on_an_opponents_creature_gives_its_controller_the_spirits() {
     assert!(spirits.iter().all(|&id| tapped(&s, id)));
     assert_eq!(attacking_spirits(&s), 0);
 }
+
+mod samwise_gamgee {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{now, offered_targets, zone_of},
+        play::{activate, enter_and_settle, select_cost_cards, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn nontoken_creatures_entering_make_food_but_samwise_itself_does_not() {
+        let mut s = five_color_setup(&["Samwise Gamgee", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Samwise Gamgee");
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    }
+
+    #[test]
+    fn three_foods_return_a_historic_card_only() {
+        let mut s = five_color_setup(&["Samwise Gamgee", "Gray Ogre", "Pia and Kiran Nalaar"]);
+        let samwise = s.force_permanent_on_battlefield(0, "Samwise Gamgee");
+        for _ in 0..3 {
+            enter_and_settle(&mut s, "Gray Ogre");
+        }
+        let pia = plant_in_graveyard(&mut s, 0, "Pia and Kiran Nalaar");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        activate(&mut s, samwise, 0);
+        select_cost_cards(&mut s);
+        let targets = offered_targets(&s);
+        assert_eq!(targets.len(), 1);
+        assert!(s.choose_target(Target::GraveyardCard(pia)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, pia)), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+    }
+}

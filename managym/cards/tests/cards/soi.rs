@@ -687,3 +687,74 @@ mod thraben_inspector {
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     }
 }
+
+mod the_gitrog_monster {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{enter_and_settle, move_and_settle, select_cost_cards, settle},
+    };
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn a_land_card_going_to_the_graveyard_draws_a_card() {
+        let mut s = five_color_setup(&["The Gitrog Monster", "Forest", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "The Gitrog Monster");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let before = s.zone_size(0, ZoneType::Hand);
+        let card = crate::support::inspect::card_of(&s, forest);
+        move_and_settle(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        move_and_settle(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    fn at_gitrog_upkeep(
+        land: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+    ) {
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = five_color_setup(&["The Gitrog Monster", "Forest"]);
+        let gitrog = enter_and_settle(&mut s, "The Gitrog Monster");
+        if land {
+            s.force_permanent_on_battlefield(0, "Forest");
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        assert_eq!(
+            land,
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        );
+        (s, gitrog)
+    }
+
+    #[test]
+    fn upkeep_sacrifices_itself_with_no_land_to_sacrifice() {
+        let (mut s, gitrog) = at_gitrog_upkeep(false);
+        s.step_action(0);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, gitrog)), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn sacrificing_a_land_keeps_it_and_draws() {
+        let (mut s, gitrog) = at_gitrog_upkeep(true);
+        let before = s.zone_size(0, ZoneType::Hand);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, gitrog)), Some(ZoneType::Battlefield));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+}

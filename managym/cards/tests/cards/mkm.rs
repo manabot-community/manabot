@@ -1948,3 +1948,47 @@ fn lazav_wearer_of_faces_may_decline_to_become_a_copy() {
     resolve_everything(&mut s);
     assert_eq!(s.game().characteristics(lazav).pt(), before);
 }
+
+mod teysa_opulent_oligarch {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, cast, settle, settle_targeting_opponent},
+    };
+    use managym::flow::turn::StepKind;
+
+    fn end_step_with(life_lost: bool) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Teysa, Opulent Oligarch", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Teysa, Opulent Oligarch");
+        if life_lost {
+            s.set_player_mana_pool(0, "R");
+            cast(&mut s, "Lightning Bolt");
+            settle_targeting_opponent(&mut s);
+            assert_eq!(s.life(1), 17);
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn investigates_at_end_step_when_an_opponent_lost_life() {
+        let s = end_step_with(true);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn does_not_investigate_when_no_opponent_lost_life() {
+        let s = end_step_with(false);
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    }
+
+    #[test]
+    fn a_sacrificed_clue_makes_one_spirit_each_turn() {
+        let mut s = end_step_with(true);
+        let clue = s.battlefield_permanents_named(0, "Clue Token")[0];
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, clue, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Spirit Token").len(), 1);
+    }
+}

@@ -1517,7 +1517,10 @@ mod thalia_heretic_cathar {
         let ogre = move_card(&mut s, ogre, ZoneType::Battlefield);
         settle(&mut s);
         let ogre = permanent_of(&s, ogre).expect("creature entered");
-        assert!(permanent(&s, ogre).tapped, "opponent creature enters tapped");
+        assert!(
+            permanent(&s, ogre).tapped,
+            "opponent creature enters tapped"
+        );
     }
 
     /// Thalia only taps opponents' permanents.

@@ -256,6 +256,57 @@
     "text_box": "This creature enters with a +1/+1 counter on it.\n{T}, Remove a counter from a permanent you control: Search your library for a Plains card and reveal it. If an opponent controls more lands than you, you may put that card onto the battlefield tapped. If you don't put the card onto the battlefield, put it into your hand. Then shuffle."
   },
   {
+    "key": "fic.shelinda_yevon_acolyte",
+    "scryfall_id": "6f2cec5d-50ea-4d0f-8925-eba06222d015",
+    "name": "Shelinda, Yevon Acolyte",
+    "mana_cost": "{W}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "Triggering", "property": "Power"},
+                "op": "Lt",
+                "right": {"value": "Property", "of": "This", "property": "Power"}
+              },
+              "then": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Triggering",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ],
+              "otherwise": [
+                {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Lifelink\nWhenever another creature you control enters, put a +1/+1 counter on that creature if its power is less than Shelinda's power. Otherwise, put a +1/+1 counter on Shelinda."
+  },
+  {
     "key": "fic.summon_esper_valigarmanda",
     "scryfall_id": "7f0298b4-c7ca-49b8-baaa-b9fad4c2bfd5",
     "name": "Summon: Esper Valigarmanda",

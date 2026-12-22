@@ -2024,3 +2024,29 @@ fn experience_counters_project_to_both_viewers() {
         );
     }
 }
+
+mod the_duke_rebel_sentry {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, keywords, now, permanent_of, tapped},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    #[test]
+    fn taps_and_removes_its_counter_to_pump_another_creature_with_hexproof() {
+        let mut s = five_color_setup(&["The Duke, Rebel Sentry", "Gray Ogre"]);
+        let duke = enter_and_settle(&mut s, "The Duke, Rebel Sentry");
+        let duke = permanent_of(&s, now(&s, duke)).expect("Duke on the battlefield");
+        assert_eq!(counters(&s, duke), 1);
+        clear_summoning_sickness(&mut s, duke);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, duke, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(counters(&s, duke), 0);
+        assert!(tapped(&s, duke));
+        assert_eq!(counters(&s, ogre), 1);
+        assert!(keywords(&s, ogre).has(Keyword::Hexproof));
+    }
+}
