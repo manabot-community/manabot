@@ -42,6 +42,14 @@ impl<'a, 'b> SpellProgram<'a, 'b> {
         )
     }
 
+    /// Bullet-local `ClauseTarget` bases of the chosen modes.
+    pub(super) fn requirement_bases(&self) -> Option<Box<[usize]>> {
+        self.face
+            .spell_effects
+            .modes()?
+            .requirement_bases(self.modes)
+    }
+
     pub(super) fn main_effects(&self) -> Vec<Effect> {
         self.face.spell_effects_for_modes(self.modes)
     }

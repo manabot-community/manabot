@@ -65,6 +65,39 @@
     "text_box": "This spell can't be countered.\nTrample, haste\nDelirium — {2}{G}{G}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are four or more card types among cards in your graveyard and only as a sorcery."
   },
   {
+    "key": "dsk.betrayers_bargain",
+    "scryfall_id": "7956ae00-8f0c-48f0-8110-19ff53863876",
+    "name": "Betrayer's Bargain",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Sacrifice", "predicate": {"card_types_any": ["Creature", "Enchantment"]}},
+            {"Mana": "{2}"}
+          ]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature or enchantment or pay {2}.\nBetrayer's Bargain deals 5 damage to target creature. If that creature would die this turn, exile it instead."
+  },
+  {
     "key": "dsk.blazemire_verge",
     "scryfall_id": "d151c8e2-d715-470d-868a-f45191db9fa0",
     "name": "Blazemire Verge",

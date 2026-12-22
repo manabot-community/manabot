@@ -994,6 +994,7 @@ impl<'a> ReferenceCensus<'a> {
         let ActivatedAbilityOnStack {
             chosen_modes: _,
             effects: _,
+            requirement_bases: _,
             copiable_ability: _,
             program: _,
             cant_be_copied: _,
@@ -1644,6 +1645,7 @@ impl<'a> ReferenceCensus<'a> {
             amassed,
             targets,
             active_requirement: _,
+            requirement_bases: _,
             context,
             attached,
             entered_attached_to,

@@ -1,4 +1,6 @@
+lci.abuelos_awakening
 lci.bitter_triumph
+lci.confounding_riddle
+lci.dreadmaws_ire
 lci.mischievous_pup
 lci.sanguine_evangelist
-lci.abuelos_awakening

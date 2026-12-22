@@ -7096,3 +7096,55 @@ fn ajani_can_decline_transformation_when_only_the_other_cat_dies() {
     settle(&mut s);
     assert_eq!(permanent_named(&s, "Ajani, Nacatl Pariah"), ajani);
 }
+
+/// Flare of Denial may be cast for {1}{U}{U} or by sacrificing a nontoken blue creature.
+#[test]
+fn flare_of_denial_counters_for_mana_or_by_sacrificing_a_nontoken_blue_creature() {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, move_to_hand},
+        inspect::{card_of, now, offer_labels, zone_of},
+        play::{cast_card, castable, choose, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Flare of Denial", "Gray Ogre", "Wind Drake", "Hill Giant"]);
+    clear_hand(&mut s, 0);
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, ogre);
+    let flare = move_to_hand(&mut s, "Flare of Denial");
+    assert!(
+        !castable(&mut s, flare),
+        "no creature to sacrifice, no mana"
+    );
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    assert!(!castable(&mut s, flare), "a nonblue creature is not enough");
+    s.game_mut()
+        .create_token("token.fish", PlayerId(0))
+        .unwrap();
+    assert!(
+        !castable(&mut s, flare),
+        "a blue creature token is not nontoken"
+    );
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let drake = card_of(&s, drake);
+    assert!(castable(&mut s, flare));
+    cast_card(&mut s, flare);
+    if offer_labels(&s)
+        .iter()
+        .any(|label| label.contains("Sacrifice"))
+    {
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    }
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    select_card(&mut s, drake);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, drake), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}

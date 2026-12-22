@@ -69,6 +69,42 @@
     "text_box": "{1}, {T}, Sacrifice this artifact: Add one mana of any color.\nWhen this artifact is put into a graveyard from the battlefield, draw a card."
   },
   {
+    "key": "tsp.dread_return",
+    "scryfall_id": "d7e304fc-0ace-459e-8d2f-376f1899639c",
+    "name": "Dread Return",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{0}"},
+          "additional_costs": [
+            {"cost": "Sacrifice", "count": 3, "predicate": {"card_type": "Creature"}}
+          ],
+          "leave_stack": "Exile"
+        }
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield.\nFlashback—Sacrifice three creatures. (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "tsp.empty_the_warrens",
     "scryfall_id": "952bb27c-c58a-478a-b637-eb4f7e1e0ab4",
     "name": "Empty the Warrens",

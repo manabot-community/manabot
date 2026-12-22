@@ -60,6 +60,69 @@
     "text_box": "Prevent all combat damage that would be dealt this turn."
   },
   {
+    "key": "leg.eureka",
+    "scryfall_id": "520db5fb-d961-45a3-af74-6f054b8be3ab",
+    "name": "Eureka",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RepeatWhile",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {
+              "card_types_any": [
+                "Artifact",
+                "Battle",
+                "Creature",
+                "Enchantment",
+                "Land",
+                "Planeswalker"
+              ]
+            },
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+          },
+          {
+            "effect": "ForPlayer",
+            "player": "EachOpponent",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Hand"},
+                "predicate": {
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "max": 1,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+              }
+            ]
+          }
+        ],
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {"select": "Matching", "of": "Moved"},
+            "in_zone": "Battlefield"
+          },
+          "op": "Ge",
+          "right": 1
+        }
+      }
+    ],
+    "text_box": "Starting with you, each player may put a permanent card from their hand onto the battlefield. Repeat this process until no one puts a card onto the battlefield."
+  },
+  {
     "key": "leg.force_spike",
     "scryfall_id": "70e64028-ae96-4950-aa6c-9d347409fad3",
     "name": "Force Spike",

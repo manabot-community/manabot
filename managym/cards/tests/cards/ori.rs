@@ -2108,3 +2108,33 @@ fn jace_casts_ice_or_a_modal_front_from_the_graveyard_and_exiles_the_card() {
         }
     }
 }
+
+/// Spell mastery counts instant and sorcery cards in the graveyard; Dark
+/// Petition itself is still on the stack and does not count.
+#[test]
+fn dark_petition_adds_bbb_only_with_two_instants_or_sorceries_in_the_graveyard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::hand,
+        play::{cast, resolve_top, search_select},
+    };
+    for (spells, mana) in [(0, 0), (1, 0), (2, 3)] {
+        let mut s = five_color_unfunded_setup(&["Dark Petition", "Serra Angel", "Lightning Bolt"]);
+        for _ in 0..spells {
+            plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        }
+        s.set_player_mana_pool(0, "3BB");
+        cast(&mut s, "Dark Petition");
+        resolve_top(&mut s);
+        let offered = search_select(&mut s, |name| name == "Serra Angel");
+        assert!(offered.iter().any(|n| n == "Serra Angel"));
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|id| s.game().state[*id].name == "Serra Angel"));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            mana,
+            "{spells}"
+        );
+    }
+}
