@@ -342,6 +342,50 @@
     "text_box": "This land enters tapped.\n{T}: Add {U} or {R}."
   },
   {
+    "key": "rtr.mizzium_mortars",
+    "scryfall_id": "d4ded88d-2688-4f5e-a8b2-16216cf9c792",
+    "name": "Mizzium Mortars",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "alternative_costs": [{"Overload": "{3}{R}{R}{R}"}],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 4,
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "Opponent"},
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "inset": {
+      "Overload": {
+        "name": "Mizzium Mortars",
+        "mana_cost": "{1}{R}",
+        "types": ["Sorcery"],
+        "alternative_costs": [{"Overload": "{3}{R}{R}{R}"}],
+        "spell_effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 4,
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              }
+            }
+          }
+        ],
+        "text_box": "Mizzium Mortars deals 4 damage to each creature you don't control.\nOverload {3}{R}{R}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+      }
+    },
+    "text_box": "Mizzium Mortars deals 4 damage to target creature you don't control.\nOverload {3}{R}{R}{R} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
     "key": "rtr.rakdos_guildgate",
     "scryfall_id": "207048f5-268b-4cdb-b4e7-c8282cac1b28",
     "name": "Rakdos Guildgate",

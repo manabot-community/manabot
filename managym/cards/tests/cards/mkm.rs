@@ -2142,3 +2142,57 @@ fn lazav_wearer_of_faces_may_decline_to_become_a_copy() {
     resolve_everything(&mut s);
     assert_eq!(s.game().characteristics(lazav).pt(), before);
 }
+
+/// Ill-Timed Explosion: draw two, then you may discard two; when you do, X damage
+/// to each creature, X the greatest mana value among the discarded cards.
+mod ill_timed_explosion {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand},
+        inspect::hand,
+        play::{cast_card, pay_rest, select_cost_cards, settle},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    fn run(pay: bool) -> (bool, bool, usize) {
+        let mut s = five_color_setup(&[
+            "Ill-Timed Explosion",
+            "Gray Ogre",
+            "Bear Cub",
+            "Llanowar Elves",
+        ]);
+        clear_hand(&mut s, 0);
+        crate::support::game::pin_library_top(&mut s, 0, &["Gray Ogre", "Llanowar Elves"]);
+        let foe = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Ill-Timed Explosion");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        if pay {
+            select_cost_cards(&mut s);
+        } else {
+            crate::support::play::choose(&mut s, |a| {
+                matches!(a, managym::agent::action::Action::Decline { .. })
+            });
+        }
+        settle(&mut s);
+        (
+            s.game().state.permanents[foe].is_none(),
+            s.game().state.permanents[own].is_none(),
+            hand(&s, 0).len(),
+        )
+    }
+
+    #[test]
+    fn discarding_two_deals_the_greatest_mana_value_to_each_creature() {
+        // Discarded Gray Ogre (MV 3) and Llanowar Elves (MV 1): X = 3 kills both 2/2s.
+        assert_eq!(run(true), (true, true, 0));
+    }
+
+    #[test]
+    fn declining_keeps_the_drawn_cards_and_deals_no_damage() {
+        assert_eq!(run(false), (false, false, 2));
+    }
+}

@@ -2494,3 +2494,72 @@ fn gisa_the_hellraiser_has_ward_and_gives_zombies_menace() {
     let zombie = s.force_permanent_on_battlefield(0, "Hungry Ghoul");
     assert!(crate::support::inspect::keywords(&s, zombie).has(Keyword::Menace));
 }
+
+mod highway_robbery {
+    use super::*;
+    use crate::support::{
+        game::clear_hand,
+        inspect::hand,
+        play::{pass_until, pay_rest, select_cost_cards},
+    };
+
+    fn resolve(pay: bool) -> usize {
+        let mut s = five_color_setup(&["Highway Robbery", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        in_hand(&mut s, 0, "Bear Cub");
+        let spell = in_hand(&mut s, 0, "Highway Robbery");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose(&mut s, |a| {
+            if pay {
+                matches!(a, Action::ChooseMode { mode: 0, .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        hand(&s, 0).len()
+    }
+
+    #[test]
+    fn discarding_a_card_draws_two() {
+        assert_eq!(resolve(true), 2);
+    }
+
+    #[test]
+    fn declining_the_payment_draws_nothing() {
+        assert_eq!(resolve(false), 1);
+    }
+}
+
+mod phantom_interference {
+    use super::*;
+
+    #[test]
+    fn token_mode_costs_three_more_and_creates_a_flying_spirit() {
+        let mut s = five_color_unfunded_setup(&["Phantom Interference"]);
+        s.set_player_mana_pool(0, "3U");
+        let spell = in_hand(&mut s, 0, "Phantom Interference");
+        cast_card(&mut s, spell);
+        assert_eq!(
+            offered_modes(&s),
+            [0],
+            "the counter mode needs a spell to target"
+        );
+        choose_modes(&mut s, &[0]);
+        settle(&mut s);
+        let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+        assert_eq!(spirits.len(), 1);
+        assert_eq!(pool(&s, 0), 0);
+    }
+
+    #[test]
+    fn needs_one_affordable_mode() {
+        let mut s = five_color_unfunded_setup(&["Phantom Interference"]);
+        let spell = in_hand(&mut s, 0, "Phantom Interference");
+        s.set_player_mana_pool(0, "U");
+        assert!(!castable(&mut s, spell));
+    }
+}

@@ -426,6 +426,41 @@
     "text_box": "({T}: Add {G} or {U}.)\nThis land enters tapped.\nWhen this land enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)"
   },
   {
+    "key": "mkm.ill_timed_explosion",
+    "scryfall_id": "0b5cdb01-eaa4-4a0a-b42a-332bcf4d6fff",
+    "name": "Ill-Timed Explosion",
+    "mana_cost": "{2}{U}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 2},
+      {
+        "effect": "OptionalPayment",
+        "cost": {"All": ["Discard", "Discard"]},
+        "if_paid": [
+          {
+            "effect": "WhenYouDo",
+            "program": [
+              {
+                "effect": "DealDamage",
+                "amount": {
+                  "value": "Property",
+                  "of": {"Paid": "Discarded"},
+                  "property": "ManaValue",
+                  "aggregate": "Max"
+                },
+                "what": {
+                  "select": "Each",
+                  "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Draw two cards. Then you may discard two cards. When you do, Ill-Timed Explosion deals X damage to each creature, where X is the greatest mana value among cards discarded this way."
+  },
+  {
     "key": "mkm.insidious_roots",
     "scryfall_id": "0bb91a22-2040-4a37-85f8-5f22de8c5907",
     "name": "Insidious Roots",

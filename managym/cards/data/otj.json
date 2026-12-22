@@ -575,6 +575,22 @@
     "text_box": "Vigilance, trample, haste\nThis creature enters with X +1/+1 counters on it.\nWhen this creature dies, create a number of tapped Treasure tokens equal to its power."
   },
   {
+    "key": "otj.highway_robbery",
+    "scryfall_id": "31a88429-9204-4a23-a7a8-babbd6bab79f",
+    "name": "Highway Robbery",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "OptionalPayment",
+        "cost": {"AnyOf": ["Discard", {"cost": "Sacrifice", "predicate": {"card_type": "Land"}}]},
+        "if_paid": [{"effect": "DrawCards", "count": 2}]
+      }
+    ],
+    "statics": [{"Plot": "{1}{R}"}],
+    "text_box": "You may discard a card or sacrifice a land. If you do, draw two cards.\nPlot {1}{R} (You may pay {1}{R} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
     "key": "otj.lavaspur_boots",
     "scryfall_id": "e50709de-e6ef-4dbc-af1e-290fed279f34",
     "name": "Lavaspur Boots",
@@ -744,6 +760,31 @@
     ],
     "statics": [{"Plot": "{2}{G}"}],
     "text_box": "When this creature enters, add one mana of any color.\nWhenever another creature you control with power 4 or greater enters, draw a card.\nPlot {2}{G} (You may pay {2}{G} and exile this card from your hand. Cast it as a sorcery on a later turn without paying its mana cost. Plot only as a sorcery.)"
+  },
+  {
+    "key": "otj.phantom_interference",
+    "scryfall_id": "00bf4dd1-5468-4594-9c7b-0737610f19d4",
+    "name": "Phantom Interference",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [{"effect": "CreateToken", "token": "token.spirit_2_2_w_flying", "count": 1}],
+          [
+            {
+              "effect": "CounterUnlessPays",
+              "what": {"select": "Target", "zones": ["Stack"]},
+              "cost": {"Mana": "{2}"}
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 2,
+        "costs": ["{3}", "{1}"]
+      }
+    },
+    "text_box": "Spree (Choose one or more additional costs.)\n+ {3} — Create a 2/2 white Spirit creature token with flying.\n+ {1} — Counter target spell unless its controller pays {2}."
   },
   {
     "key": "otj.pillage_the_bog",

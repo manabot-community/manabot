@@ -6715,3 +6715,33 @@ fn etherium_pteramander_adapts_once_with_artifact_discount() {
     settle(&mut s);
     assert_eq!(counters_of(&s, p, CounterKind::PlusOnePlusOne), 4);
 }
+
+/// Planar Genesis: look at four; a land to the battlefield tapped, otherwise one to hand.
+mod planar_genesis {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, pin_library_top},
+        inspect::hand,
+        play::{cast_card, pay_rest, select_cost_cards, settle},
+    };
+
+    #[test]
+    fn puts_a_land_onto_the_battlefield_tapped() {
+        let mut s = five_color_setup(&["Planar Genesis", "Bear Cub", "Forest"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Forest", "Bear Cub", "Bear Cub"]);
+        let before = s.battlefield_permanents_named(0, "Forest").len();
+        let spell = force_new_card_in_hand(&mut s, 0, "Planar Genesis");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority {
+            s.pass_priority();
+        }
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Forest").len(),
+            before + 1
+        );
+        assert!(hand(&s, 0).is_empty());
+    }
+}

@@ -1546,3 +1546,27 @@ mod briarbridge_tracker {
         assert_eq!(s.game().characteristics(tracker).pt(), (2, 3));
     }
 }
+
+/// Memory Deluge: look at X cards where X is the mana spent; two to hand.
+mod memory_deluge {
+    use crate::support::{
+        game::{clear_hand, five_color_unfunded_setup, force_new_card_in_hand, pin_library_top},
+        inspect::hand,
+        play::{cast_card, pay_rest, select_cost_cards, settle},
+    };
+
+    #[test]
+    fn a_normal_cast_looks_at_four_and_keeps_two() {
+        let mut s = five_color_unfunded_setup(&["Memory Deluge", "Bear Cub"]);
+        clear_hand(&mut s, 0);
+        pin_library_top(&mut s, 0, &["Bear Cub", "Bear Cub", "Bear Cub", "Bear Cub"]);
+        s.set_player_mana_pool(0, "2UU");
+        let spell = force_new_card_in_hand(&mut s, 0, "Memory Deluge");
+        cast_card(&mut s, spell);
+        pay_rest(&mut s);
+        settle(&mut s);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+    }
+}

@@ -3325,3 +3325,31 @@ fn white_black_and_black_green_talismans_ping_only_for_colored_mana() {
     talisman_pings_only_for_colored_mana("Talisman of Hierarchy", ["W", "B"]);
     talisman_pings_only_for_colored_mana("Talisman of Resilience", ["B", "G"]);
 }
+
+/// Magmatic Sinkhole: delve pays the generic part only.
+mod magmatic_sinkhole {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard},
+        play::castable,
+    };
+
+    #[test]
+    fn delve_makes_it_castable_for_one_red_mana() {
+        let mut s = five_color_unfunded_setup(&[
+            "Magmatic Sinkhole",
+            "Gray Ogre",
+            "Bear Cub",
+            "Llanowar Elves",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Magmatic Sinkhole");
+        s.set_player_mana_pool(0, "R");
+        assert!(!castable(&mut s, spell));
+        for _ in 0..4 {
+            plant_in_graveyard(&mut s, 0, "Bear Cub");
+        }
+        plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+        s.set_player_mana_pool(0, "R");
+        assert!(castable(&mut s, spell));
+    }
+}

@@ -1034,3 +1034,52 @@ mod worldspine_wurm {
         assert_eq!(s.battlefield_permanents_named(0, "Wurm Token").len(), 3);
     }
 }
+
+/// Mizzium Mortars: 4 damage to a creature you don't control; overloaded, to each.
+mod mizzium_mortars {
+    use super::*;
+
+    fn setup() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_unfunded_setup(&["Mizzium Mortars", "Gray Ogre", "Bear Cub"]);
+        let foe_a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let foe_b = s.force_permanent_on_battlefield(1, "Bear Cub");
+        let own = s.force_permanent_on_battlefield(0, "Bear Cub");
+        (s, foe_a, foe_b, own)
+    }
+
+    #[test]
+    fn front_only_targets_opposing_creatures() {
+        let (mut s, foe_a, foe_b, own) = setup();
+        let spell = force_new_card_in_hand(&mut s, 0, "Mizzium Mortars");
+        s.set_player_mana_pool(0, "1R");
+        cast_profile(&mut s, spell, SpellProfile::Front);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(foe_a)));
+        assert!(offered.contains(&Target::Permanent(foe_b)));
+        assert!(!offered.contains(&Target::Permanent(own)));
+        assert!(s.choose_target(Target::Permanent(foe_a)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[foe_a].is_none());
+        assert!(s.game().state.permanents[foe_b].is_some());
+        assert!(s.game().state.permanents[own].is_some());
+    }
+
+    #[test]
+    fn overloaded_hits_each_opposing_creature_and_spares_own() {
+        let (mut s, foe_a, foe_b, own) = setup();
+        let spell = force_new_card_in_hand(&mut s, 0, "Mizzium Mortars");
+        s.set_player_mana_pool(0, "3RRR");
+        cast_profile(&mut s, spell, SpellProfile::Swapped(TextSwap::Overload));
+        assert!(top_spell(&s).answers.chosen.is_empty());
+        assert_eq!(s.game().state[top_spell(&s).object].mana_value_with_x(0), 2);
+        settle(&mut s);
+        assert!(s.game().state.permanents[foe_a].is_none());
+        assert!(s.game().state.permanents[foe_b].is_none());
+        assert!(s.game().state.permanents[own].is_some());
+    }
+}

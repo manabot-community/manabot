@@ -798,6 +798,35 @@
     }
   },
   {
+    "key": "mid.memory_deluge",
+    "scryfall_id": "cb2d6292-d444-48a0-9dca-207ebcdbd4f5",
+    "name": "Memory Deluge",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": {"value": "ManaSpentToCast"}},
+        "min": 2,
+        "max": 2,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"}
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{5}{U}{U}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Look at the top X cards of your library, where X is the amount of mana spent to cast this spell. Put two of them into your hand and the rest on the bottom of your library in a random order.\nFlashback {5}{U}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "mid.outland_liberator",
     "scryfall_id": "60e53d61-fcc3-4def-8206-052b46f62deb",
     "name": "Outland Liberator",

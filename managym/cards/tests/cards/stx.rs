@@ -3078,3 +3078,43 @@ mod dragonsguard_elite {
         assert_eq!(counters_of(&s, elite, CounterKind::PlusOnePlusOne), 6);
     }
 }
+
+/// Prismari Command: choose two of four modes.
+mod prismari_command {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, choose, pay_rest, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::state::game_object::{PlayerId, Target};
+
+    #[test]
+    fn deals_two_damage_and_makes_a_treasure() {
+        let mut s = five_color_setup(&["Prismari Command"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Prismari Command");
+        cast_card(&mut s, spell);
+        for wanted in [0usize, 2] {
+            assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted),
+            );
+        }
+        while s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            let who = if s.choose_target(Target::Player(PlayerId(1))) {
+                1
+            } else {
+                0
+            };
+            let _ = who;
+        }
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 18);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Treasure Token").len()
+                + s.battlefield_permanents_named(0, "Treasure Token").len(),
+            1
+        );
+    }
+}

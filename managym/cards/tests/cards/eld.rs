@@ -4504,3 +4504,18 @@ fn emry_lurker_of_the_loch_keeps_the_casting_timing_of_the_artifact() {
     s.set_player_mana_pool(0, "1");
     assert!(castable(&mut s, ring), "the main phase is");
 }
+
+/// Mystical Dispute: needs a spell to target.
+mod mystical_dispute {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::castable,
+    };
+
+    #[test]
+    fn cannot_be_cast_with_an_empty_stack() {
+        let mut s = five_color_setup(&["Mystical Dispute"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Mystical Dispute");
+        assert!(!castable(&mut s, spell));
+    }
+}
