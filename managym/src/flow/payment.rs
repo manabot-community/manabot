@@ -1973,27 +1973,28 @@ impl Game {
             )),
             _ => self
                 .discard_slot(player, reserved, asker, part)
-                .map(|cards| (cards, 1)),
+                .map(|cards| (cards.collect(), 1)),
         }
     }
 
-    fn discard_slot(
-        &self,
+    fn discard_slot<'a>(
+        &'a self,
         player: PlayerId,
         reserved: Option<ObjectId>,
-        asker: Asker<'_>,
-        part: &CostComponent,
-    ) -> Option<Vec<ObjectId>> {
-        let cards = || self.discard_candidates(player, reserved);
-        match part {
-            CostComponent::Discard => Some(cards().collect()),
-            CostComponent::DiscardMatching(predicate) => Some(
-                cards()
-                    .filter(|&card| self.object_matches_predicate(card, predicate, asker))
-                    .collect(),
-            ),
-            _ => None,
-        }
+        asker: Asker<'a>,
+        part: &'a CostComponent,
+    ) -> Option<impl Iterator<Item = ObjectId> + 'a> {
+        let predicate = match part {
+            CostComponent::Discard => None,
+            CostComponent::DiscardMatching(predicate) => Some(predicate),
+            _ => return None,
+        };
+        Some(
+            self.discard_candidates(player, reserved)
+                .filter(move |&card| {
+                    predicate.is_none_or(|p| self.object_matches_predicate(card, p, asker))
+                }),
+        )
     }
 
     /// Whether `player` can pay every nonmana part `source` announces, before
@@ -2036,11 +2037,16 @@ impl Game {
         if parts.is_empty() {
             return true;
         }
+        let first = parts[0].borrow();
+        if parts.len() == 1 {
+            if let Some(mut cards) = self.discard_slot(player, reserved, asker, first) {
+                return cards.next().is_some();
+            }
+        }
         let frame = self.cost_frame(player, Some(source));
         let receipt = PaymentReceipt::default();
         // CR 118.10: identical sacrifices share one set of distinct candidates.
         // Only mixed costs need to match competing claims on the same object.
-        let first = parts[0].borrow();
         if let CostComponent::Sacrifice(cost, _) = first {
             if parts.len() > 1 && parts[1..].iter().all(|part| part.borrow() == first) {
                 let candidates =
@@ -2401,7 +2407,7 @@ impl Game {
             if let Some(cards) =
                 self.discard_slot(payment.player, None, Asker::if_present(source), component)
             {
-                discard_slots.push(cards);
+                discard_slots.push(cards.collect());
                 continue;
             }
             match component {
