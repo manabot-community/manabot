@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use crate::{
     cards::content_pack::default_content_pack,
     state::{
-        ability::{Effect, TargetClauses, TargetRequirement},
+        ability::{clause_requirements, Effect, TargetClauses, TargetRequirement},
         card::PrintedCharacteristics,
         stack_object::AnnouncedCosts,
     },
@@ -70,19 +70,14 @@ impl<'a, 'b> SpellProgram<'a, 'b> {
     pub(super) fn clauses(&self) -> TargetClauses<'a> {
         let mut clauses = self.face.target_clauses_for_modes(self.modes);
         for face in self.appended() {
-            clauses.extend(face.target_clauses());
+            let before = clauses.len();
+            clauses.extend(face.target_clauses().into_iter().map(|c| c.after(before)));
         }
         clauses
     }
 
     pub(crate) fn requirements(&self) -> Cow<'a, [TargetRequirement]> {
-        let mut requirements = self.face.target_requirements_for_modes(self.modes);
-        for face in self.appended() {
-            requirements
-                .to_mut()
-                .extend(face.target_requirements().into_owned());
-        }
-        requirements
+        clause_requirements(self.clauses())
     }
 
     /// Make implicit targets explicit before flattening for display. Otherwise

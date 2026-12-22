@@ -2503,3 +2503,17 @@ fn gisa_the_hellraiser_has_ward_and_gives_zombies_menace() {
     let zombie = s.force_permanent_on_battlefield(0, "Hungry Ghoul");
     assert!(crate::support::inspect::keywords(&s, zombie).has(Keyword::Menace));
 }
+
+/// Scorching Shot deals five to a creature and offers no player target.
+#[test]
+fn scorching_shot_deals_five_to_a_creature_only() {
+    use crate::support::inspect::card_of;
+    let mut s = five_color_setup(&["Scorching Shot", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = card_of(&s, wurm);
+    cast(&mut s, "Scorching Shot");
+    assert!(!s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

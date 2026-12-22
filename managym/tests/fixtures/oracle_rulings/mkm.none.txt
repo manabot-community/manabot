@@ -13,3 +13,4 @@ mkm.thundering_falls
 mkm.underground_mortuary
 mkm.no_more_lies
 mkm.aftermath_analyst
+mkm.worldsouls_rage

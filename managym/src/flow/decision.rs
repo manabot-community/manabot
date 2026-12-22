@@ -6903,7 +6903,7 @@ impl Game {
                 }
                 // A lone card placed on the bottom keeps a known position.
                 (LibraryEnd::BottomRandom, _) | (LibraryEnd::Bottom, 1) => {
-                    self.place_library_order(owner, &mut objects, end);
+                    self.place_library_order_for(owner, frame.controller, &mut objects, end);
                 }
                 _ => {
                     for object in objects {
@@ -6930,6 +6930,18 @@ impl Game {
         objects: &mut [ObjectId],
         end: LibraryEnd,
     ) {
+        self.place_library_order_for(player, player, objects, end);
+    }
+
+    /// As `place_library_order`, with `chooser` the player who chose a
+    /// bottom placement: a foreign chooser alone learns the positions.
+    pub(crate) fn place_library_order_for(
+        &mut self,
+        player: PlayerId,
+        chooser: PlayerId,
+        objects: &mut [ObjectId],
+        end: LibraryEnd,
+    ) {
         match (end, &mut *objects) {
             (LibraryEnd::Top, _) => return self.put_on_top_of_library(player, objects),
             (LibraryEnd::BottomRandom, []) => return,
@@ -6952,8 +6964,10 @@ impl Game {
         }
         let random = end == LibraryEnd::BottomRandom && objects.len() > 1;
         self.put_on_bottom_of_library_in_order(player, objects, false, random);
-        if end == LibraryEnd::Bottom {
+        if end == LibraryEnd::Bottom && chooser == player {
             self.remember_library_objects(player, objects);
+        } else if end == LibraryEnd::Bottom {
+            self.remember_opponent_library_objects(player, objects);
         } else if objects.len() > 1 {
             self.forget_library_order(player);
         }

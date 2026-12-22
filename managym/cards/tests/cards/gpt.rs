@@ -217,3 +217,42 @@ fn leyline_of_lifeforce_leaves_noncreature_spells_counterable() {
     assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
     assert_eq!(s.life(1), 20);
 }
+
+/// Repeal returns a nonland permanent with mana value X and draws a card.
+#[test]
+fn repeal_bounces_a_permanent_with_mana_value_x() {
+    use crate::support::inspect::{card_of, hand, zone_of};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Repeal", "Gray Ogre", "Plains"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Plains");
+    let card = card_of(&s, ogre);
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Repeal");
+    choose_mode(&mut s, 3);
+    crate::support::play::spend_colorless(&mut s);
+    // The land (mana value 0) is not a legal target, so the Ogre is chosen for us.
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Repeal whose only target left the battlefield does not resolve: no draw.
+#[test]
+fn repeal_fizzles_without_drawing_when_its_target_is_gone() {
+    use crate::support::inspect::{card_of, hand, zone_of};
+    use crate::support::play::{move_and_settle, spend_colorless};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Repeal", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Repeal");
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    move_and_settle(&mut s, card, ZoneType::Exile);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}

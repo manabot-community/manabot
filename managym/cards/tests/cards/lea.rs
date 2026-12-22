@@ -3663,6 +3663,29 @@ fn control_magic_steals_until_it_leaves() {
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
 
+/// Regrowth returns any card from your own graveyard, never an opponent's.
+#[test]
+fn regrowth_returns_any_card_type_from_your_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::offered_targets,
+        play::{cast, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Regrowth", "Lightning Bolt", "Gray Ogre"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Regrowth");
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(
+        !offered.contains(&Target::GraveyardCard(theirs)),
+        "{offered:?}"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(bolt)), "{offered:?}");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+}
+
 /// Blue Elemental Blast counters a red spell and nothing else.
 #[test]
 fn blue_elemental_blast_counters_only_a_red_spell() {

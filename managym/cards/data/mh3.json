@@ -2811,6 +2811,18 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Forest, Plains, or Island card, put it onto the battlefield tapped, then shuffle.\nCycling {G}{W}{U} ({G}{W}{U}, Discard this card: Draw a card.)"
   },
   {
+    "key": "mh3.tune_the_narrative",
+    "scryfall_id": "7ad6d5d0-2b45-4d89-8335-f238f6454201",
+    "name": "Tune the Narrative",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 1},
+      {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 2}
+    ],
+    "text_box": "Draw a card. You get {E}{E} (two energy counters)."
+  },
+  {
     "key": "mh3.twisted_landscape",
     "scryfall_id": "d0e3e7b3-7ba9-47a2-b46c-a40bffb445e2",
     "name": "Twisted Landscape",
@@ -2972,6 +2984,34 @@
       "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
       "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {W}."
     }
+  },
+  {
+    "key": "mh3.wrath_of_the_skies",
+    "scryfall_id": "096e3a66-d59e-43f8-9ce1-054680f5d46b",
+    "name": "Wrath of the Skies",
+    "mana_cost": "{X}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": "X"},
+      {
+        "effect": "ChooseValue",
+        "kind": {"PlayerCountersToPay": "energy"},
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "card_types_any": ["Artifact", "Creature", "Enchantment"]
+              },
+              "max_mana_value": "ChosenNumber"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "You get X {E} , then you may pay any amount of {E}. Destroy each artifact, creature, and enchantment with mana value less than or equal to the amount of {E} paid this way."
   },
   {
     "key": "mh3.writhing_chrysalis",

@@ -979,6 +979,21 @@
     "text_box": "Choose one —\n• Counter target blue spell.\n• Destroy target blue permanent."
   },
   {
+    "key": "lea.regrowth",
+    "scryfall_id": "badc73ec-3728-4246-90c7-5f4eb7051ed5",
+    "name": "Regrowth",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+        "to": "Hand"
+      }
+    ],
+    "text_box": "Return target card from your graveyard to your hand."
+  },
+  {
     "key": "lea.savannah",
     "scryfall_id": "94f7e24c-2546-41b6-81ad-5e920b07e64e",
     "name": "Savannah",

@@ -35,13 +35,14 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, Aggregate, AttachHost, BoundController,
-            CastFrom, CastManaValue, CastWindow, CompareOp, Condition, ContextRead, CopyTargets,
-            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop,
-            ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-            ObjectSelector, PaymentCost, PlayerSelector, PropertyValue, TargetClauseRef,
-            TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
-            TriggerSubject, TurnStep, ValueNeeds, SELECT_EXACTLY_MAX,
+            clause_requirements, effect_target_clauses, Ability, Actor, Aggregate, AttachHost,
+            BoundController, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
+            ContextRead, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            EffectValue, Except, ExileStop, ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser,
+            LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector,
+            PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec, TargetsTogether,
+            TriggerCondition, TriggerRule, TriggerSubject, TurnStep, ValueNeeds,
+            SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
         card::{
@@ -2159,6 +2160,7 @@ impl Game {
                 announced_costs: frame.announced_costs.clone(),
                 x: frame.x,
                 spent: frame.spent.clone(),
+                chosen_value: frame.chosen_value.clone(),
                 completion: frame.completion,
                 ..EffectFrame::for_stack(spell.controller, effects, local, None)
             };
@@ -2579,7 +2581,15 @@ impl Game {
                 &spell.announced_costs,
             )
             .requirements(),
-            StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
+            StackObject::ActivatedAbility(ability) => {
+                let mut clauses = effect_target_clauses(&ability.effects);
+                if let Some(bases) = ability.requirement_bases.as_deref() {
+                    for (clause, &base) in clauses.iter_mut().zip(bases) {
+                        *clause = clause.after(base);
+                    }
+                }
+                clause_requirements(clauses)
+            }
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
             }
@@ -4220,6 +4230,7 @@ impl Game {
                 let library_top_departure = what.is_library_top();
                 let inspected_selection = frame.selected_from.is_none()
                     && !(*to == ZoneType::Hand && *unrevealed)
+                    && !(*to == ZoneType::Exile && *face_down)
                     && selects_scoped_partition(what);
                 let ninja_defender = frame.spent.returned_attack_target();
                 let mut events = Vec::new();

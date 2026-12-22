@@ -4745,6 +4745,189 @@ fn ghost_vacuum_spirit_draws_for_welcoming_vampire_and_blink_restores_printed_st
     assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
 }
 
+/// Violent Urge gives +1/+0 and first strike, and double strike with delirium.
+#[test]
+fn violent_urge_grants_double_strike_only_with_delirium() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::keywords,
+        play::{cast, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    for delirium in [false, true] {
+        let mut s = five_color_setup(&[
+            "Violent Urge",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Ichor Wellspring",
+            "Mountain",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if delirium {
+            for name in [
+                "Gray Ogre",
+                "Lightning Bolt",
+                "Ichor Wellspring",
+                "Mountain",
+            ] {
+                plant_in_graveyard(&mut s, 0, name);
+            }
+        }
+        cast(&mut s, "Violent Urge");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 2));
+        assert!(keywords(&s, ogre).has(Keyword::FirstStrike));
+        assert_eq!(keywords(&s, ogre).has(Keyword::DoubleStrike), delirium);
+    }
+}
+
+/// Under the Skin manifests dread, then may return a permanent card (even
+/// the one just milled) to hand, never an instant.
+#[test]
+fn under_the_skin_returns_a_permanent_card_from_the_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top, plant_in_graveyard},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Under the Skin",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Hill Giant",
+    ]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    pin_library_top(&mut s, 0, &["Hill Giant", "Forest", "Forest"]);
+    cast(&mut s, "Under the Skin");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let first = offered_cards(&s)[0];
+    select_card(&mut s, first);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&ogre));
+    assert!(!offered.contains(&bolt), "instants are not permanent cards");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+}
+
+/// The card Under the Skin's manifest dread mills is itself returnable.
+#[test]
+fn under_the_skin_offers_the_card_milled_by_manifest_dread() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Under the Skin", "Hill Giant", "Forest"]);
+    let top = pin_library_top(&mut s, 0, &["Hill Giant", "Forest", "Forest"]);
+    cast(&mut s, "Under the Skin");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[1]);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    // CR 400.7: the milled card is a new object, the only permanent card offered.
+    let offered = offered_cards(&s);
+    assert_eq!(offered.len(), 1, "{offered:?}");
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Hand));
+}
+
+/// Under the Skin's return is optional: declining leaves the graveyard card.
+#[test]
+fn under_the_skin_may_decline_the_return() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top, plant_in_graveyard},
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Under the Skin", "Gray Ogre", "Hill Giant"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    pin_library_top(&mut s, 0, &["Hill Giant", "Forest", "Forest"]);
+    cast(&mut s, "Under the Skin");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let first = offered_cards(&s)[0];
+    select_card(&mut s, first);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let decline = s
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::Decline { .. }))
+        .expect("the return is optional");
+    s.step_action(decline);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Unnerving Grasp bounces up to one nonland permanent, then manifests dread
+/// even with no target.
+#[test]
+fn unnerving_grasp_resolves_with_no_target_and_still_manifests_dread() {
+    use crate::support::inspect::offered_cards;
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Unnerving Grasp"]);
+    cast(&mut s, "Unnerving Grasp");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let first = offered_cards(&s)[0];
+    select_card(&mut s, first);
+    settle(&mut s);
+    let manifested = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| s.game().state[p.object].is_face_down())
+        .count();
+    assert_eq!(manifested, 1);
+}
+
+/// A chosen target that has left the battlefield by resolution makes Unnerving
+/// Grasp fizzle: it does not manifest dread.
+#[test]
+fn unnerving_grasp_fizzles_without_manifesting_when_its_target_is_gone() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, move_and_settle, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Unnerving Grasp", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Unnerving Grasp");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    move_and_settle(&mut s, card, ZoneType::Exile);
+    settle(&mut s);
+    let manifested = s
+        .game()
+        .state
+        .permanents
+        .iter()
+        .flatten()
+        .filter(|p| s.game().state[p.object].is_face_down())
+        .count();
+    assert_eq!(manifested, 0);
+}
+
 /// Betrayer's Bargain's additional cost is announced before targets (CR 601.2b):
 /// sacrifice a creature or enchantment, or pay {2}.
 fn bargain_on_ogre(

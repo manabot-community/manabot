@@ -7,9 +7,8 @@ use strum::VariantArray;
 
 use super::{
     ability::{
-        effect_target_clauses, effect_target_requirements, Ability, Actor, Condition, Effect,
-        EffectValue, ObjectSelector, PaymentCost, PlayerSelector, TargetClauses, TargetRequirement,
-        TargetSpec, Whose,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetClauses, TargetRequirement, TargetSpec, Whose,
     },
     game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
@@ -3326,14 +3325,14 @@ impl ActivatedAbilityDefinition {
         self.target_requirements_for_modes(&[])
     }
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
-        effect_target_requirements(self.effects.in_modes(chosen))
+        self.effects.target_requirements_in_modes(chosen)
     }
 
     pub fn target_clauses(&self) -> TargetClauses<'_> {
         self.target_clauses_for_modes(&[])
     }
     pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
-        effect_target_clauses(self.effects.in_modes(chosen))
+        self.effects.target_clauses_in_modes(chosen)
     }
 
     pub fn has_target_requirements(&self) -> bool {
@@ -6319,26 +6318,23 @@ impl PrintedCharacteristics {
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
-        if chosen.is_empty() {
-            return self.target_requirements();
-        }
-        effect_target_requirements(self.spell_effects.in_modes(chosen))
+        self.spell_effects.target_requirements_in_modes(chosen)
     }
 
     /// Explicit clauses bind distinct targets; repeated effects on "that"
     /// target share the inferred single clause.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         // Modal spells declare no target until their modes are announced.
-        effect_target_requirements(self.spell_effects.in_modes(&[]))
+        self.target_requirements_for_modes(&[])
     }
 
     /// `target_requirements`, borrowed.
     pub fn target_clauses(&self) -> TargetClauses<'_> {
-        effect_target_clauses(self.spell_effects.in_modes(&[]))
+        self.target_clauses_for_modes(&[])
     }
 
     pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
-        effect_target_clauses(self.spell_effects.in_modes(chosen))
+        self.spell_effects.target_clauses_in_modes(chosen)
     }
 
     /// A Saga (CR 715.1): an enchantment with the Saga subtype.

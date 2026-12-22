@@ -672,6 +672,35 @@
     "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)"
   },
   {
+    "key": "isd.unburial_rites",
+    "scryfall_id": "2794c82b-e5ce-4369-894e-bf56c6402ae1",
+    "name": "Unburial Rites",
+    "mana_cost": "{4}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Creature"
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{3}{W}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Return target creature card from your graveyard to the battlefield.\nFlashback {3}{W} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "isd.vampire_interloper",
     "scryfall_id": "48105c2e-ee36-4117-b56b-3440298da995",
     "name": "Vampire Interloper",

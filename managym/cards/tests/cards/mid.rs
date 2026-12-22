@@ -1547,6 +1547,93 @@ mod briarbridge_tracker {
     }
 }
 
+/// Siphon Insight exiles one of the opponent's top two cards face down, puts
+/// the other on the bottom, and lets the caster play the exiled land.
+#[test]
+fn siphon_insight_exiles_one_face_down_and_bottoms_the_other() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{can_play_land, library, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Siphon Insight", "Forest", "Hill Giant"]);
+    let top = pin_library_top(&mut s, 1, &["Forest", "Hill Giant", "Forest"]);
+    cast(&mut s, "Siphon Insight");
+    spend_colorless(&mut s);
+    target_opponent(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(
+        library(&s, 1).first(),
+        Some(&top[1]),
+        "bottom of the library"
+    );
+    assert!(can_play_land(&s, top[0]), "the exiled land is playable");
+    // Ruling a3d121f8fb40: normal timing and the land drop still apply.
+    crate::support::play::play_land(&mut s, "Forest");
+    assert!(!can_play_land(&s, top[0]), "the turn's land drop is spent");
+    let opponent = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+    assert!(
+        !opponent.contains("Hill Giant"),
+        "bottomed card stays hidden"
+    );
+}
+
+/// An opponent who knew their top card cannot tell whether Siphon Insight
+/// exiled it or put it on the bottom (ruling 1d8c6fa5e32a).
+#[test]
+fn siphon_insight_keeps_the_owners_library_knowledge_the_same_either_way() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        play::{cast, pass_until, select_card, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    for pick in 0..2 {
+        let mut s = five_color_setup(&["Siphon Insight", "Forest", "Hill Giant"]);
+        let top = pin_library_top(&mut s, 1, &["Forest", "Hill Giant", "Forest"]);
+        let known = s.game().state[top[0]].definition_id;
+        s.game_mut().state.players[1]
+            .known_library
+            .own
+            .insert(0, known);
+        cast(&mut s, "Siphon Insight");
+        spend_colorless(&mut s);
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[pick]);
+        settle(&mut s);
+        let knowledge = &s.game().state.players[1].known_library;
+        assert!(knowledge.own.is_empty(), "pick {pick}: {knowledge:?}");
+        assert!(knowledge.public.is_empty(), "pick {pick}");
+        // CR 401.2: the caster alone remembers the card they bottomed.
+        let bottomed = top[1 - pick];
+        let bottomed_def = s.game().state[bottomed].definition_id;
+        let seen = knowledge.opponent.as_ref().expect("caster saw the bottom");
+        assert!(seen.values().any(|d| *d == bottomed_def), "pick {pick}");
+        // Ruling 0aa7d6e6d41a: only the caster sees the exiled card's identity.
+        let exiled = ["Forest", "Hill Giant", "Forest"][pick];
+        let in_exile = |cards: &[managym::agent::observation::CardData]| {
+            cards
+                .iter()
+                .filter(|c| c.zone == ZoneType::Exile && c.characteristics.name == exiled)
+                .count()
+        };
+        let hero = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(in_exile(&hero.opponent_cards), 1, "pick {pick}");
+        let foe = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(in_exile(&foe.agent_cards), 0, "pick {pick}");
+    }
+}
+
 /// Fading Hope returns the creature to its owner's hand and scries only if its mana value was 3 or less.
 #[test]
 fn fading_hope_scries_only_for_mana_value_three_or_less() {

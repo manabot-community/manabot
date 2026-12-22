@@ -1021,6 +1021,78 @@
     "text_box": "Magecraft — Whenever you cast or copy an instant or sorcery spell, look at the top three cards of your library. You may reveal a land card from among them and put that card into your hand. Put the rest on the bottom of your library in any order."
   },
   {
+    "key": "stx.quandrix_command",
+    "scryfall_id": "021b62d8-d160-47f5-bc51-0474f160d13f",
+    "name": "Quandrix Command",
+    "mana_cost": "{1}{U}{G}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "card_types_any": ["Artifact", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 2}
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1}
+            },
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"]},
+                "max": 3,
+                "relation": {"OwnedByEarlier": 0}
+              },
+              "effects": [
+                {
+                  "effect": "ShuffleIntoLibrary",
+                  "player": {"TargetClause": 0},
+                  "what": {"ClauseTarget": 1}
+                }
+              ]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Return target creature or planeswalker to its owner's hand.\n• Counter target artifact or enchantment spell.\n• Put two +1/+1 counters on target creature.\n• Target player shuffles up to three target cards from their graveyard into their library."
+  },
+  {
     "key": "stx.quandrix_cultivator",
     "scryfall_id": "e3ca9ff7-0dcf-4ecc-879c-957d290ad7f5",
     "name": "Quandrix Cultivator",
@@ -1259,6 +1331,26 @@
       }
     ],
     "text_box": "({U/R} can be paid with either {U} or {R}.)\nWhen you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy."
+  },
+  {
+    "key": "stx.vanishing_verse",
+    "scryfall_id": "e12573fe-aee3-49db-93e2-d00972cbb3b1",
+    "name": "Vanishing Verse",
+    "mana_cost": "{W}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "min_colors": 1,
+          "none_of": [{"min_colors": 2}]
+        },
+        "to": "Exile"
+      }
+    ],
+    "text_box": "Exile target monocolored permanent."
   },
   {
     "key": "stx.waterfall_aerialist",

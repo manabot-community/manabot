@@ -2184,3 +2184,35 @@ fn cryptic_coat_stays_attached_when_its_cloak_turns_up_after_ward_payment() {
     s.restore(&start);
     assert_eq!(play(&mut s), digest);
 }
+
+/// Worldsoul's Rage deals X damage and puts up to X lands from hand and
+/// graveyard onto the battlefield tapped.
+#[test]
+fn worldsouls_rage_deals_x_and_drops_lands_from_hand_and_graveyard() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{offered_cards, tapped},
+        play::{cast, choose_mode, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Worldsoul's Rage", "Forest", "Plains"]);
+    let hand_land = force_new_card_in_hand(&mut s, 0, "Forest");
+    let grave_land = plant_in_graveyard(&mut s, 0, "Plains");
+    cast(&mut s, "Worldsoul's Rage");
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(offered.contains(&hand_land) && offered.contains(&grave_land));
+    select_card(&mut s, hand_land);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, grave_land);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    let plains = s.battlefield_permanents_named(0, "Plains");
+    assert!(tapped(&s, *plains.last().unwrap()));
+}

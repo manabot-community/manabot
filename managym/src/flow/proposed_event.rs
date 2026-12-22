@@ -2812,7 +2812,8 @@ impl Game {
                             }
                         }
                     }
-                    let choice = choice.or_else(|| self.enter_attached_choice(pending));
+                    let choice = choice
+                        .or_else(|| self.enter_attached_choice(pending, !AUDIT && member != 0));
                     if pending.suppressed {
                         if let ProposedEvent::ZoneMove {
                             object_id,
@@ -2873,12 +2874,20 @@ impl Game {
                 )
         }) {
             questions.retain(|q| q.object.is_some());
-            if questions.len() > 1 {
-                return Some(Decision::OrderEntryChoices {
-                    player: questions[0].decision.player(),
-                    questions,
-                });
+        } else {
+            questions.truncate(1);
+        }
+        for q in &mut questions {
+            if matches!(&q.decision, Decision::AttachOnEntry { candidates, .. } if candidates.is_empty())
+            {
+                q.decision = self.enter_attached_choice(&mut batch.events[q.member], false)?;
             }
+        }
+        if questions.len() > 1 {
+            return Some(Decision::OrderEntryChoices {
+                player: questions[0].decision.player(),
+                questions,
+            });
         }
         Some(self.begin_member_question(batch, questions.into_iter().next()?))
     }
@@ -4130,7 +4139,7 @@ impl Game {
     /// attachment chooses among the legal permanents or players as it
     /// enters. It isn't cast, so hexproof and shroud don't apply; protection
     /// does (CR 303.4d, 702.16c).
-    fn enter_attached_choice(&self, pending: &mut PendingEvent) -> Option<Decision> {
+    fn enter_attached_choice(&self, pending: &mut PendingEvent, defer: bool) -> Option<Decision> {
         let ProposedEvent::ZoneMove {
             object_id,
             to: ZoneType::Battlefield,
@@ -4173,49 +4182,48 @@ impl Game {
             }
             return None;
         }
-        let mut candidates = Vec::new();
-        if let Some(spec) = enchant {
-            let seats = [self.active_player(), self.non_active_player()];
-            candidates.extend(
-                seats
-                    .into_iter()
-                    .filter(|&seat| self.can_enchant_player(seat, spec, &aura))
-                    .map(Target::Player),
-            );
-            candidates.extend(
-                seats
-                    .into_iter()
-                    .flat_map(|seat| self.iter_battlefield_permanents(seat))
-                    .filter(|&id| can_enchant(id, spec))
-                    .map(Target::Permanent),
-            );
-            if spec.accepts_zone(ZoneType::Graveyard) {
-                candidates.extend(
-                    seats
-                        .into_iter()
-                        .flat_map(|seat| {
-                            self.state
-                                .zones
-                                .zone_objects(ZoneType::Graveyard, seat)
-                                .iter()
-                                .copied()
-                        })
-                        .filter(|&card| {
-                            self.matches_graveyard_card(
-                                card,
-                                spec,
-                                player,
-                                Asker::Source(object_id),
-                            )
-                        })
-                        .map(Target::GraveyardCard),
-                );
-            }
-        }
-        if candidates.is_empty() {
+        let Some(spec) = enchant else {
             pending.suppressed = true;
             return None;
-        }
+        };
+        let seats = [self.active_player(), self.non_active_player()];
+        let players = seats
+            .into_iter()
+            .filter(|&seat| self.can_enchant_player(seat, spec, &aura))
+            .map(Target::Player);
+        let permanents = seats
+            .into_iter()
+            .flat_map(|seat| self.iter_battlefield_permanents(seat))
+            .filter(|&id| can_enchant(id, spec))
+            .map(Target::Permanent);
+        let cards = spec
+            .accepts_zone(ZoneType::Graveyard)
+            .then_some(seats)
+            .into_iter()
+            .flatten()
+            .flat_map(|seat| {
+                self.state
+                    .zones
+                    .zone_objects(ZoneType::Graveyard, seat)
+                    .iter()
+                    .copied()
+            })
+            .filter(|&card| {
+                self.matches_graveyard_card(card, spec, player, Asker::Source(object_id))
+            })
+            .map(Target::GraveyardCard);
+        let mut hosts = players.chain(permanents).chain(cards);
+        let Some(first) = hosts.next() else {
+            pending.suppressed = true;
+            return None;
+        };
+        // Suppression (including the stack fallback) must happen this round.
+        // Leave later lists empty until next_question selects the visible ones.
+        let candidates = if defer {
+            Vec::new()
+        } else {
+            std::iter::once(first).chain(hosts).collect()
+        };
         Some(Decision::AttachOnEntry {
             player,
             aura: object_id,
