@@ -740,6 +740,9 @@ impl ContentPack {
                         if let Some(loyalty) = card.loyalty {
                             public["printed_loyalty"] = loyalty.into();
                         }
+                        if let Some(defense) = card.defense {
+                            public["printed_defense"] = defense.into();
+                        }
                         // A ward with a life component states it here; the key
                         // is absent when the ward costs no life.
                         if let Some(life) = card.ward().map(PaymentCost::life).filter(|&l| l > 0) {

@@ -1382,6 +1382,23 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
+def test_battle_defense_reaches_hand_definition_and_experience() -> None:
+    env = priority_root(("Invasion of Gobakhan",), ("Plains", "Plains"))
+    decision = capture_text_decision(env)
+    assert decision.text.count("printed defense 3") == 2
+    projection = serialize_observation(_viewer_observation(decision))
+    assert projection["agent"]["hand"][0]["printed_defense"] == 3
+    assert "printed_defense" not in projection["agent"]["battlefield"][0]
+
+
+def test_room_unlock_names_the_door_and_records_its_designation() -> None:
+    env = priority_root((), ("Spiked Corridor // Torture Pit",) + ("Mountain",) * 4)
+    _choose(env, "Unlock Torture Pit")
+    text = capture_text_decision(env).text
+    assert "right-door-unlocked" in text
+    assert "left-door-unlocked" not in text
+
+
 def test_ring_progress_and_bearer_are_public() -> None:
     decision = capture_text_decision(priority_root((), ("Gray Ogre",)))
     payload = json.loads(decision.capture_json)
@@ -2374,6 +2391,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     managym.ObservationCharacteristics: {
         "name": "the object's alias and definition line",
         "printed_loyalty": "printed loyalty N",
+        "printed_defense": "printed defense N",
         "text_box": "Rules:",
         "power": "power/toughness",
         "toughness": "power/toughness",

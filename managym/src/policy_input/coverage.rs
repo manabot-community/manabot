@@ -428,6 +428,7 @@ coverage!(PERMANENT, PermanentData {
 
 coverage!(CHARACTERISTICS, CharacteristicsData {
     printed_loyalty => Definition,
+    printed_defense => Definition,
     name => Definition,
     text_box => Definition,
     power => Column("power"),

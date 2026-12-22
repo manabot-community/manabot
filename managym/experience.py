@@ -342,6 +342,9 @@ class LegacyCardView(ProtocolModel):
     printed_loyalty: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    printed_defense: Int32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     registry_key: UInt32
@@ -483,6 +486,9 @@ class LegacyPermanentView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     printed_loyalty: Int32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    printed_defense: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     keyword_grants: dict[str, AbilityGrantView] | None = Field(

@@ -260,6 +260,9 @@ impl Serialize for CardJson<'_> {
         if let Some(loyalty) = value.printed_loyalty {
             map.serialize_entry("printed_loyalty", &loyalty)?;
         }
+        if let Some(defense) = value.printed_defense {
+            map.serialize_entry("printed_defense", &defense)?;
+        }
         if value.put_into_graveyard_this_turn {
             map.serialize_entry("put_into_graveyard_this_turn", &true)?;
         }
@@ -1021,6 +1024,8 @@ pub(super) struct WireCardData {
     pub toughness: i32,
     #[serde(default)]
     pub printed_loyalty: Option<i32>,
+    #[serde(default)]
+    pub printed_defense: Option<i32>,
     /// Set for an object that is no card: a token or a copy of a spell.
     pub is_token: bool,
     pub is_legendary: bool,
@@ -1385,6 +1390,7 @@ impl From<WireCardData> for CardData {
                 power: w.power,
                 toughness: w.toughness,
                 printed_loyalty: w.printed_loyalty,
+                printed_defense: w.printed_defense,
                 is_legendary: w.is_legendary,
                 is_ally: w.is_ally,
                 is_lesson: w.is_lesson,

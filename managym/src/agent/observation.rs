@@ -2713,6 +2713,7 @@ impl Observation {
                 power: characteristics.power,
                 toughness: characteristics.toughness,
                 printed_loyalty: object.loyalty,
+                printed_defense: object.defense,
                 is_legendary: characteristics.is_legendary,
                 is_ally,
                 is_lesson,
@@ -2825,6 +2826,7 @@ impl Observation {
             power: object.power.unwrap_or(0),
             toughness: object.toughness.unwrap_or(0),
             printed_loyalty: object.loyalty,
+            printed_defense: object.defense,
             is_legendary: object.is_legendary(),
             is_ally: object.has_subtype("Ally"),
             is_lesson,
@@ -3591,7 +3593,6 @@ impl Observation {
             Action::PlayLand { object, .. }
             | Action::ActivateCardAbility { object, .. }
             | Action::TurnFaceUp { object, .. }
-            | Action::UnlockDoor { object, .. }
             | Action::TakeCompanion { object, .. }
             | Action::Foretell { object, .. }
             | Action::Plot { object, .. }
@@ -3599,6 +3600,11 @@ impl Observation {
             | Action::ScryCard { object, .. }
             | Action::SelectCard { object, .. }
             | Action::LearnDiscard { object, .. } => smallvec![game.observed_object_id(*object)],
+            Action::UnlockDoor { object, .. } => smallvec![game
+                .state
+                .permanent_of(*object)
+                .and_then(|id| game.state.permanents[id].as_ref())
+                .map_or_else(|| game.observed_object_id(*object), |room| room.id)],
             Action::LearnTakeLesson { object, .. } => game
                 .state
                 .card_id(*object)

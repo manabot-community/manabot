@@ -12823,6 +12823,15 @@ fn room_door_states() {
     let mut env = replay_position(&[], &[ROOM], "Mountain", 8);
     let unlock = |a: &Action| matches!(a, Action::UnlockDoor { .. });
     pass_until_offer(&mut env, unlock);
+    let game = env.game.as_ref().unwrap();
+    let observed = env.observation_for_player(0).unwrap();
+    let room = &observed.agent_permanents[0];
+    assert_ne!(room.object_id, Some(room.id));
+    for (i, action) in game.action_space().unwrap().actions.iter().enumerate() {
+        if unlock(action) {
+            assert_eq!(observed.action_space.actions[i].focus, [room.id]);
+        }
+    }
     for doors in 0..=2 {
         check_cold_views(&env, |input| {
             let id = default_content_pack().definition_id(ROOM).unwrap().0;
@@ -12882,6 +12891,22 @@ fn room_door_states() {
 fn battle_siege_projects() {
     use crate::{flow::combat::AttackTarget, state::card::SpellProfile};
     let mut env = replay_position(&["Invasion of Gobakhan"], &["Serra Angel"], "Plains", 2);
+    let check_defense = |env: &crate::Env| {
+        let json = env.observation_for_player(0).unwrap().to_json();
+        let parsed = crate::agent::observation_json::parse(&json).unwrap();
+        assert_eq!(parsed.to_json(), json);
+        assert_eq!(json.matches("printed_defense").count(), 1);
+        assert_eq!(
+            parsed
+                .object_records()
+                .find(|o| o.characteristics.name == "Invasion of Gobakhan")
+                .unwrap()
+                .characteristics
+                .printed_defense,
+            Some(3)
+        );
+    };
+    check_defense(&env);
     take_offer(&mut env, |a| matches!(a, Action::CastSpell { .. }));
     take_offer(&mut env, |a| {
         matches!(
@@ -12901,6 +12926,7 @@ fn battle_siege_projects() {
             }
         )
     });
+    check_defense(&env);
     check_cold_views(&env, |input| {
         let attacks = links(input, EdgeKind::Attacks.word());
         let [(attacker, battle)] = attacks[..] else {

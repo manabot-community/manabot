@@ -1640,6 +1640,10 @@ impl PyObservationCharacteristics {
         self.data.printed_loyalty
     }
     #[getter]
+    fn printed_defense(&self) -> Option<i32> {
+        self.data.printed_defense
+    }
+    #[getter]
     fn toughness(&self) -> i32 {
         self.data.toughness
     }

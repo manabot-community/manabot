@@ -1087,6 +1087,7 @@ class ObservationCharacteristics:
     power: int
     toughness: int
     printed_loyalty: int | None
+    printed_defense: int | None
     is_legendary: bool
     is_ally: bool
     is_lesson: bool
