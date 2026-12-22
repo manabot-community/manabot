@@ -12,11 +12,14 @@ use std::path::Path;
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
 use managym::state::{
+    ability::{Effect, EffectValue, ObjectSelector},
     card::{
-        AdditionalCost, InsetSpell, Keyword, PrintedCharacteristics, StaticAbility, StaticScope,
+        AdditionalCost, AlternativeCost, InsetSpell, Keyword, PrintedCharacteristics,
+        StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
+    permanent::CounterKind,
 };
 
 /// Registered rules fixtures that are not real Magic cards
@@ -216,6 +219,9 @@ fn check_face(
         .statics
         .iter()
         .any(|a| matches!(a, StaticAbility::HexproofFrom(_)));
+    let additional = |test: fn(&AdditionalCost) -> bool| def.additional_costs.iter().any(test);
+    let alternative = |test: fn(&AlternativeCost) -> bool| def.alternative_costs.iter().any(test);
+    let printed_static = |test: fn(&StaticAbility) -> bool| def.statics.iter().any(test);
     let checks = [
         ("Changeling", def.keywords.has(Keyword::Changeling)),
         ("Compleated", def.keywords.has(Keyword::Compleated)),
@@ -268,9 +274,83 @@ fn check_face(
         ("Miracle", def.miracle_costs().next().is_some()),
         (
             "Kicker",
-            def.additional_costs
-                .iter()
-                .any(|cost| matches!(cost, AdditionalCost::Kicker(_))),
+            additional(|cost| matches!(cost, AdditionalCost::Kicker(_))),
+        ),
+        (
+            "Buyback",
+            additional(|cost| matches!(cost, AdditionalCost::Buyback(_))),
+        ),
+        (
+            "Multikicker",
+            additional(|cost| matches!(cost, AdditionalCost::Multikicker(_))),
+        ),
+        (
+            "Squad",
+            additional(|cost| matches!(cost, AdditionalCost::Squad(_))),
+        ),
+        (
+            "Casualty",
+            additional(|cost| matches!(cost, AdditionalCost::Casualty { .. })),
+        ),
+        (
+            "Gift",
+            additional(|cost| matches!(cost, AdditionalCost::Gift(_))),
+        ),
+        (
+            "Replicate",
+            additional(|cost| matches!(cost, AdditionalCost::Replicate(_))),
+        ),
+        (
+            "Entwine",
+            additional(|cost| matches!(cost, AdditionalCost::Entwine(_))),
+        ),
+        (
+            "Offspring",
+            additional(|cost| matches!(cost, AdditionalCost::Offspring(_))),
+        ),
+        (
+            "Bargain",
+            additional(|cost| matches!(cost, AdditionalCost::Bargain)),
+        ),
+        (
+            "Blitz",
+            alternative(|cost| matches!(cost, AlternativeCost::Blitz(_))),
+        ),
+        (
+            "Emerge",
+            alternative(|cost| matches!(cost, AlternativeCost::Emerge { .. })),
+        ),
+        (
+            "Bestow",
+            alternative(|cost| matches!(cost, AlternativeCost::Bestow(_))),
+        ),
+        (
+            "Fading",
+            printed_static(|cost| matches!(cost, StaticAbility::Fading(_))),
+        ),
+        (
+            "Splice",
+            printed_static(|cost| matches!(cost, StaticAbility::Splice { .. })),
+        ),
+        (
+            "Toxic",
+            printed_static(|cost| matches!(cost, StaticAbility::Toxic(_))),
+        ),
+        (
+            "Level Up",
+            def.activated_abilities.iter().any(|ability| {
+                ability.restrictions.sorcery_timing
+                    && ability.effects.all_effects().any(|effect| {
+                        matches!(
+                            effect,
+                            Effect::PutCounters {
+                                on: ObjectSelector::This,
+                                kind: CounterKind::Level,
+                                amount: EffectValue::Fixed(1)
+                            }
+                        )
+                    })
+            }),
         ),
     ];
     for (keyword, has) in checks {
