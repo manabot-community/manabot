@@ -2118,6 +2118,38 @@ mod this_town_ain_t_big_enough {
         assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Hand));
     }
 
+    /// Finishing with no target would cost {4}{U}, which {U}{U} cannot pay;
+    /// the offer keeps the discounted choice and withholds the empty one.
+    #[test]
+    fn cannot_finish_without_a_target_when_only_the_discount_is_funded() {
+        use managym::agent::action::Action;
+        let declines = |s: &crate::support::game::Scenario| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. }))
+        };
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "UU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(!declines(&s), "no target leaves the full price unpaid");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(
+            declines(&s),
+            "one own target already paid the discounted price"
+        );
+
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUUUU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(declines(&s), "full price is funded");
+    }
+
     fn pool_total(s: &crate::support::game::Scenario) -> u16 {
         s.game().state.players[0].mana_pool.mana().total()
     }

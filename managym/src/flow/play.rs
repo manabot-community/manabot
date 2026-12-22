@@ -2005,7 +2005,7 @@ impl Game {
     }
 
     /// [`Game::can_pay_cast`] once `targets` are chosen (`None` before).
-    fn can_pay_cast_with_targets(
+    pub(super) fn can_pay_cast_with_targets(
         &self,
         player: PlayerId,
         object: ObjectId,

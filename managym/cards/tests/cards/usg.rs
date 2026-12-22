@@ -1268,6 +1268,32 @@ mod rain_of_filth {
             .count()
     }
 
+    /// The only {W} source cannot be offered for a sacrifice that would leave
+    /// the cost unpayable; it taps for {W} first, then sacrifices.
+    #[test]
+    fn the_only_source_of_a_needed_color_is_not_offered_for_the_sacrifice() {
+        use crate::support::game::five_color_unfunded_setup;
+        let mut s = five_color_unfunded_setup(&["Rain of Filth", "Plains", "Savannah Lions"]);
+        s.allow_priority_floats();
+        let plains = s.force_permanent_on_battlefield(0, "Plains");
+        s.set_player_mana_pool(0, "B");
+        cast_owned(&mut s, "Rain of Filth");
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "");
+        cast_owned(&mut s, "Savannah Lions");
+        let mut sacrifice = 0;
+        let mut taps = 0;
+        for action in &s.action_space().actions {
+            match action {
+                Action::ActivateAbility { permanent, .. } if *permanent == plains => sacrifice += 1,
+                Action::TapForMana { permanent, .. } if *permanent == plains => taps += 1,
+                _ => {}
+            }
+        }
+        assert_eq!((sacrifice, taps), (0, 1), "{:?}", s.action_space().actions);
+    }
+
     /// A tapped land still sacrifices itself for {B}; a land that enters
     /// after the spell resolved does not gain the ability (CR 611.2c).
     #[test]
