@@ -12708,6 +12708,93 @@ fn nomads_redirect_target_is_not_interchangeable_with_its_twin() {
     assert!(!game.interchangeable_permanents(first, second));
 }
 
+/// Casts Shock at the opponent, then resolves Harm's Way naming that
+/// Shock as the source and `destination` as where its damage is redirected.
+/// Returns the game with the shield registered and the Shock still on the stack.
+fn harms_way_shield(to_player: bool, elf_source: bool) -> (Game, [PermanentId; 2], ObjectId) {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Harm's Way", "Llanowar Elves", "Llanowar Elves", "Shock"]);
+    let elves = ["Llanowar Elves", "Llanowar Elves"]
+        .map(|name| game.scenario_force_battlefield(player, name, true).unwrap());
+    let shock = hand_card(&mut game, player, "Shock");
+    let harm = hand_card(&mut game, player, "Harm's Way");
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse("RW"), None);
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == shock),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Player(p), .. } if *p == PlayerId(1)),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == harm),
+    );
+    step_offer(&mut game, |a| match a {
+        Action::ChooseTarget { target, .. } if to_player => *target == Target::Player(PlayerId(1)),
+        Action::ChooseTarget { target, .. } => matches!(target, Target::Permanent(_)),
+        _ => false,
+    });
+    for _ in 0..2 {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    let elf = game.permanent_object(elves[0]).unwrap();
+    let source = |game: &Game, object: ObjectId| {
+        if elf_source {
+            object == elf
+        } else {
+            game.state[object].name == "Shock"
+        }
+    };
+    let slot = game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .position(|a| matches!(a, Action::SelectCard { object, .. } if source(&game, *object)))
+        .expect("source offered");
+    game.step(slot).unwrap();
+    (game, elves, shock)
+}
+
+/// Oracle (Harm's Way): the shield's observed text names the chosen source and
+/// the redirect destination, whether that is a player or a permanent.
+#[test]
+fn harms_way_shield_names_chosen_source_and_destination() {
+    for (to_player, destination) in [(true, "opponent"), (false, "Llanowar Elves")] {
+        let (game, _, _) = harms_way_shield(to_player, false);
+        let shields: Vec<_> = game
+            .state
+            .effects
+            .iter()
+            .map(|effect| crate::agent::observation::ContinuousEffectData::observed(&game, effect))
+            .filter(|data| data.amount == Some(2))
+            .collect();
+        assert_eq!(shields.len(), 1, "to_player={to_player}: {shields:?}");
+        let description = shields[0].description.as_deref().unwrap();
+        assert!(description.contains("from Shock"), "{description}");
+        assert!(description.contains(destination), "{description}");
+        assert!(
+            !description.contains("the chosen permanent"),
+            "{description}"
+        );
+    }
+}
+
+/// CR 614.9: an Elf chosen as Harm's Way's source is no longer
+/// interchangeable with its identical twin.
+#[test]
+fn harms_way_chosen_source_keeps_identical_creatures_distinct() {
+    let (game, [first, second], _) = harms_way_shield(true, true);
+    assert!(!game.interchangeable_permanents(first, second));
+    let (game, [first, second], _) = harms_way_shield(true, false);
+    assert!(game.interchangeable_permanents(first, second));
+}
+
 /// Winter Orb's suspended untap choice reports the `untap_limit` stage, not
 /// the generic card selection, in both viewers' context and the input.
 #[test]

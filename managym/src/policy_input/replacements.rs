@@ -16,7 +16,8 @@ use crate::{
         decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
         proposed_event::{
             CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
-            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementFocus, TokenSource, ZoneEntry,
+            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, ReplacementFocus,
+            TokenSource, ZoneEntry,
         },
     },
     state::{

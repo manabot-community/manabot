@@ -533,7 +533,9 @@ impl<'a> ReferenceCensus<'a> {
             }
             self.mark_opt_object(*source_object);
             if let Modification::Replacement(replacement) = modification {
-                if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) = replacement.redirection() {
+                if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) =
+                    replacement.redirection()
+                {
                     self.mark_object(dest);
                 }
                 if let crate::state::card::ReplacementEffect::ModifyDamage {
@@ -2027,7 +2029,9 @@ impl<'a> ReferenceCensus<'a> {
             } => {
                 for candidate in candidates {
                     self.mark_object(candidate.source());
-                    if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) = candidate.redirect_destination() {
+                    if let Some((crate::state::card::RedirectTarget::Exact(dest), _)) =
+                        candidate.redirect_destination()
+                    {
                         self.mark_object(dest);
                     }
                 }

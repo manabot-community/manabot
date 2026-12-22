@@ -1262,7 +1262,9 @@ impl ContinuousEffectData {
         };
         if let Some((dest, _)) = replacement.redirection() {
             let name = match dest {
-                crate::state::card::RedirectTarget::ExactPlayer(player) => game.state.players[player.0].name.to_string(),
+                crate::state::card::RedirectTarget::ExactPlayer(player) => {
+                    game.state.players[player.0].name.to_string()
+                }
                 crate::state::card::RedirectTarget::Exact(dest) => game.observed_object_name(dest),
                 crate::state::card::RedirectTarget::Selected => return,
             };
@@ -3719,7 +3721,10 @@ impl Observation {
                             .get(*mode)
                             .and_then(|candidate| match candidate.focus() {
                                 crate::flow::proposed_event::ReplacementFocus::Object(object) => {
-                                    visible.reference(object).object.map(|id| PublicId(id as u32))
+                                    visible
+                                        .reference(object)
+                                        .object
+                                        .map(|id| PublicId(id as u32))
                                 }
                                 crate::flow::proposed_event::ReplacementFocus::Player(player) => {
                                     Some(game.state.players[player.0].id)
