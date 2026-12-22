@@ -1039,25 +1039,21 @@ impl TargetAudit {
             }
         }
 
-        // `ClauseTarget(i)` is local to its bullet (CR 700.2): each bullet's
-        // indices must fit that bullet's own clauses, not a neighbor's.
-        for (i, bullet) in bullets.iter().enumerate() {
-            self.placement(bullet.iter(), &format!("{path}/mode/{i}"));
-        }
-
-        // Check each placed program with only its chosen effects.
+        // Always audit each bullet alone because clause indices are local to it.
         let mut choices = vec![Vec::new()];
         for i in 0..bullets.len() {
             for j in 0..choices.len() {
-                if choices[j].len() < max {
+                if choices[j].len() < max.max(1) {
                     let mut chosen = choices[j].clone();
                     chosen.push(i);
                     choices.push(chosen);
                 }
             }
         }
-        for chosen in choices.into_iter().filter(|modes| modes.len() >= min) {
-            self.placement(modes.selected(&chosen), &format!("{path}/modes/{chosen:?}"));
+        for chosen in choices {
+            if chosen.len() == 1 || chosen.len() >= min {
+                self.placement(modes.selected(&chosen), &format!("{path}/modes/{chosen:?}"));
+            }
         }
     }
 
@@ -1904,18 +1900,14 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
         ],
         "/fixture",
     );
-    // Reported against the bullet alone and against the placed program.
-    let [bullet, placed] = audit.findings.as_slice() else {
-        panic!("expected two findings, found {:?}", audit.findings);
+    let [finding] = audit.findings.as_slice() else {
+        panic!("expected one invalid mode, found {:?}", audit.findings);
     };
-    assert!(bullet.contains("/WhenYouDo/mode/1/"), "{bullet}");
-    assert!(placed.contains("/WhenYouDo/modes/[1]/"), "{placed}");
-    for finding in [bullet, placed] {
-        assert!(
-            finding.ends_with("target clause index is out of bounds"),
-            "{finding}"
-        );
-    }
+    assert!(finding.contains("/WhenYouDo/modes/[1]/"), "{finding}");
+    assert!(
+        finding.ends_with("target clause index is out of bounds"),
+        "{finding}"
+    );
 }
 
 /// `ClauseTarget(i)` is local to its bullet (CR 700.2): an index that fits
@@ -1930,8 +1922,10 @@ fn modal_bullet_clause_index_must_fit_its_own_bullet() {
     };
     let damage = |index| Effect::deal_damage(1, ObjectSelector::ClauseTarget(index));
     let modes = Modes {
+        min: 2,
+        up_to: Some(2.into()),
         modes: vec![
-            vec![clause(vec![damage(0)]), clause(vec![])],
+            vec![clause(vec![damage(0)])],
             vec![clause(vec![damage(1)])],
         ],
         ..Default::default()
@@ -1942,7 +1936,7 @@ fn modal_bullet_clause_index_must_fit_its_own_bullet() {
         audit
             .findings
             .iter()
-            .any(|finding| finding.contains("/mode/1")
+            .any(|finding| finding.contains("/modes/[1]/")
                 && finding.ends_with("target clause index is out of bounds")),
         "{:?}",
         audit.findings
