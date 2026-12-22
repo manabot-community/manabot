@@ -2756,4 +2756,46 @@ mod tatsunari_toad_rider {
         assert_eq!(s.life(1), opp - 1);
         assert_eq!(s.life(0), 21);
     }
+
+    /// The rewritten `{1}{G/U}` ability: Tatsunari and the targeted Frog can
+    /// only be blocked by flying or reach creatures this turn.
+    #[test]
+    fn activation_restricts_blockers_to_flying_or_reach() {
+        use crate::support::{game::clear_summoning_sickness, play::{activate, attack_with}};
+        use managym::{agent::action::Action, flow::turn::StepKind, state::game_object::Target};
+        let mut s = five_color_setup(&[
+            "Tatsunari, Toad Rider",
+            "Kumano Faces Kakkazan",
+            "Gray Ogre",
+            "Serra Angel",
+        ]);
+        s.game_mut().skip_trivial = false;
+        let tatsunari = s.force_permanent_on_battlefield(0, "Tatsunari, Toad Rider");
+        clear_summoning_sickness(&mut s, tatsunari);
+        s.set_player_mana_pool(0, "RRWW");
+        cast(&mut s, "Kumano Faces Kakkazan");
+        super::settle(&mut s);
+        let keimi = s.battlefield_permanents_named(0, "Keimi")[0];
+        clear_summoning_sickness(&mut s, keimi);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        s.set_player_mana_pool(0, "1U");
+        activate(&mut s, tatsunari, 0);
+        assert!(s.choose_target(Target::Permanent(keimi)));
+        super::settle(&mut s);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, tatsunari);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        let blockers: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::DeclareBlocker { blocker, attacker: Some(_), .. } => Some(*blocker),
+                _ => None,
+            })
+            .collect();
+        assert!(blockers.contains(&angel));
+        assert!(!blockers.contains(&ogre));
+    }
 }
