@@ -727,3 +727,75 @@ fn cavern_of_souls_colorless_mana_does_not_protect_a_sorcery() {
     assert_eq!(zone_of(&s, counter), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, elf), Some(ZoneType::Graveyard));
 }
+
+#[test]
+fn only_the_surviving_blood_artist_sees_the_next_death() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{bolt, settle_targeting_opponent},
+    };
+    let mut s = five_color_setup(&["Blood Artist", "Gray Ogre", "Lightning Bolt"]);
+    plant_in_graveyard(&mut s, 0, "Blood Artist");
+    let artist = s.force_permanent_on_battlefield(0, "Blood Artist");
+    s.force_permanent_on_battlefield(0, "Blood Artist");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, artist);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(1, 18);
+    bolt(&mut s, ogre);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn blood_artist_sees_the_sacrifice_cost_and_only_sees_later_deaths_if_it_survives() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle_targeting_opponent, target_opponent},
+    };
+    use managym::state::game_object::Target;
+    for (sacrifice, respond, drains) in [
+        ("Gray Ogre", false, 2),
+        ("Blood Artist", false, 1),
+        ("Blood Artist", true, 1),
+    ] {
+        let mut s = five_color_setup(&[
+            "Blood Artist",
+            "Gray Ogre",
+            "Hill Giant",
+            "Bear Cub",
+            "Bone Shards",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Blood Artist");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        cast(&mut s, "Bone Shards");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        let choice = s
+            .game()
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .position(|o| o.label == format!("Sacrifice {sacrifice}"))
+            .unwrap();
+        s.step_action(choice);
+        assert!(s.battlefield_permanents_named(0, sacrifice).is_empty());
+        target_opponent(&mut s);
+        if respond {
+            cast(&mut s, "Lightning Bolt");
+            assert!(s.choose_target(Target::Permanent(bear)));
+        }
+        settle_targeting_opponent(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Bear Cub").is_empty(),
+            respond
+        );
+        s.assert_life(0, 20 + drains);
+        s.assert_life(1, 20 - drains);
+    }
+}
