@@ -2093,7 +2093,11 @@ impl Game {
             &spell.chosen_modes,
             &spell.announced_costs,
         );
-        let mut effects = program.main_effects();
+        let mut scopes = program.scopes().into_iter();
+        let mut effects = scopes
+            .next()
+            .map(|(_, effects)| effects)
+            .unwrap_or_default();
         // CR 702.174b: the promised opponent gets the gift before the
         // spell's other effects.
         // A permanent spell's gift is a trigger on entry instead.
@@ -2134,7 +2138,8 @@ impl Game {
         // CR 702.47: legality was checked for the entire spell. Execute
         // each text in a fresh scope, retaining its local clause numbering.
         // Only the last scope finishes the spell and moves its source.
-        for (offset, effects) in program.resolution_suffixes() {
+        let later: Vec<_> = scopes.collect();
+        for (offset, effects) in later.into_iter().rev() {
             let start = frame
                 .targets
                 .partition_point(|target| target.requirement < offset);

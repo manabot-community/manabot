@@ -120,22 +120,6 @@ fn counter_prices_require_a_window_and_player_costs_name_your_counters() {
     }
 }
 
-fn names_a_clause_index(effect: &Effect) -> bool {
-    #[derive(Default)]
-    struct Indexes(bool);
-    impl Visitor for Indexes {
-        fn variant(&mut self, ty: &'static str, name: &'static str) {
-            self.0 |= matches!(
-                (ty, name),
-                ("ObjectSelector", "ClauseTarget") | ("PlayerSelector", "TargetClause")
-            );
-        }
-    }
-    let mut indexes = Indexes::default();
-    effect.walk(&mut indexes);
-    indexes.0
-}
-
 /// The JSON walk reaches inset spells, nested grants and effect programs. Slots
 /// identify typed nodes so identical spellings such as Moved are unambiguous.
 fn misplaced_value_reads(definition: &PrintedCharacteristics) -> Vec<String> {
@@ -1036,12 +1020,6 @@ impl TargetAudit {
             Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
             Some(_) => (*min, bullets.len()),
         };
-        // A clause index counts across every chosen bullet, so only the first
-        // printed bullet knows where its own clauses fall (CR 700.2d).
-        if max > 1 && bullets.iter().skip(1).flatten().any(names_a_clause_index) {
-            self.reject(path, "a later bullet names a target clause by index");
-        }
-
         if max > 1 {
             let targeted: Vec<_> = bullets
                 .iter()
@@ -1857,33 +1835,6 @@ fn rejects_invalid_target_provenance() {
             .iter()
             .any(|finding| finding
                 .ends_with("multi-mode program mixes inferred targets across bullets")),
-        "{:?}",
-        audit.findings
-    );
-
-    let mut audit = TargetAudit::default();
-    audit.modal(
-        &Modes {
-            min: 1,
-            up_to: Some(2.into()),
-            modes: vec![
-                vec![Effect::declare_target(TargetRequirement::one(
-                    creature.clone(),
-                ))],
-                vec![
-                    Effect::declare_target(TargetRequirement::one(creature.clone())),
-                    damage(ObjectSelector::ClauseTarget(0)),
-                ],
-            ],
-            ..Default::default()
-        },
-        "/fixture",
-    );
-    assert!(
-        audit
-            .findings
-            .iter()
-            .any(|finding| finding.ends_with("a later bullet names a target clause by index")),
         "{:?}",
         audit.findings
     );

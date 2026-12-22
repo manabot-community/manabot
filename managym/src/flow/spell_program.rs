@@ -4,9 +4,13 @@ use std::borrow::Cow;
 use crate::{
     cards::content_pack::default_content_pack,
     state::{
-        ability::{Effect, TargetClauses, TargetRequirement},
+        ability::{
+            Effect, ObjectSelector, PlayerSelector, TargetClauses, TargetRelation,
+            TargetRequirement,
+        },
         card::PrintedCharacteristics,
         stack_object::AnnouncedCosts,
+        walk::{Visitor, Walk},
     },
 };
 
@@ -46,17 +50,42 @@ impl<'a, 'b> SpellProgram<'a, 'b> {
         self.face.spell_effects_for_modes(self.modes)
     }
 
-    /// Work backwards so each segment can take its suffix of the target
-    /// answers. Optional and multi-target clauses can have zero or many slots.
-    pub(super) fn resolution_suffixes(
-        &self,
-    ) -> impl Iterator<Item = (usize, Vec<Effect>)> + use<'_, 'a, 'b> {
-        let mut offset = None;
-        self.appended().rev().map(move |face| {
-            let end = offset.get_or_insert_with(|| self.clauses().len());
-            *end -= face.target_clauses().len();
-            (*end, face.spell_effects_for_modes(&[]))
-        })
+    /// Instruction scopes with the target clause each begins at, in
+    /// resolution order. A scope numbers its clauses from zero; the spell's
+    /// targets are split between scopes at these offsets. A later chosen mode
+    /// that names an earlier clause runs in its own scope (CR 700.2), and each
+    /// spliced text runs in its own (CR 702.47).
+    pub(super) fn scopes(&self) -> Vec<(usize, Vec<Effect>)> {
+        let mut scopes = Vec::new();
+        let mut end = 0;
+        match self.face.spell_effects.modes() {
+            Some(modes) if self.modes.len() > 1 => {
+                let chosen = modes.scopes(self.modes);
+                if chosen
+                    .iter()
+                    .skip(1)
+                    .any(|(before, effects)| *before > 0 && names_clause(effects))
+                {
+                    scopes.extend(
+                        chosen
+                            .iter()
+                            .map(|(before, effects)| (*before, effects.to_vec())),
+                    );
+                } else {
+                    scopes.push((0, self.main_effects()));
+                }
+                end = self.face.target_clauses_for_modes(self.modes).len();
+            }
+            _ => {
+                scopes.push((0, self.main_effects()));
+                end += self.face.target_clauses_for_modes(self.modes).len();
+            }
+        }
+        for face in self.appended() {
+            scopes.push((end, face.spell_effects_for_modes(&[])));
+            end += face.target_clauses().len();
+        }
+        scopes
     }
 
     pub(super) fn clauses(&self) -> TargetClauses<'a> {
@@ -100,4 +129,23 @@ impl<'a, 'b> SpellProgram<'a, 'b> {
                 }
             })
     }
+}
+
+/// Whether instructions read a target clause by number or relation.
+fn names_clause(effects: &[Effect]) -> bool {
+    struct Names(bool);
+    impl Visitor for Names {
+        fn node(&mut self, node: &dyn std::any::Any) {
+            if let Some(selector) = node.downcast_ref::<ObjectSelector>() {
+                self.0 |= matches!(selector, ObjectSelector::ClauseTarget(_));
+            } else if let Some(selector) = node.downcast_ref::<PlayerSelector>() {
+                self.0 |= matches!(selector, PlayerSelector::TargetClause(_));
+            } else if let Some(relation) = node.downcast_ref::<TargetRelation>() {
+                self.0 |= relation.shift(1) != *relation;
+            }
+        }
+    }
+    let mut names = Names(false);
+    effects.iter().for_each(|effect| effect.walk(&mut names));
+    names.0
 }
