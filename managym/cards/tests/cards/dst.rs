@@ -781,3 +781,25 @@ fn skullclamp_draws_when_deed_destroys_it_with_its_wearer() {
     assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
 }
+
+#[test]
+fn sundering_titan_destroys_one_of_each_basic_across_both_players() {
+    let mut s = five_color_setup(&["Sundering Titan"]);
+    let pairs = ["Swamp", "Forest", "Island", "Mountain", "Plains"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, name)| {
+            [0, 1].map(|_| {
+                let land = s.force_permanent_on_battlefield(usize::from(i >= 3), name);
+                card_of(&s, land)
+            })
+        })
+        .collect::<Vec<_>>();
+    cast(&mut s, "Sundering Titan");
+    settle(&mut s);
+    for pair in pairs {
+        let zones = pair.map(|card| zone_of(&s, card));
+        assert!(zones.contains(&Some(ZoneType::Graveyard)));
+        assert!(zones.contains(&Some(ZoneType::Battlefield)));
+    }
+}

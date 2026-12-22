@@ -513,6 +513,32 @@ mod caldaia_guardian {
 
     const GUARDIAN: &str = "Caldaia Guardian";
 
+    #[test]
+    fn frog_copy_keeps_the_guardians_mana_value() {
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[GUARDIAN, "Croaking Counterpart", "Lightning Bolt"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        let guardian = s.force_permanent_on_battlefield(0, GUARDIAN);
+        crate::support::play::cast(&mut s, "Croaking Counterpart");
+        assert!(s.choose_target(Target::Permanent(guardian)));
+        resolve_everything(&mut s);
+        let frog = s
+            .battlefield_permanents_named(0, GUARDIAN)
+            .into_iter()
+            .find(|&p| p != guardian)
+            .unwrap();
+        for (target, count) in [(frog, 4), (guardian, 6)] {
+            let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+            cast_card(&mut s, bolt);
+            assert!(s.choose_target(Target::Permanent(target)));
+            resolve_everything(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Citizen Token").len(),
+                count
+            );
+        }
+    }
+
     fn hand_size(s: &Scenario) -> usize {
         s.game()
             .state

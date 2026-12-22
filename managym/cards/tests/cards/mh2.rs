@@ -3561,6 +3561,49 @@ mod urzas_saga {
     }
 
     #[test]
+    fn second_construct_in_response_to_chapter_three() {
+        use crate::support::play::{cast, select_card};
+        let mut s = five_color_setup(&[SAGA, "Sol Ring", "Black Lotus"]);
+        s.set_player_mana_pool(0, "");
+        let saga = play_land(&mut s, SAGA);
+        let object = card_of(&s, saga);
+        settle(&mut s);
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, saga);
+        cast(&mut s, "Sol Ring");
+        settle(&mut s);
+        let ring = permanent_named(&s, "Sol Ring");
+
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        tap_for_mana(&mut s, ring);
+        activate(&mut s, saga, 1);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Construct Token").len(),
+            1
+        );
+
+        final_chapter(&mut s, saga);
+        tap_for_mana(&mut s, ring);
+        activate(&mut s, saga, 1);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let lotus = offered_cards(&s)
+            .into_iter()
+            .find(|&id| s.game().state[id].name == "Black Lotus")
+            .unwrap();
+        select_card(&mut s, lotus);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, lotus), Some(ZoneType::Battlefield));
+        let tokens = s.battlefield_permanents_named(0, "Construct Token");
+        assert_eq!(tokens.len(), 2);
+        for token in tokens {
+            assert_eq!(s.game().characteristics(token).pt(), (4, 4));
+        }
+    }
+
+    #[test]
     fn cr_715_3a_blood_moon_on_entry_pauses_chapters_without_replaying_one() {
         let mut s = five_color_setup(&[SAGA, MOON]);
         let moon = s.force_permanent_on_battlefield(0, MOON);
