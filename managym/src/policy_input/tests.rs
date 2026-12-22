@@ -6231,6 +6231,60 @@ fn buyback_is_public_in_both_layouts_only_when_paid() {
 }
 
 #[test]
+fn collected_evidence_is_public_in_both_layouts_only_when_paid() {
+    use crate::state::stack_object::AnnouncedPrintedCost;
+    let player = PlayerId(0);
+    let evidence = fact(
+        TextTerm::CastWith,
+        program(&AnnouncedPrintedCost::CollectEvidence).unwrap(),
+    );
+    for paid in [false, true] {
+        let mut game = priority_fixture(&["Analyze the Pollen", "Serra Angel", "Gray Ogre"]);
+        for name in ["Serra Angel", "Gray Ogre"] {
+            let card = hand_card(&mut game, player, name);
+            game.move_object(card, ZoneType::Graveyard);
+        }
+        let spell = hand_card(&mut game, player, "Analyze the Pollen");
+        *game.state.mana_pool_mut(player) = Mana::parse("G").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+        );
+        step_offer(&mut game, |a| {
+            matches!(
+                (paid, a),
+                (true, Action::PayCost { .. }) | (false, Action::Decline { .. })
+            )
+        });
+        while paid && game.state.stack_objects.is_empty() {
+            let slot = game
+                .action_space()
+                .unwrap()
+                .actions
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. }))
+                .expect("evidence selection");
+            game.step(slot).unwrap();
+        }
+        check_views(&game, |input| {
+            let json = Observation::for_player(&game, input.viewer).to_json();
+            assert_eq!(json.contains("\"evidence_collected\""), paid);
+            let view: Observation = serde_json::from_str(&json).unwrap();
+            assert_eq!(view.stack_objects[0].evidence_collected, paid);
+            assert!(!view.stack_objects[0].kicked);
+            assert_eq!(
+                input
+                    .nodes
+                    .iter()
+                    .any(|node| node.programs.contains(&evidence)),
+                paid
+            );
+        });
+    }
+}
+
+#[test]
 fn compleated_stack_payment_is_public_in_both_layouts() {
     use crate::flow::decision::Decision;
     const NISSA: &str = "Nissa, Ascended Animist";
@@ -12780,4 +12834,42 @@ fn room_offers_one_distinct_program_per_locked_door() {
         let distinct: std::collections::HashSet<_> = programs.iter().collect();
         assert_eq!(distinct.len(), programs.len());
     }
+}
+
+/// CR 601.2i: a name cast twice appears twice, so a second cast of the same
+/// name differs from the first in the policy input.
+#[test]
+fn a_twice_cast_name_repeats_in_the_player_programs() {
+    use crate::{
+        cards::tokens::TokenKind,
+        flow::history_reads::PlayerHistoryFact,
+        state::{ability::HistoryTurn, game_object::PlayerId},
+    };
+    use std::sync::Arc;
+
+    let mut game = priority_fixture(&[]);
+    let seat = PlayerId(0);
+    let island = default_content_pack().definition_id("Island").unwrap();
+    let cast_named = |game: &Game| {
+        let mut programs = Vec::new();
+        runtime_facts::player_programs(
+            game,
+            seat,
+            PlayerHistoryFact::Bent.reader(HistoryTurn::ThisTurn),
+            &mut programs,
+        )
+        .unwrap();
+        let wanted = vec![
+            TextTerm::CastNamed.word(),
+            (TokenKind::DefinitionRef as u16, island.0 as i32),
+        ];
+        programs.iter().filter(|text| **text == wanted).count()
+    };
+    assert_eq!(cast_named(&game), 0);
+    Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
+    assert_eq!(cast_named(&game), 1);
+    Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
+    assert_eq!(cast_named(&game), 2);
+    Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
+    assert_eq!(cast_named(&game), 2, "the count saturates at two");
 }

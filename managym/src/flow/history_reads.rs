@@ -654,9 +654,10 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "ManaSpentToCast" => HistoryReads::MANA_SPENT,
             "SpellManaFrom" => HistoryReads::MANA_SPENT.union(HistoryReads::MANA_SOURCES),
             "TriggeringSpellManaFrom" => HistoryReads::MANA_SOURCES,
-            "CastThisTurn" | "CastAnotherThisTurn" | "FirstSpellOfGame" => {
-                Player::SpellsCast.bit(ThisTurn)
-            }
+            "CastThisTurn"
+            | "CastAnotherThisTurn"
+            | "FirstSpellOfGame"
+            | "CastAnotherNamedThisGame" => Player::SpellsCast.bit(ThisTurn),
             "Surge" if ty == "AlternativeCost" => Player::SpellsCast.bit(ThisTurn),
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),

@@ -734,6 +734,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         this_turn: _,
         unidentified: _,
         cast_in_earlier_turn: _,
+        names_cast: _,
         previous,
     } = casts.as_ref();
     if let Some(previous) = previous.as_deref() {
@@ -840,6 +841,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         ("extra_turns_begun", Seen::Via("player history")),
         ("casts.cast_in_earlier_turn", Seen::Via("player history")),
+        ("casts.names_cast", Seen::Via("player history")),
         (
             "skipped_turn_actions", Seen::Via("Public continuation frames, Academy schedule and PolicyInput source programs in skip order"),
         ),
@@ -1094,6 +1096,7 @@ effect_variants! {
     RemoveAllCounters,
     GainLife,
     Repeat,
+    Sequence,
     OnNthResolutionThisTurn,
     Scry,
     ManifestDread,
@@ -1434,6 +1437,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: value(),
             effect: Box::new(Effect::CopyTriggeringObject),
         },
+        Effect::Sequence { effects: draw() },
         Effect::RepeatWhile {
             effects: draw(),
             condition: Box::new(Condition::Moved),
@@ -2272,6 +2276,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastThisTurn { .. } => "Condition::CastThisTurn",
         Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
         Condition::FirstSpellOfGame => "Condition::FirstSpellOfGame",
+        Condition::CastAnotherNamedThisGame { .. } => "Condition::CastAnotherNamedThisGame",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
@@ -2303,6 +2308,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
         Condition::MovedMatching { .. } => "Condition::MovedMatching",
         Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
+        Condition::ObjectsShareName { .. } => "Condition::ObjectsShareName",
         Condition::ObjectsShareCardType { .. } => "Condition::ObjectsShareCardType",
         Condition::AttachedTo { .. } => "Condition::AttachedTo",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
@@ -2367,6 +2373,9 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::FirstSpellOfGame,
+        Condition::CastAnotherNamedThisGame {
+            named: "Approach of the Second Sun".into(),
+        },
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {
@@ -2397,7 +2406,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
-        Condition::AdditionalCostPaid(AdditionalCostKind::Bargain),
+        Condition::AdditionalCostPaid(AdditionalCostKind::CollectEvidence),
         Condition::GiftPromised,
         Condition::OffspringPaid,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
@@ -2429,6 +2438,9 @@ fn condition_witnesses() -> Vec<Condition> {
             predicate: CardPredicate::creature(),
         },
         Condition::ObjectsShareColor {
+            of: Box::new(ObjectSelector::CardsThisWay),
+        },
+        Condition::ObjectsShareName {
             of: Box::new(ObjectSelector::CardsThisWay),
         },
         Condition::ObjectsShareCardType {
@@ -3000,6 +3012,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "blb",
             "offspring_requires_payment_and_the_ability_on_entry",
         ),
+        AdditionalCost::CollectEvidence(_) => witnessed(
+            "AdditionalCost::CollectEvidence",
+            Seen::Actions("paying the optional cost exiles graveyard cards and widens the search"),
+            "Analyze the Pollen",
+            "mkm",
+            "collecting_evidence_exiles_the_graveyard_and_widens_the_search",
+        ),
         AdditionalCost::Casualty { .. } => witnessed(
             "AdditionalCost::Casualty",
             Seen::Actions("the cast offers the casualty sacrifice as a yes-or-no choice that never marks the spell kicked; paying it puts a copy trigger on the stack"),
@@ -3340,6 +3359,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             PaymentCost::Mana(ManaCost::parse("{2}")),
         ])),
         AdditionalCost::Bargain,
+        AdditionalCost::CollectEvidence(8),
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
         AdditionalCost::Gift(GiftKind::TappedFish),

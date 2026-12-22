@@ -3854,9 +3854,10 @@ impl PaymentModel<'_> {
                     PaymentCandidate::Produce((source.permanent, ability.kind)),
                 );
             }
+            // A source that leaves with the activation cannot be tapped later.
             model.reserve_mana_activation(
                 source.permanent,
-                ability.tap_source,
+                ability.tap_source || ability.source_departure.is_some(),
                 ability.source_departure.is_some(),
                 ability.counter_cost.map(|cost| (cost.kind, cost.amount)),
             );
