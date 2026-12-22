@@ -1002,3 +1002,36 @@ fn birthing_pod_reads_token_x_and_copy_mana_values() {
         "a Clone of Gray Ogre has mana value 3, not 4: {offered:?}"
     );
 }
+
+#[test]
+fn metamorph_copying_thragtusk_needs_the_leave_ability_as_it_dies() {
+    use crate::support::{
+        inspect::{permanent_of, zone_of},
+        play::{bolt, enchant_with},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for stripped in [false, true] {
+        let mut s = five_color_setup(&[
+            "Phyrexian Metamorph",
+            "Thragtusk",
+            "Witness Protection",
+            "Lightning Bolt",
+        ]);
+        let original = s.force_permanent_on_battlefield(1, "Thragtusk");
+        s.set_player_mana_pool(0, "3");
+        let card = metamorph_copying(&mut s, Some(Target::Permanent(original)));
+        s.assert_life(0, 23);
+        let copy = permanent_of(&s, card).unwrap();
+        if stripped {
+            enchant_with(&mut s, "Witness Protection", "U", copy);
+        }
+        bolt(&mut s, copy);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(1, "Thragtusk"), [original]);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Beast Token").len(),
+            usize::from(!stripped)
+        );
+    }
+}

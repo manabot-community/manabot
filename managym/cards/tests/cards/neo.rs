@@ -800,6 +800,40 @@ mod fable_of_the_mirror_breaker {
 
     const FABLE: &str = "Fable of the Mirror-Breaker";
     const REFLECTION: &str = "Reflection of Kiki-Jiki";
+    #[test]
+    fn transferred_defector_token_survives_the_delayed_sacrifice() {
+        for source in [REFLECTION, "Kiki-Jiki, Mirror Breaker"] {
+            let mut s = fable_with(&["Humble Defector", "Kiki-Jiki, Mirror Breaker"], 2);
+            let maker = if source == REFLECTION {
+                permanent_named(&s, REFLECTION)
+            } else {
+                s.force_permanent_on_battlefield(0, source)
+            };
+            clear_summoning_sickness(&mut s, maker);
+            let original = s.force_permanent_on_battlefield(0, "Humble Defector");
+            s.set_player_mana_pool(0, "1");
+            activate(&mut s, maker, 0);
+            assert!(s.choose_target(Target::Permanent(original)));
+            settle(&mut s);
+            let token = s
+                .battlefield_permanents_named(0, "Humble Defector")
+                .into_iter()
+                .find(|&id| id != original)
+                .unwrap();
+            activate(&mut s, token, 0);
+            settle(&mut s);
+            s.advance_to_active_step(0, StepKind::End);
+            settle(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(1, "Humble Defector"),
+                [token]
+            );
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Humble Defector"),
+                [original]
+            );
+        }
+    }
 
     fn fable_after_chapter(lore: i32) -> crate::support::game::Scenario {
         fable_with(&[], lore)

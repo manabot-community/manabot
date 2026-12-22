@@ -765,13 +765,14 @@ fn mimic_vat_clone_token_copies_anew_and_a_moved_card_is_not_imprinted() {
     use crate::support::{
         game::move_card,
         inspect::{card_of, permanent_of, zone_of},
-        play::{activate, bolt, cast_clone_as, resolve_top, select_card, spend_colorless},
+        play::{activate, bolt, cast, pay_rest, resolve_top, select_card, spend_colorless},
     };
     use managym::state::{game_object::Target, zone::ZoneType};
 
     let mut s = five_color_setup(&[
         "Mimic Vat",
         "Clone",
+        "Phyrexian Metamorph",
         "Hill Giant",
         "Gray Ogre",
         "Lightning Bolt",
@@ -796,25 +797,37 @@ fn mimic_vat_clone_token_copies_anew_and_a_moved_card_is_not_imprinted() {
     settle(&mut moved);
     assert_eq!(moved.zone_size(0, ZoneType::Battlefield), permanents);
 
-    let clone_card = cast_clone_as(&mut s, giant);
-    let clone = permanent_of(&s, clone_card).unwrap();
-    bolt(&mut s, clone);
-    s.pass_priority();
-    s.advance_until(
-        |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal,
-        "expected Mimic Vat's imprint choice".into(),
-    );
-    choose_mode(&mut s, 0);
-    assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
-    activate(&mut s, vat, 0);
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    select_card(&mut s, clone_card);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    let token = s.battlefield_permanents_named(0, "Gray Ogre");
-    assert_eq!(token.len(), 1);
-    assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
+    for name in ["Clone", "Phyrexian Metamorph"] {
+        let mut s = s.clone();
+        let clone_card = cast(&mut s, name);
+        spend_colorless(&mut s);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        let clone = permanent_of(&s, clone_card).unwrap();
+        bolt(&mut s, clone);
+        s.pass_priority();
+        s.advance_until(
+            |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal,
+            "expected Mimic Vat's imprint choice".into(),
+        );
+        choose_mode(&mut s, 0);
+        assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
+        activate(&mut s, vat, 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, clone_card);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let token = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(token.len(), 1);
+        assert_eq!(
+            s.game().characteristics(token[0]).types.is_artifact(),
+            name == "Phyrexian Metamorph"
+        );
+        assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
+    }
 }
 
 /// Arc Trail deals 2 damage to one target and 1 to a different one; the same
