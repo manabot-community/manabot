@@ -9,6 +9,8 @@ use crate::agent::observation::{
     StackTargetData, TurnData,
 };
 use crate::agent::shared_effects::{EffectMembership, EffectObject, SharedEffectData};
+use crate::decision_view::PendingPrograms;
+use crate::flow::turn::PlayerControl;
 
 #[derive(Clone, Copy)]
 #[cfg_attr(not(test), allow(dead_code))]
@@ -264,6 +266,25 @@ viewer_fields!(EventData {
     target_incarnation,
 });
 
+coverage!(PENDING, PendingPrograms {
+    opening => Derived("opening player facts and bottom prompt"),
+    stack => EffectNode,
+    delayed => EffectNode,
+    turns => Term(TextTerm::ExtraTurn),
+    combats => Term(TextTerm::AdditionalCombat),
+    controls => EffectNode,
+    delegation => Edge(EdgeKind::Answers),
+    offered_triggers => Program,
+});
+
+coverage!(CONTROL, PlayerControl {
+    player => Edge(EdgeKind::Affects),
+    controller => Column("viewer_controls"),
+    duration => Program,
+    active => Term(TextTerm::PlayerControlActive),
+    extra_turn_after => Program,
+});
+
 coverage!(TURN, TurnData {
     creature_died_this_turn => Derived("either player has a current CreaturesDied history fact"),
     day_night => Program,
@@ -493,6 +514,8 @@ coverage!(SPELL, SpellData {
 // Keep type checking the declarations in production builds.
 const _: () = {
     let _ = (
+        PENDING,
+        CONTROL,
         TURN,
         PLAYER,
         PERMANENT,
@@ -513,6 +536,8 @@ fn input_coverage_columns_and_gap_count() {
     let words = super::vocabulary_words();
     let mut omissions = Vec::new();
     for (record, kind, fields) in [
+        ("PendingPrograms", NodeKind::Turn, PENDING),
+        ("PlayerControl", NodeKind::Effect, CONTROL),
         ("TurnData", NodeKind::Turn, TURN),
         ("PlayerData", NodeKind::Player, PLAYER),
         ("PermanentData", NodeKind::Object, PERMANENT),

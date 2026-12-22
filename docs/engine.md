@@ -3470,8 +3470,12 @@ trigger on the stack. Once it resolves, the schedule follows three rules.
 Both `PolicyInput` layouts project each entry in `TurnState.player_controls` as
 an `Effect` node (`viewer_controls` for the controlling seat, an
 `Effect::ControlPlayer` program carrying `duration` and `extra_turn_after`, and
-an `Affects` edge to the controlled player) with zero new fixed columns. Across
-Emrakul's lifecycle, the hand-off stays aligned across every consumer:
+an `Affects` edge to the controlled player) with zero new fixed columns.
+For delegated decisions, the chooser's ask has an `Answers` edge labeled
+`player` to the rules owner. This distinguishes passing priority for the
+controlled player from passing for yourself.
+
+Emrakul's cast trigger moves through three stages.
 
 | Stage | `PolicyInput` | Continuation kind 13 | Academy player plate |
 | --- | --- | --- | --- |

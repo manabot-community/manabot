@@ -12781,3 +12781,184 @@ fn room_offers_one_distinct_program_per_locked_door() {
         assert_eq!(distinct.len(), programs.len());
     }
 }
+
+fn check_cold_views(env: &crate::agent::env::Env, check: impl Fn(&PolicyInput)) {
+    use crate::agent::env::GameSnapshot;
+    let json = env.snapshot().unwrap().to_replay_json().unwrap();
+    let restored = GameSnapshot::from_replay_json(&json)
+        .unwrap()
+        .restore(Default::default())
+        .unwrap();
+    check_views(restored.game.as_ref().unwrap(), |input| {
+        let live = project_for_player(
+            env.game.as_ref().unwrap(),
+            input.viewer,
+            usize::MAX,
+            input.card_frames,
+        )
+        .unwrap();
+        assert_eq!(input, &live);
+        check(input);
+    });
+}
+
+#[test]
+fn player_control_and_extra_turn_after() {
+    use crate::{
+        agent::env::Env,
+        flow::state_edit::{CardDestination, GameStateEdit},
+        state::ability::{PlayerControlDuration, PlayerSelector},
+    };
+    const EMRAKUL: &str = "Emrakul, the Promised End";
+    let deck = BTreeMap::from([("Island".into(), 39), (EMRAKUL.into(), 1)]);
+    let mut setup = GameSetup::from(vec![
+        PlayerConfig::new("caster", deck.clone()),
+        PlayerConfig::new("opponent", deck),
+    ]);
+    setup.mana_payment = [ManaPayment::Auto; 2];
+    let mut env = Env::new(161, false, false);
+    env.reset(setup).unwrap();
+    env.step(0).unwrap();
+    env.step(0).unwrap();
+    let mut edits = vec![
+        GameStateEdit::ClearHand { player: 0 },
+        GameStateEdit::ClearHand { player: 1 },
+        GameStateEdit::MoveCard {
+            player: 0,
+            name: EMRAKUL.into(),
+            zone: None,
+            to: CardDestination::Hand,
+        },
+    ];
+    edits.extend((0..13).map(|_| GameStateEdit::MoveToBattlefield {
+        player: 0,
+        name: "Island".into(),
+        zone: None,
+        controller: None,
+        ready: true,
+        tapped: false,
+        attached_to: None,
+    }));
+    env.edit_game_state(edits).unwrap();
+
+    let mut scheduled = false;
+    let mut priorities = [false; 2];
+    for _ in 0..120 {
+        let game = env.game.as_ref().unwrap();
+        let space = game.action_space().unwrap();
+        let control = game.state.turn.player_controls.first();
+        let active = control.is_some_and(|c| c.active);
+        let ended = scheduled && control.is_none();
+        let owner = space.actions[0].player();
+        let priority = active && space.actions.iter().any(pass_priority);
+        if (control.is_some() && !scheduled) || (priority && !priorities[owner.0]) || ended {
+            if priority {
+                assert_eq!(space.player, Some(PlayerId(0)));
+                priorities[owner.0] = true;
+            }
+            check_cold_views(&env, |input| {
+                let affected = input.nodes.iter().position(|node| {
+                    matches!(&node.data, NodeData::Player(p) if (p.is_viewer == 1) == (input.viewer == PlayerId(1)))
+                }).unwrap();
+                let effects: Vec<_> = links(input, EdgeKind::Affects.word())
+                    .into_iter()
+                    .filter(|&(_, target)| target == affected)
+                    .collect();
+                if ended {
+                    assert!(effects.is_empty());
+                    return;
+                }
+                let [(source, _)] = effects[..] else {
+                    panic!("{effects:?}")
+                };
+                let node = &input.nodes[source];
+                assert!(
+                    matches!(&node.data, NodeData::Effect(e) if (e.viewer_controls == 1) == (input.viewer == PlayerId(0)))
+                );
+                let mut expected = program(&Effect::ControlPlayer {
+                    player: PlayerSelector::Target(None),
+                    duration: PlayerControlDuration::NextTurn,
+                    extra_turn_after: !active,
+                })
+                .unwrap();
+                if active {
+                    expected.push(TextTerm::PlayerControlActive.word());
+                }
+                assert_eq!(node.programs, [expected]);
+                assert_eq!(
+                    input.nodes[affected]
+                        .programs
+                        .contains(&fact(TextTerm::ExtraTurn, number(1))),
+                    active
+                );
+                if priority {
+                    assert_eq!(
+                        answers(input, "player")
+                            .any(|edge| edge.source == input.ask.holder && edge.target == affected),
+                        input.viewer == PlayerId(0) && owner == PlayerId(1)
+                    );
+                }
+            });
+            if ended {
+                assert_eq!(priorities, [true, true]);
+                assert_eq!(game.active_player(), PlayerId(1));
+                return;
+            }
+            scheduled = true;
+        }
+        let slot = space
+            .actions
+            .iter()
+            .position(|a| {
+                matches!(
+                    a,
+                    Action::CastSpell { .. }
+                        | Action::ChooseTarget {
+                            target: Target::Player(PlayerId(1)),
+                            ..
+                        }
+                ) || pass_priority(a)
+            })
+            .unwrap_or(0);
+        env.step(slot as i64).unwrap();
+    }
+    panic!("did not reach the compensating turn");
+}
+
+#[test]
+fn player_control_preserves_schedule_order_and_duration() {
+    use crate::{
+        flow::turn::PlayerControl,
+        state::ability::{PlayerControlDuration, PlayerSelector},
+    };
+    let mut game = priority_fixture(&[]);
+    let durations = [
+        PlayerControlDuration::NextCombat,
+        PlayerControlDuration::NextTurn,
+    ];
+    for duration in durations {
+        game.state.push_player_control(PlayerControl {
+            player: PlayerId(1),
+            controller: PlayerId(0),
+            duration,
+            active: false,
+            extra_turn_after: false,
+        });
+    }
+    game.scenario_refresh_priority().unwrap();
+    check_views(&game, |input| {
+        let links = links(input, EdgeKind::Affects.word());
+        assert_eq!(links.len(), 2);
+        for ((source, _), duration) in links.into_iter().zip(durations) {
+            assert_eq!(
+                input.nodes[source].programs,
+                [program(&Effect::ControlPlayer {
+                    player: PlayerSelector::Target(None),
+                    duration,
+                    extra_turn_after: false,
+                })
+                .unwrap()]
+            );
+        }
+    });
+}
