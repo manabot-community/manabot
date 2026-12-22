@@ -5056,3 +5056,66 @@ fn ghost_vacuum_spirit_draws_for_welcoming_vampire_and_blink_restores_printed_st
     assert!(!s.game().characteristics(fresh).has_subtype("Spirit"));
     assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
 }
+
+/// Tyvar's second ability computes X once as it resolves: a creature that is
+/// bigger afterwards does not raise the bonus for the others (ruling
+/// 2024-09-20).
+#[test]
+fn tyvar_the_pummeler_computes_x_only_once() {
+    use crate::support::play::activate;
+    let mut s = five_color_setup(&["Tyvar, the Pummeler", "Gray Ogre"]);
+    let tyvar = s.force_permanent_on_battlefield(0, "Tyvar, the Pummeler");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, tyvar, 1);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(tyvar).pt(), (6, 6));
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5), "2 + 3, not 2 + 6");
+}
+
+/// The Jolly Balloon Man's token copies printed characteristics only: not
+/// tapped status, counters or non-copy effects (ruling 2024-09-20).
+#[test]
+fn jolly_balloon_man_copy_ignores_tapped_counters_and_pt_effects() {
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wind Drake"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    set_counters(&mut s, drake, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[drake].as_mut().unwrap().tapped = true;
+    let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", drake);
+    assert!(!tapped(&s, token));
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.game().characteristics(token).pt(), (1, 1));
+}
+
+/// Copying a token copies the characteristics its creating effect stated.
+#[test]
+fn jolly_balloon_man_copies_a_token_as_its_stated_characteristics() {
+    let mut s = five_color_setup(&["The Jolly Balloon Man"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let bear = s
+        .game_mut()
+        .create_token("token.bear_2_2_g", PlayerId(0))
+        .unwrap();
+    let copy = jolly_balloon_copy(&mut s, jolly, "Bear Token", bear);
+    assert!(s.game().characteristics(copy).has_subtype("Bear"));
+    assert!(s.game().characteristics(copy).has_subtype("Balloon"));
+    assert_eq!(s.game().characteristics(copy).pt(), (1, 1));
+}
+
+/// A creature copying something else is copied as what it copied, not as the
+/// copying card (ruling 2024-09-20).
+#[test]
+fn jolly_balloon_man_copies_what_a_clone_copied() {
+    use crate::support::play::cast_clone_as;
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wind Drake", "Clone"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let clone = cast_clone_as(&mut s, drake);
+    let clone = permanent_of(&s, clone).unwrap();
+    let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", clone);
+    assert!(s.game().characteristics(token).has_subtype("Drake"));
+    assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
+}
