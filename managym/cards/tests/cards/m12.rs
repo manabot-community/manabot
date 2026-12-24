@@ -1312,4 +1312,38 @@ mod grand_abolisher {
         let clue = s.battlefield_permanents_named(1, "Clue Token")[0];
         assert!(can_activate(&s, clue));
     }
+
+    /// Ruling 2011-09-22: only activated abilities and spells are barred;
+    /// the opponent's triggered abilities still fire on the Abolisher's turn.
+    #[test]
+    fn opponent_triggered_abilities_still_fire_on_the_abolishers_turn() {
+        use crate::support::{inspect::library_card, play::move_and_settle};
+        use managym::state::zone::ZoneType;
+        let mut s =
+            five_color_unfunded_setup(&["Grand Abolisher", "Weftstalker Ardent", "Fireshrieker"]);
+        s.force_permanent_on_battlefield(0, "Grand Abolisher");
+        s.force_permanent_on_battlefield(1, "Weftstalker Ardent");
+        let artifact = library_card(&s, 1, "Fireshrieker");
+        move_and_settle(&mut s, artifact, ZoneType::Battlefield);
+        s.assert_life(0, 19);
+    }
+
+    /// Ruling 2011-09-22: static abilities are unaffected too. The
+    /// opponent's Torpor Orb still stops the Abolisher player's own
+    /// Chupacabra trigger on that player's turn.
+    #[test]
+    fn opponent_static_abilities_still_apply_on_the_abolishers_turn() {
+        use crate::support::play::enter_and_settle;
+        let mut s = five_color_unfunded_setup(&[
+            "Grand Abolisher",
+            "Torpor Orb",
+            "Ravenous Chupacabra",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Grand Abolisher");
+        s.force_permanent_on_battlefield(1, "Torpor Orb");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        enter_and_settle(&mut s, "Ravenous Chupacabra");
+        assert!(s.game().state.permanents[ogre].is_some());
+    }
 }

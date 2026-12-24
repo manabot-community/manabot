@@ -1059,3 +1059,27 @@ fn torpor_orb_stops_creature_entry_triggers_only() {
         1
     );
 }
+
+/// Ruling 2024-04-12: Torpor Orb stops a creature's own enters trigger, not
+/// only other permanents' triggers.
+#[test]
+fn torpor_orb_stops_a_creatures_own_enters_trigger() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Torpor Orb", "Ravenous Chupacabra", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Ravenous Chupacabra");
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
+/// Ruling 2024-04-12: an entering artifact creature does not trigger an
+/// "artifact enters" watcher, because it is a creature.
+#[test]
+fn torpor_orb_artifact_creature_entry_does_not_trigger_artifact_watchers() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Torpor Orb", "Weftstalker Ardent", "Hangarback Walker"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Hangarback Walker");
+    s.assert_life(1, 20);
+}
