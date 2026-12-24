@@ -620,7 +620,7 @@ fn roles_on(
     seat: usize,
     host: managym::state::game_object::PermanentId,
 ) -> Vec<String> {
-    let mut names: Vec<_> = ["Monster", "Royal"]
+    let mut names: Vec<_> = ["Monster", "Royal", "Wicked", "Young Hero"]
         .into_iter()
         .flat_map(|name| {
             s.battlefield_permanents_named(seat, name)
@@ -3895,4 +3895,276 @@ fn graceful_takedown_adds_enchanted_creatures_and_one_other() {
             assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
         }
     }
+}
+
+/// Cast `name`, choose `targets` in clause order (`None` declines an optional
+/// clause), pay, and resolve.
+fn cast_clauses(s: &mut crate::support::game::Scenario, name: &str, targets: &[Option<Target>]) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    for target in targets {
+        match target {
+            Some(t) => assert!(s.choose_target(*t), "{name}: {t:?} not offered"),
+            None => choose(s, |a| !matches!(a, Action::ChooseTarget { .. })),
+        }
+    }
+    crate::support::play::spend_colorless(s);
+    settle(s);
+}
+
+/// Cut In: 4 damage, plus a Young Hero Role only on a chosen creature you
+/// control; the Role's attack trigger rechecks "toughness 3 or less".
+#[test]
+fn cut_in_deals_four_and_young_hero_counts_up_only_small_attackers() {
+    use crate::support::{
+        game::{clear_summoning_sickness, set_counters},
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    for counters in [0, 2] {
+        let mut s = crate::support::game::five_color_setup(&["Cut In", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, counters);
+        cast_clauses(
+            &mut s,
+            "Cut In",
+            &[
+                Some(Target::Permanent(giant)),
+                Some(Target::Permanent(ogre)),
+            ],
+        );
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(roles_on(&s, 0, ogre), ["Young Hero"]);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        // 2/2 gets +1/+1; with two counters it is 4/4 and gets nothing.
+        let expected = if counters == 0 { (3, 3) } else { (4, 4) };
+        assert_eq!(s.game().characteristics(ogre).pt(), expected);
+    }
+}
+
+#[test]
+fn cut_in_without_a_second_target_makes_no_role() {
+    let mut s = crate::support::game::five_color_setup(&["Cut In", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_clauses(&mut s, "Cut In", &[Some(Target::Permanent(giant)), None]);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Young Hero").is_empty());
+}
+
+/// Eriette's Whisper: discard two; a Wicked Role grows the creature and
+/// drains 1 when the Role goes to a graveyard (replaced by another Role).
+#[test]
+fn eriettes_whisper_discards_two_and_wicked_role_drains_when_replaced() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Eriette's Whisper",
+        "Twisted Fealty",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for _ in 0..3 {
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+    }
+    let hand = s.zone_size(1, ZoneType::Hand);
+    cast_clauses(
+        &mut s,
+        "Eriette's Whisper",
+        &[
+            Some(Target::Player(PlayerId(1))),
+            Some(Target::Permanent(ogre)),
+        ],
+    );
+    assert_eq!(roles_on(&s, 0, ogre), ["Wicked"]);
+    assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+    assert_eq!(s.zone_size(1, ZoneType::Hand), hand - 2);
+    let life = s.life(1);
+    cast_clauses(
+        &mut s,
+        "Twisted Fealty",
+        &[Some(Target::Permanent(ogre)), Some(Target::Permanent(ogre))],
+    );
+    // Second Wicked Role from the same player replaces the first.
+    assert_eq!(roles_on(&s, 0, ogre), ["Wicked"]);
+    s.assert_life(1, life - 1);
+}
+
+#[test]
+fn eriettes_whisper_without_a_creature_target_makes_no_role() {
+    let mut s = crate::support::game::five_color_setup(&["Eriette's Whisper"]);
+    cast_clauses(
+        &mut s,
+        "Eriette's Whisper",
+        &[Some(Target::Player(PlayerId(1))), None],
+    );
+    assert!(s.battlefield_permanents_named(0, "Wicked").is_empty());
+}
+
+/// Shatter the Oath destroys a creature or an enchantment and still resolves
+/// when the Role target is declined; Wicked drains when its host dies.
+#[test]
+fn shatter_the_oath_destroys_and_wicked_role_drains_when_its_host_dies() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Shatter the Oath",
+        "Gray Ogre",
+        "Hill Giant",
+        "Monstrous Rage",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_clauses(
+        &mut s,
+        "Shatter the Oath",
+        &[
+            Some(Target::Permanent(giant)),
+            Some(Target::Permanent(ogre)),
+        ],
+    );
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    assert_eq!(roles_on(&s, 0, ogre), ["Wicked"]);
+    // The Role itself is an enchantment, and destroying it drains.
+    let life = s.life(1);
+    let role = s.battlefield_permanents_named(0, "Wicked")[0];
+    let mut s2 = s;
+    cast_clauses(
+        &mut s2,
+        "Shatter the Oath",
+        &[Some(Target::Permanent(role)), None],
+    );
+    s2.assert_life(1, life - 1);
+    assert!(roles_on(&s2, 0, ogre).is_empty());
+}
+
+/// Twisted Fealty steals until end of turn (untapped, hasty); Wicked Role may
+/// go on a different creature, and stays with its controller.
+#[test]
+fn twisted_fealty_steals_a_creature_and_may_enchant_another() {
+    let mut s =
+        crate::support::game::five_color_setup(&["Twisted Fealty", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_clauses(
+        &mut s,
+        "Twisted Fealty",
+        &[
+            Some(Target::Permanent(giant)),
+            Some(Target::Permanent(ogre)),
+        ],
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s.game().characteristics(giant).keywords.has(Keyword::Haste));
+    assert_eq!(roles_on(&s, 0, ogre), ["Wicked"]);
+    // With no second target, no Role at all.
+    let mut s = crate::support::game::five_color_setup(&["Twisted Fealty", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_clauses(
+        &mut s,
+        "Twisted Fealty",
+        &[Some(Target::Permanent(giant)), None],
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Wicked").is_empty());
+}
+
+/// Return Triumphant returns a creature card with mana value 3 or less and
+/// puts a Young Hero Role on it.
+#[test]
+fn return_triumphant_returns_a_small_creature_with_a_young_hero_role() {
+    let mut s =
+        crate::support::game::five_color_setup(&["Return Triumphant", "Gray Ogre", "Hill Giant"]);
+    let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+    let spell = force_new_card_in_hand(&mut s, 0, "Return Triumphant");
+    cast_card(&mut s, spell);
+    // Hill Giant (mana value 4) is not a legal target; Gray Ogre (3) is.
+    assert!(!s.choose_target(Target::GraveyardCard(now(&s, giant))));
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    let back = s.battlefield_permanents_named(0, "Gray Ogre");
+    assert_eq!(back.len(), 1);
+    assert_eq!(roles_on(&s, 0, back[0]), ["Young Hero"]);
+}
+
+/// Witch's Mark: may discard to draw two; the Role goes on the chosen
+/// creature either way, and is skipped with no target.
+#[test]
+fn witchs_mark_draws_two_after_a_discard_and_enchants_a_creature() {
+    let mut s = crate::support::game::five_color_setup(&["Witch's Mark", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Witch's Mark");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    let before = s.zone_size(0, ZoneType::Hand);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let discard = crate::support::inspect::hand(&s, 0)[0];
+    select_card(&mut s, discard);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before - 1 + 2);
+    assert_eq!(roles_on(&s, 0, ogre), ["Wicked"]);
+
+    // Declining the discard draws nothing; no target, no Role.
+    let mut s = crate::support::game::five_color_setup(&["Witch's Mark"]);
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast_clauses(&mut s, "Witch's Mark", &[None]);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before);
+    assert!(s.battlefield_permanents_named(0, "Wicked").is_empty());
+}
+
+/// Curse of the Werefox: Monster Role, then the creature fights up to one
+/// opposing creature via the reflexive trigger.
+#[test]
+fn curse_of_the_werefox_fights_with_the_enchanted_creature() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Curse of the Werefox",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Curse of the Werefox");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    // The reflexive trigger picks the opposing creature; ogre is 3/3 trample.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+    // Each deals damage equal to its power: the 3/3 Ogre dies to the 3/3 Giant.
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+#[test]
+fn curse_of_the_werefox_does_not_fight_when_no_role_is_created() {
+    use managym::state::card::{CardType, SourceQuality, StaticAbility};
+    use managym::state::effect::Modification;
+
+    let mut s = crate::support::game::five_color_setup(&[
+        "Curse of the Werefox",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::CardType(CardType::Enchantment),
+        ))),
+    );
+    let card = force_new_card_in_hand(&mut s, 0, "Curse of the Werefox");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Monster").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant"), [giant]);
 }
