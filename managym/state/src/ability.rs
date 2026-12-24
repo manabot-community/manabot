@@ -850,6 +850,9 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes monstrous" (CR 701.37); the trigger's X is
     /// the monstrosity amount (CR 701.37c).
     BecomesMonstrous { subject: TriggerSubject },
+    /// "Whenever [subject] enlists a creature" (CR 702.154c): the attacker
+    /// tapped a nonattacking creature to pay its enlist cost.
+    Enlists { subject: TriggerSubject },
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
@@ -1211,6 +1214,10 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "AttackedKind::is_any")]
         attacked_kind: AttackedKind,
     },
+    /// "This ability triggers only once" (CR 603.2h): the source incarnation
+    /// puts it on the stack at most once (CR 400.7). A trigger that an
+    /// intervening "if" (CR 603.4) keeps off the stack does not spend it.
+    Once { condition: Box<TriggerCondition> },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -5305,6 +5312,14 @@ pub enum Effect {
     Solve {
         what: ObjectSelector,
     },
+    /// Unlock a locked door of each Room `what` names (CR 709.5e), firing its
+    /// unlock triggers. A Room reaches the battlefield with a door unlocked
+    /// (CR 709.5a), so a locked Room has one locked door; one with neither
+    /// unlocked offers its controller the door to unlock. A fully unlocked Room
+    /// stays so.
+    UnlockDoor {
+        what: ObjectSelector,
+    },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
@@ -6478,6 +6493,9 @@ pub enum Effect {
     /// owned by the resolving player and put it into their library.
     Conjure {
         cards: Vec<String>,
+        #[author(default = ZoneType::Library)]
+        #[serde(default, skip_serializing_if = "is_library_zone")]
+        zone: ZoneType,
     },
     /// CR 701.54. Advance the emblem, then choose a bearer if possible.
     RingTemptsYou,
@@ -6485,6 +6503,9 @@ pub enum Effect {
     ChooseRingBearer {
         what: ObjectSelector,
     },
+    /// CR 702.154a: the source attacker taps the chosen creature as its
+    /// enlist cost. Only an enlist choice (`Decision::ChooseObject`) carries it.
+    Enlist,
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -8070,6 +8091,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8123,6 +8145,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8265,6 +8288,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8324,6 +8348,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::RingTemptsYou
             | Self::Explore { .. }
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -8463,6 +8488,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8521,6 +8547,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8639,6 +8666,7 @@ impl Effect {
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Solve { what: selector }
+            | Effect::UnlockDoor { what: selector, .. }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
@@ -8722,6 +8750,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::Amass { .. }
             | Self::Incubate { .. }
@@ -8845,6 +8874,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8902,6 +8932,7 @@ impl Effect {
             | Self::Connive { .. }
             | Self::RingTemptsYou
             | Self::Explore { .. }
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -9158,6 +9189,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -9220,6 +9252,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -10672,6 +10705,7 @@ impl TriggerCondition {
             Self::WasCast { condition }
             | Self::WasCreated { condition }
             | Self::OnceEachTurn { condition, .. }
+            | Self::Once { condition }
             | Self::FromZone { condition, .. }
             | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
@@ -10703,6 +10737,7 @@ impl TriggerCondition {
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesMonstrous { .. }
+            | Self::Enlists { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }
@@ -10782,6 +10817,15 @@ impl TriggerCondition {
     /// Whether this condition is checked against the game state (CR 603.8).
     pub fn is_state(&self) -> bool {
         matches!(self, Self::State(_))
+    }
+
+    /// Whether a `Once` wrapper (CR 603.2h) limits this condition.
+    pub fn once(&self) -> bool {
+        match self {
+            Self::Once { .. } => true,
+            Self::AnyOf(alternatives) => alternatives.iter().any(Self::once),
+            _ => self.inner().is_some_and(Self::once),
+        }
     }
 
     pub fn once_each_turn(&self) -> bool {
@@ -11502,6 +11546,10 @@ impl crate::walk::Walk for AbilityKey {
 
 fn is_one_attacker(count: &usize) -> bool {
     *count == 1
+}
+
+fn is_library_zone(zone: &ZoneType) -> bool {
+    *zone == ZoneType::Library
 }
 
 fn is_one_trigger(max: &u8) -> bool {

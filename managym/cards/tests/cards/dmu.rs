@@ -1999,6 +1999,463 @@ mod the_cruelty_of_gix {
     }
 }
 
+mod guardian_of_new_benalia {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup, Scenario};
+    use crate::support::inspect::{observed, permanent_named, tapped};
+    use crate::support::play::settle;
+    use managym::agent::action::{Action, ActionSpaceKind};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PermanentId;
+
+    fn setup(helpers: &[&str]) -> (Scenario, PermanentId) {
+        let mut deck = vec!["Guardian of New Benalia"];
+        deck.extend_from_slice(helpers);
+        let mut s = five_color_setup(&deck);
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        clear_summoning_sickness(&mut s, guardian);
+        for name in helpers {
+            let id = s.force_permanent_on_battlefield(0, name);
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        (s, guardian)
+    }
+
+    /// Declare `attacker` attacking and decline every other creature.
+    fn attack_with(s: &mut Scenario, attacker: PermanentId) {
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let index = s.action_space().actions.iter().position(|action| {
+                matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), .. }
+                    if *permanent == attacker)
+            });
+            match index {
+                Some(index) => s.step_action(index),
+                None => s.decline_attack(),
+            }
+        }
+    }
+
+    fn enlist_offers(s: &Scenario) -> Vec<Action> {
+        if s.action_space().kind != ActionSpaceKind::LookAndSelect {
+            return Vec::new();
+        }
+        s.action_space().actions.clone()
+    }
+
+    fn resolve_triggers(s: &mut Scenario) {
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => return,
+                _ => {
+                    let index = s
+                        .action_space()
+                        .actions
+                        .iter()
+                        .position(|a| matches!(a, Action::PassPriority { .. }))
+                        .unwrap_or(0);
+                    s.step_action(index);
+                }
+            }
+        }
+    }
+
+    /// CR 702.154a–b: enlisting taps the helper, and the reflexive trigger
+    /// adds its power to the attacker until end of turn.
+    #[test]
+    fn enlisting_taps_the_helper_and_adds_its_power() {
+        let (mut s, guardian) = setup(&["Gray Ogre"]);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        attack_with(&mut s, guardian);
+        let offers = enlist_offers(&s);
+        assert!(
+            offers
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. })),
+            "{offers:?}"
+        );
+        assert!(offers.iter().any(|a| matches!(a, Action::Decline { .. })));
+        let pick = offers
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap();
+        s.step_action(pick);
+        assert!(tapped(&s, ogre));
+        resolve_triggers(&mut s);
+        assert_eq!(observed(&s, guardian).power, 4);
+        assert!(tapped(&s, guardian));
+    }
+
+    /// Declining the optional cost taps nothing and adds no power.
+    #[test]
+    fn declining_to_enlist_adds_no_power() {
+        let (mut s, guardian) = setup(&["Gray Ogre"]);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        attack_with(&mut s, guardian);
+        let decline = enlist_offers(&s)
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .expect("enlist is optional");
+        s.step_action(decline);
+        resolve_triggers(&mut s);
+        assert!(!tapped(&s, ogre));
+        assert_eq!(observed(&s, guardian).power, 2);
+    }
+
+    /// A creature that came under its controller's control this turn
+    /// can't pay the {T}-style cost, so no enlist offer appears.
+    #[test]
+    fn summoning_sick_creatures_are_not_offered() {
+        let mut s = five_color_setup(&["Guardian of New Benalia", "Gray Ogre"]);
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        clear_summoning_sickness(&mut s, guardian);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, guardian);
+        assert!(enlist_offers(&s).is_empty());
+    }
+
+    /// CR 702.154a: a tapped creature can't be tapped again, so one helper
+    /// can enlist for only one of two attacking Guardians.
+    #[test]
+    fn two_attackers_cannot_share_one_helper() {
+        let mut s = five_color_setup(&[
+            "Guardian of New Benalia",
+            "Guardian of New Benalia",
+            "Gray Ogre",
+        ]);
+        let first = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        let second = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for id in [first, second, ogre] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let index = s.action_space().actions.iter().position(|a| {
+                matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. }
+                    if *permanent == first || *permanent == second)
+            });
+            match index {
+                Some(index) => s.step_action(index),
+                None => s.decline_attack(),
+            }
+        }
+        let mut enlisted = 0;
+        for _ in 0..4 {
+            let offers = enlist_offers(&s);
+            let Some(pick) = offers
+                .iter()
+                .position(|a| matches!(a, Action::SelectCard { .. }))
+            else {
+                break;
+            };
+            s.step_action(pick);
+            enlisted += 1;
+        }
+        assert_eq!(enlisted, 1, "the lone helper taps once");
+        assert!(tapped(&s, ogre));
+    }
+
+    /// CR 508.1g–h: enlist is paid before the attack tax, so a creature
+    /// whose tap would leave the tax unpayable (the lone mana source) is not
+    /// offered, while a creature that doesn't produce mana still is.
+    #[test]
+    fn enlist_candidates_must_leave_the_attack_tax_payable() {
+        use crate::support::game::five_color_unfunded_setup;
+        let dain = "Dáin, Lord of the Iron Hills";
+        let mut s = five_color_unfunded_setup(&[
+            "Guardian of New Benalia",
+            "Gray Ogre",
+            "Llanowar Elves",
+            dain,
+        ]);
+        s.force_permanent_on_battlefield(1, dain);
+        s.game_mut().state.players[1].enduring_story = true;
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+        for id in [guardian, ogre, elves] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, guardian);
+        let offers = enlist_offers(&s);
+        let offered = offers
+            .iter()
+            .filter(|a| matches!(a, Action::SelectCard { .. }))
+            .count();
+        assert_eq!(offered, 1, "only the Ogre may enlist");
+        let pick = offers
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap();
+        s.step_action(pick);
+        assert!(tapped(&s, ogre), "the offered helper is Gray Ogre");
+        assert!(!tapped(&s, elves), "Llanowar Elves keeps the tax payable");
+    }
+
+    #[test]
+    fn declining_one_instance_preserves_helpers_until_the_last_affordable_tap() {
+        use crate::support::game::{five_color_unfunded_setup, until_end_of_turn};
+        use managym::state::{card::StaticAbility, effect::Modification};
+
+        let guardian = "Guardian of New Benalia";
+        let elves = "Llanowar Elves";
+        let dain = "Dáin, Lord of the Iron Hills";
+        let mut s = five_color_unfunded_setup(&[guardian, elves, dain, "Forest"]);
+        s.force_permanent_on_battlefield(1, dain);
+        s.game_mut().state.players[1].enduring_story = true;
+        s.force_permanent_on_battlefield(0, "Forest");
+        let attackers = [guardian; 3].map(|name| s.force_permanent_on_battlefield(0, name));
+        let helpers = [elves; 3].map(|name| s.force_permanent_on_battlefield(0, name));
+        for id in attackers.into_iter().chain(helpers) {
+            clear_summoning_sickness(&mut s, id);
+        }
+        for attacker in attackers {
+            until_end_of_turn(
+                &mut s,
+                attacker,
+                Modification::GrantStatic(Box::new(StaticAbility::Enlist)),
+            );
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let attack = s.action_space().actions.iter().position(|action| {
+                matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), .. }
+                    if attackers.contains(permanent))
+            });
+            match attack {
+                Some(index) => s.step_action(index),
+                None => s.decline_attack(),
+            }
+        }
+        let expected: Vec<_> = s
+            .game()
+            .state
+            .combat
+            .as_ref()
+            .unwrap()
+            .attackers()
+            .flat_map(|id| [id, id])
+            .collect();
+        assert_eq!(expected.len(), 6);
+        let offers = enlist_offers(&s);
+        let decline = offers
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .unwrap();
+        let pick = offers
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap();
+        s.assert_exact_restore(|s| {
+            assert_eq!(enlist_offers(s), offers);
+            s.step_action(decline);
+            assert_eq!(enlist_offers(s), offers);
+            assert_eq!(
+                s.game().state.combat.as_ref().unwrap().enlist_asked,
+                expected[..2]
+            );
+            s.step_action(pick);
+            assert!(enlist_offers(s).is_empty());
+            assert_eq!(helpers.iter().filter(|&&id| tapped(s, id)).count(), 1);
+            assert_eq!(
+                s.game().state.combat.as_ref().unwrap().enlist_asked,
+                expected
+            );
+        });
+    }
+
+    /// CR 107.1b + CR 702.154a: an enlisted creature with negative power adds
+    /// 0, not a reduction.
+    #[test]
+    fn enlisting_a_negative_power_creature_adds_nothing() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::effect::Modification;
+        let (mut s, guardian) = setup(&["Gray Ogre"]);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        until_end_of_turn(&mut s, ogre, Modification::pump(-6, 0));
+        assert!(observed(&s, ogre).power < 0);
+        attack_with(&mut s, guardian);
+        let pick = enlist_offers(&s)
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .expect("a negative-power creature may still enlist");
+        s.step_action(pick);
+        resolve_triggers(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(observed(&s, guardian).power, 2);
+    }
+
+    /// CR 702.154a + CR 302.6: a creature with haste that came under control
+    /// this turn can be enlisted; its power joins the attacker.
+    #[test]
+    fn a_hasty_new_creature_may_be_enlisted() {
+        let mut s = five_color_setup(&["Guardian of New Benalia", "Raging Goblin"]);
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        clear_summoning_sickness(&mut s, guardian);
+        let goblin = s.force_permanent_on_battlefield(0, "Raging Goblin");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, guardian);
+        let pick = enlist_offers(&s)
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .expect("haste lets a new creature enlist");
+        s.step_action(pick);
+        resolve_triggers(&mut s);
+        assert!(tapped(&s, goblin));
+        assert_eq!(observed(&s, guardian).power, 3);
+    }
+
+    /// Ruling 2022-09-09: tapping another creature for enlist triggers
+    /// "whenever this creature enlists a creature" (scry 2).
+    #[test]
+    fn enlisting_triggers_the_scry() {
+        let (mut s, guardian) = setup(&["Gray Ogre"]);
+        attack_with(&mut s, guardian);
+        let pick = enlist_offers(&s)
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap();
+        s.step_action(pick);
+        let mut scried = false;
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::Scry => {
+                    scried = true;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        assert!(scried, "enlisting scries");
+    }
+
+    /// Ruling 2022-09-09: the discard ability may be activated while the
+    /// Guardian is tapped, and more than once.
+    #[test]
+    fn the_discard_ability_works_while_tapped_and_repeatedly() {
+        use crate::support::inspect::{hand, keywords};
+        use crate::support::play::{activate, select_cost_cards};
+        let mut s = five_color_setup(&["Guardian of New Benalia", "Lightning Bolt"]);
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        s.advance_to_step(StepKind::Main);
+        s.game_mut().state.permanents[guardian]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        for _ in 0..2 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        }
+        let before = hand(&s, 0).len();
+        for round in 1..=2 {
+            activate(&mut s, guardian, 0);
+            select_cost_cards(&mut s);
+            settle(&mut s);
+            assert_eq!(hand(&s, 0).len(), before - round);
+        }
+        assert!(tapped(&s, guardian));
+        let _ = keywords(&s, guardian);
+    }
+
+    /// CR 508.1g: a grouped `DeclareAttackers` command raises the same enlist
+    /// offer as the per-creature path, and enlisting still taps the helper.
+    #[test]
+    fn a_grouped_attack_declaration_raises_the_enlist_offer() {
+        use managym::flow::decision_group::{DecisionChoice, DecisionSpec, PlannedAttack};
+        let (mut s, guardian) = setup(&["Gray Ogre"]);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        let decision = s.game().decision(None).expect("attack decision");
+        let DecisionSpec::DeclareAttackers { declarable, .. } = &decision.spec else {
+            panic!("grouped attacker declaration");
+        };
+        let entity = s.game().state.permanents[guardian].as_ref().unwrap().id.0;
+        let candidate = declarable
+            .iter()
+            .find(|c| c.item.entity == entity)
+            .unwrap_or_else(|| panic!("{declarable:?} lacks {entity}"));
+        let attackers = vec![PlannedAttack {
+            creature: candidate.item,
+            defender: None,
+        }];
+        s.game_mut()
+            .submit(
+                Some(&decision.address),
+                &DecisionChoice::DeclareAttackers { attackers },
+            )
+            .unwrap();
+        let offers = enlist_offers(&s);
+        let pick = offers
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .expect("grouped declaration offers enlist");
+        s.step_action(pick);
+        assert!(tapped(&s, ogre));
+        resolve_triggers(&mut s);
+        assert_eq!(observed(&s, guardian).power, 4);
+    }
+
+    /// CR 608.2h: the reflexive trigger uses the enlisted creature's last
+    /// known power when it dies before the trigger resolves.
+    #[test]
+    fn enlisted_power_survives_the_helper_dying_in_response() {
+        use crate::support::play::bolt;
+        let mut s = five_color_setup(&["Guardian of New Benalia", "Gray Ogre", "Lightning Bolt"]);
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for id in [guardian, ogre] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, guardian);
+        let pick = enlist_offers(&s)
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap();
+        s.step_action(pick);
+        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        assert!(!s.game().state.stack_objects.is_empty());
+        bolt(&mut s, ogre);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        resolve_triggers(&mut s);
+        assert_eq!(observed(&s, guardian).power, 4);
+    }
+
+    /// A creature declared attacking alongside the Guardian isn't a legal
+    /// helper (CR 702.154a), so no enlist offer appears.
+    #[test]
+    fn attacking_creatures_are_not_offered() {
+        let (mut s, guardian) = setup(&["Serra Angel"]);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let index = s.action_space().actions.iter().position(|a| {
+                matches!(
+                    a,
+                    Action::DeclareAttacker {
+                        attack: Some(_),
+                        ..
+                    }
+                )
+            });
+            match index {
+                Some(index) => s.step_action(index),
+                None => s.decline_attack(),
+            }
+        }
+        let _ = guardian;
+        assert!(
+            enlist_offers(&s).is_empty(),
+            "{:?}",
+            s.action_space().actions
+        );
+        settle(&mut s);
+    }
+}
+
 /// Elas il-Kor gains 1 life for each other creature entering under its
 /// controller, and drains each opponent 1 whenever another of them dies; its
 /// own entering and the opponent's creatures do nothing.

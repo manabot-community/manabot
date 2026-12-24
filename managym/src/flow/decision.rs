@@ -49,7 +49,7 @@ use crate::{
         knowledge::LibraryKnowledge,
         mana::ManaCost,
         payment::{How, PaymentReceipt, Toward},
-        permanent::{CounterKind, SpellEntry, ValueChoice},
+        permanent::{CounterKind, RoomDoor, SpellEntry, ValueChoice},
         permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms},
         predicate::CardPredicate,
         zone::ZoneType,
@@ -176,7 +176,7 @@ pub enum FrameCompletion {
     UnlockDoor {
         #[serde(serialize_with = "crate::state::game_object::exact")]
         object: ObjectId,
-        door: crate::state::permanent::RoomDoor,
+        door: RoomDoor,
     },
     /// A turn action or rule batch returns to the existing tick/priority state.
     Continue,
@@ -1890,6 +1890,12 @@ pub enum Decision {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rest: Option<(PlayerId, Vec<ObjectId>)>,
     },
+    /// CR 709.5e. Both doors of this Room are locked.
+    ChooseRoomDoor {
+        player: PlayerId,
+        #[serde(serialize_with = "crate::state::game_object::exact")]
+        room: ObjectId,
+    },
 }
 
 /// The branch a retained instruction can run on when its choice completes.
@@ -2039,6 +2045,7 @@ impl Decision {
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
             | Decision::OrderGraveyard { player, .. }
+            | Decision::ChooseRoomDoor { player, .. }
             | Decision::OrderSpellCopies { player, .. }
             | Decision::ChooseOption { player, .. }
             | Decision::Learn { player }
@@ -2126,6 +2133,7 @@ impl Decision {
             | Self::OpponentSplitsRevealed { .. }
             | Self::OrderMeldedCards { .. }
             | Self::OrderGraveyard { .. }
+            | Self::ChooseRoomDoor { .. }
             | Self::OrderSpellCopies { .. }
             | Self::AssignCombatDamage { .. }
             | Self::OrderReplacement { .. }
@@ -2722,8 +2730,35 @@ impl Game {
         let mut candidates = self.clause_permanents(clause, *player, asker);
         // CR 101.2: nobody can choose to sacrifice what can't be sacrificed.
         let sacrificing = matches!(effect.as_ref(), Effect::Sacrifice { .. });
+        // CR 702.154a: an enlisted creature is untapped, not attacking, and
+        // able to pay a {T} cost.
+        let enlisting = matches!(effect.as_ref(), Effect::Enlist);
+        // CR 508.1g–h: enlist is paid before attack costs, so tapping the
+        // enlisted creature must leave the declared attack tax payable.
+        let owed = if enlisting {
+            self.declared_attack_tax()
+        } else {
+            None
+        };
         candidates.retain(|&host| {
-            !excluded.contains(&host)
+            (!enlisting
+                || (self.permanent_can_tap(host)
+                    && self.state.permanents[host]
+                        .as_ref()
+                        .is_some_and(|permanent| !permanent.attacking)
+                    && owed.as_ref().is_none_or(|owed| {
+                        let permissions = crate::flow::payment::CostPermissionContext::from_help(
+                            Default::default(),
+                        )
+                        .with_reserved_tap(Some(host));
+                        self.payable_with_help(
+                            *player,
+                            &self.pooled_mana(*player),
+                            owed,
+                            permissions,
+                        )
+                    })))
+                && !excluded.contains(&host)
                 && (!sacrificing || self.can_be_sacrificed(host))
                 && attachments.as_ref().is_none_or(|ids| {
                     ids.iter()
@@ -4552,6 +4587,19 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
+            Decision::ChooseRoomDoor { player, room } => ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::Modal,
+                actions: RoomDoor::ALL
+                    .into_iter()
+                    .map(|door| Action::UnlockDoor {
+                        player: *player,
+                        object: *room,
+                        door,
+                    })
+                    .collect(),
+                focus: self.object_focus(&[*room]),
+            },
             Decision::LegendRule { player, groups, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LegendRule,
@@ -6366,6 +6414,19 @@ impl Game {
                         );
                     }
                 }
+                self.run_frame(suspended.frame);
+                Ok(())
+            }
+            (Decision::ChooseRoomDoor { room, .. }, Action::UnlockDoor { object, door, .. }) => {
+                if room != object {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("that door is not an offered locked door".into()));
+                }
+                let Some(id) = self.state.permanent_of(*room) else {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("that Room left the battlefield".into()));
+                };
+                self.unlock_door(id, *door);
                 self.run_frame(suspended.frame);
                 Ok(())
             }

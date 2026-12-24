@@ -4,7 +4,7 @@ use crate::state::ability::{
     AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program,
     TriggerCarrier,
 };
-use crate::state::permanent::ValueChoice;
+use crate::state::permanent::{RoomDoor, ValueChoice};
 use crate::state::permission::{PlayDuration, PlayTerms};
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
@@ -1304,7 +1304,7 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
-    fn conjure_into_library(&mut self, player: PlayerId, names: &[String]) {
+    fn conjure_into(&mut self, player: PlayerId, names: &[String], zone: ZoneType) {
         use crate::state::game_object::Card;
         self.remember_decklist(player, &[]);
         let mut created = smallvec::SmallVec::<[_; 9]>::new();
@@ -1321,15 +1321,20 @@ impl Game {
         }
         // Capture classifies each move by deck membership.
         self.state.extend_deck(player, &created);
+        let mut placed = Vec::with_capacity(created.len());
         for card in created {
             let object = self.state.object_of(card);
             let definition = self.state.cards[card].definition;
-            self.state.place_object(object, player, ZoneType::Library);
-            self.capture_object_move(object, None, Some(ZoneType::Library), player);
+            placed.push(object);
+            self.state.place_object(object, player, zone);
+            self.capture_object_move(object, None, Some(zone), player);
             self.emit(GameEvent::CardRevealed {
                 owner: player,
                 definition,
             });
+        }
+        if zone == ZoneType::Hand {
+            self.remember_hand_minima(player, &placed);
         }
     }
 
@@ -3052,10 +3057,10 @@ impl Game {
         // CR 608.2d: a mandatory selection from a zone holding fewer than
         // `min` cards, or a reveal from an empty library, can't be chosen.
         match first {
-            // A search of a library or graveyard may find nothing (CR 701.23a),
-            // so only a hand selection is dropped when it can't be filled.
+            // A search of a library may find nothing (CR 701.23a), so only a
+            // hand or graveyard selection is dropped when it can't be filled.
             Effect::SelectObjects {
-                from: from @ ObjectSelector::Zone(ZoneType::Hand),
+                from: from @ ObjectSelector::Zone(ZoneType::Hand | ZoneType::Graveyard),
                 predicate,
                 slots,
                 min,
@@ -3502,8 +3507,14 @@ impl Game {
                     Some(crate::state::game_object::AttackTarget::Player(player)) => {
                         vec![Affected::Player(player)]
                     }
+                    // CR 310.1: a battle is attacked too, but is not a player or planeswalker.
                     Some(crate::state::game_object::AttackTarget::Permanent(object))
-                        if self.lookup_current_permanent(object).is_ok() =>
+                        if self.lookup_current_permanent(object).is_ok_and(|id| {
+                            self.layer_view(id)
+                                .types
+                                .types
+                                .contains(&crate::state::card::CardType::Planeswalker)
+                        }) =>
                     {
                         vec![Affected::Object(object)]
                     }
@@ -4524,9 +4535,40 @@ impl Game {
                 }
                 None
             }
+            Effect::UnlockDoor { what } => {
+                let rooms = self.selected_permanents(what, frame);
+                for &id in &rooms {
+                    let permanent = self.live_permanent(id);
+                    let mut locked = RoomDoor::ALL
+                        .into_iter()
+                        .filter(|d| !permanent.has_designation(d.designation()));
+                    let Some(door) = locked.next() else {
+                        continue;
+                    };
+                    if rooms.len() == 1 && locked.next().is_some() {
+                        return Some(Decision::ChooseRoomDoor {
+                            player: frame.controller,
+                            room: permanent.object,
+                        });
+                    }
+                    self.unlock_door(id, door);
+                }
+                None
+            }
             Effect::Solve { what } => {
                 for id in self.selected_permanents(what, frame) {
                     self.solve(id);
+                }
+                None
+            }
+            Effect::Enlist => {
+                if let (Some(attacker), Some(enlisted)) = (
+                    self.source_permanent_id(frame),
+                    frame
+                        .chosen
+                        .and_then(|object| self.state.permanent_of(object)),
+                ) {
+                    self.enlist(attacker, enlisted);
                 }
                 None
             }
@@ -7620,8 +7662,8 @@ impl Game {
                 None
             }
             Effect::OpenSealedPack => self.open_sealed_pack(frame.controller),
-            Effect::Conjure { cards } => {
-                self.conjure_into_library(frame.controller, cards);
+            Effect::Conjure { cards, zone } => {
+                self.conjure_into(frame.controller, cards, *zone);
                 None
             }
             Effect::Learn => Some(Decision::Learn {

@@ -2958,6 +2958,9 @@
           "once_each_turn_used": {
             "kind": "attribute"
           },
+          "once_triggers_used": {
+            "kind": "attribute"
+          },
           "opponent_counters_put_this_turn": {
             "kind": "attribute"
           },

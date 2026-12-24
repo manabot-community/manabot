@@ -26,6 +26,8 @@ mod m3c;
 mod mat;
 #[path = "cards/mb2.rs"]
 mod mb2;
+#[path = "cards/mbc.rs"]
+mod mbc;
 #[path = "cards/mbs.rs"]
 mod mbs;
 #[path = "cards/mh1.rs"]

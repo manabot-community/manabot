@@ -1020,6 +1020,83 @@ fn pelt_collector_with_negative_power_grows_for_a_zero_power_creature() {
     assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
 }
 
+/// Knight of Autumn's modes: counters, or four life (CR 700.2).
+mod knight_of_autumn {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters,
+        play::{cast, choose_mode, pass_until, settle},
+    };
+
+    #[test]
+    fn can_gain_four_life() {
+        let mut s = five_color_setup(&["Knight of Autumn"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        cast(&mut s, "Knight of Autumn");
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert_eq!(s.life(0), 24);
+    }
+
+    #[test]
+    fn can_put_two_counters_on_itself() {
+        let mut s = five_color_setup(&["Knight of Autumn"]);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        cast(&mut s, "Knight of Autumn");
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        let knight = s.battlefield_permanents_named(0, "Knight of Autumn")[0];
+        assert_eq!(counters(&s, knight), 2);
+    }
+}
+
+/// Goblin Cratermaker's second mode targets only colorless nonland permanents.
+#[test]
+fn goblin_cratermaker_destroys_only_colorless_nonland_permanents() {
+    use crate::support::play::{activate, choose_mode, resolve_everything};
+    use managym::agent::action::Action;
+    let mut s = five_color_setup(&["Goblin Cratermaker", "Gray Ogre", "Sol Ring", "Mountain"]);
+    let maker = s.force_permanent_on_battlefield(0, "Goblin Cratermaker");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.force_permanent_on_battlefield(1, "Sol Ring");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, maker, 0);
+    choose_mode(&mut s, 1);
+    let targets = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::ChooseTarget { .. }))
+        .count();
+    assert_eq!(targets, 1, "only the colorless nonland Sol Ring is legal");
+    s.choose_target_named("Sol Ring");
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(1, "Mountain").len(), 1);
+}
+
+/// Goblin Cratermaker sacrifices itself to deal 2 damage to a creature.
+#[test]
+fn goblin_cratermaker_sacrifice_deals_two_damage() {
+    use crate::support::play::{activate, choose_mode, resolve_everything};
+    let mut s = five_color_setup(&["Goblin Cratermaker", "Gray Ogre"]);
+    let maker = s.force_permanent_on_battlefield(0, "Goblin Cratermaker");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, maker, 0);
+    choose_mode(&mut s, 0);
+    s.choose_target_named("Gray Ogre");
+    resolve_everything(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Goblin Cratermaker")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
 mod trostani_discordant {
     use crate::support::{
         game::five_color_setup,

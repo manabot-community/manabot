@@ -13098,6 +13098,60 @@ fn room_door_states() {
     }
 }
 
+/// CR 709.5e: an unlock instruction's door choice names the Room and each
+/// locked door, and pays no mana.
+#[test]
+fn room_door_choice_projects_room_and_doors_without_cost() {
+    use crate::state::permanent::RoomDoor::{Left, Right};
+    const ROOM: &str = "Unholy Annex // Ritual Chamber";
+    let mut env = replay_position(
+        DecklistMode::Open,
+        &["Ghostly Dancers"],
+        &[ROOM],
+        "Plains",
+        8,
+    );
+    take_offer(&mut env, |a| matches!(a, Action::CastSpell { .. }));
+    take_offer(&mut env, |a| matches!(a, Action::ChooseMode { .. }));
+    take_offer(&mut env, |a| matches!(a, Action::SelectCard { .. }));
+    pass_until_offer(&mut env, |a| matches!(a, Action::UnlockDoor { .. }));
+    let game = env.game.as_ref().unwrap();
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(crate::flow::decision::Decision::ChooseRoomDoor { .. })
+    ));
+    let observed = env.observation_for_player(0).unwrap();
+    let room = observed.action_space.actions[0].focus[0];
+    assert!(observed.agent_permanents.iter().any(|p| p.id == room));
+    let labels: Vec<_> = observed
+        .action_space
+        .actions
+        .iter()
+        .map(|a| {
+            assert_eq!(a.focus, [room]);
+            a.description.clone().unwrap()
+        })
+        .collect();
+    assert_eq!(labels, ["Unlock Unholy Annex", "Unlock Ritual Chamber"]);
+    let id = default_content_pack().definition_id(ROOM).unwrap().0;
+    check_cold_views(&env, |input| {
+        if input.viewer != PlayerId(0) {
+            return;
+        }
+        let doors: Vec<_> = offers(input).collect();
+        assert_eq!(doors.len(), 2);
+        for (edge, door) in doors.iter().zip([Left, Right]) {
+            assert!(edge.literal.contains(&TextTerm::UnlockDoor.word()));
+            assert!(edge
+                .literal
+                .contains(&designation_term(door.designation()).word()));
+            // A paid unlock would add one pip per mana symbol of the half's cost.
+            assert_eq!(edge.literal.len(), 3, "{:?}", edge.literal);
+            assert_eq!(input.nodes[edge.target].definition, Some(id));
+        }
+    });
+}
+
 #[test]
 fn battle_siege_projects() {
     use crate::{flow::combat::AttackTarget, state::card::SpellProfile};
@@ -13602,4 +13656,37 @@ fn a_twice_cast_name_repeats_in_the_player_programs() {
     assert_eq!(cast_named(&game), 2);
     Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
     assert_eq!(cast_named(&game), 2, "the count saturates at two");
+}
+
+/// CR 603.2h: a spent "triggers only once" ability reaches the policy input
+/// as one `spent_trigger` fact on its source, and only once it is spent.
+#[test]
+fn spent_once_trigger_reaches_the_policy_input() {
+    use crate::state::ability::{AbilitySet, AbilitySlot};
+    let mut game = priority_fixture(&["Jet Collector"]);
+    let collector = game
+        .scenario_force_battlefield(PlayerId(0), "Jet Collector", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let object = game.permanent_object(collector).unwrap();
+    let face = game.state[object].definition_id;
+    let spent_facts = |game: &Game, card_frames: bool| {
+        let input = admitted_input(game, card_frames);
+        input
+            .nodes
+            .iter()
+            .flat_map(|node| &node.programs)
+            .filter(|entry| entry.first() == Some(&TextTerm::SpentTrigger.word()))
+            .count()
+    };
+    for card_frames in [false, true] {
+        assert_eq!(spent_facts(&game, card_frames), 0);
+    }
+    game.state.permanents[collector]
+        .as_mut()
+        .unwrap()
+        .spend_trigger((AbilitySet::Printed(face), AbilitySlot::Triggered(0)));
+    for card_frames in [false, true] {
+        assert_eq!(spent_facts(&game, card_frames), 1);
+    }
 }

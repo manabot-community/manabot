@@ -693,6 +693,7 @@ impl<'a> ReferenceCensus<'a> {
             declined_blockers: _,    // vouched symmetry-breaking list for DeclareBlockers
             detached_declarers: _,   // already excluded from declaration candidates
             attack_tax_charged: _,   // the pending payment is the decision itself
+            enlist_asked: _,         // the pending enlist choice is the decision itself
         } = combat;
         for &id in first_strikers {
             self.mark_permanent(id);
@@ -1246,6 +1247,10 @@ impl<'a> ReferenceCensus<'a> {
             | GameEvent::ClassLevelGained { permanent, .. }
             | GameEvent::BecameMonstrous { permanent, .. }
             | GameEvent::LastCounterRemoved { permanent, .. } => self.mark_permanent(*permanent),
+            GameEvent::CreatureEnlisted { attacker, enlisted } => {
+                self.mark_permanent(*attacker);
+                self.mark_permanent(*enlisted);
+            }
             GameEvent::PermanentTargeted {
                 permanent,
                 by,
@@ -2277,6 +2282,7 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
+            Decision::ChooseRoomDoor { room, .. } => self.mark_object(*room),
             Decision::OrderGraveyard {
                 object_ids, rest, ..
             } => {
@@ -3633,6 +3639,7 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderGraveyard { .. }
+            | Decision::ChooseRoomDoor { .. }
             | Decision::OrderSpellCopies { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }

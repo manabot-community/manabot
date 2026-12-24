@@ -63,7 +63,11 @@ fn conjured_cards_have_deck_origin_on_their_first_move() {
         .map(|name| PlayerConfig::new(name, BTreeMap::from([("Mountain".into(), 20)])))
         .collect();
     let mut game = Game::new_capturing(configs, 17, true);
-    game.conjure_into_library(PlayerId(0), &["Black Lotus".into(), "Time Walk".into()]);
+    game.conjure_into(
+        PlayerId(0),
+        &["Black Lotus".into(), "Time Walk".into()],
+        ZoneType::Library,
+    );
     let moves = &game.card_capture.as_ref().unwrap().moves;
     assert_eq!(moves.len(), 2);
     for (movement, name) in moves.iter().zip(["Black Lotus", "Time Walk"]) {
