@@ -803,5 +803,43 @@
       }
     ],
     "text_box": "Trample\nWhenever this creature or another creature you control with power 4 or greater enters, you gain 3 life and draw a card.\nWhen this creature dies, if it's not a token, create a token that's a copy of it, except it's an artifact in addition to its other types."
+  },
+  {
+    "key": "big.worldwalker_helm",
+    "scryfall_id": "b74ad496-05bc-4c5a-9027-b14df9c387ab",
+    "name": "Worldwalker Helm",
+    "mana_cost": "{2}{U}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{U}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true,
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "AddTokens",
+        "predicate": {"token": true, "card_type": "Artifact"},
+        "token": "token.map",
+        "count": 1
+      }
+    ],
+    "text_box": "If you would create one or more artifact tokens, instead create those tokens plus an additional Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")\n{1}{U}, {T}: Create a token that's a copy of target artifact token you control."
   }
 ]

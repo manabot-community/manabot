@@ -1204,3 +1204,21 @@ mod sword_of_wealth_and_power {
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     }
 }
+
+/// Worldwalker Helm: every artifact token you create arrives with an extra
+/// Map; creature-only tokens do not.
+mod worldwalker_helm {
+    use crate::support::game::five_color_setup;
+    use managym::state::game_object::PlayerId;
+
+    #[test]
+    fn artifact_token_creation_adds_a_map() {
+        let mut s = five_color_setup(&["Worldwalker Helm"]);
+        s.force_permanent_on_battlefield(0, "Worldwalker Helm");
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    }
+}
