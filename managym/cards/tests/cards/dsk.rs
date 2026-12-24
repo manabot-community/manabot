@@ -5633,6 +5633,61 @@ mod cube_rooms {
         assert!(s.game().state.stack_objects.is_empty());
     }
 
+    /// Ruling 2024-09-20: Steaming Sauna's "no maximum hand size" and another
+    /// hand-size effect apply in timestamp order; the later one wins.
+    #[test]
+    fn steaming_sauna_and_a_fixed_hand_size_apply_in_timestamp_order() {
+        use crate::support::game::player_effect;
+        use managym::state::effect::{EffectDuration, MaxHandSize, Modification};
+
+        let set_maximum = |s: &mut Scenario| {
+            player_effect(
+                s,
+                0,
+                Modification::MaxHandSize(MaxHandSize::Set(2)),
+                EffectDuration::Indefinite,
+            );
+        };
+        for (set_first, maximum) in [(true, None), (false, Some(2))] {
+            let mut s = five_color_setup(&[FURNACE]);
+            if set_first {
+                set_maximum(&mut s);
+            }
+            let card = move_to_hand(&mut s, FURNACE);
+            cast_profile(&mut s, card, SpellProfile::SplitRight);
+            pay_rest(&mut s);
+            settle(&mut s);
+            if !set_first {
+                set_maximum(&mut s);
+            }
+            assert_eq!(s.game().maximum_hand_size(PlayerId(0)), maximum);
+        }
+    }
+
+    /// Ruling 2024-09-20: the maximum hand size is checked only during the
+    /// cleanup step, so an oversized hand survives to your cleanup.
+    #[test]
+    fn maximum_hand_size_is_checked_only_during_cleanup() {
+        use crate::support::game::player_effect;
+        use managym::state::effect::{EffectDuration, MaxHandSize, Modification};
+
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        player_effect(
+            &mut s,
+            0,
+            Modification::MaxHandSize(MaxHandSize::Set(2)),
+            EffectDuration::Indefinite,
+        );
+        for _ in 0..4 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        assert_eq!(hand(&s), 4);
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(hand(&s), 4, "no discard before cleanup");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(hand(&s), 2);
+    }
+
     /// Steaming Sauna draws at the beginning of its controller's end step.
     #[test]
     fn steaming_sauna_draws_at_the_beginning_of_your_end_step() {
