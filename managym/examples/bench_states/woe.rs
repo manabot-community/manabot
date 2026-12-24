@@ -1,7 +1,7 @@
 use super::{
     actions, advance_to, before_resolution, cube_wheels::resolution_path, damage, follow,
-    msh::choose, msh_connive::cast, settle, Action, ActionSpaceKind, Env, PlayerId, Recipe, Seat,
-    State, ZoneType,
+    msh::choose, msh_connive::cast, settle, Action, ActionSpaceKind, CounterKind, Env, PlayerId,
+    Recipe, Seat, State, Target, ZoneType,
 };
 use managym::state::{mana::Mana, player::ManaPayment};
 
@@ -30,24 +30,32 @@ pub(super) const STATES: &[State] = &[
         "woe-rowan",
         "Bargained Rowan's Grim Search over N extra library cards",
     ),
+    State::new("knowledge-entry", "Spellscorn Coven enters beside two Virtues of Knowledge and N Hinterland Sanctifiers"),
+    State::new("strength-x", "Genesis Wave with Virtue of Strength, Heartbeat of Spring and N mixed lands"),
+    State::new("heartbeat-x", "Genesis Wave control with Heartbeat of Spring and the same N lands without Virtue of Strength"),
+    State::new("courage-exile", "Chandra's Ignition deals N via Hinterland Sanctifier, exiling N Adventures with Virtue of Courage"),
+    State::new("visions-stack", "Vantress Visions copies one of N Goblin Bombardment activations with N surviving targets"),
+    State::new("woe-roles", "Croaking Curse replaces one of N Wicked Roles under Doubling Season"),
+    State::new("free-the-fae", "Free the Fae mills four eligible cards through Rest in Peace beside N earlier cards"),
 ];
 
-pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
-    b.add("Mountain", 1);
-    b.hand.push("Lightning Bolt".into());
+pub(super) fn seats(name: &str, n: usize, [s, opponent]: &mut [Seat; 2]) {
+    // Keep the final pass before resolution observable with trivial skipping.
+    opponent.add("Mountain", 1);
+    opponent.hand.push("Lightning Bolt".into());
     let spell = match name {
         "woe-end" => {
-            b.add("Hill Giant", 1);
-            b.graveyard = vec!["Hill Giant".into(); n];
-            b.hand.extend_from_slice(&b.graveyard);
-            b.library_top.clone_from(&b.graveyard);
+            opponent.add("Hill Giant", 1);
+            opponent.graveyard = vec!["Hill Giant".into(); n];
+            opponent.hand.extend_from_slice(&opponent.graveyard);
+            opponent.library_top.clone_from(&opponent.graveyard);
             "The End"
         }
         "woe-eerie" | "woe-crescendo" => {
-            a.add("Gray Ogre", n);
-            b.add("Hill Giant", n);
-            a.add("Mountain", 1);
-            a.hand.push("Lightning Bolt".into());
+            s.add("Gray Ogre", n);
+            opponent.add("Hill Giant", n);
+            s.add("Mountain", 1);
+            s.hand.push("Lightning Bolt".into());
             if name == "woe-eerie" {
                 "Eerie Interference"
             } else {
@@ -55,14 +63,14 @@ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
             }
         }
         "woe-ice" => {
-            a.hand.push("Opt".into());
-            a.cycle(&["token.treasure"], 2);
-            a.cycle(&["token.food"], n.saturating_sub(2));
+            s.hand.push("Opt".into());
+            s.cycle(&["token.treasure"], 2);
+            s.cycle(&["token.food"], n.saturating_sub(2));
             "Ice Out"
         }
         "woe-farsight" | "woe-rowan" => {
-            a.cycle(&["token.food"], 1);
-            a.library_top = [
+            s.cycle(&["token.food"], 1);
+            s.library_top = [
                 "Island",
                 "Swamp",
                 "Mountain",
@@ -83,28 +91,219 @@ pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
                 "Rowan's Grim Search"
             }
         }
+        "knowledge-entry" => {
+            s.add("Virtue of Knowledge", 2);
+            s.add("Hinterland Sanctifier", n);
+            "Spellscorn Coven"
+        }
+        "strength-x" | "heartbeat-x" => {
+            if name == "strength-x" {
+                s.add("Virtue of Strength", 1);
+            }
+            s.add("Heartbeat of Spring", 1);
+            s.cycle(&["Forest", "Breeding Pool", "Island", "Forest"], n);
+            "Genesis Wave"
+        }
+        "courage-exile" => {
+            s.add("Hinterland Sanctifier", 1);
+            s.add("Virtue of Courage", 1);
+            s.library_top = [
+                "Virtue of Courage",
+                "Picklock Prankster",
+                "Minecart Daredevil",
+                "Vantress Transmuter",
+            ]
+            .into_iter()
+            .cycle()
+            .take(n)
+            .map(String::from)
+            .collect();
+            "Chandra's Ignition"
+        }
+        "visions-stack" => {
+            s.add("Goblin Bombardment", 1);
+            s.add("Gray Ogre", 2 * n);
+            "Virtue of Knowledge"
+        }
+        "woe-roles" => {
+            s.add("Gray Ogre", n);
+            s.hand.push("Doubling Season".into());
+            "Vantress Transmuter"
+        }
+        "free-the-fae" => {
+            s.add("Rest in Peace", 1);
+            s.hand = vec!["Shock".into(); n];
+            s.library_top = [
+                "Lightning Bolt",
+                "Shock",
+                "Picklock Prankster",
+                "Spellscorn Coven",
+            ]
+            .map(String::from)
+            .into();
+            "Picklock Prankster"
+        }
         _ => unreachable!(),
     };
-    a.hand.insert(0, spell.into());
-    a.hand.push("Plains".into());
+    if is_instant_state(name) {
+        s.hand.insert(0, spell.into());
+        s.hand.push("Plains".into());
+    } else {
+        s.hand.push(spell.into());
+    }
 }
 
-pub(super) fn prepare(r: &Recipe, e: &mut Env) {
-    let g = e.fixture_game_mut();
-    g.mana_payment[0] = ManaPayment::Auto;
-    let pool = match r.state.as_str() {
+pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
+    let game = env.fixture_game_mut();
+    game.mana_payment[0] = ManaPayment::Auto;
+    let n = recipe.size;
+    let player = PlayerId(0);
+    let pool = match recipe.state.as_str() {
         "woe-end" => "2BB",
         "woe-eerie" => "2W",
         "woe-crescendo" => "2R",
         "woe-ice" => "U",
         "woe-farsight" => "2UU",
         "woe-rowan" => "2B",
+        "knowledge-entry" => "3B",
+        "strength-x" | "heartbeat-x" => return,
+        "courage-exile" => {
+            let state = &mut *game.state;
+            state.players[1].life = 80;
+            let source = state.zones.battlefield_objects(player)[0];
+            let id = state.permanent_of(source).unwrap();
+            state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::PlusOnePlusOne, n as i32 - 1);
+            "10RRRRUU"
+        }
+        "visions-stack" => {
+            for (i, permanent) in game
+                .state
+                .permanents
+                .iter_mut()
+                .flatten()
+                .skip(1)
+                .take(2 * n)
+                .enumerate()
+            {
+                permanent.change_counters(CounterKind::Charge, i as i32);
+            }
+            "1U"
+        }
+        "woe-roles" => {
+            // Put the existing Roles on before the doubler enters.
+            for host in game.state.zones.battlefield_objects(player).to_vec() {
+                let id = game.state.permanent_of(host).unwrap();
+                game.create_token_attached("token.wicked_role", player, id)
+                    .unwrap();
+            }
+            let season = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+            game.move_object(season, ZoneType::Battlefield);
+            "2U"
+        }
+        "free-the-fae" => {
+            for id in game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, player)
+                .to_vec()
+            {
+                if game.state[id].name == "Shock" {
+                    game.move_object(id, ZoneType::Exile);
+                }
+            }
+            "1U"
+        }
         _ => unreachable!(),
     };
-    g.state.players[0].mana_pool.add(&Mana::parse(pool), None);
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse(pool), None);
 }
 
-pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
+pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    if is_instant_state(&recipe.state) {
+        return instant_checkpoints(root, recipe);
+    }
+    let mut rows = vec![("priority".into(), root.fork().unwrap())];
+    match recipe.state.as_str() {
+        "knowledge-entry" => {
+            let entry = before_resolution(follow(root, &[("cast", 0)]), false);
+            let order = advance_to(entry.fork().unwrap(), ActionSpaceKind::OrderTriggers);
+            rows.push(("resolution".into(), entry));
+            rows.push(("order".into(), order));
+        }
+        "strength-x" | "heartbeat-x" => {
+            let x = follow(root, &[("cast", 0)]);
+            let mut manual = x.fork().unwrap();
+            manual.fixture_game_mut().mana_payment[0] = ManaPayment::Manual;
+            choose(
+                &mut manual,
+                |a| matches!(a, Action::ChooseMode {mode, ..} if *mode == recipe.size),
+            );
+            rows.push(("x".into(), x));
+            rows.push(("payment".into(), manual));
+        }
+        "courage-exile" => {
+            let trigger = advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::Modal);
+            let mut exile = settle(trigger.fork().unwrap());
+            assert_eq!(
+                exile
+                    .fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Exile, PlayerId(0))
+                    .len(),
+                recipe.size
+            );
+            rows.push(("trigger".into(), trigger));
+            rows.push(("exile".into(), exile));
+        }
+        "visions-stack" => {
+            let mut env = root.fork().unwrap();
+            for _ in 0..recipe.size {
+                env = follow(&env, &[("activate", 0)]);
+                choose(&mut env, |a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::Player(PlayerId(1)),
+                            ..
+                        }
+                    )
+                });
+                env = advance_to(env, ActionSpaceKind::Priority);
+            }
+            let abilities = follow(&env, &[("adventure", 0)]);
+            assert!(abilities.action_count().unwrap() >= recipe.size);
+            let targets = advance_to(
+                follow(&abilities, &[("choice", 0)]),
+                ActionSpaceKind::ChooseTarget,
+            );
+            rows.push(("abilities".into(), abilities));
+            rows.push(("retarget".into(), targets));
+        }
+        "woe-roles" | "free-the-fae" => {
+            let resolution = before_resolution(follow(root, &[("adventure", 0)]), false);
+            let choice = follow(&resolution, &[("resolve", 0)]);
+            rows.push(("resolution".into(), resolution));
+            rows.push(("choice".into(), choice));
+        }
+        _ => unreachable!(),
+    }
+    rows
+}
+
+fn is_instant_state(name: &str) -> bool {
+    matches!(
+        name,
+        "woe-end" | "woe-eerie" | "woe-crescendo" | "woe-ice" | "woe-farsight" | "woe-rowan"
+    )
+}
+
+fn instant_checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
     let mut e = root.fork().unwrap();
     if r.state == "woe-ice" {
         cast(&mut e, "Opt");
