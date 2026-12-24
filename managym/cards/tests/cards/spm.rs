@@ -3095,6 +3095,7 @@ fn give_creature_sacrifice_mana(s: &mut Scenario, source: PermanentId, mana: &st
             count: 1,
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })],
         effects: vec![Effect::add_mana(Mana::parse(mana))].into(),
         ..Default::default()
@@ -3121,6 +3122,7 @@ fn web_slinging_reserves_the_return_against_spell_sacrifices() {
             count: 1,
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })),
     ] {
         let optional = cost == AdditionalCost::Bargain;

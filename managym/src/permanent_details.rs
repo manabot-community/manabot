@@ -313,6 +313,7 @@ mod tests {
             predicate: CardPredicate::land(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         }));
         assert_eq!(
             keyword_label(&ward).as_deref(),

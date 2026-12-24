@@ -3642,6 +3642,7 @@ fn spending_the_last_mana_can_remove_the_only_tapped_return() {
                     another: false,
                     count: 1,
                     attached_to_source: false,
+                    distinct_names: false,
                 },
             )],
             effects: vec![Effect::gain_life(1)].into(),

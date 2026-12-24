@@ -1829,6 +1829,7 @@ impl Game {
                 let how = component.object_cost_how();
                 self.cost_candidates(player, how, &cost.predicate, Asker::Frame(frame))
                     .filter(|id| !claimed.contains(id))
+                    .filter(|&id| self.has_unpaid_name(cost, receipt, how, *toward, id))
                     .filter(|&id| !sneak || self.is_unblocked_attacker(id))
                     .filter(|&id| self.can_pay_toward(id, *toward))
                     .filter_map(|id| self.permanent_object(id))
@@ -2089,6 +2090,11 @@ impl Game {
             if candidates.len() < count {
                 return false;
             }
+            if let CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) = part {
+                if cost.distinct_names && self.distinct_cost_names(&candidates, count) < count {
+                    return false;
+                }
+            }
             // One component already has distinct candidates.
             if parts.len() > 1 {
                 slots.extend(std::iter::repeat_n(candidates, count));
@@ -2220,6 +2226,17 @@ impl Game {
         }
     }
 
+    /// How many distinct current names `candidates` have, up to `limit`
+    /// (CR 201.2).
+    fn distinct_cost_names(&self, candidates: &[ObjectId], limit: usize) -> usize {
+        let characteristics: Vec<_> = candidates
+            .iter()
+            .filter_map(|&object| self.state.permanent_of(object))
+            .map(|id| self.characteristics(id))
+            .collect();
+        super::statics::count_distinct_names(characteristics.iter().map(|c| c.name.as_str()), limit)
+    }
+
     pub(crate) fn can_pay_component(
         &self,
         player: PlayerId,
@@ -2275,6 +2292,11 @@ impl Game {
             CostComponent::AddCounters(..) => source
                 .and_then(|object| self.state.permanent_of(object))
                 .is_none_or(|id| self.can_have_counters_put_on(id)),
+            CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _)
+                if cost.distinct_names =>
+            {
+                self.distinct_cost_names(&objects(), cost.count) >= cost.count
+            }
             CostComponent::Sacrifice(cost, _) | CostComponent::ReturnToHand(cost, _) => {
                 objects().len() >= cost.count
             }
@@ -2709,7 +2731,29 @@ impl Game {
         )
         .filter(move |&id| selected.is_none_or(|selected| id == selected))
         .filter(move |id| !chosen.contains(id))
+        .filter(move |&id| self.has_unpaid_name(cost, &payment.receipt, how, toward, id))
         .filter(move |&id| !sneak || self.is_unblocked_attacker(id))
+    }
+
+    /// "With different names" (CR 201.2): `id` has a name none of the
+    /// permanents already paid toward `cost` share.
+    fn has_unpaid_name(
+        &self,
+        cost: &SacrificeCost,
+        receipt: &PaymentReceipt,
+        how: How,
+        toward: Toward,
+        id: PermanentId,
+    ) -> bool {
+        if !cost.distinct_names {
+            return true;
+        }
+        let name = &self.characteristics(id).name;
+        !name.is_empty()
+            && receipt
+                .contributed(how, toward)
+                .filter_map(|object| self.state.permanent_of(object))
+                .all(|paid| self.characteristics(paid).name != *name)
     }
 
     pub(super) fn return_excluded_permanent<A>(
@@ -5459,6 +5503,7 @@ pub(super) fn forage_food_cost() -> SacrificeCost {
         },
         another: false,
         attached_to_source: false,
+        distinct_names: false,
     }
 }
 

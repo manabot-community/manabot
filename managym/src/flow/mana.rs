@@ -7653,6 +7653,23 @@ impl Game {
                 selected.filter(|_| cost.count == 1),
             )
             .collect();
+        // A distinct-names cost completes only if enough names remain, and
+        // then any remaining name can be chosen next.
+        let candidates = if cost.distinct_names
+            && candidates
+                .iter()
+                .map(|&id| self.characteristics(id))
+                .collect::<Vec<_>>()
+                .iter()
+                .map(|c| c.name.as_str())
+                .collect::<std::collections::BTreeSet<_>>()
+                .len()
+                < cost.count
+        {
+            Vec::new()
+        } else {
+            candidates
+        };
         // CR 602.2b, 601.2g–h. With only the sacrifice left to pay,
         // each eligible permanent leaves exactly the same number of
         // distinct companions. Earlier picks are already filtered out.

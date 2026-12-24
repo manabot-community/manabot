@@ -524,6 +524,7 @@ fn counted_sacrifices_offer_only_cards_that_can_fund_delve() {
             another: false,
             count: 2,
             attached_to_source: false,
+            distinct_names: false,
         }))];
     game.scenario_refresh_priority().unwrap();
     let cast = game
@@ -555,6 +556,7 @@ fn composite_departures_require_distinct_permanents() {
         another: false,
         count: 1,
         attached_to_source: false,
+        distinct_names: false,
     };
     for how in [
         Some(How::Returned),
@@ -632,6 +634,7 @@ fn non_x_activation_can_waterbend_before_committing_multiple_sacrifices() {
             another: true,
             count: 2,
             attached_to_source: false,
+            distinct_names: false,
         })],
         effects: vec![Effect::gain_life(1)].into(),
         ..Default::default()
@@ -1996,6 +1999,7 @@ fn counter_removal_and_source_cost_leave_a_creature_available_for_tapped_return(
                     another: false,
                     count: 1,
                     attached_to_source: false,
+                    distinct_names: false,
                 }),
             ],
             effects: vec![Effect::gain_life(1)].into(),
@@ -2085,6 +2089,7 @@ fn counter_removal_commits_once_when_delve_uses_a_chosen_sacrifice() {
             another: false,
             count: 1,
             attached_to_source: false,
+            distinct_names: false,
         })),
     ];
     game.scenario_refresh_priority().unwrap();
@@ -2676,6 +2681,7 @@ fn chosen_mana_sacrifice_rejects_reserved_and_stale_objects() {
             another: true,
             count: 2,
             attached_to_source: false,
+            distinct_names: false,
         })],
         effects: vec![Effect::add_mana(Mana::parse("R"))].into(),
         ..Default::default()

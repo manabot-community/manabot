@@ -3958,9 +3958,10 @@ pub(crate) fn printed_cost_description(cost: &PaymentCost) -> String {
                 ", "
             }),
         PaymentCost::Sacrifice(cost) => format!(
-            "Sacrifice {}{}",
+            "Sacrifice {}{}{}",
             counted_description(cost.count, cost.another, &cost.predicate),
-            attached(cost.attached_to_source)
+            attached(cost.attached_to_source),
+            if cost.distinct_names { " with different names" } else { "" }
         ),
         PaymentCost::SacrificeX(cost) => format!(
             "Sacrifice X {}{}{}",
@@ -6659,6 +6660,7 @@ mod tests {
                     predicate: CardPredicate::default(),
                     another: true,
                     attached_to_source: false,
+                    distinct_names: false,
                 }),
             ],
             cost_modifications: vec![CostModification::reduce(

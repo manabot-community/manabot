@@ -1072,6 +1072,53 @@
     "text_box": "When this artifact enters, if you cast it, exile target artifact or land.\nThis artifact has all activated abilities of the exiled card."
   },
   {
+    "key": "big.transmutation_font",
+    "scryfall_id": "e6cfe673-d688-499a-882b-4fe5418739e3",
+    "name": "Transmutation Font",
+    "mana_cost": "{5}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "CreateToken", "token": "token.blood", "count": 1}],
+              [{"effect": "Investigate", "token": "token.clue"}],
+              [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {
+            "cost": "Sacrifice",
+            "count": 3,
+            "predicate": {"token": true, "card_type": "Artifact"},
+            "distinct_names": true
+          }
+        ],
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Artifact"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+          },
+          "ShuffleLibrary"
+        ]
+      }
+    ],
+    "text_box": "{T}: Create your choice of a Blood token, a Clue token, or a Food token.\n{3}, {T}, Sacrifice three artifact tokens with different names: Search your library for an artifact card, put it onto the battlefield, then shuffle. Activate only as a sorcery."
+  },
+  {
     "key": "big.vaultborn_tyrant",
     "scryfall_id": "62b3f560-262b-4bc3-9aef-535fd7082c28",
     "name": "Vaultborn Tyrant",

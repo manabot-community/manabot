@@ -659,6 +659,11 @@ impl ExecutionNote for CostComponent {
                 } else {
                     ""
                 };
+                let attached = if cost.distinct_names {
+                    format!("{attached} with different names")
+                } else {
+                    attached.to_string()
+                };
                 format!(
                     "{verb} {}{attached}{}",
                     counted(cost.count, cost.another, &cost.predicate),

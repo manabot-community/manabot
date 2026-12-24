@@ -405,6 +405,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         predicate: creature(),
         another: true,
         attached_to_source: false,
+        distinct_names: true,
     };
     let activated = || Box::new(ActivatedAbilityDefinition::default());
     let triggered = || Box::new(Ability::enters(Vec::new()));

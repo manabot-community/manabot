@@ -1450,3 +1450,77 @@ mod omenpath_journey {
         assert_eq!(s.zone_size(0, ZoneType::Battlefield), battlefield + 1);
     }
 }
+
+/// Transmutation Font: token of choice, or three artifact tokens with
+/// different names (CR 201.2) for a tutor.
+mod transmutation_font {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, offers_ability, select_cost_cards, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    fn board(
+        tokens: &[&str],
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Transmutation Font", "Sol Ring"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        let font = s.force_permanent_on_battlefield(0, "Transmutation Font");
+        for key in tokens {
+            s.game_mut()
+                .create_token(key, managym::state::game_object::PlayerId(0))
+                .unwrap();
+        }
+        s.set_player_mana_pool(0, "3");
+        (s, font)
+    }
+
+    fn fetch_sol_ring(s: &mut crate::support::game::Scenario) {
+        use managym::agent::action::{Action, ActionSpaceKind};
+        crate::support::play::pass_until(s, ActionSpaceKind::LookAndSelect);
+        let card = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .unwrap();
+        crate::support::play::select_card(s, card);
+        settle(s);
+    }
+
+    #[test]
+    fn three_different_names_sacrifice_to_fetch_an_artifact() {
+        let (mut s, font) = board(&["token.blood", "token.clue", "token.food"]);
+        assert!(offers_ability(&mut s, font, 1));
+        activate(&mut s, font, 1);
+        select_cost_cards(&mut s);
+        fetch_sol_ring(&mut s);
+        for name in ["Blood Token", "Clue Token", "Food Token"] {
+            assert!(s.battlefield_permanents_named(0, name).is_empty(), "{name}");
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+    }
+
+    #[test]
+    fn two_names_among_three_tokens_is_not_enough() {
+        let (mut s, font) = board(&["token.clue", "token.clue", "token.food"]);
+        assert!(!offers_ability(&mut s, font, 1));
+    }
+
+    #[test]
+    fn a_duplicate_name_is_hidden_after_its_twin_is_chosen() {
+        let (mut s, font) = board(&["token.clue", "token.clue", "token.blood", "token.food"]);
+        assert!(offers_ability(&mut s, font, 1));
+        activate(&mut s, font, 1);
+        select_cost_cards(&mut s);
+        fetch_sol_ring(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+}

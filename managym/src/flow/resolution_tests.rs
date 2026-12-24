@@ -5946,6 +5946,7 @@ fn repeated_sacrifices_require_distinct_eligible_permanents() {
         predicate: CardPredicate::creature(),
         another: false,
         attached_to_source: false,
+        distinct_names: false,
     };
     for another in [false, true] {
         let cost = SacrificeCost {

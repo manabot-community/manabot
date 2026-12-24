@@ -8271,6 +8271,7 @@ mod payment_tests {
             predicate: CardPredicate::default(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         });
         let names = ["Island", "Plains", "Swamp"];
         for board in [2, 3] {

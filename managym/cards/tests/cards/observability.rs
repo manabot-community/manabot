@@ -3345,6 +3345,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             predicate: CardPredicate::creature(),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         })),
         AdditionalCost::kicker(ManaCost::parse("{4}")),
         AdditionalCost::Entwine(PaymentCost::Mana(ManaCost::parse("{1}{R}"))),

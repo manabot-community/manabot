@@ -230,6 +230,7 @@ fn input_and_text_show_reserved_returns_until_payment_completes() {
             predicate: CardPredicate::card_type(CardType::Land),
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         },
     ))];
     let stolen = game

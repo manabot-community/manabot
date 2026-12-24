@@ -109,6 +109,7 @@ impl CasualtyInstance {
             },
             another: false,
             attached_to_source: false,
+            distinct_names: false,
         }
     }
 }
