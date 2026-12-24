@@ -1239,7 +1239,7 @@ impl<'a> Demand<'a> {
         if self.total == 0 {
             return Some(self.budget.is_some());
         }
-        if let (Some(budget), [pip]) = (self.budget, self.pips.as_slice()) {
+        if let (Some(_), [pip]) = (self.budget, self.pips.as_slice()) {
             let pooled = pooled_units(pool)
                 .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
                 .map(|(_, _, count)| u32::from(count))

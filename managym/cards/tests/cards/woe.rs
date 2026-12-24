@@ -6877,3 +6877,41 @@ fn blossoming_tortoise_attack_trigger_returns_a_land_or_nothing() {
         }
     }
 }
+
+/// Ward is a triggered ability's cost (CR 702.21a): neither Agatha nor the
+/// Tortoise discounts the {2} the targeting player owes, only activated
+/// abilities of permanents.
+#[test]
+fn ward_two_on_archive_dragon_is_not_reduced_by_agatha_or_the_tortoise() {
+    use crate::support::{
+        game::move_from_library,
+        play::{cast_card, settle},
+    };
+    use managym::state::player::ManaPayment;
+    for (pool, pays) in [("C", false), ("CC", true)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Archive Dragon",
+            "Agatha of the Vile Cauldron",
+            "Blossoming Tortoise",
+            "Lightning Bolt",
+        ]);
+        s.game_mut().mana_payment[1] = ManaPayment::Auto;
+        let dragon = s.force_permanent_on_battlefield(0, "Archive Dragon");
+        s.force_permanent_on_battlefield(1, "Agatha of the Vile Cauldron");
+        s.force_permanent_on_battlefield(1, "Blossoming Tortoise");
+        let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+        s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+        s.allow_priority_floats();
+        s.set_player_mana_pool(1, "R");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(dragon)));
+        s.set_player_mana_pool(1, pool);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(
+            has_action(&mut s, |a| matches!(a, Action::PayCost { .. })),
+            pays,
+            "ward {{2}} with {pool}"
+        );
+        settle(&mut s);
+    }
+}
