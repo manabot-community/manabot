@@ -104,6 +104,9 @@ fn apply_activation_prices(
             ActivationPrice::Reduce(amount, floor) => reductions.push((amount, floor)),
         }
     }
+    // CR 601.2f: the player picks the order, so take the best: floored
+    // reductions first (each stops at its floor), unfloored ones last.
+    reductions.sort_by_key(|(_, floor)| std::cmp::Reverse(*floor));
     reductions.into_iter().fold(cost, apply_mana_reduction)
 }
 
@@ -1056,4 +1059,27 @@ fn activation_increases_precede_even_earlier_reductions_with_floors() {
         ActivationPrice::Increase(one.clone()),
     ];
     assert_eq!(apply_activation_prices(one.clone(), prices), one);
+}
+
+#[cfg(test)]
+mod activation_price_tests {
+    use super::*;
+
+    /// CR 601.2f: Agatha's floored reduction and Blossoming Tortoise's
+    /// unfloored one give {0} from {2} in either entry order.
+    #[test]
+    fn floored_reduction_applies_before_unfloored_in_any_order() {
+        let one = || ManaCost::parse("{1}");
+        let floored = || ActivationPrice::Reduce(one(), 1);
+        let plain = || ActivationPrice::Reduce(one(), 0);
+        let two = ManaCost::parse("{2}");
+        for prices in [[floored(), plain()], [plain(), floored()]] {
+            assert_eq!(apply_activation_prices(two.clone(), prices).generic(), 0);
+        }
+        assert_eq!(
+            apply_activation_prices(two.clone(), [ActivationPrice::Reduce(two.clone(), 1)])
+                .generic(),
+            1
+        );
+    }
 }

@@ -17,7 +17,12 @@
 
 use crate::{
     experience::PresentationRule,
-    flow::{game::Game, resolution::TargetingSource, turn::NextTurn},
+    flow::{
+        game::Game,
+        proposed_event::{EventBinding, ZoneEntry},
+        resolution::TargetingSource,
+        turn::NextTurn,
+    },
     state::{
         ability::DamageKind,
         card::{
@@ -912,9 +917,21 @@ impl Game {
             return;
         }
         if self.exiles_library_for_life(player, life) {
-            for object in self.library_top_objects(player, life as usize) {
-                self.move_object(object, crate::state::zone::ZoneType::Exile);
-            }
+            // CR 614.1a, 701.10: one simultaneous exile of the top `life` cards.
+            let moves: Vec<_> = self
+                .library_top_objects(player, life as usize)
+                .into_iter()
+                .map(|object| {
+                    self.zone_move_proposal(
+                        object,
+                        crate::state::zone::ZoneType::Exile,
+                        ZoneEntry::library_top(),
+                    )
+                })
+                .collect();
+            let batch = self.event_batch(EventBinding::None, moves);
+            self.complete_immediate_batch(batch);
+            self.refresh_visible_cards();
         } else {
             self.change_life(player, -(life as i32));
         }

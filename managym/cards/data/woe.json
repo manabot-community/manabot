@@ -670,7 +670,11 @@
               "effect": "May",
               "effects": [
                 {"effect": "Discard"},
-                {"effect": "WhenYouDo", "program": [{"effect": "DrawCards", "count": 1}]}
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch"},
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
               ]
             }
           ]

@@ -4568,6 +4568,38 @@ fn ashiok_exiles_library_cards_instead_of_paying_life_when_it_can() {
     }
 }
 
+/// Ashiok's exile takes the top card as one batch and leaves the rest of the
+/// library in order (CR 614.1a, 701.10).
+#[test]
+fn ashiok_exile_leaves_the_library_order_below_the_exiled_card() {
+    use crate::support::game::{enter_battlefield, shorten_library};
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&[
+        "Ashiok, Wicked Manipulator",
+        "Mana Confluence",
+        "Healer's Hawk",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+    s.force_permanent_on_battlefield(0, "Mana Confluence");
+    let hawk = force_new_card_in_hand(&mut s, 0, "Healer's Hawk");
+    shorten_library(&mut s, 0, 5);
+    let library = |s: &crate::support::game::Scenario| {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .to_vec()
+    };
+    let before = library(&s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, hawk);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    // Zone order runs bottom to top, so the top card is last.
+    assert_eq!(library(&s), before[..4], "only the exiled card left");
+}
+
 /// Without Ashiok the same payment costs life and exiles nothing.
 #[test]
 fn life_payment_without_ashiok_still_costs_life() {
