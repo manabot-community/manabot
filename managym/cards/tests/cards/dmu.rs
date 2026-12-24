@@ -2195,6 +2195,78 @@ mod guardian_of_new_benalia {
         assert!(!tapped(&s, elves), "Llanowar Elves keeps the tax payable");
     }
 
+    #[test]
+    fn declining_one_instance_preserves_helpers_until_the_last_affordable_tap() {
+        use crate::support::game::{five_color_unfunded_setup, until_end_of_turn};
+        use managym::state::{card::StaticAbility, effect::Modification};
+
+        let guardian = "Guardian of New Benalia";
+        let elves = "Llanowar Elves";
+        let dain = "Dáin, Lord of the Iron Hills";
+        let mut s = five_color_unfunded_setup(&[guardian, elves, dain, "Forest"]);
+        s.force_permanent_on_battlefield(1, dain);
+        s.game_mut().state.players[1].enduring_story = true;
+        s.force_permanent_on_battlefield(0, "Forest");
+        let attackers = [guardian; 3].map(|name| s.force_permanent_on_battlefield(0, name));
+        let helpers = [elves; 3].map(|name| s.force_permanent_on_battlefield(0, name));
+        for id in attackers.into_iter().chain(helpers) {
+            clear_summoning_sickness(&mut s, id);
+        }
+        for attacker in attackers {
+            until_end_of_turn(
+                &mut s,
+                attacker,
+                Modification::GrantStatic(Box::new(StaticAbility::Enlist)),
+            );
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            let attack = s.action_space().actions.iter().position(|action| {
+                matches!(action, Action::DeclareAttacker { permanent, attack: Some(_), .. }
+                    if attackers.contains(permanent))
+            });
+            match attack {
+                Some(index) => s.step_action(index),
+                None => s.decline_attack(),
+            }
+        }
+        let expected: Vec<_> = s
+            .game()
+            .state
+            .combat
+            .as_ref()
+            .unwrap()
+            .attackers()
+            .flat_map(|id| [id, id])
+            .collect();
+        assert_eq!(expected.len(), 6);
+        let offers = enlist_offers(&s);
+        let decline = offers
+            .iter()
+            .position(|a| matches!(a, Action::Decline { .. }))
+            .unwrap();
+        let pick = offers
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap();
+        s.assert_exact_restore(|s| {
+            assert_eq!(enlist_offers(s), offers);
+            s.step_action(decline);
+            assert_eq!(enlist_offers(s), offers);
+            assert_eq!(
+                s.game().state.combat.as_ref().unwrap().enlist_asked,
+                expected[..2]
+            );
+            s.step_action(pick);
+            assert!(enlist_offers(s).is_empty());
+            assert_eq!(helpers.iter().filter(|&&id| tapped(s, id)).count(), 1);
+            assert_eq!(
+                s.game().state.combat.as_ref().unwrap().enlist_asked,
+                expected
+            );
+        });
+    }
+
     /// CR 107.1b + CR 702.154a: an enlisted creature with negative power adds
     /// 0, not a reduction.
     #[test]

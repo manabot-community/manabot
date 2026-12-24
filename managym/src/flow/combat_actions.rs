@@ -637,24 +637,37 @@ impl Game {
     /// player may pay each Enlist instance's optional cost, before attack
     /// costs are paid. Suspends on the first offer that has a candidate.
     pub(crate) fn offer_enlist(&mut self, active: PlayerId) -> bool {
-        loop {
-            let Some(combat) = self.state.combat.as_ref() else {
-                return false;
+        let Some(combat) = self.state.combat.as_ref() else {
+            return false;
+        };
+        // Each attacker occurs once. Only earlier calls can have asked
+        // about an attacker we haven't reached yet.
+        let prior = combat.enlist_asked.len();
+        let mut no_helpers = false;
+        let mut index = combat.already_attacking;
+        while let Some(combat) = self.state.combat.as_ref() {
+            let Some(&(attacker, _)) = combat.attack_targets.get(index) else {
+                break;
             };
-            let Some(attacker) = combat
-                .attackers()
-                .skip(combat.already_attacking)
-                .find(|&id| {
-                    let asked = combat.enlist_asked.iter().filter(|&&a| a == id).count();
-                    self.enlist_instances(id) > asked
-                })
-            else {
-                return false;
-            };
-            if let Some(combat) = self.state.combat.as_mut() {
-                combat.enlist_asked.push(attacker);
+            index += 1;
+            let instances = self.enlist_instances(attacker);
+            if instances == 0 {
+                continue;
+            }
+            let asked = combat.enlist_asked[..prior]
+                .iter()
+                .filter(|&&a| a == attacker)
+                .count();
+            let remaining = instances.saturating_sub(asked);
+            if remaining == 0 {
+                continue;
+            }
+            if no_helpers {
+                self.state.record_enlist_questions(attacker, remaining);
+                continue;
             }
             let Some(object) = self.permanent_object(attacker) else {
+                self.state.record_enlist_questions(attacker, remaining);
                 continue;
             };
             let mut frame = EffectFrame::new(active, Vec::new());
@@ -671,11 +684,18 @@ impl Game {
                 .choice_candidates(&decision, Asker::Frame(&frame))
                 .is_empty()
             {
+                // Every attacker is already excluded by the nonattacking
+                // requirement. Control, tap eligibility and tax are identical
+                // until a choice resumes the declaration.
+                no_helpers = true;
+                self.state.record_enlist_questions(attacker, remaining);
                 continue;
             }
+            self.state.record_enlist_questions(attacker, 1);
             *self.state.suspended_decision_mut() = Some(SuspendedResolution { frame, decision });
             return true;
         }
+        false
     }
 
     fn enlist_instances(&self, id: PermanentId) -> usize {
