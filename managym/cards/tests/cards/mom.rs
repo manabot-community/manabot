@@ -2597,3 +2597,102 @@ mod rona_herald_of_invasion {
         assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
     }
 }
+
+mod vorinclex_the_grand_evolution {
+    use crate::support::{
+        game::{five_color_setup, Scenario},
+        inspect::{counters_of, hand, library_card},
+        play::{choose_mode, reach_chapter, resolve_top, search_select, settle},
+    };
+    use managym::{
+        agent::action::ActionType,
+        flow::zones::TransformCause,
+        state::{
+            game_object::{PermanentId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    /// A transformed Vorinclex (The Grand Evolution) with two of its
+    /// controller's creatures.
+    fn saga_with_two_ogres() -> (Scenario, PermanentId, [PermanentId; 2]) {
+        let mut s = five_color_setup(&["Vorinclex", "Lightning Bolt", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Vorinclex");
+        s.game_mut()
+            .transform_permanent(saga, TransformCause::Instruction);
+        let ogres = [
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        ];
+        (s, saga, ogres)
+    }
+
+    /// Ruling 2023-04-14 (3a483618c6df): any land with the Forest type may
+    /// be found, not just cards named Forest.
+    #[test]
+    fn the_search_finds_any_land_with_the_forest_type() {
+        let mut s = five_color_setup(&["Vorinclex", "Breeding Pool", "Forest"]);
+        let vorinclex = library_card(&s, 0, "Vorinclex");
+        crate::support::game::move_card(
+            &mut s,
+            vorinclex,
+            managym::state::zone::ZoneType::Battlefield,
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = search_select(&mut s, |name| name == "Breeding Pool");
+        assert!(offered.iter().any(|n| n == "Breeding Pool"));
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Breeding Pool"));
+    }
+
+    /// Ruling 2023-04-14 (4fdb8dabe9e5): the creatures gaining the fight
+    /// ability are fixed as chapter III resolves; a later arrival lacks it.
+    #[test]
+    fn chapter_three_fixes_its_affected_creatures_as_it_resolves() {
+        let (mut s, saga, ogres) = saga_with_two_ogres();
+        reach_chapter(&mut s, saga, 3);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let granted =
+            |s: &Scenario, p: PermanentId| s.game().characteristics(p).activated_abilities.len();
+        assert!(granted(&s, ogres[0]) > granted(&s, late));
+        assert_eq!(granted(&s, ogres[0]), granted(&s, ogres[1]));
+    }
+
+    fn chapter_two_on_stack() -> (Scenario, [PermanentId; 2]) {
+        let (mut s, saga, ogres) = saga_with_two_ogres();
+        reach_chapter(&mut s, saga, 2);
+        for ogre in ogres {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        let _ = s.take_action_by_type(ActionType::DeclineChoice);
+        choose_mode(&mut s, 5);
+        (s, ogres)
+    }
+
+    /// Ruling 2023-04-14 (5cc738a7d645): targets and distribution are chosen
+    /// as the ability goes on the stack, before it resolves.
+    #[test]
+    fn chapter_two_chooses_targets_and_distribution_on_the_stack() {
+        let (mut s, ogres) = chapter_two_on_stack();
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(counters_of(&s, ogres[0], CounterKind::PlusOnePlusOne), 0);
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, ogres[0], CounterKind::PlusOnePlusOne), 5);
+        assert_eq!(counters_of(&s, ogres[1], CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Ruling 2023-04-14 (ed4eeb177e50): an illegal target's share is lost;
+    /// the other keeps its original share.
+    #[test]
+    fn chapter_two_keeps_its_distribution_when_a_target_is_illegal() {
+        use crate::support::{game::move_card, inspect::card_of};
+        let (mut s, ogres) = chapter_two_on_stack();
+        let gone = card_of(&s, ogres[1]);
+        move_card(&mut s, gone, managym::state::zone::ZoneType::Graveyard);
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, ogres[0], CounterKind::PlusOnePlusOne), 5);
+    }
+}
