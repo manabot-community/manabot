@@ -1289,6 +1289,25 @@ mod worldwalker_helm {
         assert!(s.battlefield_permanents_named(1, "Map Token").is_empty());
         assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
     }
+
+    /// Ruling 2023-11-10: the extra Map has only a Map's own abilities, not
+    /// those of the token that prompted it.
+    #[test]
+    fn extra_map_has_none_of_the_other_tokens_abilities() {
+        let mut s = five_color_setup(&["Worldwalker Helm"]);
+        s.force_permanent_on_battlefield(0, "Worldwalker Helm");
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let extra = s.battlefield_permanents_named(0, "Map Token")[0];
+        s.game_mut()
+            .create_token("token.map", PlayerId(1))
+            .unwrap();
+        let plain = s.battlefield_permanents_named(1, "Map Token")[0];
+        let extra_abilities = s.game().characteristics(extra).activated_abilities.len();
+        let plain_abilities = s.game().characteristics(plain).activated_abilities.len();
+        assert_eq!(extra_abilities, plain_abilities);
+    }
 }
 
 /// Molten Duplication: a hasty artifact copy that is sacrificed at the next
@@ -1383,6 +1402,31 @@ mod territory_forge {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
         assert!(s.game().state.permanents[forge].as_ref().unwrap().tapped);
+    }
+
+    /// Ruling 2024-04-12: Territory Forge gains only activated abilities.
+    #[test]
+    fn gains_only_activated_abilities() {
+        let mut s = five_color_setup(&["Territory Forge", "Lost Jitte", "Territory Forge"]);
+        let plain = s.force_permanent_on_battlefield(0, "Territory Forge");
+        let base = s.game().characteristics(plain);
+        let (activated, triggered) = (
+            base.activated_abilities.len(),
+            base.triggered_abilities.len(),
+        );
+        let jitte = s.force_permanent_on_battlefield(1, "Lost Jitte");
+        let card = force_new_card_in_hand(&mut s, 0, "Territory Forge");
+        cast_card(&mut s, card);
+        settle_to_trigger(&mut s);
+        settle_to_target(&mut s, jitte);
+        let forge = *s
+            .battlefield_permanents_named(0, "Territory Forge")
+            .iter()
+            .find(|p| **p != plain)
+            .unwrap();
+        let after = s.game().characteristics(forge);
+        assert!(after.activated_abilities.len() > activated);
+        assert_eq!(after.triggered_abilities.len(), triggered);
     }
 
     fn settle_to_trigger(s: &mut crate::support::game::Scenario) {
