@@ -1128,15 +1128,57 @@ def _swap_environment(pop: Population) -> Environment:
     )
 
 
+# Completed Stage 1 encoder checkpoints pinned from `r2://manabot/jobs/card_jepa/`
+# so `training_jobs()` declares Stage 2 jobs deterministically even when `state=None`.
+STAGE1_PINS: dict[tuple[str, int], tuple[str, int]] = {
+    (
+        "jepa-deck",
+        79201,
+    ): (
+        "bc44cfd04ebcf7f0afb31a78c66797826141011c5795aad4522e2c253325bea1",
+        18_531_880,
+    ),
+    (
+        "jepa-deck",
+        79202,
+    ): (
+        "6908ecf741653aeec2f4af2ec16415e05eb09bb264476ef674ba9e54b687c405",
+        18_531_880,
+    ),
+    (
+        "jepa-deck-dyn",
+        79202,
+    ): (
+        "017b8baa3d58c4afd6ca08811813e4ffa09621a49d8d89c7dd0305fe57d69240",
+        18_531_888,
+    ),
+}
+
+
 def _finished_stage1_checkpoints(
     state: ExperimentState | None,
 ) -> dict[tuple[str, int], CheckpointRecord]:
-    if state is None:
-        return {}
     found: dict[tuple[str, int], CheckpointRecord] = {}
-    for run in state.runs:
-        if run.launch in ("jepa-deck", "jepa-deck-dyn") and run.final is not None:
-            found[(run.launch, int(run.seed))] = run.final
+    for (launch, seed), (digest, size_bytes) in STAGE1_PINS.items():
+        run = f"{launch}@{seed}"
+        file = "out/card_encoder_ema.safetensors"
+        found[(launch, seed)] = CheckpointRecord(
+            experiment="card_jepa",
+            run=run,
+            ordinal=1,
+            file=file,
+            at={"fit_steps": 10_000.0},
+            role="encoder",
+            artifact=ArtifactRef(
+                uri=f"r2://manabot/jobs/card_jepa/{run}/{file}",
+                sha256=digest,
+                size_bytes=size_bytes,
+            ),
+        )
+    if state is not None:
+        for run in state.runs:
+            if run.launch in ("jepa-deck", "jepa-deck-dyn") and run.final is not None:
+                found[(run.launch, int(run.seed))] = run.final
     return found
 
 
