@@ -530,20 +530,30 @@
         "attach_to": {"Permanent": {"ClauseTarget": 0}}
       },
       {
-        "effect": "WhenYouDo",
-        "per_created_token": "token.monster_role",
-        "program": [
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Objects", "of": "CreatedThisWay"},
+          "op": "Ge",
+          "right": 1
+        },
+        "then": [
           {
-            "effect": "TargetClause",
-            "requirement": {
-              "spec": {
-                "zones": ["Battlefield"],
-                "whose": {"controlled_by": "Opponent"},
-                "card_type": "Creature"
-              },
-              "max": 1
-            },
-            "effects": [{"effect": "Fight", "first": "Remembered", "second": "Target"}]
+            "effect": "WhenYouDo",
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "card_type": "Creature"
+                  },
+                  "max": 1
+                },
+                "effects": [{"effect": "Fight", "first": "Remembered", "second": "Target"}]
+              }
+            ]
           }
         ]
       }

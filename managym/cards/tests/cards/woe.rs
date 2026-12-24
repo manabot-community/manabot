@@ -4143,6 +4143,31 @@ fn curse_of_the_werefox_fights_with_the_enchanted_creature() {
     assert!(s.game().state.permanents[ogre].is_none());
 }
 
+/// CR 603.12: two Roles from Doubling Season are one "when you do" event.
+#[test]
+fn curse_of_the_werefox_under_doubling_season_fights_once() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Curse of the Werefox",
+        "Gray Ogre",
+        "Hill Giant",
+        "Doubling Season",
+    ]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Curse of the Werefox");
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    // The Role SBA leaves one Monster Role; the fight is still one trigger.
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+}
+
 #[test]
 fn curse_of_the_werefox_does_not_fight_when_no_role_is_created() {
     use managym::state::card::{CardType, SourceQuality, StaticAbility};
