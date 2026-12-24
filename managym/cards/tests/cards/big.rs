@@ -1334,9 +1334,7 @@ mod worldwalker_helm {
             .create_token("token.treasure", PlayerId(0))
             .unwrap();
         let extra = s.battlefield_permanents_named(0, "Map Token")[0];
-        s.game_mut()
-            .create_token("token.map", PlayerId(1))
-            .unwrap();
+        s.game_mut().create_token("token.map", PlayerId(1)).unwrap();
         let plain = s.battlefield_permanents_named(1, "Map Token")[0];
         let extra_abilities = s.game().characteristics(extra).activated_abilities.len();
         let plain_abilities = s.game().characteristics(plain).activated_abilities.len();
@@ -1552,7 +1550,7 @@ mod tarnation_vista {
     /// color among monocolored permanents, at most five.
     #[test]
     fn tarnation_vista_colors_ability_makes_at_most_five_mana() {
-            use managym::state::mana::Mana;
+        use managym::state::mana::Mana;
         let mut s = five_color_setup(&[
             "Tarnation Vista",
             "Savannah Lions",
@@ -1584,7 +1582,6 @@ mod tarnation_vista {
         let pool = s.game().state.players[0].mana_pool.clone();
         assert_eq!(pool, Mana::parse("WURGB"));
     }
-    
 }
 
 /// Fomori Vault: look at the top X cards (X = artifacts), keep one.

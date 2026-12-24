@@ -491,17 +491,21 @@ impl Game {
                 }
                 _ => false,
             })
-            || self.player_effects(player).any(|effect| match &effect.modification {
-                Modification::CantActivate(permanents) => self.permanent_matches_predicate_on_board(
-                    permanent_id,
-                    permanents,
-                    effect
-                        .source_object
-                        .map_or(super::statics::Asker::Rules, super::statics::Asker::Source),
-                    board,
-                ),
-                _ => false,
-            })
+            || self
+                .player_effects(player)
+                .any(|effect| match &effect.modification {
+                    Modification::CantActivate(permanents) => self
+                        .permanent_matches_predicate_on_board(
+                            permanent_id,
+                            permanents,
+                            effect.source_object.map_or(
+                                super::statics::Asker::Rules,
+                                super::statics::Asker::Source,
+                            ),
+                            board,
+                        ),
+                    _ => false,
+                })
     }
 
     pub(super) fn activations_prohibited_on(

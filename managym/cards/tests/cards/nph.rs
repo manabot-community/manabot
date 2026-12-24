@@ -1145,9 +1145,14 @@ fn torpor_orb_leaves_as_enters_choices_alone() {
     settle(&mut s);
     let perm = permanent_of(&s, card).expect("entered");
     assert!(matches!(
-        crate::support::inspect::permanent(&s, perm).chosen.as_deref(),
+        crate::support::inspect::permanent(&s, perm)
+            .chosen
+            .as_deref(),
         Some(ValueChoice::Color(_))
     ));
     // The enters trigger never drew: hand only lost the cast card.
-    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand - 1);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Hand),
+        hand - 1
+    );
 }
