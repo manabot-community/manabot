@@ -1588,7 +1588,13 @@ mod memory_vessel {
     /// Player 0 has Memory Vessel on the battlefield in their main phase with
     /// seven known cards on top of each library and a Gray Ogre in hand.
     fn activated() -> (Scenario, Vec<ObjectId>, Vec<ObjectId>) {
-        let mut s = five_color_setup(&["Memory Vessel", "Forest", "Lightning Bolt", "Gray Ogre"]);
+        let mut s = five_color_setup(&[
+            "Memory Vessel",
+            "Forest",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Faithless Looting",
+        ]);
         s.force_permanent_on_battlefield(0, "Memory Vessel");
         s.force_card_in_hand(0, "Gray Ogre");
         s.force_card_in_hand(1, "Gray Ogre");
@@ -1667,5 +1673,18 @@ mod memory_vessel {
         s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(can_cast(&s, ogre));
+    }
+
+    /// Ruling: the bar covers only the hand. Flashback from the graveyard
+    /// and the exiled library cards stay playable under it.
+    #[test]
+    fn memory_vessel_bars_only_the_hand_not_the_graveyard() {
+        let (mut s, mine, _) = activated();
+        let looting = crate::support::game::plant_in_graveyard(&mut s, 0, "Faithless Looting");
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, hand(&s, 0)[0]));
+        assert!(can_cast(&s, looting));
+        assert!(can_cast(&s, mine[2]));
     }
 }
