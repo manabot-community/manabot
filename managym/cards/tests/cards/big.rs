@@ -654,7 +654,7 @@ fn collectors_cage_plays_the_hidden_card_only_with_three_different_powers() {
             &mut s,
             &["Lightning Bolt", "Forest", "Forest", "Forest", "Forest"],
         );
-        let entered = library_card(&mut s, 0, "Collector's Cage");
+        let entered = library_card(&s, 0, "Collector's Cage");
         move_card(&mut s, entered, ZoneType::Battlefield);
         s.game_mut().scenario_refresh_priority().unwrap();
         pass_until(&mut s, ActionSpaceKind::LookAndSelect);
@@ -713,7 +713,7 @@ fn collectors_cage_counts_powers_after_its_counter_and_bottoms_the_rest() {
         &mut s,
         &["Lightning Bolt", "Forest", "Forest", "Forest", "Forest"],
     );
-    let entered = library_card(&mut s, 0, "Collector's Cage");
+    let entered = library_card(&s, 0, "Collector's Cage");
     move_card(&mut s, entered, ZoneType::Battlefield);
     s.game_mut().scenario_refresh_priority().unwrap();
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
