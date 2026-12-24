@@ -3533,6 +3533,20 @@ fn a_tale_for_the_ages_pumps_only_enchanted_creatures_you_control() {
     assert_eq!(pt(&s, mine), (base.0 + 2, base.1 + 2));
 }
 
+/// Bitter Chill's enchanted creature stays tapped through its controller's
+/// untap step.
+#[test]
+fn bitter_chill_keeps_the_enchanted_creature_tapped_through_untap() {
+    use crate::support::{game::five_color_setup, inspect::tapped};
+    let mut s = five_color_setup(&["Bitter Chill", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_at(&mut s, 0, "Bitter Chill", ogre);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    crate::support::play::next_precombat_main_of(&mut s, 1);
+    assert!(tapped(&s, ogre), "it did not untap on its controller's turn");
+}
+
 /// Cooped Up's {2}{W} ability exiles the enchanted creature.
 #[test]
 fn cooped_up_exiles_the_enchanted_creature() {
