@@ -2659,16 +2659,16 @@ impl Game {
     /// triggers separately). Its own printed or gained storm is one instance
     /// and every functioning grant that reaches the spell is another.
     pub(crate) fn spell_storm_instances(&self, object: ObjectId, controller: PlayerId) -> u8 {
-        let mut own = self.state[object].keywords;
+        // Printed, mana-spent and effect-granted storm are separate instances.
+        let mut instances = u8::from(self.state[object].keywords.has(Keyword::Storm));
         if let Some(spell) = self.spell_on_stack(object) {
-            own = own.union(spell.spent.keywords_gained());
+            instances += u8::from(spell.spent.keywords_gained().has(Keyword::Storm));
         }
         for record in self.state.effects.on(object) {
             if let Modification::AddKeywords(gained) = record.modification {
-                own = own.union(gained);
+                instances += u8::from(gained.has(Keyword::Storm));
             }
         }
-        let mut instances = u8::from(own.has(Keyword::Storm));
         if !self.may_have_board_feature(BoardFeature::SpellKeywordGrant) {
             return instances;
         }

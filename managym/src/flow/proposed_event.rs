@@ -2194,10 +2194,11 @@ fn fold_duplicate_candidates(event: &ProposedEvent, candidates: &mut Vec<Replace
         ProposedEvent::Damage { .. } => candidates.iter().all(|candidate| {
             use DamageTransform::*;
             match candidate.damage_transform() {
-                Some(RedirectToSource | RedirectToAttached | AtLeast(_)) | None => false,
+                Some(RedirectToSource | RedirectToAttached) | None => false,
                 Some(
                     Double
                     | Triple
+                    | AtLeast(_)
                     | Add(_)
                     | Prevent(_)
                     | PreventAll
@@ -5440,7 +5441,7 @@ impl Game {
                 return false;
             };
             kind.includes(combat)
-                && self.damage_transform_applies(transform, source, target, amount)
+                && self.damage_transform_applies(transform, source, controller, target, amount)
                 && self.damage_source_matches(dealer, controller, source, damage_source)
                 && (self.damage_recipient_matches(
                     recipient,
@@ -5715,14 +5716,12 @@ impl Game {
         &self,
         transform: &DamageTransform,
         replacement_source: ObjectId,
+        controller: PlayerId,
         target: ProposedDamageTarget,
         amount: i32,
     ) -> bool {
         let kind = match transform {
             DamageTransform::AtLeast(floor) => {
-                let controller = self
-                    .source_controller(replacement_source)
-                    .unwrap_or(PlayerId(0));
                 return amount > 0
                     && amount
                         < self.bound_value(floor, controller, Some(replacement_source), None);
