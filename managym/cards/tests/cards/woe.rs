@@ -4885,6 +4885,43 @@ fn boundary_lands_ranger_draws_only_after_an_actual_discard() {
     }
 }
 
+/// Archon and Eriette count only Auras their controller controls: an
+/// opponent's Aura on your creature, or on their own, does nothing for them.
+#[test]
+fn archon_and_eriette_ignore_an_opponents_aura() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::state::game_object::{AttachmentTarget, AttackTarget};
+    let mut s = five_color_unfunded_setup(&[
+        "Archon of the Wild Rose",
+        "Eriette of the Charmed Apple",
+        "Rancor",
+        "Gray Ogre",
+    ]);
+    s.force_permanent_on_battlefield(0, "Archon of the Wild Rose");
+    s.force_permanent_on_battlefield(0, "Eriette of the Charmed Apple");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let rancor = s.force_permanent_on_battlefield(1, "Rancor");
+    let attach = |s: &mut crate::support::game::Scenario, to| {
+        let card = crate::support::inspect::card_of(s, to);
+        s.game_mut().state.permanents[rancor]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(card));
+    };
+    clear_summoning_sickness(&mut s, theirs);
+    // An opponent's Aura on your creature: not "enchanted by an Aura you control".
+    attach(&mut s, mine);
+    // (Rancor's own +2/+0 applies; Archon's 4/4 base and flying do not.)
+    assert_eq!(pt(&s, mine), (4, 2));
+    assert!(!keywords(&s, mine).has(Keyword::Flying));
+    // Their own Aura on their creature does not make it Archon's or Eriette's.
+    attach(&mut s, theirs);
+    assert_eq!(pt(&s, theirs), (4, 2));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::DeclareAttackers);
+    assert!(attack_offers(&s, theirs).contains(&Some(AttackTarget::Player(PlayerId(0)))));
+}
+
 /// Discerning Financier's ability fizzles when its Treasure target is gone:
 /// no card is drawn.
 #[test]
