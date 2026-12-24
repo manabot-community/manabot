@@ -6444,6 +6444,89 @@ fn likeness_looter_copying_again_resets_a_once_each_turn_ability() {
     }
 }
 
+/// Effects already on the Looter persist when it becomes a copy (CR 707.2).
+#[test]
+fn likeness_looter_keeps_a_prior_pump_when_it_becomes_a_copy() {
+    use crate::support::{
+        game::{plant_in_graveyard, until_end_of_turn},
+        play::choose_mode,
+    };
+    use managym::state::effect::Modification;
+    let mut s = five_color_setup(&["Likeness Looter", "Hollow Scavenger"]);
+    let looter = s.force_permanent_on_battlefield(0, "Likeness Looter");
+    let scavenger = plant_in_graveyard(&mut s, 0, "Hollow Scavenger");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    until_end_of_turn(&mut s, looter, Modification::pump(2, 2));
+    s.game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let ability = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::ActivateAbility {
+                permanent,
+                ability_index,
+                ..
+            } if *permanent == looter => Some(*ability_index),
+            _ => None,
+        })
+        .max()
+        .expect("looter ability offered");
+    activate(&mut s, looter, ability);
+    choose_mode(&mut s, 3);
+    assert!(s.choose_target(Target::GraveyardCard(scavenger)));
+    pay_and_settle(&mut s);
+    let view = s.game().characteristics(looter);
+    assert_eq!(view.name, "Hollow Scavenger");
+    assert_eq!(
+        (view.power, view.toughness),
+        (5, 4),
+        "Hollow Scavenger's 3/2 plus the earlier +2/+2"
+    );
+}
+
+/// Witchkite counts every permanent sacrificed, even one a replacement effect
+/// exiles instead of putting into the graveyard (CR 701.17a).
+#[test]
+fn malevolent_witchkite_draws_for_a_sacrifice_that_rest_in_peace_exiles() {
+    let mut s = five_color_setup(&["Malevolent Witchkite", "Stensia Uprising", "Rest in Peace"]);
+    s.force_permanent_on_battlefield(0, "Stensia Uprising");
+    s.force_permanent_on_battlefield(1, "Rest in Peace");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let card = force_new_card_in_hand(&mut s, 0, "Malevolent Witchkite");
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| !matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Stensia Uprising")
+        .is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Exile), 1, "exiled, not dead");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Lectern may be activated with no target: it draws and makes no Role.
+#[test]
+fn living_lectern_with_no_other_creature_still_draws_and_makes_no_role() {
+    let mut s = five_color_setup(&["Living Lectern"]);
+    let lectern = s.force_permanent_on_battlefield(0, "Living Lectern");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, lectern, 0);
+    pay_and_settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Living Lectern")
+        .is_empty());
+}
+
 mod instants_part_one {
     use crate::support::{
         game::five_color_setup,
