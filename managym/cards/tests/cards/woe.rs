@@ -5834,3 +5834,75 @@ fn likeness_looter_copies_a_graveyard_creature_card_with_mana_value_x() {
     assert_eq!(permanent_named(&s, "The Goose Mother"), looter);
     assert_eq!(crate::support::inspect::counters(&s, looter), 1);
 }
+
+/// Imodane's trigger needs the damaging instant or sorcery of its
+/// controller to have exactly one target, the creature it damages (CR 115.1).
+mod imodane_the_pyrohammer {
+    use super::*;
+    use crate::support::game::move_to_hand;
+
+    const NAME: &str = "Imodane, the Pyrohammer";
+
+    fn setup(spells: &[&str]) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut cards = vec![NAME, "Hill Giant", "Gray Ogre"];
+        cards.extend_from_slice(spells);
+        let mut s = five_color_setup(&cards);
+        s.force_permanent_on_battlefield(0, NAME);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        (s, giant)
+    }
+
+    fn cast_bolt_at(s: &mut Scenario, seat: usize, target: Target) {
+        let bolt = force_new_card_in_hand(s, seat, "Lightning Bolt");
+        cast_card(s, bolt);
+        assert!(s.choose_target(target));
+        pay_rest(s);
+        settle(s);
+    }
+
+    #[test]
+    fn your_spell_that_targets_only_a_creature_damages_each_opponent_that_much() {
+        let (mut s, giant) = setup(&["Lightning Bolt"]);
+        cast_bolt_at(&mut s, 0, Target::Permanent(giant));
+        assert_eq!(s.life(1), 17);
+        assert_eq!(s.life(0), 20);
+    }
+
+    #[test]
+    fn a_spell_that_targets_a_player_does_not_trigger() {
+        let (mut s, _) = setup(&["Lightning Bolt"]);
+        cast_bolt_at(&mut s, 0, Target::Player(PlayerId(1)));
+        assert_eq!(s.life(1), 17, "only the Bolt's own three damage");
+    }
+
+    #[test]
+    fn a_spell_with_two_targets_does_not_trigger() {
+        let (mut s, giant) = setup(&["Arc Trail"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let trail = move_to_hand(&mut s, "Arc Trail");
+        cast_card(&mut s, trail);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20);
+    }
+
+    #[test]
+    fn an_opponents_spell_does_not_trigger() {
+        let mut s = five_color_setup(&[NAME, "Hill Giant", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(1, NAME);
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast_bolt_at(&mut s, 0, Target::Permanent(giant));
+        assert_eq!(s.life(0), 20, "the Bolt belongs to Imodane's opponent");
+        assert_eq!(s.life(1), 20);
+    }
+
+    #[test]
+    fn your_spell_on_your_own_creature_still_triggers() {
+        let (mut s, _) = setup(&["Lightning Bolt"]);
+        let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast_bolt_at(&mut s, 0, Target::Permanent(own));
+        assert_eq!(s.life(1), 17);
+    }
+}

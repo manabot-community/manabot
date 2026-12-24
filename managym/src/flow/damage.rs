@@ -14,7 +14,7 @@ use crate::{
         ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
         effect::Modification,
-        game_object::{AbilitySource, ObjectId, PermanentId, PlayerId},
+        game_object::{AbilitySource, ObjectId, PermanentId, PlayerId, Target},
         permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -274,6 +274,7 @@ impl Game {
                     target: DamageTarget::Player(player),
                     amount: amount as u32,
                     combat,
+                    only_target: false,
                 });
                 if let Some(source) = combat_source {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {
@@ -331,11 +332,21 @@ impl Game {
                 if view.types.is_battle() {
                     self.change_counter_total(permanent_id, CounterKind::Defense, -amount);
                 }
+                let only_target = source
+                    .and_then(|source| self.spell_on_stack(source))
+                    .is_some_and(|spell| {
+                        let chosen = spell.answers.chosen.as_slice();
+                        !chosen.is_empty()
+                            && chosen
+                                .iter()
+                                .all(|target| *target == Target::Permanent(permanent_id))
+                    });
                 self.emit(GameEvent::DamageDealt {
                     source,
                     target: DamageTarget::Permanent(permanent_id),
                     amount: amount as u32,
                     combat,
+                    only_target,
                 });
                 if let (Some(source), Some(target)) = (combat_source, event_target) {
                     self.emit_observation_event(GameEvent::CombatDamageDealt {

@@ -2916,7 +2916,8 @@ impl Game {
             } if matches!(
                 condition,
                 TriggerCondition::DealsDamage {
-                    to: DamageRecipientFilter::Permanent(_),
+                    to: DamageRecipientFilter::Permanent(_)
+                        | DamageRecipientFilter::OnlyTargetPermanent(_),
                     ..
                 }
             ) =>
@@ -5380,6 +5381,7 @@ impl Game {
                     target,
                     combat,
                     amount,
+                    only_target,
                     ..
                 },
             ) => {
@@ -5417,6 +5419,13 @@ impl Game {
                             DamageRecipientFilter::Permanent(recipient),
                             DamageTarget::Permanent(permanent),
                         ) => self.damaged_permanent_matches(recipient, owner, *permanent),
+                        (
+                            DamageRecipientFilter::OnlyTargetPermanent(recipient),
+                            DamageTarget::Permanent(permanent),
+                        ) => {
+                            *only_target
+                                && self.damaged_permanent_matches(recipient, owner, *permanent)
+                        }
                         (DamageRecipientFilter::This, DamageTarget::Permanent(id)) => {
                             self.permanent_object(*id)
                                 .or_else(|| self.departed_permanent_lki(*id).map(|lki| lki.object))

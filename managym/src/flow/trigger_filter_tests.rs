@@ -773,6 +773,7 @@ fn coarse_filter_admits_trigger_occurrences() {
                 target: DamageTarget::Player(opponent),
                 amount: 2,
                 combat: false,
+                only_target: false,
             }),
         );
     }

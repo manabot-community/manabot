@@ -11253,6 +11253,7 @@ fn twinflame_doubles_each_assigned_amount_without_changing_the_source() {
                 target,
                 amount,
                 combat: true,
+                ..
             } if id == source => Some((target, amount)),
             _ => None,
         })

@@ -1888,6 +1888,41 @@
     "text_box": "Vigilance\nWhenever this creature attacks, you may pay {1}{U}. When you do, tap target creature an opponent controls.\nWhenever you tap an untapped creature an opponent controls, this creature gets +2/+1 until end of turn."
   },
   {
+    "key": "woe.imodane_the_pyrohammer",
+    "scryfall_id": "14b44833-0482-4b47-a594-4050bb87f1a5",
+    "name": "Imodane, the Pyrohammer",
+    "mana_cost": "{2}{R}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "source": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+              }
+            },
+            "to": {"OnlyTargetPermanent": {"Matching": {"predicate": {"card_type": "Creature"}}}}
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": "TriggeringAmount",
+              "what": {"Players": "EachOpponent"}
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an instant or sorcery spell you control that targets only a single creature deals damage to that creature, Imodane deals that much damage to each opponent."
+  },
+  {
     "key": "woe.imodanes_recruiter",
     "scryfall_id": "4dbaa855-3f8e-42e6-8ec8-5ffbc5c8acf0",
     "name": "Imodane's Recruiter",
