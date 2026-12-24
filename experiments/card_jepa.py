@@ -486,29 +486,33 @@ def run_pretrain(
             if use_bf16
             else nullcontext()
         )
+        optimizer.zero_grad(set_to_none=True)
         with amp_ctx:
             d_pred, d_var, d_cov, d_cos = system.deck_loss(deck_batch)
-            loss = (
+            deck_loss = (
                 d_pred
                 + config.model.var_weight * d_var
                 + config.model.cov_weight * d_cov
             )
-            dyn_pred_v = dyn_cos_v = 0.0
-            if use_dynamics and dyn_store is not None and len(dyn_store) >= 4:
-                dyn_batch = sample_dynamics_jepa_batch(
-                    dyn_store, rng, batch_size=min(config.batch_size, len(dyn_store))
-                )
+        deck_loss.backward()
+        total_loss_v = float(deck_loss.detach().item())
+        dyn_pred_v = dyn_cos_v = 0.0
+        if use_dynamics and dyn_store is not None and len(dyn_store) >= 4:
+            dyn_batch = sample_dynamics_jepa_batch(
+                dyn_store, rng, batch_size=min(config.batch_size, len(dyn_store))
+            )
+            with amp_ctx:
                 p_pred, p_var, p_cov, p_cos = system.dynamics_loss(dyn_batch)
-                loss = loss + config.model.dyn_weight * (
+                dyn_loss = config.model.dyn_weight * (
                     p_pred
                     + config.model.var_weight * p_var
                     + config.model.cov_weight * p_cov
                 )
-                dyn_pred_v = float(p_pred.detach().item())
-                dyn_cos_v = float(p_cos.detach().item())
+            dyn_loss.backward()
+            total_loss_v += float(dyn_loss.detach().item())
+            dyn_pred_v = float(p_pred.detach().item())
+            dyn_cos_v = float(p_cos.detach().item())
 
-        optimizer.zero_grad(set_to_none=True)
-        loss.backward()
         nn.utils.clip_grad_norm_(trainable, 2.0)
         optimizer.step()
         scheduler.step()
@@ -524,7 +528,7 @@ def run_pretrain(
         is_final = step == config.steps
         if step % config.log_every == 0 or is_final:
             metrics: dict[str, float] = {
-                "jepa/total_loss": float(loss.detach().item()),
+                "jepa/total_loss": total_loss_v,
                 "jepa/deck_pred_loss": float(d_pred.detach().item()),
                 "jepa/var_loss": float(d_var.detach().item()),
                 "jepa/cov_loss": float(d_cov.detach().item()),
