@@ -2288,6 +2288,47 @@ mod zilortha_unblocked_damage {
     }
 
     #[test]
+    fn the_choice_offers_only_decline_or_all_and_carries_the_real_damage() {
+        use managym::agent::action::Action;
+        let (s, _) = blocked_attack("Gray Ogre");
+        let modes: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .map(|action| match action {
+                Action::ChooseMode { mode, .. } => *mode,
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        assert_eq!(modes, vec![0, 1], "never one offer per point of damage");
+        let Some(Decision::AssignCombatDamage {
+            remaining, unblocked, ..
+        }) = s.game().state.suspended_decision.as_ref().map(|d| &d.decision)
+        else {
+            panic!("expected the unblocked choice");
+        };
+        assert!(*unblocked);
+        assert_eq!(*remaining, 2, "Gray Ogre's real damage");
+        let context = s.game().decision_context(PlayerId(0)).unwrap();
+        assert_eq!(context.stage, "assign_combat_damage");
+        assert!(context.instruction.contains("as though it weren't blocked"));
+    }
+
+    #[test]
+    fn a_forked_game_answers_the_choice_independently() {
+        let (mut s, _) = blocked_attack("Gray Ogre");
+        let fork = s.game().clone();
+        let life = s.life(1);
+        choose_mode(&mut s, 1);
+        assert_eq!(s.life(1), life - 2);
+        assert!(matches!(
+            fork.state.suspended_decision.as_ref().map(|d| &d.decision),
+            Some(Decision::AssignCombatDamage { unblocked: true, .. })
+        ));
+        assert_eq!(fork.state.players[1].life, life);
+    }
+
+    #[test]
     fn a_blocked_human_is_not_offered_the_choice() {
         let (s, _) = blocked_attack("Glory Seeker");
         assert!(!asks_unblocked(&s));
