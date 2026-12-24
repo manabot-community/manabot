@@ -189,6 +189,53 @@
     "text_box": "Hideaway 5 (When this artifact enters, look at the top five cards of your library, exile one face down, then put the rest on the bottom in a random order.)\n{1}, {T}: Put a +1/+1 counter on target creature you control. Then if you control three or more creatures with different powers, you may play the exiled card without paying its mana cost."
   },
   {
+    "key": "big.fomori_vault",
+    "scryfall_id": "a5433b98-4657-4bbe-9e72-d3c94c6aa8ef",
+    "name": "Fomori Vault",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, "Discard"],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {
+              "LibraryTop": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            },
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\n{3}, {T}, Discard a card: Look at the top X cards of your library, where X is the number of artifacts you control. Put one of those cards into your hand and the rest on the bottom of your library in a random order."
+  },
+  {
     "key": "big.generous_plunderer",
     "scryfall_id": "4c6cf93a-d073-48ac-88db-c46bf3e10beb",
     "name": "Generous Plunderer",
@@ -458,6 +505,54 @@
     "text_box": "When this artifact enters, it deals 2 damage to any target.\n{2}, {T}, Sacrifice another artifact: Create a 3/3 colorless Golem artifact creature token."
   },
   {
+    "key": "big.loot_the_key_to_everything",
+    "scryfall_id": "fb169fa2-c92e-45f7-89a2-0ca0e3910a1c",
+    "name": "Loot, the Key to Everything",
+    "mana_cost": "{U}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Beast", "Noble"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "LibraryTop": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "none_of": [{"card_type": "Land"}]
+                    },
+                    "except": "This"
+                  },
+                  "property": "CardTypes",
+                  "aggregate": "Distinct"
+                }
+              },
+              "to": "Exile"
+            },
+            {
+              "effect": "GrantPlay",
+              "what": "Moved",
+              "until": "ThisTurn",
+              "terms": {"play_lands": true}
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{1}"}}],
+    "text_box": "Ward {1}\nAt the beginning of your upkeep, exile the top X cards of your library, where X is the number of card types among other nonland permanents you control. You may play those cards this turn."
+  },
+  {
     "key": "big.lost_jitte",
     "scryfall_id": "a4a723b3-e93b-499e-a5cf-f79a3634d4da",
     "name": "Lost Jitte",
@@ -715,6 +810,51 @@
       }
     ],
     "text_box": "Whenever you cast a creature spell, choose one —\n• Create a 1/1 colorless Gnome artifact creature token.\n• Create a token that's a copy of target artifact token you control."
+  },
+  {
+    "key": "big.omenpath_journey",
+    "scryfall_id": "c49c9b72-61c0-4e3a-a3a6-994b149398a9",
+    "name": "Omenpath Journey",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"card_type": "Land"},
+              "max": 5,
+              "distinct_names": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Exile", "linked": "WithSource"}
+              ]
+            },
+            "ShuffleLibrary"
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": "ExiledWithSource",
+              "min": 1,
+              "max": 1,
+              "random": true,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, search your library for up to five land cards that have different names, exile them, then shuffle.\nAt the beginning of your end step, choose a card at random exiled with this enchantment and put it onto the battlefield tapped."
   },
   {
     "key": "big.sandstorm_salvager",

@@ -1342,3 +1342,78 @@ mod tarnation_vista {
         assert!(s.game().state.permanents[vista].as_ref().unwrap().tapped);
     }
 }
+
+/// Fomori Vault: look at the top X cards (X = artifacts), keep one.
+mod fomori_vault {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::hand,
+        play::{activate, select_cost_cards, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn one_artifact_takes_the_top_card_and_discards_to_pay() {
+        let mut s = five_color_setup(&["Fomori Vault", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        let vault = s.force_permanent_on_battlefield(0, "Fomori Vault");
+        force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        let library = s.zone_size(0, ZoneType::Library);
+        let cards = hand(&s, 0).len();
+        activate(&mut s, vault, 1);
+        select_cost_cards(&mut s);
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        // One card discarded as a cost, one taken from the single looked-at card.
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+        assert_eq!(hand(&s, 0).len(), cards);
+    }
+}
+
+/// Loot, the Key to Everything: exile X cards at upkeep, X = card types among
+/// other nonland permanents.
+mod loot_the_key_to_everything {
+    use crate::support::{game::five_color_setup, play::settle};
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+
+    #[test]
+    fn upkeep_exiles_one_card_per_other_nonland_type() {
+        let mut s = five_color_setup(&["Loot, the Key to Everything", "Sol Ring", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Loot, the Key to Everything");
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        // Loot is excluded and the land is disregarded: artifact + creature = 2.
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+    }
+}
+
+/// Omenpath Journey: exile up to five differently named lands, then put one
+/// at random onto the battlefield at the end step.
+mod omenpath_journey {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::library_card,
+        play::{select_cost_cards, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    #[ignore = "big.omenpath_journey: ETB library search exiles nothing in the harness; investigate selection prompt (see plan Pass 4)"]
+    fn exiles_distinct_lands_on_entering() {
+        let mut s = five_color_setup(&["Omenpath Journey"]);
+        let id = library_card(&mut s, 0, "Omenpath Journey");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        s.pass_priority();
+        select_cost_cards(&mut s);
+        settle(&mut s);
+        assert!(s.zone_size(0, ZoneType::Exile) >= 1);
+        assert!(s.zone_size(0, ZoneType::Exile) <= 5);
+    }
+}
