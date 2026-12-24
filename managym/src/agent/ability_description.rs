@@ -1633,7 +1633,8 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
         }
         Condition::Compare { .. }
             if let Some(EffectValue::AttackedThisTurn(attacked)) =
-                condition.at_least_one_value() =>
+                condition.at_least_one_value()
+                && attacked.who.is_you() =>
         {
             let predicate = &attacked.predicate;
             if predicate.is_default() {
@@ -3230,14 +3231,20 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             if *another { "other " } else { "" },
             predicate_description(predicate, "permanents"),
         ),
-        EffectValue::AttackedThisTurn(attacked) if attacked.who.is_you() => format!(
-            "the number of {} you attacked with this turn",
-            predicate_description(&attacked.predicate, "creatures"),
-        ),
-        EffectValue::AttackedThisTurn(attacked) => format!(
-            "the number of {} that attacked this turn",
-            predicate_description(&attacked.predicate, "creatures"),
-        ),
+        EffectValue::AttackedThisTurn(attacked) => match attacked.who {
+            Actor::You => format!(
+                "the number of {} you attacked with this turn",
+                predicate_description(&attacked.predicate, "creatures"),
+            ),
+            Actor::Opponent => format!(
+                "the number of {} an opponent attacked with this turn",
+                predicate_description(&attacked.predicate, "creatures"),
+            ),
+            Actor::AnyPlayer => format!(
+                "the number of {} that attacked this turn",
+                predicate_description(&attacked.predicate, "creatures"),
+            ),
+        },
         EffectValue::TimesAdditionalCostPaid(kind) => {
             format!(
                 "the number of times {} was paid",

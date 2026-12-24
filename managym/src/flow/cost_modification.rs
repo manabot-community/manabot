@@ -170,7 +170,7 @@ impl Game {
             }
             let mut frame = super::decision::EffectFrame::at_announcement(
                 controller,
-                None,
+                crate::state::game_object::AbilitySource::optional(Some(object), None),
                 i32::from(cast.x),
                 false,
             );

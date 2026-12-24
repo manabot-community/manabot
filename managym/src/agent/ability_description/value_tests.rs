@@ -294,19 +294,37 @@ fn describes_batch_etb_and_second_main_phase() {
 
 #[test]
 fn attacked_this_turn_names_another_declarer_and_round_trips() {
-    let you = EffectValue::AttackedThisTurn(Box::new(
-        managym_state::ability::AttackedThisTurn::you(CardPredicate::creature()),
-    ));
-    let anyone =
-        EffectValue::AttackedThisTurn(Box::new(managym_state::ability::AttackedThisTurn {
-            who: Actor::AnyPlayer,
-            predicate: CardPredicate::creature(),
-        }));
+    use super::condition_text;
+    use crate::state::ability::{AttackedThisTurn, CompareOp, Condition};
+
+    let you =
+        EffectValue::AttackedThisTurn(Box::new(AttackedThisTurn::you(CardPredicate::creature())));
+    let opponent = EffectValue::AttackedThisTurn(Box::new(AttackedThisTurn {
+        who: Actor::Opponent,
+        predicate: CardPredicate::creature(),
+    }));
+    let anyone = EffectValue::AttackedThisTurn(Box::new(AttackedThisTurn {
+        who: Actor::AnyPlayer,
+        predicate: CardPredicate::creature(),
+    }));
+    assert_eq!(
+        describe_value(&opponent),
+        "the number of creatures an opponent attacked with this turn"
+    );
     assert_eq!(
         describe_value(&anyone),
         "the number of creatures that attacked this turn"
     );
-    for value in [you.clone(), anyone.clone()] {
+    let opponent_attacked = Condition::Compare {
+        left: Box::new(opponent.clone()),
+        op: CompareOp::Ge,
+        right: Box::new(EffectValue::Fixed(1)),
+    };
+    assert_eq!(
+        condition_text("it", &opponent_attacked),
+        "the number of creatures an opponent attacked with this turn is at least 1"
+    );
+    for value in [you.clone(), opponent.clone(), anyone.clone()] {
         let json = serde_json::to_string(&value).unwrap();
         assert_eq!(serde_json::from_str::<EffectValue>(&json).unwrap(), value);
     }
@@ -316,4 +334,5 @@ fn attacked_this_turn_names_another_declarer_and_round_trips() {
         serde_json::json!({ "AttackedThisTurn": serde_json::to_value(CardPredicate::creature()).unwrap() })
     );
     assert_ne!(tokens(&you), tokens(&anyone));
+    assert_ne!(tokens(&opponent), tokens(&anyone));
 }
