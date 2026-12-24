@@ -5188,6 +5188,37 @@ fn ral_plus_one_creates_an_otter_and_gains_loyalty() {
     );
 }
 
+/// Ral's -3 draws three cards, then the controller discards two of them.
+#[test]
+fn ral_minus_three_draws_three_then_discards_two() {
+    use crate::support::play::activate;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Gray Ogre"]);
+    s.game_mut().scenario_clear_hand(PlayerId(0));
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    let grave = s.zone_size(0, ZoneType::Graveyard);
+    activate(&mut s, ral, 1);
+    resolve_top(&mut s);
+    for _ in 0..2 {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        let pick = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| !matches!(a, Action::Decline { .. }))
+            .expect("a hand card is offered for discard");
+        s.step_action(pick);
+    }
+    settle(&mut s);
+    assert_eq!(hand_size(&s, 0), 1, "drew three, discarded two");
+    s.assert_zone_size(0, ZoneType::Graveyard, grave + 2);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        1
+    );
+}
+
 /// The emblem reaches instants and sorceries only, never creature spells.
 #[test]
 fn ral_emblem_grants_no_storm_to_a_creature_spell() {
