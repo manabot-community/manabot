@@ -1577,6 +1577,28 @@ mod greeds_gambit {
         assert_eq!(s.life(0), life + 6);
         assert_eq!(hand(&s, 0).len(), before + 3);
     }
+
+    /// Text: at your end step you discard a card, lose 2 life and sacrifice a
+    /// creature; the opponent's end step does nothing.
+    #[test]
+    fn your_end_step_discards_loses_two_and_sacrifices_a_creature() {
+        use crate::support::play::settle;
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Greed's Gambit", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Greed's Gambit");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_card_in_hand(0, "Lightning Bolt");
+        let hand_before = hand(&s, 0).len();
+        let life = s.life(0);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.life(0), life - 2);
+        assert_eq!(hand(&s, 0).len(), hand_before - 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        s.advance_to_active_step(1, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.life(0), life - 2);
+    }
 }
 
 /// Tarnation Vista: enters tapped with a chosen color.
