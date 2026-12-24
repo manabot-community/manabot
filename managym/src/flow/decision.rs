@@ -4579,7 +4579,13 @@ impl Game {
                         door,
                     })
                     .collect(),
-                focus: self.object_focus(&doors.iter().map(|&(object, _)| object).take(1).collect::<Vec<_>>()),
+                focus: self.object_focus(
+                    &doors
+                        .iter()
+                        .map(|&(object, _)| object)
+                        .take(1)
+                        .collect::<Vec<_>>(),
+                ),
             },
             Decision::LegendRule { player, groups, .. } => ActionSpace {
                 player: Some(*player),
@@ -6392,10 +6398,7 @@ impl Game {
                 self.run_frame(suspended.frame);
                 Ok(())
             }
-            (
-                Decision::ChooseRoomDoor { doors, .. },
-                Action::UnlockDoor { object, door, .. },
-            ) => {
+            (Decision::ChooseRoomDoor { doors, .. }, Action::UnlockDoor { object, door, .. }) => {
                 if !doors.contains(&(*object, *door)) {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("that door is not an offered locked door".into()));

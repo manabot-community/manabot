@@ -13033,13 +13033,20 @@ fn room_door_choice_projects_room_and_doors_without_cost() {
     take_offer(&mut env, |a| matches!(a, Action::CastSpell { .. }));
     for _ in 0..64 {
         let actions = &env.game.as_ref().unwrap().action_space().unwrap().actions;
-        if actions.iter().any(|a| matches!(a, Action::UnlockDoor { .. })) {
+        if actions
+            .iter()
+            .any(|a| matches!(a, Action::UnlockDoor { .. }))
+        {
             break;
         }
         let slot = actions
             .iter()
             .position(|a| matches!(a, Action::ChooseMode { .. }))
-            .or_else(|| actions.iter().position(|a| matches!(a, Action::SelectCard { .. })))
+            .or_else(|| {
+                actions
+                    .iter()
+                    .position(|a| matches!(a, Action::SelectCard { .. }))
+            })
             .or_else(|| actions.iter().position(pass_priority))
             .unwrap_or_else(|| panic!("{actions:?}"));
         env.step(slot as i64).unwrap();
@@ -13071,7 +13078,9 @@ fn room_door_choice_projects_room_and_doors_without_cost() {
         assert_eq!(doors.len(), 2);
         for (edge, door) in doors.iter().zip([Left, Right]) {
             assert!(edge.literal.contains(&TextTerm::UnlockDoor.word()));
-            assert!(edge.literal.contains(&designation_term(door.designation()).word()));
+            assert!(edge
+                .literal
+                .contains(&designation_term(door.designation()).word()));
             // A paid unlock would add one pip per mana symbol of the half's cost.
             assert_eq!(edge.literal.len(), 3, "{:?}", edge.literal);
             assert_eq!(input.nodes[edge.target].definition, Some(id));
