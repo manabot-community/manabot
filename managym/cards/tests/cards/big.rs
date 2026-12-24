@@ -1523,6 +1523,22 @@ mod transmutation_font {
         assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     }
+
+    /// Ruling: the tutor ability is sorcery-speed only.
+    #[test]
+    fn the_tutor_ability_is_not_offered_outside_a_main_phase() {
+        let (mut s, font) = board(&["token.blood", "token.clue", "token.food"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+        assert!(!offers_ability(&mut s, font, 1));
+    }
+
+    /// The first ability needs no other artifacts and makes a token of choice.
+    #[test]
+    fn the_first_ability_is_offered_with_no_tokens() {
+        let (mut s, font) = board(&[]);
+        assert!(offers_ability(&mut s, font, 0));
+        assert!(!offers_ability(&mut s, font, 1));
+    }
 }
 
 /// Esoteric Duplicator: pay {2} when you sacrifice another artifact and the
