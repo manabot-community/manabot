@@ -4714,7 +4714,8 @@ mod cache_tests {
         let holder = game.create_token("token.soldier", controller).unwrap();
         let object = game.permanent_object(holder).unwrap();
         let blocked_life_gain = |game: &Game, player| !game.can_gain_life(player);
-        let rules: [(Modification, fn(&Game, PlayerId) -> bool); 9] = [
+        type PlayerCheck = fn(&Game, PlayerId) -> bool;
+        let rules: [(Modification, PlayerCheck); 9] = [
             (Modification::CantGainLife, blocked_life_gain),
             (Modification::CantPlayFromHand, Game::cant_play_from_hand),
             (Modification::CastOnlyFromHand, Game::casts_only_from_hand),
