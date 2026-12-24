@@ -711,6 +711,61 @@
     "text_box": "When Eriette's Tempting Apple enters, gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.\n{2}, {T}, Sacrifice Eriette's Tempting Apple: You gain 3 life.\n{2}, {T}, Sacrifice Eriette's Tempting Apple: Target opponent loses 3 life."
   },
   {
+    "key": "woe.extraordinary_journey",
+    "scryfall_id": "a69fb480-a9fc-4f09-ac4e-3ce52c485ea9",
+    "name": "Extraordinary Journey",
+    "mana_cost": "{X}{X}{U}{U}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max_x": true
+              },
+              "effects": [
+                {"effect": "Move", "what": "AllTargets", "to": "Exile"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "WhileInZone",
+                  "terms": {"play_lands": true},
+                  "to_owner": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "EnteredOrCastFrom",
+              "zone": "Exile",
+              "condition": {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "predicate": {"none_of": [{"token": true}], "card_type": "Creature"}
+                  }
+                },
+                "per": "Batch"
+              }
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, exile up to X target creatures. For each of those cards, its owner may play it for as long as it remains exiled.\nWhenever one or more nontoken creatures enter, if one or more of them entered from exile or was cast from exile, you draw a card. This ability triggers only once each turn."
+  },
+  {
     "key": "woe.feral_encounter",
     "scryfall_id": "de21251f-40bf-4f7e-9e85-9033207a788f",
     "name": "Feral Encounter",
@@ -810,6 +865,57 @@
       }
     ],
     "text_box": "When this enchantment enters, exile target creature an opponent controls until this enchantment leaves the battlefield. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
+  },
+  {
+    "key": "woe.food_fight",
+    "scryfall_id": "1a7cc43c-6e8c-41d2-a885-24604dfc7e7f",
+    "name": "Food Fight",
+    "mana_cost": "{1}{R}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Artifact"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+              "mana_cost": "{2}",
+              "effects": [
+                {
+                  "effect": "DealDamage",
+                  "amount": {
+                    "value": "Arithmetic",
+                    "op": "Add",
+                    "left": 1,
+                    "right": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "named": "Food Fight"
+                        }
+                      }
+                    }
+                  },
+                  "what": {
+                    "select": "Target",
+                    "players": "AnyPlayer",
+                    "zones": ["Battlefield"],
+                    "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Artifacts you control have \"{2}, Sacrifice this artifact: It deals damage to any target equal to 1 plus the number of permanents named Food Fight you control.\""
   },
   {
     "key": "woe.frolicking_familiar",
@@ -1120,6 +1226,33 @@
     "text_box": "{1}, Sacrifice a Food: This creature gets +2/+2 until end of turn. Activate only once each turn."
   },
   {
+    "key": "woe.hopeful_vigil",
+    "scryfall_id": "d382fd32-b1f5-4ec7-9d42-fc2915ed3bc9",
+    "name": "Hopeful Vigil",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.knight_2_2_w_vigilance", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {"mana_cost": "{2}{W}", "effects": [{"effect": "Sacrifice", "what": "This"}]}
+    ],
+    "text_box": "When this enchantment enters, create a 2/2 white Knight creature token with vigilance.\nWhen this enchantment is put into a graveyard from the battlefield, scry 2.\n{2}{W}: Sacrifice this enchantment."
+  },
+  {
     "key": "woe.horned_loch_whale",
     "scryfall_id": "96a05063-0556-42e4-8d4c-8e92be160ef5",
     "name": "Horned Loch-Whale",
@@ -1153,6 +1286,60 @@
       }
     },
     "text_box": "Flash\nWard {2}\nThis creature enters tapped unless it's your turn."
+  },
+  {
+    "key": "woe.hyldas_crown_of_winter",
+    "scryfall_id": "b0d4a6c0-f00e-45a7-9c88-899460007020",
+    "name": "Hylda's Crown of Winter",
+    "mana_cost": "{3}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "condition": "YourTurn",
+            "change": {"Reduce": {"amount": {"Generic": 1}}}
+          }
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Tap", "what": "Target"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "DrawCards",
+            "count": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "tapped": true,
+                  "card_type": "Creature"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Tap target creature. This ability costs {1} less to activate during your turn.\n{3}, Sacrifice Hylda's Crown of Winter: Draw a card for each tapped creature your opponents control."
   },
   {
     "key": "woe.imodanes_recruiter",
@@ -1257,6 +1444,69 @@
     "text_box": "Whenever another Rat you control enters, exile up to one target card from an opponent's graveyard.\nAt the beginning of combat on your turn, create a 1/1 black Rat creature token with \"This token can't block.\""
   },
   {
+    "key": "woe.lord_skitters_blessing",
+    "scryfall_id": "84f343a9-883f-4532-ae66-be6470d67d38",
+    "name": "Lord Skitter's Blessing",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.wicked_role",
+                  "count": 1,
+                  "attach_to": {"Permanent": {"ClauseTarget": 0}}
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Draw", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature",
+                  "enchanted": true
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "You", "amount": 1},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, create a Wicked Role token attached to target creature you control. (Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)\nAt the beginning of your draw step, if you control an enchanted creature, you lose 1 life and you draw an additional card."
+  },
+  {
     "key": "woe.mocking_sprite",
     "scryfall_id": "e595014d-4ff4-4561-b7f2-a9bd56300b01",
     "name": "Mocking Sprite",
@@ -1353,6 +1603,86 @@
       }
     },
     "text_box": "Trample\nWhen this creature dies, you may cast it from your graveyard as an Adventure until the end of your next turn."
+  },
+  {
+    "key": "woe.night_of_the_sweets_revenge",
+    "scryfall_id": "27f53bed-7075-4303-aa9e-fcca0a266e19",
+    "name": "Night of the Sweets' Revenge",
+    "mana_cost": "{3}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{5}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {
+              "ModifyPt": {
+                "power": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Food"
+                    }
+                  }
+                },
+                "toughness": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "subtype": "Food"
+                    }
+                  }
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Food"}}
+        },
+        "modifications": [
+          {
+            "GrantActivated": {
+              "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+              "mana_cost": "{0}",
+              "effects": [{"effect": "AddMana", "mana": "{G}"}]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When this enchantment enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nFoods you control have \"{T}: Add {G}.\"\n{5}{G}{G}, Sacrifice this enchantment: Creatures you control get +X/+X until end of turn, where X is the number of Foods you control. Activate only as a sorcery."
   },
   {
     "key": "woe.picnic_ruiner",
@@ -2519,6 +2849,149 @@
       }
     ],
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 3/3 green Beast creature token.\nII — You may sacrifice a creature. If you do, search your library for a creature or basic land card, reveal it, put it into your hand, then shuffle.\nIII — Up to two target creatures each get +2/+2 and gain trample until end of turn."
+  },
+  {
+    "key": "woe.the_irencrag",
+    "scryfall_id": "8051c5ec-54a6-45a8-8945-fb93c5feaa39",
+    "name": "The Irencrag",
+    "mana_cost": "{2}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"supertype": "Legendary", "card_type": "Creature"}
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"SetName": "Everflame, Heroes' Legacy"},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": "Legendary",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {"SetTypes": {"types": ["Artifact"], "subtypes": ["Equipment"]}},
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": "LoseAllAbilities",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {
+                    "GrantActivated": {
+                      "equip": true,
+                      "mana_cost": "{3}",
+                      "restrictions": {"sorcery_timing": true},
+                      "effects": [
+                        {
+                          "effect": "Attach",
+                          "attachment": "This",
+                          "what": {
+                            "select": "Target",
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "You"},
+                            "card_type": "Creature"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "This",
+                  "modification": {
+                    "GrantStatic": {
+                      "static": "Continuous",
+                      "scope": "Attached",
+                      "modifications": [{"ModifyPt": {"power": 3, "toughness": 3}}]
+                    }
+                  },
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddMana", "mana": "{C}"}]
+      }
+    ],
+    "text_box": "{T}: Add {C}.\nWhenever a legendary creature you control enters, you may have The Irencrag become a legendary Equipment artifact named Everflame, Heroes' Legacy. If you do, it gains equip {3} and \"Equipped creature gets +3/+3\" and loses all other abilities."
+  },
+  {
+    "key": "woe.three_bowls_of_porridge",
+    "scryfall_id": "a508e040-d1e5-46aa-8404-1adc18f0f8bd",
+    "name": "Three Bowls of Porridge",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Food"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+                }
+              ],
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [{"effect": "Tap", "what": "Target"}]
+                }
+              ],
+              [{"effect": "Sacrifice", "what": "This"}, {"effect": "GainLife", "amount": 3}]
+            ],
+            "unchosen": true
+          }
+        }
+      }
+    ],
+    "text_box": "{2}, {T}: Choose one that hasn't been chosen —\n• This artifact deals 2 damage to target creature.\n• Tap target creature.\n• Sacrifice this artifact. You gain 3 life."
   },
   {
     "key": "woe.torch_the_tower",

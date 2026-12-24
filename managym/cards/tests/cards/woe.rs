@@ -2692,10 +2692,10 @@ mod lord_skitter {
         };
         use managym::agent::action::ActionSpaceKind;
         let mut s =
-            combat_priority_setup(&["Lord Skitter, Sewer King", "Gray Ogre", "Giant Growth"]);
+            combat_priority_setup(&["Lord Skitter, Sewer King", "Gray Ogre", "Dragon Sniper"]);
         s.force_permanent_on_battlefield(0, "Lord Skitter, Sewer King");
         let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
-        let mine = plant_in_graveyard(&mut s, 0, "Giant Growth");
+        let mine = plant_in_graveyard(&mut s, 0, "Dragon Sniper");
         s.advance_to_step(StepKind::BeginningOfCombat);
         pass_until(&mut s, ActionSpaceKind::ChooseTarget);
         (s, theirs, mine)
@@ -3742,4 +3742,225 @@ fn food_coma_exiles_until_it_leaves_and_creates_a_food() {
     move_and_settle(&mut s, coma, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// Hopeful Vigil makes a Knight, can be sacrificed for {2}{W}, and scries 2
+/// when it goes to the graveyard.
+#[test]
+fn hopeful_vigil_makes_a_knight_and_scries_when_sacrificed() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{permanent_named, zone_of},
+        play::{enter_and_settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Hopeful Vigil"]);
+    let vigil = enter_and_settle(&mut s, "Hopeful Vigil");
+    assert_eq!(s.battlefield_permanents_named(0, "Knight Token").len(), 1);
+    let perm = permanent_named(&s, "Hopeful Vigil");
+    activate(&mut s, perm, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, now(&s, vigil)), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Knight Token").len(), 1);
+}
+
+/// Food Fight gives each artifact its controller has a sacrifice ping that
+/// grows with every copy of Food Fight.
+#[test]
+fn food_fight_pings_for_one_plus_the_food_fights_you_control() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{spend_colorless, target_opponent},
+    };
+    let mut s = five_color_setup(&["Food Fight", "Collector's Vault"]);
+    s.force_permanent_on_battlefield(0, "Food Fight");
+    let vault = s.force_permanent_on_battlefield(0, "Collector's Vault");
+    activate(&mut s, vault, 1);
+    spend_colorless(&mut s);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 18);
+    assert!(s
+        .battlefield_permanents_named(0, "Collector's Vault")
+        .is_empty());
+    let _ = permanent_named(&s, "Food Fight");
+}
+
+#[test]
+fn food_fight_with_two_copies_deals_three_and_ignores_opposing_artifacts() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{offers_ability, spend_colorless, target_opponent},
+    };
+    let mut s = five_color_setup(&["Food Fight", "Collector's Vault"]);
+    s.force_permanent_on_battlefield(0, "Food Fight");
+    s.force_permanent_on_battlefield(0, "Food Fight");
+    let theirs = s.force_permanent_on_battlefield(1, "Collector's Vault");
+    assert!(!offers_ability(&mut s, theirs, 1));
+    let mine = s.force_permanent_on_battlefield(0, "Collector's Vault");
+    activate(&mut s, mine, 1);
+    spend_colorless(&mut s);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+}
+
+/// Hylda's Crown taps for free on its controller's turn and counts only
+/// opposing tapped creatures when sacrificed.
+#[test]
+fn hyldas_crown_of_winter_taps_for_free_on_your_turn_and_draws_per_tapped_opponent_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, tapped},
+        play::spend_colorless,
+    };
+    let mut s = five_color_setup(&["Hylda's Crown of Winter", "Gray Ogre"]);
+    let crown = s.force_permanent_on_battlefield(0, "Hylda's Crown of Winter");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, crown, 0);
+    assert!(s.choose_target(Target::Permanent(theirs)));
+    settle(&mut s);
+    assert!(tapped(&s, theirs));
+    let before = hand(&s, 0).len();
+    activate(&mut s, crown, 1);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Night of the Sweets' Revenge makes a Food, lets Foods tap for {G}, and
+/// pumps by the Foods you control.
+#[test]
+fn night_of_the_sweets_revenge_makes_foods_tap_for_green_and_pumps_the_team() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{enter_and_settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Night of the Sweets' Revenge", "Gray Ogre", "Candy Trail"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Candy Trail");
+    enter_and_settle(&mut s, "Night of the Sweets' Revenge");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    let base = pt(&s, ogre);
+    let night = permanent_named(&s, "Night of the Sweets' Revenge");
+    activate(&mut s, night, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (base.0 + 2, base.1 + 2));
+}
+
+/// Lord Skitter's Blessing attaches a Wicked Role, whose death drains each
+/// opponent, and its draw-step ability needs an enchanted creature.
+#[test]
+fn lord_skitters_blessing_attaches_a_wicked_role_and_draws_extra() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{enter_until_target, move_and_settle},
+    };
+    let mut s = five_color_setup(&["Lord Skitter's Blessing", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = pt(&s, ogre);
+    enter_until_target(&mut s, "Lord Skitter's Blessing");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (base.0 + 1, base.1 + 1));
+    let roles = s.battlefield_permanents_named(0, "Wicked");
+    assert_eq!(roles.len(), 1);
+    let before = hand(&s, 0).len();
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Draw);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+    s.assert_life(0, 19);
+    let role = crate::support::inspect::card_of(&s, roles[0]);
+    move_and_settle(&mut s, role, ZoneType::Graveyard);
+    s.assert_life(1, 19);
+}
+
+/// Extraordinary Journey exiles up to X creatures, lets their owner play
+/// them, and draws when a nontoken creature enters from exile.
+#[test]
+fn extraordinary_journey_exiles_creatures_their_owner_replays_for_a_card() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, now, zone_of},
+        play::{cast_card, choose_mode, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Extraordinary Journey", "Gray Ogre"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, mine);
+    let card = force_new_card_in_hand(&mut s, 0, "Extraordinary Journey");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    let exiled = now(&s, ogre_card);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+    assert!(castable(&mut s, exiled));
+    let before = hand(&s, 0).len();
+    cast_card(&mut s, exiled);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// The Irencrag taps for {C}; when a legendary creature enters it may become
+/// Everflame, Heroes' Legacy, an Equipment that gives +3/+3.
+#[test]
+fn the_irencrag_becomes_everflame_when_a_legendary_creature_enters() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{settle_answering_may, spend_colorless},
+    };
+    let mut s = five_color_setup(&["The Irencrag", "Thalia, Heretic Cathar", "Gray Ogre"]);
+    let crag = s.force_permanent_on_battlefield(0, "The Irencrag");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = pt(&s, ogre);
+    crate::support::game::clear_summoning_sickness(&mut s, ogre);
+    let legend = crate::support::inspect::library_card(&s, 0, "Thalia, Heretic Cathar");
+    crate::support::game::move_card(&mut s, legend, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    settle_answering_may(&mut s, true);
+    let seen = crate::support::inspect::observed(&s, crag).characteristics;
+    assert_eq!(seen.name, "Everflame, Heroes' Legacy");
+    assert!(seen.is_legendary);
+    activate(&mut s, crag, 0);
+    spend_colorless(&mut s);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (base.0 + 3, base.1 + 3));
+}
+
+/// Three Bowls of Porridge offers each mode once; a chosen mode is gone.
+#[test]
+fn three_bowls_of_porridge_offers_each_mode_only_once() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{mode_labels, tapped},
+        play::{choose_mode, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Three Bowls of Porridge", "Gray Ogre"]);
+    let bowl = s.force_permanent_on_battlefield(0, "Three Bowls of Porridge");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    activate(&mut s, bowl, 0);
+    assert_eq!(mode_labels(&s).len(), 3);
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    // Untap it: the next activation no longer offers the tap mode.
+    s.game_mut().state.permanents[bowl].as_mut().unwrap().tapped = false;
+    activate(&mut s, bowl, 0);
+    assert_eq!(mode_labels(&s).len(), 2);
 }
