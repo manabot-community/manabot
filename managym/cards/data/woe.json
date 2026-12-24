@@ -3075,8 +3075,8 @@
                 "spec": {
                   "zones": ["Battlefield"],
                   "whose": {"controlled_by": "You"},
-                  "card_type": "Creature",
-                  "none_of": [{"token": true}, {"source_relation": "NamesakeOfTokenYouControl"}]
+                  "none_of": [{"token": true}, {"source_relation": "NamesakeOfTokenYouControl"}],
+                  "card_type": "Creature"
                 },
                 "min": 1,
                 "max": 1
@@ -3106,8 +3106,8 @@
                 "spec": {
                   "zones": ["Battlefield"],
                   "whose": {"controlled_by": "You"},
-                  "card_type": "Creature",
-                  "none_of": [{"token": true}, {"source_relation": "NamesakeOfTokenYouControl"}]
+                  "none_of": [{"token": true}, {"source_relation": "NamesakeOfTokenYouControl"}],
+                  "card_type": "Creature"
                 },
                 "min": 1,
                 "max": 1
@@ -3146,7 +3146,7 @@
         }
       }
     ],
-    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II \u2014 Choose target nontoken creature you control that doesn't have the same name as a token you control. Create a token that's a copy of it, except it isn't legendary, is a Reflection in addition to its other types, and has haste.\nIII \u2014 Sacrifice all Reflections you control."
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Choose target nontoken creature you control that doesn't have the same name as a token you control. Create a token that's a copy of it, except it isn't legendary, is a Reflection in addition to its other types, and has haste.\nIII — Sacrifice all Reflections you control."
   },
   {
     "key": "woe.the_goose_mother",
