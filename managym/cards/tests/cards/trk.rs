@@ -1,6 +1,6 @@
 //! Tests for cards filed in `data/trk.json`.
 
-use crate::support::cards::{lifelink_combat, offers_tap_for_mana};
+use crate::support::cards::{answer_explore, lifelink_combat, offers_tap_for_mana};
 use crate::support::{
     game::{
         clear_summoning_sickness, enter_battlefield, five_color_setup, five_color_unfunded_setup,
@@ -9103,17 +9103,6 @@ fn kobayashi_history_stays_with_the_enchantment_under_a_new_controller() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().actions.len(), 3, "Sensors stays chosen");
-}
-
-/// Answer an explored nonland card's "put it into your graveyard" choice
-/// (CR 701.44a): take it when `bin`, decline to leave it on top.
-fn answer_explore(s: &mut Scenario, bin: bool) {
-    pass_until(s, ActionSpaceKind::LookAndSelect);
-    choose(s, |action| match action {
-        Action::SelectCard { .. } => bin,
-        Action::Decline { .. } => !bin,
-        _ => false,
-    });
 }
 
 const JANEWAY: &str = "Captain Kathryn Janeway";

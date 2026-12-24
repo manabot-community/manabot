@@ -1134,13 +1134,14 @@ mod preacher_of_the_schism {
 }
 
 mod sentinel_and_map {
+    use crate::support::cards::answer_explore;
     use crate::support::{
         game::{
             clear_summoning_sickness, combat_priority_setup, five_color_setup, pin_library_top,
             Scenario,
         },
         inspect::{counters, library, permanent_named, tapped, zone_of},
-        play::{activate, attack_with, choose, enter_and_settle, pass_until, settle},
+        play::{activate, attack_with, enter_and_settle, pass_until, settle},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -1230,17 +1231,6 @@ mod sentinel_and_map {
         );
         assert_eq!(counters(&s, ogre), 0);
         assert!(maps(&s).is_empty(), "the Map was sacrificed as a cost");
-    }
-
-    /// Answer an explored nonland card's "put it into your graveyard" choice
-    /// (CR 701.44a): take it when `bin`, decline to leave it on top.
-    fn answer_explore(s: &mut Scenario, bin: bool) {
-        pass_until(s, ActionSpaceKind::LookAndSelect);
-        choose(s, |action| match action {
-            Action::SelectCard { .. } => bin,
-            Action::Decline { .. } => !bin,
-            _ => false,
-        });
     }
 
     /// CR 701.44a: a nonland card gives the creature a +1/+1 counter, then

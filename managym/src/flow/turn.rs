@@ -968,6 +968,19 @@ impl TurnState {
         })
     }
 
+    /// Public damage totals in stable (combat, source colors) order.
+    pub(crate) fn damage_totals(&self, player: PlayerId) -> impl Iterator<Item = (bool, u8, u32)> {
+        let mut totals = std::collections::BTreeMap::new();
+        for damage in &self.damage_dealt_this_turn {
+            if damage.controller == player {
+                *totals.entry((damage.combat, damage.colors)).or_insert(0u32) += damage.amount;
+            }
+        }
+        totals
+            .into_iter()
+            .map(|((combat, colors), amount)| (combat, colors, amount))
+    }
+
     pub fn noncombat_damage_taken_last_turn(&self, player: PlayerId) -> u32 {
         self.histories(HistoryTurn::LastTurn)
             .map_or(0, |histories| histories[player.0].noncombat_damage_taken)

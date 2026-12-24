@@ -201,15 +201,7 @@ pub(super) fn player_programs(
         programs.extend(hits);
     }
     if reads.reads(HistoryReads::DAMAGE_DEALT_LOG) {
-        let mut dealt = std::collections::BTreeMap::new();
-        for damage in turn
-            .damage_dealt_this_turn
-            .iter()
-            .filter(|damage| damage.controller == seat)
-        {
-            *dealt.entry((damage.combat, damage.colors)).or_insert(0i32) += damage.amount as i32;
-        }
-        for ((combat, colors), amount) in dealt {
+        for (combat, colors, amount) in turn.damage_totals(seat) {
             let colors: crate::state::mana::Colors = crate::state::mana::Color::COLORS
                 .iter()
                 .copied()
@@ -220,7 +212,7 @@ pub(super) fn player_programs(
             } else {
                 DamageKind::Noncombat
             };
-            let mut text = fact(TextTerm::DamageDealtThisTurn, number(amount));
+            let mut text = fact(TextTerm::DamageDealtThisTurn, number(amount as i32));
             text.extend(program(&(kind, &colors))?);
             programs.push(text);
         }

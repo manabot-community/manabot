@@ -6551,53 +6551,27 @@ impl Game {
                     return None;
                 }
 
-                let mut connivers: Vec<_> = match what {
-                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
-                    ObjectSelector::Triggering => {
-                        self.select_one_or_lki(what, frame).into_iter().collect()
-                    }
-                    ObjectSelector::Remembered => frame
-                        .remembered
-                        .iter()
-                        .map(|binding| binding.object)
-                        .collect(),
-                    _ => self.select(what, frame),
-                };
-                // One permanent can be named by more than one target slot.
-                if connivers.len() > 1 {
-                    let mut seen = std::collections::HashSet::with_capacity(connivers.len());
-                    connivers.retain(|&id| seen.insert(id));
-                }
+                let connivers = self.select_distinct_or_lki(what, frame);
                 self.next_conniver(frame, connivers, count)
             }
             Effect::Explore { what } => {
-                // CR 701.44a: the explorer's controller reveals the top card of
-                // their library; a land card goes to hand, otherwise the
-                // explorer gets a +1/+1 counter and the card may go to the
-                // graveyard. Each step is skipped when impossible (CR 701.44b),
-                // and a counter on a permanent that left the battlefield finds
-                // no object (CR 701.44c). The controller is read live, or from
-                // last known information once the explorer left (CR 608.2b).
-                // Several explorers go in APNAP order (CR 701.44d).
-                let mut explorers: Vec<_> = match what {
-                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
-                    ObjectSelector::Triggering => {
-                        self.select_one_or_lki(what, frame).into_iter().collect()
-                    }
-                    ObjectSelector::Remembered => frame
-                        .remembered
-                        .iter()
-                        .map(|binding| binding.object)
-                        .collect(),
-                    _ => self.select(what, frame),
-                };
-                let mut seen = std::collections::HashSet::with_capacity(explorers.len());
-                explorers.retain(|&id| seen.insert(id));
+                // CR 701.44c–d: use last known control for departed explorers
+                // and resolve in APNAP order.
                 let active = self.active_player();
-                let mut explorers: Vec<(PlayerId, ObjectId)> = explorers
+                let mut explorers: Vec<_> = self
+                    .select_distinct_or_lki(what, frame)
                     .into_iter()
-                    .map(|id| (self.conniver_controller(id).unwrap_or(frame.controller), id))
+                    .map(|id| {
+                        (
+                            self.permanent_controller_or_lki(id)
+                                .unwrap_or(frame.controller),
+                            id,
+                        )
+                    })
                     .collect();
+                if explorers.is_empty() {
+                    return None;
+                }
                 explorers.sort_by_key(|&(player, _)| player != active);
                 let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
                 let steps = vec![
@@ -8104,6 +8078,26 @@ impl Game {
             }
             _ => self.select(selector, frame),
         }
+    }
+
+    /// Explore and connive still use a departed permanent's identity (CR 608.2h).
+    fn select_distinct_or_lki(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<ObjectId> {
+        let mut objects: Vec<_> = match what {
+            ObjectSelector::This => frame.source_ref().into_iter().collect(),
+            ObjectSelector::Triggering => self.select_one_or_lki(what, frame).into_iter().collect(),
+            ObjectSelector::Remembered => frame
+                .remembered
+                .iter()
+                .map(|binding| binding.object)
+                .collect(),
+            _ => self.select(what, frame),
+        };
+        // One permanent can be named by more than one target slot.
+        if objects.len() > 1 {
+            let mut seen = std::collections::HashSet::with_capacity(objects.len());
+            objects.retain(|&id| seen.insert(id));
+        }
+        objects
     }
 
     /// The first object `what` names. A triggering, remembered or enchanted

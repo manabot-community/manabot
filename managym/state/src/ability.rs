@@ -9672,10 +9672,6 @@ impl Effect {
         }
     }
 
-    pub fn explore(what: ObjectSelector) -> Self {
-        Self::Explore { what }
-    }
-
     /// "Discard a card."
     pub fn discard() -> Self {
         Effect::Discard {

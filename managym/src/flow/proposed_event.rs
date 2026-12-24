@@ -6516,30 +6516,22 @@ impl Game {
                 }
                 DamageTransform::Double => *amount = amount.saturating_mul(2),
                 DamageTransform::Triple => *amount = amount.saturating_mul(3),
-                DamageTransform::AtLeast(floor) => {
-                    let source = candidate.identity.source;
-                    let controller = candidate
-                        .effect_controller
-                        .or_else(|| self.source_controller(source))
-                        .unwrap_or(PlayerId(0));
-                    let floor = self.bound_value(floor, controller, Some(source), None);
-                    if *amount > 0 && *amount < floor {
-                        *amount = floor;
+                // CR 120.8: damage reduced to zero is no longer dealt.
+                DamageTransform::AtLeast(value) | DamageTransform::Add(value) => {
+                    if *amount > 0 {
+                        let source = candidate.identity.source;
+                        let controller = candidate
+                            .effect_controller
+                            .or_else(|| self.source_controller(source))
+                            .unwrap_or(PlayerId(0));
+                        let value = self.bound_value(value, controller, Some(source), None);
+                        *amount = if matches!(transform, DamageTransform::AtLeast(_)) {
+                            (*amount).max(value)
+                        } else {
+                            amount.saturating_add(value.max(0))
+                        };
                     }
                 }
-                // Damage reduced to zero is no longer dealt (release notes).
-                DamageTransform::Add(additional) if *amount > 0 => {
-                    let source = candidate.identity.source;
-                    let controller = candidate
-                        .effect_controller
-                        .or_else(|| self.source_controller(source))
-                        .unwrap_or(PlayerId(0));
-                    let added = self
-                        .bound_value(additional, controller, Some(source), None)
-                        .max(0);
-                    *amount = amount.saturating_add(added);
-                }
-                DamageTransform::Add(_) => {}
                 DamageTransform::HealPriorDamage => {
                     if let ProposedDamageTarget::Object(object) = *target {
                         pending.heal_prior = Some(object);

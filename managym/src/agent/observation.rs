@@ -2113,22 +2113,7 @@ impl Observation {
                     (definition, facts.is_legendary)
                 })
                 .collect(),
-            damage_dealt_this_turn: {
-                let mut dealt = std::collections::BTreeMap::new();
-                for damage in game
-                    .state
-                    .turn
-                    .damage_dealt_this_turn
-                    .iter()
-                    .filter(|damage| damage.controller == player)
-                {
-                    *dealt.entry((damage.combat, damage.colors)).or_insert(0u32) += damage.amount;
-                }
-                dealt
-                    .into_iter()
-                    .map(|((combat, colors), amount)| (combat, colors, amount))
-                    .collect()
-            },
+            damage_dealt_this_turn: game.state.turn.damage_totals(player).collect(),
             hand_only_until: game
                 .hand_only_until(player)
                 .map(|until| game.state.players[until.0].id.0 as i32),
