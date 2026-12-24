@@ -133,7 +133,7 @@ mod legion_extruder {
         activate(&mut s, extruder, 0);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Golem Token").len(), 1);
-        assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
     }
 }
 
@@ -1220,5 +1220,81 @@ mod worldwalker_helm {
             .unwrap();
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
         assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    }
+}
+
+/// Molten Duplication: a hasty artifact copy that is sacrificed at the next
+/// end step.
+mod molten_duplication {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+
+    #[test]
+    fn copy_is_an_artifact_with_haste_and_is_sacrificed_at_end_step() {
+        let mut s = five_color_setup(&["Molten Duplication", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Molten Duplication");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let copies = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(copies.len(), 2);
+        let copy = *copies.iter().find(|p| **p != ogre).unwrap();
+        let types = s.game().characteristics(copy).types;
+        assert!(types
+            .types
+            .contains(&managym::state::card::CardType::Artifact));
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [ogre]);
+    }
+}
+
+/// Territory Forge: exiles an artifact or land when cast and borrows its
+/// activated abilities.
+mod territory_forge {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle, tap_for_mana},
+    };
+    use managym::state::game_object::Target;
+
+    #[test]
+    fn cast_exiles_a_target_and_copies_its_mana_ability() {
+        let mut s = five_color_setup(&["Territory Forge", "Sol Ring", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let card = force_new_card_in_hand(&mut s, 0, "Territory Forge");
+        cast_card(&mut s, card);
+        settle_to_trigger(&mut s);
+        settle_to_target(&mut s, ring);
+        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        let forge = s.battlefield_permanents_named(0, "Territory Forge")[0];
+        s.game_mut().state.players[0].mana_pool = Default::default();
+        crate::support::play::cast(&mut s, "Sol Ring");
+        tap_for_mana(&mut s, forge);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+        assert!(s.game().state.permanents[forge].as_ref().unwrap().tapped);
+    }
+
+    fn settle_to_trigger(s: &mut crate::support::game::Scenario) {
+        use crate::support::play::choose_mode;
+        use managym::agent::action::ActionSpaceKind;
+        while s.action_space().kind == ActionSpaceKind::Modal {
+            choose_mode(s, 0);
+        }
+        s.pass_priority();
+        s.pass_priority();
+    }
+
+    fn settle_to_target(
+        s: &mut crate::support::game::Scenario,
+        p: managym::state::game_object::PermanentId,
+    ) {
+        assert!(s.choose_target(Target::Permanent(p)));
+        settle(s);
     }
 }

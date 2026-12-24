@@ -533,6 +533,45 @@
     "text_box": "Indestructible\nEquipped creature gets +3/+3 and has vigilance and \"{T}, Sacrifice this creature: Add three mana of any one color.\"\nEquip {3}"
   },
   {
+    "key": "big.molten_duplication",
+    "scryfall_id": "fdbe1ac1-461f-4746-a8d8-6c8dea2c97c6",
+    "name": "Molten Duplication",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_types_any": ["Artifact", "Creature"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "CreateTokenCopy", "of": "Target", "exceptions": [{"AddTypes": ["Artifact"]}]},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "CreatedThisWay",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "CreatedThisWay",
+            "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Create a token that's a copy of target artifact or creature you control, except it's an artifact in addition to its other types. It gains haste until end of turn. Sacrifice it at the beginning of the next end step."
+  },
+  {
     "key": "big.nexus_of_becoming",
     "scryfall_id": "b0f61742-522c-4b36-97db-41d0c412a072",
     "name": "Nexus of Becoming",
@@ -763,6 +802,38 @@
       }
     ],
     "text_box": "Equipped creature gets +2/+2 and has protection from instants and from sorceries.\nWhenever equipped creature deals combat damage to a player, create a Treasure token. When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.\nEquip {2}"
+  },
+  {
+    "key": "big.territory_forge",
+    "scryfall_id": "71059bc8-f63a-4d9c-9d08-2e995e74cc59",
+    "name": "Territory Forge",
+    "mana_cost": "{4}{R}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "WasCast",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Land"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "HasActivatedAbilitiesOf", "source": "ExiledWithSource"}],
+    "text_box": "When this artifact enters, if you cast it, exile target artifact or land.\nThis artifact has all activated abilities of the exiled card."
   },
   {
     "key": "big.vaultborn_tyrant",

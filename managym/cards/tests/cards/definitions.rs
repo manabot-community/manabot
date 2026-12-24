@@ -3192,6 +3192,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Memory Jar",
             "Mimic Vat",
             "Mishra's Research Desk",
+            "Molten Duplication",
             "Morningtide's Light",
             "Mystifying Maze",
             "Nightblade Brigade",
