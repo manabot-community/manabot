@@ -3685,6 +3685,25 @@ mod instants_part_one {
         assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
     }
 
+    /// An indestructible enchantment is not destroyed, so nothing is drawn.
+    #[test]
+    fn break_the_spell_draws_nothing_for_an_indestructible_enchantment() {
+        let mut s = five_color_setup(&[
+            "Break the Spell",
+            "Honor of the Pure",
+            "Heroic Intervention",
+        ]);
+        let aura = s.force_permanent_on_battlefield(0, "Honor of the Pure");
+        cast(&mut s, "Heroic Intervention");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast_on_permanent(&mut s, "Break the Spell", aura);
+        assert!(s.game().state.permanents[aura].is_some());
+        // `cast` adds the spell's card to hand first; nothing was drawn.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before);
+    }
+
     #[test]
     fn eerie_interference_prevents_creature_damage_to_you_but_not_spell_damage() {
         use crate::support::{
@@ -4339,6 +4358,73 @@ fn not_dead_after_all_role_ignores_hexproof() {
     assert_eq!(wicked_roles(&s, 0), 1);
 }
 
+/// CR 713.6, 303.4f: a melded permanent returns as two cards, each of which
+/// gets its own Wicked Role.
+#[test]
+fn not_dead_after_all_gives_each_card_of_a_melded_permanent_its_own_role() {
+    use crate::support::{
+        cards::meld_chittering_host,
+        game::five_color_setup,
+        inspect::{permanent_of, tapped},
+        play::cast,
+    };
+    let mut s = five_color_setup(&[
+        "Not Dead After All",
+        "Terminate",
+        "Graf Rats",
+        "Midnight Scavengers",
+    ]);
+    let (host, cards) = meld_chittering_host(&mut s, 0);
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Not Dead After All");
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "BR");
+    cast(&mut s, "Terminate");
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    for card in cards {
+        let returned = permanent_of(&s, card).expect("both cards return");
+        assert!(tapped(&s, returned));
+    }
+    assert_eq!(wicked_roles(&s, 0), 2);
+}
+
+/// A stolen creature returns under its owner's control (CR 400.7, 110.2a)
+/// while the caster, who cast the spell, controls the Wicked Role.
+#[test]
+fn not_dead_after_all_on_a_stolen_creature_returns_it_to_its_owner_with_your_role() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, permanent_of},
+        play::{cast, stack_departures},
+    };
+    let mut s = five_color_setup(&["Act of Treason", "Not Dead After All", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Not Dead After All");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    stack_departures(&mut s);
+    settle(&mut s);
+    let returned = permanent_of(&s, card).expect("the creature returns");
+    assert_eq!(
+        s.game().state.permanents[returned]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+    assert_eq!(wicked_roles(&s, 0), 1);
+    assert_eq!(wicked_roles(&s, 1), 0);
+}
+
 /// A creature exiled instead of dying never fires the granted trigger.
 #[test]
 fn not_dead_after_all_does_nothing_when_the_creature_is_exiled() {
@@ -4609,6 +4695,30 @@ mod the_end {
         settle(&mut s);
         assert_eq!(zone_of(&s, in_library), Some(ZoneType::Exile));
         assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
+    }
+
+    /// A transformed permanent has its back face's name, which no card in a
+    /// graveyard, hand or library shares: nothing else is exiled, nothing drawn.
+    #[test]
+    fn a_transformed_permanent_names_its_back_face_and_matches_nothing() {
+        use managym::flow::zones::TransformCause;
+        let mut s = five_color_unfunded_setup(&[END, "Alluring Suitor"]);
+        let suitor = s.force_permanent_on_battlefield(1, "Alluring Suitor");
+        let suitor_card = card_of(&s, suitor);
+        s.game_mut()
+            .transform_permanent(suitor, TransformCause::Instruction);
+        assert_eq!(s.game().characteristics(suitor).name, "Deadly Dancer");
+        let in_yard = plant_in_graveyard(&mut s, 1, "Alluring Suitor");
+        let in_hand = move_from_library(&mut s, 1, "Alluring Suitor", ZoneType::Hand);
+        let in_library = library_card(&s, 1, "Alluring Suitor");
+        let hand_before = s.zone_size(1, ZoneType::Hand);
+        cast_at(&mut s, suitor, "2BB");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, suitor_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, in_yard), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, in_library), Some(ZoneType::Library));
         assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
     }
 
