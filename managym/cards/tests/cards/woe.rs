@@ -4397,3 +4397,79 @@ fn rowdy_research_counts_creatures_any_player_attacked_with() {
     assert_eq!(rowdy_research_after_attacks(2), (false, false));
     assert_eq!(rowdy_research_after_attacks(0), (false, false));
 }
+
+/// Cast Faerie Fencing at a Shivan Dragon with X mana chosen, leaving it on the stack.
+fn cast_faerie_fencing(
+    s: &mut crate::support::game::Scenario,
+    x: usize,
+    target: managym::state::game_object::PermanentId,
+) {
+    let fencing = force_new_card_in_hand(s, 0, "Faerie Fencing");
+    s.set_player_mana_pool(0, &format!("{}B", "B".repeat(x)));
+    cast_card(s, fencing);
+    choose(
+        s,
+        |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+    );
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle_payment(s);
+}
+
+fn dragon_pt(s: &crate::support::game::Scenario, dragon: managym::state::game_object::PermanentId) -> (i32, i32) {
+    let now = s.game().characteristics(dragon);
+    (now.power, now.toughness)
+}
+
+/// CR 601.2i, 608.2h: the Faerie you controlled as you finished casting counts
+/// even if it is gone on resolution; one that arrives later does not.
+#[test]
+fn faerie_fencing_judges_the_faerie_as_it_was_cast() {
+    for (faerie_at_cast, removed, arrives, expected) in [
+        (true, false, false, (5 - 4, 5 - 4)),
+        (true, true, false, (1, 1)),
+        (false, false, true, (5 - 1, 5 - 1)),
+        (false, false, false, (4, 4)),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Faerie Fencing",
+            "Shivan Dragon",
+            "Spellstutter Sprite",
+            "Lightning Bolt",
+        ]);
+        let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        let sprite = faerie_at_cast.then(|| s.force_permanent_on_battlefield(0, "Spellstutter Sprite"));
+        cast_faerie_fencing(&mut s, 1, dragon);
+        if removed {
+            let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+            s.pass_priority();
+            s.set_player_mana_pool(1, "R");
+            cast_card(&mut s, bolt);
+            assert!(s.choose_target(Target::Permanent(sprite.unwrap())));
+            settle_payment(&mut s);
+            s.pass_priority();
+            s.pass_priority();
+        }
+        if arrives {
+            s.force_permanent_on_battlefield(0, "Spellstutter Sprite");
+        }
+        settle(&mut s);
+        let (power, toughness) = dragon_pt(&s, dragon);
+        assert_eq!(
+            (power, toughness),
+            expected,
+            "faerie at cast {faerie_at_cast}, removed {removed}, arrives {arrives}"
+        );
+    }
+}
+
+/// X = 0 with a Faerie is just -3/-3.
+#[test]
+fn faerie_fencing_with_zero_x_and_a_faerie_is_minus_three() {
+    let mut s = five_color_unfunded_setup(&["Faerie Fencing", "Shivan Dragon", "Spellstutter Sprite"]);
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    s.force_permanent_on_battlefield(0, "Spellstutter Sprite");
+    cast_faerie_fencing(&mut s, 0, dragon);
+    settle(&mut s);
+    assert_eq!(dragon_pt(&s, dragon), (2, 2));
+}

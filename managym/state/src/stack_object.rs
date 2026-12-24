@@ -212,6 +212,17 @@ impl AnnouncedCosts {
             .fold(0u8, |sum, (_, _, n)| sum.saturating_add(n))
     }
 
+    /// CR 707.10: a copy of a spell was never cast, so nothing held as it was.
+    pub fn without_cast_condition(&self) -> Self {
+        let entries: Vec<_> = self
+            .entries()
+            .iter()
+            .copied()
+            .filter(|entry| *entry != AnnouncedCost::CastCondition)
+            .collect();
+        Self((!entries.is_empty()).then(|| entries.into()))
+    }
+
     /// CR 601.2i: "as you cast this spell" held when it finished being cast.
     pub fn cast_condition_met(&self) -> bool {
         self.entries().contains(&AnnouncedCost::CastCondition)
@@ -338,7 +349,9 @@ impl AnnouncedCosts {
         if self.entries().iter().all(|e| {
             matches!(
                 e,
-                AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { revealed: None, .. }
+                AnnouncedCost::Printed { .. }
+                    | AnnouncedCost::Splice { revealed: None, .. }
+                    | AnnouncedCost::CastCondition
             )
         }) {
             return self.clone();
@@ -352,9 +365,8 @@ impl AnnouncedCosts {
                     card,
                     revealed: None,
                 }),
-                AnnouncedCost::Casualty(_)
-                | AnnouncedCost::Conspire(_)
-                | AnnouncedCost::CastCondition => None,
+                AnnouncedCost::CastCondition => Some(entry),
+                AnnouncedCost::Casualty(_) | AnnouncedCost::Conspire(_) => None,
             })
             .collect();
         Self((!entries.is_empty()).then(|| entries.into()))

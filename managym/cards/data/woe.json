@@ -573,6 +573,56 @@
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
   },
   {
+    "key": "woe.faerie_fencing",
+    "scryfall_id": "6bdcaf24-4352-47cf-a043-899be47ab1bb",
+    "name": "Faerie Fencing",
+    "mana_cost": "{X}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {
+          "ModifyPt": {
+            "power": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"},
+            "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "AsCast": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Faerie"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          }
+        },
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": -3, "toughness": -3}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gets -X/-X until end of turn. That creature gets an additional -3/-3 until end of turn if you controlled a Faerie as you cast this spell."
+  },
+  {
     "key": "woe.farsight_ritual",
     "scryfall_id": "c958257e-fa70-4fa3-90a1-0497967abef3",
     "name": "Farsight Ritual",
