@@ -5107,3 +5107,92 @@ fn asinine_antics_attaches_a_role_to_a_hexproof_creature() {
     cast_and_settle(&mut s, "Asinine Antics");
     assert_eq!(roles_on(&s, 0, bogle), ["Cursed"]);
 }
+
+/// CR 303.4g: Asinine Antics' Role cannot enchant a creature with protection
+/// from enchantments, but every other opposing creature still gets one.
+#[test]
+fn asinine_antics_skips_only_the_creature_protected_from_enchantments() {
+    use managym::state::card::{CardType, SourceQuality, StaticAbility};
+    use managym::state::effect::Modification;
+
+    let mut s = crate::support::game::five_color_setup(&["Asinine Antics", "Hill Giant"]);
+    let protected = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let plain = s.force_permanent_on_battlefield(1, "Hill Giant");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        protected,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::CardType(CardType::Enchantment),
+        ))),
+    );
+    cast_and_settle(&mut s, "Asinine Antics");
+    assert!(roles_on(&s, 0, protected).is_empty());
+    assert_eq!(roles_on(&s, 0, plain), ["Cursed"]);
+    assert_eq!(s.battlefield_permanents_named(0, "Cursed").len(), 1);
+}
+
+/// Become Brutes (CR 608.2b): when one of two targets is gone on resolution,
+/// the survivor still gets haste and its Monster Role.
+#[test]
+fn become_brutes_with_one_target_gone_still_affects_the_other() {
+    let mut s =
+        crate::support::game::five_color_setup(&["Become Brutes", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_and_hold(
+        &mut s,
+        "Become Brutes",
+        &[Target::Permanent(ogre), Target::Permanent(giant)],
+    );
+    remove_from_battlefield(&mut s, giant);
+    settle(&mut s);
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+    assert_eq!(s.battlefield_permanents_named(0, "Monster").len(), 1);
+}
+
+/// Expel the Interlopers compares effective power: a creature with a +1/+1
+/// counter meets 3, and a negative-power creature never meets 0.
+#[test]
+fn expel_the_interlopers_uses_effective_power() {
+    use managym::state::effect::Modification;
+
+    for (number, counters, shrink, destroyed) in [
+        (3, 1, 0, true),
+        (3, 0, 0, false),
+        (0, 0, 0, true),
+        (0, 0, -3, false),
+    ] {
+        let mut s = five_color_setup(&["Expel the Interlopers", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if counters > 0 {
+            crate::support::game::set_counters(
+                &mut s,
+                ogre,
+                managym::state::permanent::CounterKind::PlusOnePlusOne,
+                counters,
+            );
+        }
+        if shrink != 0 {
+            crate::support::game::until_end_of_turn(
+                &mut s,
+                ogre,
+                Modification::ModifyPt {
+                    power: shrink,
+                    toughness: 3,
+                },
+            );
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Expel the Interlopers");
+        s.set_player_mana_pool(0, "3WW");
+        cast_card(&mut s, spell);
+        settle_until_modal(&mut s);
+        choose_entry_value(&mut s, &number.to_string());
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").is_empty(),
+            destroyed,
+            "{number} vs {counters} counters, {shrink} power"
+        );
+    }
+}
