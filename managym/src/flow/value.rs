@@ -192,11 +192,8 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
         EffectValue::PermanentsEnteredThisTurn { predicate, another } => {
             Some(env.entered_permanents(predicate, *another) as i32)
         }
-        EffectValue::AttackedThisTurn(predicate) => {
-            Some(env.attacked_creatures(Actor::You, predicate) as i32)
-        }
-        EffectValue::AnyPlayerAttackedThisTurn(predicate) => {
-            Some(env.attacked_creatures(Actor::AnyPlayer, predicate) as i32)
+        EffectValue::AttackedThisTurn(attacked) => {
+            Some(env.attacked_creatures(attacked.who, &attacked.predicate) as i32)
         }
         _ => env.atom(value),
     }

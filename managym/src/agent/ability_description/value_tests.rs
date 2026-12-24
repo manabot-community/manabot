@@ -50,7 +50,7 @@ fn assert_witness(value: &EffectValue, token: &str, text: &str) {
     assert_eq!(describe_value(value), text, "{value:?}");
 }
 
-pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 35] {
+pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static str); 34] {
     use EffectValue::*;
     use ObjectSelector::{Moved, This};
 
@@ -63,10 +63,8 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the greatest number of lands you control with the same name";
         PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false },
             "the number of lands that entered the battlefield under your control this turn";
-        AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),
+        AttackedThisTurn(..) => AttackedThisTurn(Box::new(managym_state::ability::AttackedThisTurn::you(CardPredicate::creature()))),
             "the number of creatures you attacked with this turn";
-        AnyPlayerAttackedThisTurn(..) => AnyPlayerAttackedThisTurn(Box::new(CardPredicate::creature())),
-            "the number of creatures that attacked this turn";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
         DamageDealtThisTurn { .. } => DamageDealtThisTurn {
@@ -292,4 +290,32 @@ fn describes_batch_etb_and_second_main_phase() {
         second_main_text,
         "At the beginning of your second main phase"
     );
+}
+
+#[test]
+fn attacked_this_turn_names_another_declarer_and_round_trips() {
+    let you = EffectValue::AttackedThisTurn(Box::new(
+        managym_state::ability::AttackedThisTurn::you(CardPredicate::creature()),
+    ));
+    let anyone = EffectValue::AttackedThisTurn(Box::new(managym_state::ability::AttackedThisTurn {
+        who: Actor::AnyPlayer,
+        predicate: CardPredicate::creature(),
+    }));
+    assert_eq!(
+        describe_value(&anyone),
+        "the number of creatures that attacked this turn"
+    );
+    for value in [you.clone(), anyone.clone()] {
+        let json = serde_json::to_string(&value).unwrap();
+        assert_eq!(serde_json::from_str::<EffectValue>(&json).unwrap(), value);
+    }
+    // "You" keeps the bare-predicate shape, so existing definitions are unchanged.
+    assert_eq!(
+        serde_json::to_value(&you).unwrap(),
+        serde_json::json!({ "AttackedThisTurn": serde_json::to_value(CardPredicate::creature()).unwrap() })
+    );
+    let pack = default_content_pack();
+    let you_tokens = rules_tokens_unchecked(&you, &pack).unwrap();
+    let anyone_tokens = rules_tokens_unchecked(&anyone, &pack).unwrap();
+    assert_ne!(you_tokens, anyone_tokens);
 }

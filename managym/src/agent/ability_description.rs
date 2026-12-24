@@ -1632,9 +1632,10 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             format!("{subject} entered the battlefield under your control this turn")
         }
         Condition::Compare { .. }
-            if let Some(EffectValue::AttackedThisTurn(predicate)) =
+            if let Some(EffectValue::AttackedThisTurn(attacked)) =
                 condition.at_least_one_value() =>
         {
+            let predicate = &attacked.predicate;
             if predicate.is_default() {
                 "you attacked this turn".into()
             } else {
@@ -3228,13 +3229,13 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             if *another { "other " } else { "" },
             predicate_description(predicate, "permanents"),
         ),
-        EffectValue::AttackedThisTurn(predicate) => format!(
+        EffectValue::AttackedThisTurn(attacked) if attacked.who.is_you() => format!(
             "the number of {} you attacked with this turn",
-            predicate_description(predicate, "creatures"),
+            predicate_description(&attacked.predicate, "creatures"),
         ),
-        EffectValue::AnyPlayerAttackedThisTurn(predicate) => format!(
+        EffectValue::AttackedThisTurn(attacked) => format!(
             "the number of {} that attacked this turn",
-            predicate_description(predicate, "creatures"),
+            predicate_description(&attacked.predicate, "creatures"),
         ),
         EffectValue::TimesAdditionalCostPaid(kind) => {
             format!(

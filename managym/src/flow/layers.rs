@@ -1193,10 +1193,9 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
                 self.predicate(predicate);
             }
-            EffectValue::AttackedThisTurn(predicate)
-            | EffectValue::AnyPlayerAttackedThisTurn(predicate) => {
+            EffectValue::AttackedThisTurn(attacked) => {
                 self.state.history.include(HistoryReads::ATTACKS);
-                self.predicate(predicate);
+                self.predicate(&attacked.predicate);
             }
             EffectValue::DamageDealtThisTurn { .. } => {
                 self.state.history.include(HistoryReads::DAMAGE_DEALT_LOG);

@@ -3601,7 +3601,7 @@
         "subject": "This",
         "change": {
           "Reduce": {
-            "amount": {"Generic": {"value": "AnyPlayerAttackedThisTurn", "card_type": "Creature"}}
+            "amount": {"Generic": {"value": "AttackedThisTurn", "who": "AnyPlayer", "card_type": "Creature"}}
           }
         }
       }
