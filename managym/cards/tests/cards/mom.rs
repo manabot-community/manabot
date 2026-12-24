@@ -2090,8 +2090,15 @@ mod zilortha_unblocked_damage {
 
     fn asks_unblocked(s: &Scenario) -> bool {
         matches!(
-            s.game().state.suspended_decision.as_ref().map(|d| &d.decision),
-            Some(Decision::AssignCombatDamage { unblocked: true, .. })
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(Decision::AssignCombatDamage {
+                unblocked: true,
+                ..
+            })
         )
     }
 
@@ -2103,7 +2110,12 @@ mod zilortha_unblocked_damage {
         let life = s.life(1);
         choose_mode(&mut s, 1);
         assert_eq!(s.life(1), life - 2);
-        assert_eq!(s.game().state.permanents[blocker].as_ref().map(|p| p.damage), Some(0));
+        assert_eq!(
+            s.game().state.permanents[blocker]
+                .as_ref()
+                .map(|p| p.damage),
+            Some(0)
+        );
     }
 
     #[test]
@@ -2141,7 +2153,6 @@ fn invasion_of_ikoria_searches_for_a_non_human_creature_with_mana_value_x_or_les
         resolve_top(&mut s);
         resolve_top(&mut s);
         for _ in 0..4 {
-            eprintln!("KIND {:?}", s.action_space().kind);
             if s.action_space().kind == ActionSpaceKind::LookAndSelect {
                 choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
             } else if s.action_space().kind != ActionSpaceKind::Priority {

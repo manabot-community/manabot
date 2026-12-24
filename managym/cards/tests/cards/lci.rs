@@ -2432,11 +2432,20 @@ fn thousand_moons_smithy_gnome_counts_and_barracks_triggers_only_on_its_own_mana
     let barracks = crate::support::inspect::permanent_named(&s, "Thousand Moons Smithy");
     s.game_mut()
         .transform_permanent(barracks, managym::flow::zones::TransformCause::Instruction);
-    assert!(s.game().characteristics(barracks).types.types.contains(&CardType::Land));
+    assert!(s
+        .game()
+        .characteristics(barracks)
+        .types
+        .types
+        .contains(&CardType::Land));
     // Plains pays: Barracks' mana was not spent, so no token.
     cast(&mut s, "Savannah Lions");
     settle(&mut s);
-    assert_eq!(s.battlefield_permanents_named(0, "Gnome Soldier Token").len(), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gnome Soldier Token")
+            .len(),
+        1
+    );
 }
 
 /// CR 601.2h: spending Barracks' own mana on an artifact or creature spell makes a
@@ -2454,5 +2463,9 @@ fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
     cast(&mut s, "Savannah Lions");
     settle(&mut s);
     assert!(tapped(&s, barracks));
-    assert_eq!(s.battlefield_permanents_named(0, "Gnome Soldier Token").len(), 2);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gnome Soldier Token")
+            .len(),
+        2
+    );
 }
