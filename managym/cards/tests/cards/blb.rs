@@ -5124,3 +5124,63 @@ fn starscape_cleric_offspring_copy_drains_per_life_gain_and_cannot_block() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     assert!(blocks_against(&mut s, ogre).is_empty());
 }
+
+/// CR 702.40b: Ral's emblem gives each instant and sorcery its own instance
+/// of storm, and a printed instance is a second one.
+#[test]
+fn ral_emblem_grants_storm_and_stacks_with_printed_storm() {
+    use crate::support::{inspect::top_spell, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[
+        "Ral, Crackling Wit",
+        "Lightning Bolt",
+        "Flusterstorm",
+        "Gray Ogre",
+    ]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 10);
+    activate(&mut s, ral, 2);
+    settle(&mut s);
+    let bolt = cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 1, "the emblem grants one instance");
+    cast(&mut s, "Flusterstorm");
+    let bolt_now = crate::support::inspect::now(&s, bolt);
+    assert!(s.choose_target(Target::StackSpell(bolt_now)));
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 2, "printed storm plus the emblem's");
+}
+
+/// The emblem reaches instants and sorceries only, never creature spells.
+#[test]
+fn ral_emblem_grants_no_storm_to_a_creature_spell() {
+    use crate::support::{inspect::top_spell, play::activate};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Gray Ogre"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 10);
+    activate(&mut s, ral, 2);
+    settle(&mut s);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    assert_eq!(top_spell(&s).storm, 0);
+}
+
+/// Ral's cast trigger adds loyalty for a noncreature spell, not a creature.
+#[test]
+fn ral_gains_loyalty_for_noncreature_spells_only() {
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit", "Opt", "Gray Ogre"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    let start = crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty);
+    cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty), start);
+    cast(&mut s, "Opt");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty), start + 1);
+}

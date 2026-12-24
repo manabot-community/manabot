@@ -1746,6 +1746,49 @@
     "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nTrample\nWhenever a creature you control becomes the target of a spell or ability an opponent controls, put a +1/+1 counter on target creature you control other than that creature."
   },
   {
+    "key": "blb.ral_crackling_wit",
+    "scryfall_id": "acfde780-899a-4c5b-a39b-f4a3ff129103",
+    "name": "Ral, Crackling Wit",
+    "mana_cost": "{2}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Ral"],
+    "loyalty": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"none_of": [{"card_type": "Creature"}]}
+          },
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "loyalty", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.otter_1_1_ur_prowess", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -3}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 3}, {"effect": "Discard", "count": 2}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -10}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 3},
+          {"effect": "CreateEmblem", "key": "emblem.ral_crackling_wit"}
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast a noncreature spell, put a loyalty counter on Ral.\n+1: Create a 1/1 blue and red Otter creature token with prowess.\n−3: Draw three cards, then discard two cards.\n−10: Draw three cards. You get an emblem with \"Instant and sorcery spells you cast have storm.\" (Whenever you cast an instant or sorcery spell, copy it for each spell cast before it this turn.)"
+  },
+  {
     "key": "blb.repel_calamity",
     "scryfall_id": "d068192a-6270-4981-819d-4945fa4a2b83",
     "name": "Repel Calamity",
