@@ -2958,6 +2958,7 @@ impl Game {
         name: Option<String>,
         remaining: Option<usize>,
         any_number: bool,
+        draw_for_hand_exiled: bool,
     ) -> Option<Decision> {
         self.remember_hand(owner);
         if player == owner {
@@ -2969,6 +2970,7 @@ impl Game {
             name: name.filter(|name| !name.is_empty()),
             remaining,
             any_number,
+            hand_exiles: draw_for_hand_exiled.then_some(0),
         })
     }
 
@@ -7031,9 +7033,15 @@ impl Game {
                     Some(name.clone()),
                     *count,
                     count.is_none(),
+                    false,
                 )
             }
-            Effect::SearchAndExileNamed { player, named } => {
+            Effect::SearchAndExileNamed {
+                player,
+                named,
+                any_number,
+                draw_for_hand_exiled,
+            } => {
                 let owner = self.selected_player(player, frame)?;
                 let name = self
                     .select(named, frame)
@@ -7050,7 +7058,14 @@ impl Game {
                             .map(|lki| lki.battlefield.name.clone()),
                         _ => None,
                     });
-                self.search_and_exile_named(frame.controller, owner, name, None, false)
+                self.search_and_exile_named(
+                    frame.controller,
+                    owner,
+                    name,
+                    None,
+                    *any_number,
+                    *draw_for_hand_exiled,
+                )
             }
             Effect::OptionalManaPaymentX { min, max, if_paid } => Some(Decision::ChoosePaymentX {
                 player: frame.controller,

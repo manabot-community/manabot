@@ -4891,10 +4891,12 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             let limit = count.map_or_else(|| "any number of".into(), |n| format!("up to {n}"));
             format!("Exile {limit} cards named {name} from the graveyard, hand, and library of {}, then that player shuffles", player_description(triggering, player))
         }
-        SearchAndExileNamed { player, named } => format!(
-            "Search the graveyard, hand, and library of {} for cards with the same name as {}, exile them, then that player shuffles",
+        SearchAndExileNamed { player, named, any_number, draw_for_hand_exiled } => format!(
+            "Search the graveyard, hand, and library of {} for {} cards with the same name as {}, exile them, then that player shuffles{}",
             player_description(triggering, player),
+            if *any_number { "any number of" } else { "all" },
             selector_description(triggering, named),
+            if *draw_for_hand_exiled { " and draws a card for each card exiled from their hand this way" } else { "" },
         ),
         OptionalManaPaymentX { min, max: None, if_paid } if *min == 0 => format!("Choose X. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),
         OptionalManaPaymentX { min, max: Some(max), if_paid } if *min == 0 => format!("Choose X, at most {max}. You may pay {{X}}. If you do, {}", effects_description_in(triggering, if_paid)),

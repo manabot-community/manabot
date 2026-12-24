@@ -1743,6 +1743,8 @@ fn effect_witnesses() -> Vec<Effect> {
             named: ObjectSelector::target(TargetSpec::permanent(CardPredicate::card_type(
                 CardType::Artifact,
             ))),
+            any_number: true,
+            draw_for_hand_exiled: true,
         },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
