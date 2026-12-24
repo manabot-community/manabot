@@ -782,6 +782,59 @@
     "text_box": "Flying\nWhenever Dragonhawk enters or attacks, exile the top X cards of your library, where X is the number of creatures you control with power 4 or greater. You may play those cards until your next end step. At the beginning of your next end step, Dragonhawk deals 2 damage to each opponent for each of those cards that are still exiled."
   },
   {
+    "key": "blb.eddymurk_crab",
+    "scryfall_id": "e6d45abe-4962-47d9-a54e-7e623ea8647c",
+    "name": "Eddymurk Crab",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Crab"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 2
+              },
+              "effects": [{"effect": "Tap", "what": "Targets"}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "card_types_any": ["Instant", "Sorcery"]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "replacement_effects": [{"EntersTappedUnless": {"Condition": "YourTurn"}}],
+    "text_box": "Flash\nThis spell costs {1} less to cast for each instant and sorcery card in your graveyard.\nThis creature enters tapped if it's not your turn.\nWhen this creature enters, tap up to two target creatures."
+  },
+  {
     "key": "blb.emberheart_challenger",
     "scryfall_id": "0035082e-bb86-4f95-be48-ffc87fe5286d",
     "name": "Emberheart Challenger",
@@ -1363,6 +1416,29 @@
     "text_box": "Vigilance\nProwess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\n{T}: Draw a card, then discard a card.\n{2}, {T}: Copy target instant or sorcery spell you control. You may choose new targets for the copy. Activate only if Kitsa's power is 3 or greater."
   },
   {
+    "key": "blb.long_rivers_pull",
+    "scryfall_id": "1c81d0fa-81a1-4f9b-a5fd-5a648fd01dea",
+    "name": "Long River's Pull",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "additional_costs": [{"Gift": "Card"}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Counter",
+              "what": {"select": "Target", "zones": ["Stack"], "card_type": "Creature"}
+            }
+          ],
+          [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Gift a card (You may promise an opponent a gift as you cast this spell. If you do, they draw a card before its other effects.)\nCounter target creature spell. If the gift was promised, instead counter target spell."
+  },
+  {
     "key": "blb.lumra_bellow_of_the_woods",
     "scryfall_id": "ae4f3aaf-3960-48cd-b34b-32e4ae5ae088",
     "name": "Lumra, Bellow of the Woods",
@@ -1687,6 +1763,69 @@
       }
     ],
     "text_box": "Destroy target creature with power or toughness 4 or greater."
+  },
+  {
+    "key": "blb.rockface_village",
+    "scryfall_id": "62799d24-39a6-4e66-8ac3-7cafa99e6e6d",
+    "name": "Rockface Village",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [{"restriction": {"Only": [{"Spell": {"card_type": "Creature"}}]}}, "{R}"]
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "any_of": [
+                  {"subtype": "Lizard"},
+                  {"subtype": "Mouse"},
+                  {"subtype": "Otter"},
+                  {"subtype": "Raccoon"}
+                ]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {R}. Spend this mana only to cast a creature spell.\n{R}, {T}: Target Lizard, Mouse, Otter, or Raccoon you control gets +1/+0 and gains haste until end of turn. Activate only as a sorcery."
   },
   {
     "key": "blb.rottenmouth_viper",
@@ -2065,6 +2204,41 @@
       {"effect": "LoseLife", "player": "You", "amount": "X"}
     ],
     "text_box": "Look at twice X cards from the top of your library. Put X cards from among them into your hand and the rest into your graveyard. You lose X life."
+  },
+  {
+    "key": "blb.starscape_cleric",
+    "scryfall_id": "53a938a7-0154-4350-87cb-00da24ec3824",
+    "name": "Starscape Cleric",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Bat", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "additional_costs": [{"Offspring": {"Mana": "{2}{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "Offspring {2}{B} (You may pay an additional {2}{B} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nFlying\nThis creature can't block.\nWhenever you gain life, each opponent loses 1 life."
   },
   {
     "key": "blb.stormchasers_talent",

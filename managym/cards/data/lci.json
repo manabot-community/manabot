@@ -390,6 +390,28 @@
     "text_box": "Destroy target creature, enchantment, or planeswalker. Its controller creates two Map tokens. (They're artifacts with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")"
   },
   {
+    "key": "lci.greedy_freebooter",
+    "scryfall_id": "692fe4e8-13b4-4bec-938e-a8073a7fbd71",
+    "name": "Greedy Freebooter",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Pirate"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {"effect": "Scry", "count": 1},
+            {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature dies, scry 1 and create a Treasure token. (To scry 1, look at the top card of your library. You may put that card on the bottom. A Treasure token is an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
     "key": "lci.helping_hand",
     "scryfall_id": "b8aa7126-5df3-42dd-b4a3-0d0ea59eeebd",
     "name": "Helping Hand",
@@ -608,6 +630,43 @@
     "text_box": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, return up to one other target permanent you control to its owner's hand."
   },
   {
+    "key": "lci.pit_of_offerings",
+    "scryfall_id": "bc7d3957-b483-4a1f-a244-293c90032f5e",
+    "notes": [
+      "Imprint-style: with nothing exiled, or only colorless cards, the second mana ability adds nothing; it never adds {C} (rulings).",
+      "Each activation adds one color of the cards exiled with this land."
+    ],
+    "name": "Pit of Offerings",
+    "types": ["Land"],
+    "subtypes": ["Cave"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 3},
+              "effects": [
+                {"effect": "Move", "what": "Targets", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "AddManaOfType", "of": "ColorsOfExiledWithSource"}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nWhen this land enters, exile up to three target cards from graveyards.\n{T}: Add {C}.\n{T}: Add one mana of any of the exiled cards' colors."
+  },
+  {
     "key": "lci.preacher_of_the_schism",
     "scryfall_id": "89345f55-2b32-4356-945a-d56dded39909",
     "name": "Preacher of the Schism",
@@ -727,6 +786,72 @@
     "text_box": "Whenever this creature attacks while you don't control another Dinosaur, put a stun counter on it. (If a permanent with a stun counter would become untapped, remove one from it instead.)"
   },
   {
+    "key": "lci.restless_anchorage",
+    "scryfall_id": "e3cab352-734e-454b-8b58-733165f4b3b3",
+    "name": "Restless Anchorage",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "CreateToken", "token": "token.map", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{W}{U}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Bird"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["White", "Blue"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 3}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["flying"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W} or {U}.\n{1}{W}{U}: Until end of turn, this land becomes a 2/3 white and blue Bird creature with flying. It's still a land.\nWhenever this land attacks, create a Map token."
+  },
+  {
     "key": "lci.restless_prairie",
     "scryfall_id": "f94ef116-6aff-4f53-a7f9-be5e21c7afa4",
     "name": "Restless Prairie",
@@ -800,6 +925,78 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "This land enters tapped.\n{T}: Add {G} or {W}.\n{2}{G}{W}: This land becomes a 3/3 green and white Llama creature until end of turn. It's still a land.\nWhenever this land attacks, other creatures you control get +1/+1 until end of turn."
+  },
+  {
+    "key": "lci.restless_reef",
+    "scryfall_id": "8a8121c9-2480-419c-aa9c-5b8b55f65014",
+    "name": "Restless Reef",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [{"effect": "MillCards", "player": "Target", "count": 4}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{U}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Shark"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Blue", "Black"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["deathtouch"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {U} or {B}.\n{2}{U}{B}: Until end of turn, this land becomes a 4/4 blue and black Shark creature with deathtouch. It's still a land.\nWhenever this land attacks, target player mills four cards."
   },
   {
     "key": "lci.restless_ridgeline",

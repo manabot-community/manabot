@@ -631,6 +631,48 @@
     "text_box": "Flash\nVigilance\nWhen this creature enters, tap target creature an opponent controls and put a stun counter on it.\n{1}{U}, {T}: Shuffle this creature and target creature with a stun counter on it into their owners' libraries."
   },
   {
+    "key": "dsk.get_out",
+    "scryfall_id": "5d9471c8-2db9-4ce3-a1e5-42b85134cb8e",
+    "name": "Get Out",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "card_types_any": ["Creature", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Creature", "Enchantment"]
+                },
+                "min": 1,
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 1
+      }
+    },
+    "text_box": "Choose one —\n• Counter target creature or enchantment spell.\n• Return one or two target creatures and/or enchantments you own to your hand."
+  },
+  {
     "key": "dsk.ghost_vacuum",
     "scryfall_id": "8ac39c01-127f-4471-bc74-11a90c48e306",
     "name": "Ghost Vacuum",
@@ -829,6 +871,38 @@
       }
     ],
     "text_box": "Ninjutsu {1}{U}{B}\nDuring your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.\n+1: You get an emblem with \"Ninjas you control get +1/+1.\"\n0: Surveil 2. Then draw a card for each opponent who lost life this turn.\n−2: Tap target creature. Put two stun counters on it."
+  },
+  {
+    "key": "dsk.leyline_of_resonance",
+    "scryfall_id": "92c5f0e3-345a-40a8-9cda-565a62156692",
+    "name": "Leyline of Resonance",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+            "targets": {
+              "Matches": {
+                "quantifier": "Only",
+                "permanent": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"}
+                  }
+                }
+              }
+            }
+          },
+          "program": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+        }
+      }
+    ],
+    "statics": ["BeginOnBattlefield"],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nWhenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell. You may choose new targets for the copy."
   },
   {
     "key": "dsk.manifest_dread",
@@ -1583,6 +1657,40 @@
       }
     ],
     "text_box": "When Toby enters, create a 4/4 white Beast creature token with \"This token can't attack or block alone.\"\nAs long as you control four or more creature tokens, creature tokens you control have flying."
+  },
+  {
+    "key": "dsk.turn_inside_out",
+    "scryfall_id": "57e2a92c-06d3-4cb5-883d-cba428a7e98e",
+    "name": "Turn Inside Out",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": "Dies",
+            "frequency": "Once",
+            "expiry": "ThisTurn",
+            "remember": "Target",
+            "program": ["ManifestDread"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gets +3/+0 until end of turn. When it dies this turn, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
     "key": "dsk.twitching_doll",

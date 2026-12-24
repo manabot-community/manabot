@@ -224,6 +224,70 @@
     "text_box": "{T}: Add {G}.\n{1}{G}, {T}, Discard a card: Return this creature to its owner's hand."
   },
   {
+    "key": "woe.callous_sell_sword",
+    "scryfall_id": "770ee3da-d33e-466f-9a2e-ad2d08ef5012",
+    "name": "Callous Sell-Sword",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 2,
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": {"value": "TurnHistory", "who": "You", "count": "CreaturesDied"}
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Burn Together",
+        "mana_cost": "{R}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              },
+              "min": 1,
+              "max": 1,
+              "relation": "DistinctFromEarlier"
+            },
+            "effects": [
+              {
+                "effect": "DealDamage",
+                "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+                "what": {"ClauseTarget": 1},
+                "by": {"ClauseTarget": 0}
+              }
+            ]
+          },
+          {"effect": "Sacrifice", "what": {"ClauseTarget": 0}}
+        ],
+        "text_box": "Target creature you control deals damage equal to its power to any other target. Then sacrifice it. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "This creature enters with a +1/+1 counter on it for each creature that died under your control this turn."
+  },
+  {
     "key": "woe.cheeky_house_mouse",
     "scryfall_id": "1f3013bf-9647-4bdb-a638-d299ae00f88e",
     "name": "Cheeky House-Mouse",
@@ -723,6 +787,57 @@
       }
     },
     "text_box": "Instant and sorcery spells you control have lifelink."
+  },
+  {
+    "key": "woe.hearth_elemental",
+    "scryfall_id": "a8f5f102-cc75-4cee-a117-4bdaaf86c2e9",
+    "name": "Hearth Elemental",
+    "mana_cost": "{5}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 4,
+    "toughness": 5,
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Graveyard"],
+                    "whose": {"owned_by": "You"},
+                    "any_of": [
+                      {"card_type": "Instant"},
+                      {"card_type": "Sorcery"},
+                      {"has_adventure": true}
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Stoke Genius",
+        "mana_cost": "{1}{R}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {"effect": "DiscardHand", "who": "You"},
+          {"effect": "DrawCards", "count": 2}
+        ],
+        "text_box": "Discard your hand, then draw two cards. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "This spell costs {X} less to cast, where X is the number of cards in your graveyard that are instant cards, sorcery cards, and/or have an Adventure."
   },
   {
     "key": "woe.hollow_scavenger",
@@ -1807,6 +1922,47 @@
     "text_box": "Haste (This creature can attack and {T} as soon as it comes under your control.)\nWhenever Ruby attacks while you control a creature with power 4 or greater, Ruby gets +2/+2 until end of turn.\n{T}: Add {R} or {G}."
   },
   {
+    "key": "woe.scalding_viper",
+    "scryfall_id": "58e72bfb-6f64-4647-afb6-b5ad4737121c",
+    "name": "Scalding Viper",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Snake"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "Opponent", "predicate": {"max_mana_value": 3}},
+          "program": [
+            {"effect": "DealDamage", "amount": 1, "what": {"Players": "TriggeringPlayer"}}
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Steam Clean",
+        "mana_cost": "{1}{U}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ],
+        "text_box": "Return target nonland permanent to its owner's hand. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Whenever an opponent casts a spell with mana value 3 or less, this creature deals 1 damage to that player."
+  },
+  {
     "key": "woe.scarecrow_guide",
     "scryfall_id": "3dc08461-bec6-4a18-b782-da4c92abb789",
     "name": "Scarecrow Guide",
@@ -1899,6 +2055,30 @@
       }
     },
     "text_box": "When this creature enters, target creature you control gets +2/+2 until end of turn."
+  },
+  {
+    "key": "woe.song_of_totentanz",
+    "scryfall_id": "940e8bb7-0251-4fac-945c-d83618c10447",
+    "name": "Song of Totentanz",
+    "mana_cost": "{X}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.rat", "count": "X"},
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          }
+        },
+        "modification": {"AddKeywords": ["haste"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Create X 1/1 black Rat creature tokens with \"This token can't block.\" Creatures you control gain haste until end of turn."
   },
   {
     "key": "woe.stormkeld_vanguard",

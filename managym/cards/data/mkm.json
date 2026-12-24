@@ -162,6 +162,69 @@
     "text_box": "When this Case enters, choose target creature you don't control. Each creature you control deals 1 damage to that creature.\nTo solve — Three or more creatures attacked this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Creatures you control get +1/+0."
   },
   {
+    "key": "mkm.case_of_the_uneaten_feast",
+    "scryfall_id": "ac63941b-3f78-4bd3-8b05-ca12aaaa006c",
+    "name": "Case of the Uneaten Feast",
+    "mana_cost": "{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Case"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "intervening_if": {
+            "AllOf": [
+              {
+                "if": "Compare",
+                "left": {"value": "TurnHistory", "who": "You", "count": "LifeGained"},
+                "op": "Ge",
+                "right": 5
+              },
+              {"Not": {"if": "SourceMatches", "designation": "solved"}}
+            ]
+          },
+          "program": [{"effect": "Solve", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "restrictions": {"condition": {"if": "SourceMatches", "designation": "solved"}},
+        "effects": [
+          {
+            "effect": "GrantPlay",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "until": "ThisTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever a creature you control enters, you gain 1 life.\nTo solve — You've gained 5 or more life this turn. (If unsolved, solve at the beginning of your end step.)\nSolved — Sacrifice this Case: Creature cards in your graveyard gain \"You may cast this card from your graveyard\" until end of turn."
+  },
+  {
     "key": "mkm.commercial_district",
     "scryfall_id": "bf220c06-3cce-4bdd-aa58-83940c223e9c",
     "name": "Commercial District",
@@ -392,6 +455,46 @@
       }
     ],
     "text_box": "Whenever you cast an artifact spell, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nActivated abilities of artifacts you control cost {1} less to activate. This effect can't reduce the mana in that cost to less than one mana."
+  },
+  {
+    "key": "mkm.hard_hitting_question",
+    "scryfall_id": "8ad807c2-14a7-4464-bf57-c323fb3c0bd0",
+    "name": "Hard-Hitting Question",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "Opponent"},
+            "card_types_any": ["Creature", "Planeswalker"]
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {
+        "effect": "DealDamage",
+        "amount": {"value": "Property", "of": "Affected", "property": "Power"},
+        "what": {"ClauseTarget": 1},
+        "by": {"ClauseTarget": 0}
+      }
+    ],
+    "text_box": "Target creature you control deals damage equal to its power to target creature or planeswalker you don't control."
   },
   {
     "key": "mkm.hedge_maze",
