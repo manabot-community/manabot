@@ -2443,7 +2443,7 @@ fn thousand_moons_smithy_gnome_counts_and_barracks_triggers_only_on_its_own_mana
 /// Gnome Soldier. Auto-payment currently taps a Plains and never offers Barracks
 /// as the producer, so the trigger is unreachable (plan.md M2).
 #[test]
-#[ignore = "lci.thousand_moons_smithy: payment never offers Barracks as the producer (MANA_SOURCES not read from battlefield triggers)"]
+#[ignore = "lci.thousand_moons_smithy: cast auto-pays with Plains; Barracks never offered as producer (adding MANA_SOURCES to source_abilities alone did not change this)"]
 fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
     use crate::support::play::enter_and_settle;
     let mut s = five_color_setup(&["Thousand Moons Smithy", "Savannah Lions"]);
