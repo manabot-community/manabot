@@ -5611,6 +5611,33 @@ fn ingenious_prodigy_skulk_is_blocked_only_by_power_at_most_its_own() {
     }
 }
 
+/// Layer 6 (CR 613.1f): losing all abilities removes skulk, so a creature
+/// with greater power may block the Prodigy again.
+#[test]
+fn ingenious_prodigy_loses_skulk_with_all_abilities() {
+    use crate::support::{
+        cards::blocks_against,
+        game::{set_counters, until_end_of_turn},
+    };
+    use managym::state::{effect::Modification, permanent::CounterKind};
+    for loses_abilities in [false, true] {
+        let mut s = five_color_setup(&["Ingenious Prodigy", "Gray Ogre"]);
+        let prodigy = s.force_permanent_on_battlefield(0, "Ingenious Prodigy");
+        set_counters(&mut s, prodigy, CounterKind::PlusOnePlusOne, 0);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if loses_abilities {
+            until_end_of_turn(&mut s, prodigy, Modification::LoseAllAbilities);
+        }
+        let offered = blocks_against(&mut s, prodigy)
+            .iter()
+            .any(|(b, a)| *b == ogre && a.contains(&prodigy));
+        assert_eq!(
+            offered, loses_abilities,
+            "loses abilities: {loses_abilities}"
+        );
+    }
+}
+
 /// Hamlet Glutton costs {2} less only when bargained, so five mana casts it
 /// only with a Food to sacrifice, and seven mana offers both prices.
 #[test]
