@@ -4416,7 +4416,10 @@ fn cast_faerie_fencing(
     settle_payment(s);
 }
 
-fn dragon_pt(s: &crate::support::game::Scenario, dragon: managym::state::game_object::PermanentId) -> (i32, i32) {
+fn dragon_pt(
+    s: &crate::support::game::Scenario,
+    dragon: managym::state::game_object::PermanentId,
+) -> (i32, i32) {
     let now = s.game().characteristics(dragon);
     (now.power, now.toughness)
 }
@@ -4438,7 +4441,8 @@ fn faerie_fencing_judges_the_faerie_as_it_was_cast() {
             "Lightning Bolt",
         ]);
         let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
-        let sprite = faerie_at_cast.then(|| s.force_permanent_on_battlefield(0, "Spellstutter Sprite"));
+        let sprite =
+            faerie_at_cast.then(|| s.force_permanent_on_battlefield(0, "Spellstutter Sprite"));
         cast_faerie_fencing(&mut s, 1, dragon);
         if removed {
             let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
@@ -4466,10 +4470,71 @@ fn faerie_fencing_judges_the_faerie_as_it_was_cast() {
 /// X = 0 with a Faerie is just -3/-3.
 #[test]
 fn faerie_fencing_with_zero_x_and_a_faerie_is_minus_three() {
-    let mut s = five_color_unfunded_setup(&["Faerie Fencing", "Shivan Dragon", "Spellstutter Sprite"]);
+    let mut s =
+        five_color_unfunded_setup(&["Faerie Fencing", "Shivan Dragon", "Spellstutter Sprite"]);
     let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
     s.force_permanent_on_battlefield(0, "Spellstutter Sprite");
     cast_faerie_fencing(&mut s, 0, dragon);
     settle(&mut s);
     assert_eq!(dragon_pt(&s, dragon), (2, 2));
+}
+
+/// CR 601.2i: the judged-as-cast fact is public on the stack object, for both
+/// viewers, and only when the condition held.
+#[test]
+fn faerie_fencing_projects_the_cast_condition_only_when_it_held() {
+    use managym::agent::observation::Observation;
+    for faerie in [true, false] {
+        let mut s =
+            five_color_unfunded_setup(&["Faerie Fencing", "Shivan Dragon", "Spellstutter Sprite"]);
+        let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        if faerie {
+            s.force_permanent_on_battlefield(0, "Spellstutter Sprite");
+        }
+        cast_faerie_fencing(&mut s, 1, dragon);
+        for viewer in [PlayerId(0), PlayerId(1)] {
+            let observation = Observation::for_player(s.game(), viewer);
+            assert_eq!(
+                observation.to_json().contains("\"cast_condition_met\""),
+                faerie
+            );
+            let stack = &observation.stack_objects;
+            assert_eq!(stack.len(), 1);
+            assert_eq!(stack[0].cast_condition_met, faerie);
+        }
+    }
+}
+
+/// CR 707.10: a copy of the spell was never cast, so it keeps the original's
+/// choices but not the judged-as-cast fact; the original keeps it.
+#[test]
+fn a_copy_of_faerie_fencing_was_never_cast() {
+    use crate::support::play::cast;
+    let mut s = five_color_unfunded_setup(&[
+        "Faerie Fencing",
+        "Fork",
+        "Shivan Dragon",
+        "Spellstutter Sprite",
+    ]);
+    let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+    s.force_permanent_on_battlefield(0, "Spellstutter Sprite");
+    cast_faerie_fencing(&mut s, 1, dragon);
+    let original = s.game().state.stack_objects.len() - 1;
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Fork");
+    let StackObject::Spell(original_spell) = &s.game().state.stack_objects[original] else {
+        panic!("Faerie Fencing is a spell")
+    };
+    let original_object = original_spell.object;
+    assert!(original_spell.announced_costs.cast_condition_met());
+    assert!(s.choose_target(Target::StackSpell(original_object)));
+    settle_payment(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    let StackObject::Spell(copy) = s.game().state.stack_objects.last().unwrap() else {
+        panic!("the copy is a spell")
+    };
+    assert!(!s.game().state[copy.object].is_card());
+    assert!(!copy.announced_costs.cast_condition_met());
 }

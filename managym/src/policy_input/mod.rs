@@ -1114,6 +1114,12 @@ impl Projection<'_> {
                         )?,
                     ));
                 }
+                if s.announced_costs.cast_condition_met() {
+                    self.nodes[node].programs.push(fact(
+                        TextTerm::CastWith,
+                        program(&crate::state::stack_object::AnnouncedCost::CastCondition)?,
+                    ));
+                }
                 if s.flash_cleanup_sacrifice {
                     self.nodes[node].programs.push(fact(
                         TextTerm::CastWith,

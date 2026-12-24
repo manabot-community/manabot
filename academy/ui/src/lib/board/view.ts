@@ -513,6 +513,7 @@ export function stackProvenance(entry: StackEntryView, sneakDefender?: string, g
     (entry.from_prepared || cast === 'Prepared') && 'prepare spell',
     entry.buyback && 'buyback paid',
     entry.evidence_collected && 'evidence collected',
+    entry.cast_condition_met && 'cast condition held',
     entry.flash_cleanup_sacrifice && 'sacrifice at next cleanup',
     (entry.flashback || cast === 'Flashback') && 'flashback',
     cast && !['Sneak', 'Prepared', 'Flashback'].includes(cast) && cast.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase(),

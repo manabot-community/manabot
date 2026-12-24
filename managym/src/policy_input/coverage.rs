@@ -496,6 +496,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     gift_recipient => Edge(EdgeKind::Affects),
     buyback => Term(TextTerm::CastWith),
     evidence_collected => Term(TextTerm::CastWith),
+    cast_condition_met => Term(TextTerm::CastWith),
     from_prepared => Column("from_prepared"),
     flash_cleanup_sacrifice => Term(TextTerm::CastWith),
     flashback => Program,
