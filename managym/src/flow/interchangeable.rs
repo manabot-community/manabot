@@ -576,7 +576,7 @@ impl<'a> ReferenceCensus<'a> {
             combat_hit_sources,
             damage_dealt_this_turn: _, // seats and colors only, no object identities
             damage_received_this_turn,
-            attacks_this_turn: _,      // per-object count compared in `same_permanent_state_cheap`
+            attacks_this_turn: _, // per-object count compared in `same_permanent_state_cheap`
             crewed_this_turn,
             counters_put_this_turn: _, // per-object entries compared in `post_census_permanents_equivalent` for readers
             targeted_this_turn: _, // per-object entries compared beside `counters_put_this_turn`
@@ -876,6 +876,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
+            cast_condition_met: _,
             flash_cleanup_sacrifice: _,
             leave_stack: _,
             cast_from: _,
@@ -1622,6 +1623,7 @@ impl<'a> ReferenceCensus<'a> {
             triggering_amount: _,
             triggering_modes: _,
             announced_costs: _,
+            cast_condition_met: _,
             x: _,
             times_paid: _,
             spent,

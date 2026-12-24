@@ -1028,9 +1028,9 @@ impl ValueEnv for GameValueEnv<'_> {
             })
     }
 
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+    fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.game.state.turn;
-        if turn.active_player != self.controller {
+        if !who.includes(self.controller, turn.active_player) {
             return 0;
         }
         // The default predicate counts every declared attacker, including one
@@ -1589,10 +1589,10 @@ impl Game {
             ObjectProperty::Toughness => PropertyValue::Number(view().toughness),
             ObjectProperty::ManaValue => PropertyValue::Number(self.permanent_mana_value(id)),
             ObjectProperty::DamageDealtThisTurn => PropertyValue::Number(
-                self.state
-                    .permanents[id]
+                self.state.permanents[id]
                     .as_ref()
-                    .map_or(0, |p| self.state.turn.damage_received_by(p.object)) as i32,
+                    .map_or(0, |p| self.state.turn.damage_received_by(p.object))
+                    as i32,
             ),
             ObjectProperty::AnnouncedX => PropertyValue::Number(0),
             // CR 601.2h: the mana spent to cast it stays with the permanent
@@ -1654,9 +1654,9 @@ impl Game {
 
     fn departed_property(&self, lki: &PermanentLki, property: ObjectProperty) -> PropertyValue {
         match property {
-            ObjectProperty::DamageDealtThisTurn => PropertyValue::Number(
-                self.state.turn.damage_received_by(lki.object) as i32,
-            ),
+            ObjectProperty::DamageDealtThisTurn => {
+                PropertyValue::Number(self.state.turn.damage_received_by(lki.object) as i32)
+            }
             ObjectProperty::Power => PropertyValue::Number(lki.power),
             ObjectProperty::Toughness => PropertyValue::Number(lki.toughness),
             ObjectProperty::ManaValue => {
@@ -2177,6 +2177,7 @@ impl Game {
         let mut frame = EffectFrame {
             source_identity: source,
             announced_costs: spell.announced_costs.for_copy(),
+            cast_condition_met: spell.cast_condition_met,
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -2208,6 +2209,7 @@ impl Game {
             let next = EffectFrame {
                 source_identity: source,
                 announced_costs: frame.announced_costs.clone(),
+                cast_condition_met: frame.cast_condition_met,
                 x: frame.x,
                 spent: frame.spent.clone(),
                 chosen_value: frame.chosen_value.clone(),
@@ -4269,7 +4271,7 @@ impl Game {
                 // nothing to attach to once that target is no longer legal.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(host) => Some(*self.attach_hosts(host, frame).first()?),
+                    Some(host) => Some(self.attach_hosts(host, frame).into_iter().next()?),
                 };
                 let mut counters = Counters::default();
                 for entry in with_counters {
@@ -6706,11 +6708,11 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0);
                 // Nothing to attach to once the named object or player is
                 // gone, so the token isn't created (CR 303.4g).
-                // "For each Rat you control, create a Wicked Role attached to
-                // that Rat": one token batch member per host, so a token
-                // doubler tie-orders them together (CR 616.1).
-                let hosts = match attach_to {
-                    None => vec![None],
+                // Batch one creation event per host so replacements can
+                // order them together (CR 616.1). This covers both
+                // multiple selected Rats and cards returned from meld.
+                let hosts: smallvec::SmallVec<[Option<AttachmentTarget>; 2]> = match attach_to {
+                    None => smallvec::smallvec![None],
                     Some(host) => {
                         let hosts = self.attach_hosts(host, frame);
                         if hosts.is_empty() {
@@ -6735,27 +6737,31 @@ impl Game {
                         self.lookup_current_permanent(attacker)
                             .is_ok_and(|id| self.live_permanent(id).attacking)
                     });
-                frame.batch = Some(self.event_batch(
-                    EventBinding::Created {
-                        attacking: *tapped_and_attacking || *attacking,
-                    },
-                    hosts.into_iter().map(|attached_to| ProposedEvent::CreateTokens {
-                        definition: Box::new(TokenSource::Registered {
-                            key: token.clone(),
-                            base_pt,
-                        }),
-                        controller: frame.controller,
-                        count,
-                        added: None,
-                        entry: ZoneEntry {
-                            tapped: *tapped || *tapped_and_attacking,
-                            enters_attacking: *attacking,
-                            blocked_attacker,
-                            attached_to,
-                            ..Default::default()
+                frame.batch = Some(
+                    self.event_batch(
+                        EventBinding::Created {
+                            attacking: *tapped_and_attacking || *attacking,
                         },
-                    }),
-                ));
+                        hosts
+                            .into_iter()
+                            .map(|attached_to| ProposedEvent::CreateTokens {
+                                definition: Box::new(TokenSource::Registered {
+                                    key: token.clone(),
+                                    base_pt,
+                                }),
+                                controller: frame.controller,
+                                count,
+                                added: None,
+                                entry: ZoneEntry {
+                                    tapped: *tapped || *tapped_and_attacking,
+                                    enters_attacking: *attacking,
+                                    blocked_attacker,
+                                    attached_to,
+                                    ..Default::default()
+                                },
+                            }),
+                    ),
+                );
                 None
             }
             Effect::Endure { what, count, token } => {
@@ -8752,9 +8758,12 @@ impl Game {
             .and_then(|source| self.lookup_current_permanent(source).ok())
     }
 
-    /// What an "attached to" instruction names, while it is still there: one
-    /// host per selected permanent, or the one selected player.
-    fn attach_hosts(&self, host: &AttachHost, frame: &EffectFrame) -> Vec<AttachmentTarget> {
+    /// What an "attached to" instruction names, while it is still there.
+    fn attach_hosts(
+        &self,
+        host: &AttachHost,
+        frame: &EffectFrame,
+    ) -> smallvec::SmallVec<[AttachmentTarget; 2]> {
         match host {
             AttachHost::Player(selector) => self
                 .selected_player(selector, frame)
@@ -8764,8 +8773,7 @@ impl Game {
             AttachHost::Permanent(selector) => self
                 .selected_permanents(selector, frame)
                 .into_iter()
-                .filter_map(|host| self.permanent_object(host))
-                .map(AttachmentTarget::Permanent)
+                .filter_map(|host| self.permanent_object(host).map(AttachmentTarget::Permanent))
                 .collect(),
         }
     }

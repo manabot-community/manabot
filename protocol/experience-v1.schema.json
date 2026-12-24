@@ -4103,6 +4103,10 @@
         "buyback": {
           "type": "boolean"
         },
+        "cast_condition_met": {
+          "description": "The \"as you cast this spell\" condition held as it was cast (CR 601.2i).",
+          "type": "boolean"
+        },
         "cast_with": {
           "description": "The cast keyword or `AlternativeCost` for a marked printed alternative.",
           "type": [

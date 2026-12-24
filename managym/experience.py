@@ -890,6 +890,8 @@ class StackEntryView(ProtocolModel):
     )
     buyback: bool = Field(default=False, exclude_if=lambda value: not value)
     evidence_collected: bool = Field(default=False, exclude_if=lambda value: not value)
+    # CR 601.2i: the "as you cast this spell" condition held.
+    cast_condition_met: bool = Field(default=False, exclude_if=lambda value: not value)
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     flash_cleanup_sacrifice: bool = Field(

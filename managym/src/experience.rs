@@ -972,6 +972,9 @@ pub struct StackEntryView {
     /// Evidence was collected as an additional cost (CR 701.59a).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub evidence_collected: bool,
+    /// The "as you cast this spell" condition held as it was cast (CR 601.2i).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cast_condition_met: bool,
     /// The spell used its own flash permission with a cleanup sacrifice.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,
