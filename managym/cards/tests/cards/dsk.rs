@@ -5419,15 +5419,13 @@ fn betrayers_bargain_exiles_a_survivor_that_dies_later_this_turn() {
 
 mod standard_staples {
     use crate::support::{
-        game::{five_color_setup, force_new_card_in_hand, move_card},
+        game::{five_color_setup, move_card},
         inspect::{card_of, observed, zone_of},
-        play::{cast, cast_card, choose_mode, pay_rest, resolve_everything, settle},
+        play::{cast, choose_mode, pay_rest, resolve_everything, settle},
     };
     use managym::{
         agent::observation::Observation,
-        flow::turn::StepKind,
         state::{
-            card::Keyword,
             game_object::{PlayerId, Target},
             zone::ZoneType,
         },

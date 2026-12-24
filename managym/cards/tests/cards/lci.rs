@@ -3005,6 +3005,11 @@ fn ojer_axonil_floor_folds_with_two_twinflame_tyrants_in_every_order() {
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     pass_until(&mut s, ActionSpaceKind::Modal);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(
+        crate::support::inspect::mode_labels(&s).len(),
+        2,
+        "the two identical doublers fold to one choice"
+    );
 
     let mut outcomes = std::collections::BTreeSet::new();
     let mut frontier = vec![s];
@@ -3021,6 +3026,109 @@ fn ojer_axonil_floor_folds_with_two_twinflame_tyrants_in_every_order() {
         }
     }
     assert_eq!(outcomes, [4, 8].into_iter().collect());
+}
+
+/// Temple of Power's `{2}{R}, {T}: Transform` is sorcery-speed and needs 4
+/// red noncombat damage this turn (CR 602.5d, CR 701.28a): it is refused with
+/// a spell on the stack and on the opponent's turn, then returns Ojer tapped.
+#[test]
+fn temple_of_power_transforms_back_only_at_sorcery_speed() {
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::{activate, resolve_top};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[OJER, "Shock", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    flip_to_temple(&mut s, ojer);
+    ojer_strike(&mut s, "Shock", Target::Player(PlayerId(1)));
+    assert!(!temple_can_transform(&mut s, ojer), "2 damage so far");
+    ojer_strike(&mut s, "Shock", Target::Player(PlayerId(1)));
+    assert!(
+        temple_can_transform(&mut s, ojer),
+        "4 damage at sorcery speed"
+    );
+
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(
+        !temple_can_transform(&mut s, ojer),
+        "not offered with a spell on the stack"
+    );
+    resolve_top(&mut s);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    assert!(
+        !crate::support::play::offers_ability(&mut s, ojer, 1),
+        "not offered on the opponent's turn"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert!(temple_can_transform(&mut s, ojer));
+    activate(&mut s, ojer, 1);
+    settle(&mut s);
+    resolve_top(&mut s);
+    let back = permanent_named(&s, OJER);
+    assert!(tapped(&s, back), "the cost tapped it");
+}
+
+/// Ojer's floor leaves combat damage alone (CR 614.1a): a 2-power red
+/// attacker still deals 2 rather than being raised to Ojer's power 4.
+#[test]
+fn ojer_axonil_does_not_raise_combat_damage() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[OJER, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 18, "2 combat damage is not raised to 4");
+}
+
+/// Five red noncombat damage exceeds Ojer's power 4 and is not changed.
+#[test]
+fn ojer_axonil_leaves_damage_above_its_power_alone() {
+    use crate::support::play::{cast_owned, choose_mode, spend_colorless};
+    let mut s = five_color_setup(&[OJER, "Crackle with Power"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    s.set_player_mana_pool(0, "RRRRR");
+    cast_owned(&mut s, "Crackle with Power");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15, "5 damage stays 5");
+}
+
+/// Chandra's emblem is a colorless command-zone source: Ojer neither raises
+/// nor needs it, and its 5 damage is logged as colorless noncombat damage.
+#[test]
+fn ojer_axonil_ignores_chandras_colorless_emblem_damage() {
+    use crate::support::game::{force_new_card_in_hand, set_counters};
+    use crate::support::play::{activate, cast_card, pass_until, resolve_top};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::agent::observation::Observation;
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+    let mut s = five_color_setup(&[OJER, "Chandra, Torch of Defiance", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, OJER);
+    let walker = s.force_permanent_on_battlefield(0, "Chandra, Torch of Defiance");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 7);
+    activate(&mut s, walker, 3);
+    settle(&mut s);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 15, "the emblem's 5 is dealt as printed");
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert_eq!(seen.damage_dealt_this_turn, [(false, 0, 5)]);
 }
 
 /// "When Ojer Axonil dies, return it ... tapped and transformed".
