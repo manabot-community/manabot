@@ -39,6 +39,21 @@ pub struct CostModification {
 }
 
 impl CostModification {
+    /// This modification with a generic increase or reduction fixed to its
+    /// current value (CR 608.2h).
+    pub fn with_resolved_generic(&self, mut value: impl FnMut(&EffectValue) -> i32) -> Self {
+        let mut locked = self.clone();
+        match &mut locked.change {
+            CostChange::Increase(ManaAmount::Generic(v))
+            | CostChange::Reduce {
+                amount: ManaAmount::Generic(v),
+                ..
+            } => *v = EffectValue::Fixed(value(v).max(0)),
+            _ => {}
+        }
+        locked
+    }
+
     fn new(subject: CostSubject, change: CostChange) -> Self {
         Self {
             subject,

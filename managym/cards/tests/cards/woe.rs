@@ -6,7 +6,7 @@ use crate::support::{
     },
     inspect::{card_of, has_action, now, offered_cards, top_spell, zone_of},
     play::{
-        activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
+        activate, cast_card, castable, castable_with_pool, choose, command, fork_selecting, pass_until, pay_rest,
         select_card, settle,
     },
 };
@@ -5575,4 +5575,57 @@ fn twisted_sewer_witch_doubled_by_a_token_doubler_leaves_one_role_per_rat() {
     for rat in rats {
         assert_eq!(roles_on(&s, 0, rat), ["Wicked"]);
     }
+}
+
+/// Player 0 gains 3 life by sacrificing a Food from Tough Cookie, paid from the pool.
+fn gain_three_life_with_food(s: &mut Scenario) {
+    use crate::support::{inspect::permanent_named, play::enter_and_settle};
+    enter_and_settle(s, "Tough Cookie");
+    let food = permanent_named(s, "Food Token");
+    s.set_player_mana_pool(0, "11");
+    activate(s, food, 0);
+    settle(s);
+}
+
+/// Will's `{T}` ability, ready to activate at sorcery speed.
+fn activate_will(s: &mut Scenario) {
+    let will = s.force_permanent_on_battlefield(0, "Will, Scion of Peace");
+    crate::support::game::clear_summoning_sickness(s, will);
+    activate(s, will, 0);
+    settle(s);
+}
+
+/// Will's discount is the life gained this turn, taken from generic mana of
+/// white and blue spells only; colored pips and other colors stay full price.
+#[test]
+fn will_scion_of_peace_discounts_generic_of_white_and_blue_spells_only() {
+    let mut s = five_color_unfunded_setup(&[
+        "Will, Scion of Peace",
+        "Tough Cookie",
+        "Serra Angel",
+        "Clone",
+        "Gray Ogre",
+    ]);
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    let elemental = force_new_card_in_hand(&mut s, 0, "Clone");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    gain_three_life_with_food(&mut s);
+    assert!(!castable_with_pool(&mut s, "WW", angel), "full price before Will");
+    activate_will(&mut s);
+    assert!(castable_with_pool(&mut s, "WW", angel));
+    assert!(!castable_with_pool(&mut s, "W", angel), "pips are not reduced");
+    assert!(castable_with_pool(&mut s, "U", elemental));
+    assert!(!castable_with_pool(&mut s, "R", ogre), "red is not discounted");
+    assert!(castable_with_pool(&mut s, "11R", ogre));
+}
+
+/// X is fixed as the ability resolves: life gained afterwards adds nothing.
+#[test]
+fn will_scion_of_peace_locks_x_at_resolution() {
+    let mut s = five_color_unfunded_setup(&["Will, Scion of Peace", "Tough Cookie", "Serra Angel"]);
+    let angel = force_new_card_in_hand(&mut s, 0, "Serra Angel");
+    activate_will(&mut s);
+    gain_three_life_with_food(&mut s);
+    assert!(!castable_with_pool(&mut s, "WW", angel));
+    assert!(castable_with_pool(&mut s, "111WW", angel));
 }

@@ -387,6 +387,19 @@ pub enum Modification<N = i32> {
     AttackRequirement(Box<RequiredDefender>),
 }
 
+impl Modification<EffectValue> {
+    /// The record's form, with every amount resolved. A spell-cost record's
+    /// generic `{X}` is fixed here, as the effect resolves (CR 608.2h); a
+    /// one-shot `NextSpellCost` keeps its dynamic amount (CR 702.41a).
+    pub fn resolve(&self, mut amount: impl FnMut(&EffectValue) -> i32) -> Modification<i32> {
+        let mut resolved = self.map_amount(&mut amount);
+        if let (Self::SpellCost(modifier), Modification::SpellCost(slot)) = (self, &mut resolved) {
+            *slot = std::sync::Arc::new(modifier.with_resolved_generic(&mut amount));
+        }
+        resolved
+    }
+}
+
 impl<N> Modification<N> {
     pub fn required_defender(&self) -> Option<crate::game_object::AttackTarget> {
         let Self::AttackRequirement(defender) = self else {
@@ -644,11 +657,6 @@ impl<N> Modification<N> {
             }
             _ => false,
         }
-    }
-
-    /// The record's form, with every amount resolved.
-    pub fn resolve(&self, amount: impl FnMut(&N) -> i32) -> Modification<i32> {
-        self.map_amount(amount)
     }
 
     pub fn map_amount<M>(&self, mut amount: impl FnMut(&N) -> M) -> Modification<M> {

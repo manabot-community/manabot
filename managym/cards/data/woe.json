@@ -4455,6 +4455,49 @@
     "text_box": "Whenever a token you control enters, put a +1/+1 counter on this creature.\nWhenever this creature attacks, another target attacking creature gets +X/+X until end of turn, where X is this creature's power."
   },
   {
+    "key": "woe.will_scion_of_peace",
+    "scryfall_id": "162088ea-5f99-4244-9427-2fdfb2168fc3",
+    "name": "Will, Scion of Peace",
+    "mana_cost": "{1}{W}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 4,
+    "keywords": ["vigilance"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"Players": "You"},
+            "modification": {
+              "SpellCost": {
+                "subject": {
+                  "subject": "Spells",
+                  "predicate": {"colors_any": ["White", "Blue"]},
+                  "origin": "Any"
+                },
+                "change": {
+                  "Reduce": {
+                    "amount": {
+                      "Generic": {"value": "TurnHistory", "who": "You", "count": "LifeGained"}
+                    }
+                  }
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Vigilance\n{T}: Spells you cast this turn that are white and/or blue cost {X} less to cast, where X is the amount of life you gained this turn. Activate only as a sorcery."
+  },
+  {
     "key": "woe.woodland_acolyte",
     "scryfall_id": "b9f10623-4783-4773-b9c8-a5a2bcfdb5d9",
     "name": "Woodland Acolyte",
