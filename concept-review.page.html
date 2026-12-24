@@ -1,0 +1,67 @@
+<h1>Concept review: unbounded token creation in the rules engine</h1>
+<p>Area: how <code>managym</code> bounds a game whose state can grow without limit, for the setup that hit it &mdash; a local MLX eval worker stepping MSH held-out deals in one <code>VectorEnv::step_outcomes</code> call. This is a plan review: the branch has no code yet. <code>plan.md</code> has no <code>## Review targets</code>; the fixes below are already applied to it.</p>
+
+<h2>Domain concepts and where the code holds them</h2>
+<table>
+<tr><th>Domain concept</th><th>In the code today</th><th>Fit</th></tr>
+<tr><td>A token is a physical object (CR 111)</td><td>One <code>Object</code> + <code>Permanent</code> per token; <code>allocate_tokens</code> loops <code>0..count</code></td><td>Matches the CR. It is also the blow-up: 24 activations of a doubler are 16.7M objects.</td></tr>
+<tr><td>Identical tokens are one thing to a player</td><td><code>PolicyInput</code> folds them (<code>count += node.count</code>); the engine does not</td><td>Split. The viewer sees one row of 16M while the engine holds 16M rows, so <code>ObservationCapacity</code> never fires.</td></tr>
+<tr><td>A game that grows forever must end</td><td><code>MandatoryLoopWatch::CAP</code>: 10,000 forced resolutions draw the game (CR 104.4b)</td><td>Covers mandatory loops only. A voluntary activation clears the watch, correctly: the CR has nothing to say about it.</td></tr>
+<tr><td>The untap step untaps simultaneously (CR 502.3)</td><td><code>untap_all_permanents</code> reads <code>doesnt_untap</code> up front, <code>cant_become_untapped</code> inside the loop</td><td>Half-applied. The doc comment states the whole rule; the code reads one exemption from a board it is mutating.</td></tr>
+<tr><td>How many tokens a player may have</td><td>Nothing</td><td>The CR has no such concept. The plan introduces one.</td></tr>
+</table>
+
+<h2>Biggest mismatch: the plan named an invariant the choke point cannot give</h2>
+<p>The plan's constant was <code>MAX_TOKENS_PER_PLAYER</code> and its outcome read "each player can control at most 250 tokens". The limit sits at <code>ProposedEvent::CreateTokens</code> expansion. Two ways to control a token never pass through it: a control change, and a copy of a permanent spell, which becomes a token at the zone mint (CR 608.3f, <code>managym/state/src/game_object.rs:1203</code>). The honest concept is a limit on <em>creation</em>.</p>
+<lf-component name="before-after">
+<div slot="before">
+<p><strong>Plan as written</strong></p>
+<p><code>MAX_TOKENS_PER_PLAYER = 250</code> &mdash; "each player can control at most 250 tokens". False after one Threaten effect; a reader of the constant would trust a bound that does not hold.</p>
+<p>No documentation. A card silently does less than its text.</p>
+<p>Tests assert "completes in &lt; 1 s".</p>
+</div>
+<div slot="after">
+<p><strong>Plan now</strong></p>
+<p><code>TOKEN_CREATION_LIMIT = 250</code> &mdash; "a token creation stops once its controller controls 250 tokens". Memory is still bounded: the paths outside the limit add a bounded number of objects per command.</p>
+<p>One paragraph in <code>docs/engine.md</code> beside the mandatory-loop text, and a doc comment saying the CR has no such rule.</p>
+<p>Tests assert object counts and which permanents untapped; speed is read from a <code>bench_states</code> state at 250.</p>
+</div>
+</lf-component>
+<p>The single site the limit goes in. Replacements finish first, then the creation becomes entries:</p>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="2573-2592"></lf-file>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="4064-4086"></lf-file>
+
+<h2>Findings</h2>
+
+<lf-component name="decision" id="f1" title="1. The limit is the engine's first intentional departure from Oracle text" recommendation="Fix here">
+<p><em>This work. Needs a person's eye; hard to undo once used.</em> The engine guide says to model rules after the CR, and outcomes are judged from CR and Oracle. At the limit, <code>{1}{G}{G}{G}: create X Squirrels</code> creates none.</p>
+<p>I kept the limit. A draw is not CR 104.4b here because the activation is voluntary, it scores a won position as drawn, and eval replays failed games under the same key. Counted token stacks in the engine are the exact fix and close the split in row 2 above, but they rewrite snapshots, replays and the UI.</p>
+<p>What is hard to undo: a replay of a game that reached the limit only reproduces under the same value. Changing 250 later means carrying the value in the replay or failing those replays closed.</p>
+<p>Not verified in this review: that MTG Arena's limit is exactly 250 per player. The number comes from the plan.</p>
+</lf-component>
+
+<lf-component name="decision" id="f2" title="2. The interchangeable rewrite is unmeasured and no longer needed by the argument" recommendation="Drop">
+<p><em>This work; removes scope.</em> The plan gave timings for untap (9.0 s at 4,095) and Teamwork (2.2 s at 1,065) but none for <code>interchangeable_with_any_permanent</code>. With creation limited, its <code>pairs</code> vector is at most 250 &times; 250 entries, about 2 MB. The rewrite ("keep two anchors per equivalence class") changes which actions fold, so a mistake moves action spaces and replay digests.</p>
+<p>Plan now: do it only if the new bench state shows a decline step over 50 ms at 250, and then every existing <code>bench_states</code> digest must stay identical.</p>
+<lf-file path="managym/src/flow/interchangeable.rs" lines="3217-3241"></lf-file>
+</lf-component>
+
+<lf-component name="decision" id="f3" title="3. Finish the untap rule instead of describing it as a speed fix" recommendation="Fix here">
+<p><em>This work.</em> The comment says every exemption is read as the step begins. Only one is. The plan's change is right; it is now stated as the rule, with a test that the result does not depend on permanent order (stun counter, <code>CantUntap</code>, a <code>WhileSourceTapped</code> holder).</p>
+<lf-file path="managym/src/flow/zones.rs" lines="478-489"></lf-file>
+<lf-file path="managym/src/flow/zones.rs" lines="926-934"></lf-file>
+<p>I did not find a card on which today's mid-loop read gives a wrong answer; the fix is justified by the stated rule and by cost.</p>
+</lf-component>
+
+<lf-component name="decision" id="f4" title="4. Measure the board the limit allows before fixing the board it forbids" recommendation="Fix here">
+<p><em>This work.</em> All three quadratic sites were measured at 1,065&ndash;4,095 tokens, boards the limit removes. Scaled quadratically to 250 they predict about 35 ms (untap) and 120 ms (Teamwork), so both fixes should stay. The plan now adds a <code>token-swarm</code> state to <code>bench_states</code> at sizes 64 and 250 and runs it first. Other loops that interleave a tracked write with a layer read have the untap shape and would show up there.</p>
+<p><code>bench_states</code> is not the pinned Engine Budget reference, so this needs no <code>engine_budget.py record</code>. The two latency budgets in the plan (10 ms and 50 ms) are now one: 50 ms.</p>
+</lf-component>
+
+<h2>Notes, not fixes</h2>
+<ul>
+<li><em>Separate outcome, large:</em> counted token stacks in the engine. They would make the engine agree with what <code>PolicyInput</code> already shows and remove the limit. Cost is a snapshot, replay and Academy migration.</li>
+<li><em>Speculative:</em> at the limit, replacement-order questions (Doubling Season with Parallel Lives) are still asked for a creation that will make nothing. Skipping them needs the limit read before replacements, which changes decision order for partial creations. Left alone.</li>
+<li><em>Speculative:</em> a creation cut short leaves no event. A viewer in Academy sees an ability resolve and nothing arrive. The token count is already in every observation, so nothing is hidden; a "limit reached" event would be new public state on five surfaces.</li>
+<li><em>Separate outcome, not proposed:</em> the eval worker had no way to notice one game stalling a whole batch for 15 minutes. A time budget there is the kind of ceiling this repository has turned down before; the limit removes this cause.</li>
+</ul>
