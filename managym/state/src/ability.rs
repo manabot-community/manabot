@@ -3611,6 +3611,7 @@ pub enum EffectValue {
     /// player must be that actor relative to the ability's controller.
     AttackedThisTurn {
         #[author(flatten)]
+        #[serde(flatten)]
         predicate: Box<CardPredicate>,
         #[author(default = Actor::You)]
         #[serde(default = "Actor::you", skip_serializing_if = "Actor::is_you")]
