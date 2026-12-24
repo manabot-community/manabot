@@ -508,6 +508,21 @@
     "text_box": "When Omnath enters, draw a card.\nLandfall — Whenever a land you control enters, you gain 4 life if this is the first time this ability has resolved this turn. If it's the second time, add {R}{G}{W}{U}. If it's the third time, Omnath deals 4 damage to each opponent and each planeswalker you don't control."
   },
   {
+    "key": "znr.riverglide_pathway",
+    "scryfall_id": "2668ac91-6cda-4f81-a08d-4fc5f9cb35b2",
+    "name": "Riverglide Pathway",
+    "types": ["Land"],
+    "mana_abilities": [{"mana": "{U}"}],
+    "text_box": "{T}: Add {U}.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Lavaglide Pathway",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{R}"}],
+      "text_box": "{T}: Add {R}."
+    }
+  },
+  {
     "key": "znr.scourge_of_the_skyclaves",
     "scryfall_id": "43fec4b5-2a9c-4448-9fef-045d0e6725c2",
     "name": "Scourge of the Skyclaves",
@@ -694,6 +709,51 @@
       }
     ],
     "text_box": "When this creature enters, exile up to one target nonland, nontoken permanent you don't control with mana value 4 or less.\nWhen this creature leaves the battlefield, the exiled card's owner creates an X/X blue Illusion creature token, where X is the mana value of the exiled card."
+  },
+  {
+    "key": "znr.spikefield_hazard",
+    "scryfall_id": "a69541db-3f4e-412f-aa8e-dec1e74f74dc",
+    "name": "Spikefield Hazard",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "players": "AnyPlayer",
+            "zones": ["Battlefield"],
+            "card_types_any": ["Creature", "Planeswalker", "Battle"]
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "DealDamage", "amount": 1, "what": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "DamagedThisWay",
+            "modification": {
+              "Replacement": {
+                "replace": "GraveyardInstead",
+                "what": "ThisPermanent",
+                "to": "Exile"
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Spikefield Hazard deals 1 damage to any target. If a permanent dealt damage this way would die this turn, exile it instead.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Spikefield Cave",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{R}"}],
+      "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+      "text_box": "This land enters tapped.\n{T}: Add {R}."
+    }
   },
   {
     "key": "znr.spitfire_lagac",

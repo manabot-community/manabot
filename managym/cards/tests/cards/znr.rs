@@ -1341,3 +1341,72 @@ fn scourge_of_the_skyclaves_kicked_trigger_resolves_before_the_spell() {
         assert_eq!((row.power, row.toughness), (size, size));
     }
 }
+
+/// Spikefield Hazard pings any target; a permanent it damaged is exiled if it
+/// would die this turn, while an undamaged one goes to the graveyard.
+#[test]
+fn spikefield_hazard_exiles_only_what_it_damaged() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::cast_card,
+    };
+    use managym::state::zone::ZoneType;
+    for damaged in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Spikefield Hazard", "Gray Ogre", "Lightning Bolt"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        if damaged {
+            s.set_player_mana_pool(0, "R");
+            let hazard =
+                crate::support::game::force_new_card_in_hand(&mut s, 0, "Spikefield Hazard");
+            cast_card(&mut s, hazard);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+        }
+        s.set_player_mana_pool(0, "R");
+        let bolt = crate::support::game::force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let want = if damaged {
+            ZoneType::Exile
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, card), Some(want));
+    }
+}
+
+#[test]
+fn spikefield_hazard_can_target_a_player() {
+    let mut s = five_color_setup(&["Spikefield Hazard"]);
+    cast(&mut s, "Spikefield Hazard");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 19);
+}
+
+/// CR 712.12: Riverglide Pathway offers both land faces; the back taps for {R}.
+#[test]
+fn riverglide_pathway_offers_both_faces_and_the_back_is_lavaglide() {
+    use crate::support::{game::move_to_hand, inspect::permanent_of, play::choose};
+    use managym::agent::action::Action;
+    use managym::state::card::SpellProfile;
+    for (profile, name) in [
+        (SpellProfile::Front, "Riverglide Pathway"),
+        (SpellProfile::BackFace, "Lavaglide Pathway"),
+    ] {
+        let mut s = five_color_setup(&["Riverglide Pathway"]);
+        let card = move_to_hand(&mut s, "Riverglide Pathway");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: p, .. } if *object == card && *p == profile),
+        );
+        let land = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(land).name, name);
+    }
+}

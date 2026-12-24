@@ -7212,3 +7212,72 @@ fn flare_of_denial_counters_for_mana_or_by_sacrificing_a_nontoken_blue_creature(
     assert_eq!(zone_of(&s, drake), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
 }
+
+/// Fell the Profane destroys a creature; its Fell Mire back face offers the
+/// pay-3-life shock choice and taps for {B}.
+#[test]
+fn fell_the_profane_destroys_a_creature_and_fell_mire_is_a_shock_land() {
+    use crate::support::{
+        game::move_to_hand,
+        inspect::{permanent_of, tapped},
+    };
+    let mut s = five_color_setup(&["Fell the Profane", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Fell the Profane");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+
+    for paid in [false, true] {
+        let mut s = five_color_setup(&["Fell the Profane"]);
+        let card = move_to_hand(&mut s, "Fell the Profane");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::PlayLand { object, profile: SpellProfile::BackFace, .. } if *object == card),
+        );
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        let mire = permanent_of(&s, card).unwrap();
+        assert_eq!(s.game().characteristics(mire).name, "Fell Mire");
+        assert_eq!(tapped(&s, mire), !paid);
+        s.assert_life(0, if paid { 17 } else { 20 });
+    }
+}
+
+/// Sundering Eruption destroys the land; its controller then may search for a
+/// basic land that enters tapped (ruling: this happens even if the land is
+/// indestructible and survives).
+#[test]
+fn sundering_eruption_destroys_a_land_and_its_controller_may_search() {
+    for accept in [false, true] {
+        let mut s = five_color_setup(&["Sundering Eruption", "Forest"]);
+        let forest = s.force_permanent_on_battlefield(1, "Forest");
+        let card = card_of(&s, forest);
+        cast(&mut s, "Sundering Eruption");
+        assert!(s.choose_target(Target::Permanent(forest)));
+        spend_colorless(&mut s);
+        while s.action_space().kind != ActionSpaceKind::Modal {
+            s.pass_priority();
+        }
+        choose_mode(&mut s, usize::from(!accept));
+        if accept {
+            let pick = crate::support::inspect::library_card(&s, 1, "Forest");
+            crate::support::play::select_card(&mut s, pick);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        let found = s.battlefield_permanents_named(1, "Forest");
+        assert_eq!(found.len(), usize::from(accept));
+        if accept {
+            assert!(tapped(&s, found[0]));
+        }
+    }
+}

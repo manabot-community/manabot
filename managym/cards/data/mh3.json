@@ -1097,6 +1097,32 @@
     "text_box": "{T}: Add {G}.\nFerocious — {T}: Add {G}{G}{G}{G}. Activate only if you control a creature with power 4 or greater.\nEternalize {2}{G}{G} ({2}{G}{G}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Druid with no mana cost. Eternalize only as a sorcery.)"
   },
   {
+    "key": "mh3.fell_the_profane",
+    "scryfall_id": "a3cb782d-c459-468d-9779-9b5669abc337",
+    "name": "Fell the Profane",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "Destroy target creature or planeswalker.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Fell Mire",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{B}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {B}."
+    }
+  },
+  {
     "key": "mh3.flare_of_denial",
     "scryfall_id": "71a98efb-9b0a-496b-ac21-8d70527ea544",
     "name": "Flare of Denial",
@@ -2584,6 +2610,66 @@
       }
     ],
     "text_box": "This land enters tapped unless you control a Swamp.\n{T}: Add {B}.\n{B}, {T}: Target creature you control connives X, where X is the number of creatures that died this turn. (Draw X cards, then discard X cards. Put a +1/+1 counter on that creature for each nonland card discarded this way.)"
+  },
+  {
+    "key": "mh3.sundering_eruption",
+    "scryfall_id": "50686ac7-346c-43d1-bdaa-28d46a12ad93",
+    "name": "Sundering Eruption",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Land"}
+      },
+      {
+        "effect": "ForPlayer",
+        "player": "TargetController",
+        "effects": [
+          {
+            "effect": "May",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"supertype": "basic", "card_type": "Land"},
+                "max": 1,
+                "effects": [
+                  {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "EachPlayer"},
+        "modification": {
+          "GrantStatic": {
+            "static": "Restriction",
+            "scope": {
+              "Matching": {
+                "predicate": {"none_of": [{"keyword": "flying"}], "card_type": "Creature"}
+              }
+            },
+            "kind": "CantBlock"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Destroy target land. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle. Creatures without flying can't block this turn.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Volcanic Fissure",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{R}"}],
+      "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
+      "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {R}."
+    }
   },
   {
     "key": "mh3.tamiyo_inquisitive_student",
