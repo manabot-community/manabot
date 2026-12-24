@@ -8125,7 +8125,7 @@ fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
         default_content_pack(),
     )
     .unwrap();
-    assert!(each.contains(&(TokenKind::Field, name_value("min_power"))));
+    assert!(each.contains(&(TokenKind::Field as u16, name_value("min_power"))));
 
     let gated = Effect::TargetClause {
         requirement: Box::new(TargetRequirement {
@@ -8134,9 +8134,8 @@ fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
         }),
         effects: vec![Effect::gain_life(1)],
     };
-    assert!(
-        tokens_of(&spell(vec![gated])).contains(&(TokenKind::Field, name_value("only_if_paid")))
-    );
+    assert!(tokens_of(&spell(vec![gated]))
+        .contains(&(TokenKind::Field as u16, name_value("only_if_paid"))));
 
     let anyone = EffectValue::AttackedThisTurn(Box::new(AttackedThisTurn {
         who: Actor::AnyPlayer,
@@ -8145,8 +8144,8 @@ fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
     let you =
         EffectValue::AttackedThisTurn(Box::new(AttackedThisTurn::you(CardPredicate::creature())));
     let anyone = rules_tokens(&anyone, default_content_pack()).unwrap();
-    assert!(anyone.contains(&(TokenKind::Field, name_value("who"))));
+    assert!(anyone.contains(&(TokenKind::Field as u16, name_value("who"))));
     assert!(!rules_tokens(&you, default_content_pack())
         .unwrap()
-        .contains(&(TokenKind::Field, name_value("who"))));
+        .contains(&(TokenKind::Field as u16, name_value("who"))));
 }
