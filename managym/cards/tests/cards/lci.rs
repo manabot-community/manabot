@@ -1299,6 +1299,64 @@ mod sentinel_and_map {
         assert_eq!(counters(&s, ogre), 1);
     }
 
+    /// Resolve one `Effect::Explore` over every creature `s` controls by
+    /// rewriting a Bolt, with `top` pinned on the library.
+    fn explore_each_creature(s: &mut Scenario, top: &[&str]) {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        use managym::state::{
+            ability::{Effect, ObjectClause, ObjectSelector},
+            predicate::CardPredicate,
+            zone::ZoneSet,
+        };
+        pin_library_top(s, 0, top);
+        let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
+        s.game_mut().state[card].spell_effects = vec![Effect::Explore {
+            what: ObjectSelector::Each {
+                clause: Box::new(ObjectClause::new(
+                    ZoneSet::of(&[ZoneType::Battlefield]),
+                    CardPredicate::creature(),
+                )),
+                controller: None,
+                except: None,
+                max_mana_value: None,
+                exact_mana_value: None,
+                max_toughness: None,
+            },
+        }]
+        .into();
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(s, card);
+        settle(s);
+    }
+
+    /// CR 701.44d: each explorer reveals for itself, so the counter lands on
+    /// the creature whose own reveal was a nonland card.
+    #[test]
+    fn several_explorers_each_count_only_their_own_reveal() {
+        // A land then a nonland: exactly one counter, never two on one body.
+        let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm", "Forest", "Lightning Bolt"]);
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        explore_each_creature(&mut s, &["Forest", "Craw Wurm", "Craw Wurm"]);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            answer_explore(&mut s, false);
+            settle(&mut s);
+        }
+        assert_eq!(counters(&s, a) + counters(&s, b), 1);
+
+        // Two nonlands: one counter each.
+        let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm", "Lightning Bolt"]);
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        explore_each_creature(&mut s, &["Craw Wurm", "Craw Wurm"]);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            answer_explore(&mut s, false);
+            settle(&mut s);
+        }
+        assert_eq!((counters(&s, a), counters(&s, b)), (1, 1));
+    }
+
     /// An empty library reveals nothing, and the creature still gets its
     /// counter (CR 701.44b).
     #[test]
