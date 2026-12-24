@@ -465,8 +465,8 @@ impl HistoryReads {
         // CR 601.2h: which source asks where the spell's mana came from.
         if possible.reads(Self::MANA_SOURCES) {
             for trigger in &view.triggered_abilities {
-                facts = facts
-                    .union(Self::program(&trigger.ability).intersection(Self::MANA_SOURCES));
+                facts =
+                    facts.union(Self::program(&trigger.ability).intersection(Self::MANA_SOURCES));
             }
         }
         if possible.reads(Self::SOURCE_FACTS) {

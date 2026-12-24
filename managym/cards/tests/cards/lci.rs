@@ -2467,7 +2467,10 @@ fn gnome_soldier_token_size_tracks_artifacts_and_creatures_you_control() {
 #[test]
 fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
     use crate::support::play::enter_and_settle;
-    let mut s = crate::support::game::five_color_unfunded_setup(&["Thousand Moons Smithy", "Savannah Lions"]);
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Thousand Moons Smithy",
+        "Savannah Lions",
+    ]);
     enter_and_settle(&mut s, "Thousand Moons Smithy");
     let barracks = crate::support::inspect::permanent_named(&s, "Thousand Moons Smithy");
     s.game_mut()

@@ -762,6 +762,8 @@ fn nicol_bolas_the_ravager_faces_keep_their_own_characteristics_and_the_front_ma
     assert_eq!(value, 4);
     assert_eq!(
         s.game().state[card_of(&s, permanent)].colors(),
-        [Color::Blue, Color::Black, Color::Red].into_iter().collect()
+        [Color::Blue, Color::Black, Color::Red]
+            .into_iter()
+            .collect()
     );
 }

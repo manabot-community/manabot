@@ -2166,3 +2166,39 @@ fn invasion_of_ikoria_searches_for_a_non_human_creature_with_mana_value_x_or_les
     assert_eq!(run(2, "Gray Ogre"), 0, "mana value 3 is above X = 2");
     assert_eq!(run(3, "Glory Seeker"), 0, "Human is excluded");
 }
+
+/// Heliod, the Warped Eclipse: spells cost {1} less for each card opponents
+/// drew this turn. The reduction is generic only and never changes the
+/// spell's mana cost or mana value.
+#[test]
+fn heliod_the_warped_eclipse_reduces_only_generic_cost_per_opponent_draw() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Gray Ogre"]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    s.game_mut().draw_cards(PlayerId(1), 3);
+    crate::support::play::settle(&mut s);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    // Gray Ogre costs {2}{R}: three draws remove both generic but not the R.
+    assert_eq!(
+        crate::support::inspect::observed(&s, heliod).mana_value(),
+        4,
+        "the reduction never changes a mana value"
+    );
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(a, managym::agent::action::Action::CastSpell { object, .. } if *object == ogre)),
+        "the colored {{R}} is never reduced"
+    );
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    let on_stack = s.game().state.stack_objects.len();
+    assert_eq!(on_stack, 1, "cast for {{R}} alone");
+}
