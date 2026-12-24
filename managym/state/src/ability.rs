@@ -518,7 +518,7 @@ impl Program {
         lists.iter().flatten()
     }
 
-    pub fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn reads(&self, read: ContextRead) -> bool {
         self.modes().is_some_and(|modes| modes.reads_header(read))
             || read.in_effects(self.all_effects())
     }
@@ -1916,10 +1916,7 @@ impl Condition {
     }
 
     pub fn attacked_with_this_turn(predicate: CardPredicate) -> Self {
-        Self::at_least(
-            EffectValue::AttackedThisTurn(Box::new(AttackedThisTurn::you(predicate))),
-            1,
-        )
+        Self::at_least(EffectValue::AttackedThisTurn(Box::new(predicate)), 1)
     }
 
     pub fn permanent_entered_this_turn(predicate: CardPredicate) -> Self {
@@ -1944,7 +1941,7 @@ impl Condition {
     }
 
     pub fn is_default_attacked_this_turn(&self) -> bool {
-        matches!(self.at_least_one_value(), Some(EffectValue::AttackedThisTurn(a)) if a.who.is_you() && a.predicate.is_default())
+        matches!(self.at_least_one_value(), Some(EffectValue::AttackedThisTurn(p)) if p.is_default())
     }
 
     pub fn is_land_entered_this_turn(&self) -> bool {
@@ -3597,11 +3594,11 @@ pub enum EffectValue {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         another: bool,
     },
-    /// Matching creatures `who` declared as attackers this turn (CR 508.1a),
+    /// Matching creatures you declared as attackers this turn (CR 508.1a),
     /// counting each object once and reading ones that left as they last
     /// existed. A creature put onto the battlefield attacking never attacked
     /// (CR 508.4).
-    AttackedThisTurn(Box<AttackedThisTurn>),
+    AttackedThisTurn(Box<CardPredicate>),
     /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
     TimesKicked,
     /// How many times the resolving `OptionalPayment { repeat }` was paid
@@ -4181,76 +4178,6 @@ impl PaymentCost {
             Self::All(parts) => parts.iter().map(Self::life).sum(),
             _ => 0,
         }
-    }
-}
-
-/// Creatures `who` declared as attackers this turn (CR 508.1a) matching
-/// `predicate`. "You" serializes as the predicate alone so definitions keep
-/// their identity; only another declarer is named beside it.
-#[derive(
-    managym_state_derive::Authoring,
-    managym_state_derive::CatalogBin,
-    Clone,
-    Debug,
-    PartialEq,
-    Eq,
-    crate::walk::Walk,
-)]
-pub struct AttackedThisTurn {
-    #[author(default = Actor::You)]
-    pub who: Actor,
-    #[author(flatten)]
-    pub predicate: CardPredicate,
-}
-
-impl AttackedThisTurn {
-    pub fn you(predicate: CardPredicate) -> Self {
-        Self {
-            who: Actor::You,
-            predicate,
-        }
-    }
-}
-
-#[derive(serde::Serialize)]
-struct AttackedBy<'a> {
-    who: &'a Actor,
-    predicate: &'a CardPredicate,
-}
-
-#[derive(serde::Deserialize)]
-struct AttackedByOwned {
-    who: Actor,
-    predicate: CardPredicate,
-}
-
-#[derive(serde::Deserialize)]
-#[serde(untagged)]
-enum AttackedThisTurnRepr {
-    By(AttackedByOwned),
-    You(CardPredicate),
-}
-
-impl serde::Serialize for AttackedThisTurn {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if self.who.is_you() {
-            self.predicate.serialize(serializer)
-        } else {
-            AttackedBy {
-                who: &self.who,
-                predicate: &self.predicate,
-            }
-            .serialize(serializer)
-        }
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for AttackedThisTurn {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Ok(match AttackedThisTurnRepr::deserialize(deserializer)? {
-            AttackedThisTurnRepr::By(AttackedByOwned { who, predicate }) => Self { who, predicate },
-            AttackedThisTurnRepr::You(predicate) => Self::you(predicate),
-        })
     }
 }
 
@@ -10357,14 +10284,9 @@ impl EffectValue {
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::DistinctPermanentNames(predicate)
-<<<<<<< HEAD
-            | Self::MostPermanentsSharingName(predicate) => Needs::predicate(predicate),
-            Self::AttackedThisTurn(attacked) => Needs::predicate(&attacked.predicate),
-=======
             | Self::MostPermanentsSharingName(predicate)
             | Self::AttackedThisTurn(predicate)
             | Self::AttackedThisTurnBy { predicate, .. } => Needs::predicate(predicate),
->>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
                 if *another {

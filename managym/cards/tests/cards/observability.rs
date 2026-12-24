@@ -8090,7 +8090,7 @@ fn a_color_sharing_alternative_cost_reaches_the_learning_tokens() {
 #[test]
 fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
     use managym::cards::{content_pack::default_content_pack, tokens::rules_tokens};
-    use managym_state::{ability::AttackedThisTurn, stack_object::AdditionalCostKind};
+    use managym_state::stack_object::AdditionalCostKind;
     let each = rules_tokens(
         &ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
             min_power: Some(Box::new(EffectValue::Fixed(4))),
@@ -8112,12 +8112,11 @@ fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
         tokens_of(&spell(vec![gated])).contains(&(TokenKind::Field, name_value("only_if_paid")))
     );
 
-    let anyone = EffectValue::AttackedThisTurn(Box::new(AttackedThisTurn {
+    let anyone = EffectValue::AttackedThisTurnBy {
         who: Actor::AnyPlayer,
-        predicate: CardPredicate::creature(),
-    }));
-    let you =
-        EffectValue::AttackedThisTurn(Box::new(AttackedThisTurn::you(CardPredicate::creature())));
+        predicate: Box::new(CardPredicate::creature()),
+    };
+    let you = EffectValue::AttackedThisTurn(Box::new(CardPredicate::creature()));
     let anyone = rules_tokens(&anyone, default_content_pack()).unwrap();
     assert!(anyone.contains(&(TokenKind::Field as u16, name_value("who"))));
     assert!(!rules_tokens(&you, default_content_pack())

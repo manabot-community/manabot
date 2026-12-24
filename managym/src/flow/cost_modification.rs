@@ -155,30 +155,6 @@ fn reduce_spell_cost(
 }
 
 impl Game {
-    /// CR 601.2f: a spell's own reduction reads the costs announced at
-    /// CR 601.2b by the cast being priced, not by a spell already on the stack.
-    fn cast_modifier_condition(
-        &self,
-        modifier: &CostModification,
-        controller: PlayerId,
-        object: ObjectId,
-        cast: &CastChoices,
-    ) -> bool {
-        modifier.condition.as_ref().is_none_or(|condition| {
-            if !condition.reads(crate::state::ability::ContextRead::SourceCastPayment) {
-                return self.check_source_condition(condition, controller, object);
-            }
-            let mut frame = super::decision::EffectFrame::at_announcement(
-                controller,
-                crate::state::game_object::AbilitySource::optional(Some(object), None),
-                i32::from(cast.x),
-                false,
-            );
-            frame.announced_costs = cast.announced_costs.clone();
-            self.condition_holds(condition, controller, Some(&frame), Some(object), None)
-        })
-    }
-
     fn modifier_condition(
         &self,
         modifier: &CostModification,
@@ -289,16 +265,12 @@ impl Game {
                 let modifier = cost_modification(ability)?;
                 (matches!(modifier.subject, CostSubject::This)
                     && self.static_ability_functions(object, ability)
-<<<<<<< HEAD
-                    && self.cast_modifier_condition(modifier, player, object, cast))
-=======
                     && self.modifier_condition(
                         modifier,
                         player,
                         Some(object),
                         Some(&cast.announced_costs),
                     ))
->>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
                 .then_some(modifier)
             })
     }

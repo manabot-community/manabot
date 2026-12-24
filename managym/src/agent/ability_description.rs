@@ -1632,11 +1632,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
             format!("{subject} entered the battlefield under your control this turn")
         }
         Condition::Compare { .. }
-            if let Some(EffectValue::AttackedThisTurn(attacked)) =
-                condition.at_least_one_value()
-                && attacked.who.is_you() =>
+            if let Some(EffectValue::AttackedThisTurn(predicate)) =
+                condition.at_least_one_value() =>
         {
-            let predicate = &attacked.predicate;
             if predicate.is_default() {
                 "you attacked this turn".into()
             } else {
@@ -3234,22 +3232,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             if *another { "other " } else { "" },
             predicate_description(predicate, "permanents"),
         ),
-<<<<<<< HEAD
-        EffectValue::AttackedThisTurn(attacked) => match attacked.who {
-            Actor::You => format!(
-                "the number of {} you attacked with this turn",
-                predicate_description(&attacked.predicate, "creatures"),
-            ),
-            Actor::Opponent => format!(
-                "the number of {} an opponent attacked with this turn",
-                predicate_description(&attacked.predicate, "creatures"),
-            ),
-            Actor::AnyPlayer => format!(
-                "the number of {} that attacked this turn",
-                predicate_description(&attacked.predicate, "creatures"),
-            ),
-        },
-=======
         EffectValue::AttackedThisTurn(predicate) => format!(
             "the number of {} you attacked with this turn",
             predicate_description(predicate, "creatures"),
@@ -3263,7 +3245,6 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 Actor::AnyPlayer => "that attacked",
             },
         ),
->>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
         EffectValue::TimesAdditionalCostPaid(kind) => {
             format!(
                 "the number of times {} was paid",

@@ -1064,11 +1064,7 @@ impl ValueEnv for GameValueEnv<'_> {
             })
     }
 
-<<<<<<< HEAD
-    fn attacked_creatures(&self, who: Actor, predicate: &CardPredicate) -> usize {
-=======
     fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
->>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
         let turn = &self.game.state.turn;
         if !who.includes(self.controller, turn.active_player) {
             return 0;
@@ -2206,12 +2202,8 @@ impl Game {
         let announced_costs = spell.announced_costs.for_copy();
         let mut frame = EffectFrame {
             source_identity: source,
-<<<<<<< HEAD
             announced_costs: announced_costs.clone(),
-=======
-            announced_costs: spell.announced_costs.for_copy(),
             cast_condition_met: spell.cast_condition_met,
->>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -6756,16 +6748,6 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0);
                 // Nothing to attach to once the named object or player is
                 // gone, so the token isn't created (CR 303.4g).
-<<<<<<< HEAD
-                // One token per host, created together (CR 303.7, 608.2c).
-                let hosts = match attach_to {
-                    None => vec![None],
-                    Some(host) => self
-                        .attach_hosts(host, frame)
-                        .into_iter()
-                        .map(Some)
-                        .collect(),
-=======
                 // One token per host: a melded permanent returns as two
                 // cards, each getting its own Role (CR 713.6, 303.4f).
                 let hosts: smallvec::SmallVec<[Option<AttachmentTarget>; 2]> = match attach_to {
@@ -6778,12 +6760,7 @@ impl Game {
                         }
                         hosts.into_iter().map(Some).collect()
                     }
->>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
                 };
-                if hosts.is_empty() {
-                    frame.created.clear();
-                    return None;
-                }
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
                     (
                         self.effect_value(power, frame),
@@ -8821,15 +8798,11 @@ impl Game {
     }
 
     /// What an "attached to" instruction names, while it is still there.
-<<<<<<< HEAD
-    fn attach_hosts(&self, host: &AttachHost, frame: &EffectFrame) -> Vec<AttachmentTarget> {
-=======
     fn attach_hosts(
         &self,
         host: &AttachHost,
         frame: &EffectFrame,
     ) -> smallvec::SmallVec<[AttachmentTarget; 2]> {
->>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
         match host {
             AttachHost::Player(selector) => self
                 .selected_player(selector, frame)
@@ -8839,11 +8812,7 @@ impl Game {
             AttachHost::Permanent(selector) => self
                 .selected_permanents(selector, frame)
                 .into_iter()
-<<<<<<< HEAD
-                .filter_map(|host| Some(AttachmentTarget::Permanent(self.permanent_object(host)?)))
-=======
                 .filter_map(|host| self.permanent_object(host).map(AttachmentTarget::Permanent))
->>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
                 .collect(),
         }
     }
