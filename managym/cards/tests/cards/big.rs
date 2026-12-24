@@ -1141,6 +1141,21 @@ mod lost_jitte {
         settle(&mut s);
         assert!(!tapped(&s, forest));
     }
+
+    /// Ruling 2024-04-12: the untap mode may target a land that is already
+    /// untapped; the charge counter is still spent and the land stays untapped.
+    #[test]
+    fn lost_jitte_can_target_untapped_land() {
+        let (mut s, jitte, _ogre) = equipped_setup();
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        set_counters(&mut s, jitte, CounterKind::Charge, 1);
+        activate(&mut s, jitte, 0);
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        settle(&mut s);
+        assert!(!tapped(&s, forest));
+        assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 0);
+    }
 }
 
 /// Lotus Ring: the equipped creature gets +3/+3 and vigilance, and may tap
