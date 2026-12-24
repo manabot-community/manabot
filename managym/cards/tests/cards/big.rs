@@ -1288,6 +1288,67 @@ mod sword_of_wealth_and_power {
         // Its only legal target would be the protected creature.
         assert!(!crate::support::inspect::can_cast(&s, slash), "sorcery");
     }
+
+    /// Ruling 2023-11-10: the copy is created on the stack, not cast, so
+    /// "whenever you cast" triggers (Guttersnipe) see only the original spell.
+    #[test]
+    fn the_copy_is_not_cast() {
+        use crate::support::{
+            game::move_to_hand,
+            inspect::has_action,
+            play::{cast_card, choose, target_opponent},
+        };
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = five_color_setup(&[
+            "Sword of Wealth and Power",
+            "Gray Ogre",
+            "Guttersnipe",
+            "Lightning Bolt",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sword = s.force_permanent_on_battlefield(0, "Sword of Wealth and Power");
+        s.force_permanent_on_battlefield(0, "Guttersnipe");
+        let donor = card_of(&s, ogre);
+        s.game_mut().state.permanents[sword]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        settle(&mut s);
+        s.assert_life(1, 16);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "R");
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        for _ in 0..24 {
+            if s.game().state.stack_objects.is_empty()
+                && s.game().state.pending_triggers.is_empty()
+                && s.game().state.suspended_decision.is_none()
+            {
+                break;
+            }
+            match s.action_space().kind {
+                ActionSpaceKind::OrderTriggers => s.step_action(0),
+                ActionSpaceKind::Priority => s.pass_priority(),
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
+                _ if has_action(&s, |a| matches!(a, Action::Decline { .. })) => {
+                    choose(&mut s, |a| matches!(a, Action::Decline { .. }))
+                }
+                _ => target_opponent(&mut s),
+            }
+        }
+        // Guttersnipe: 2 once for the cast Bolt; 3 each from Bolt and its copy.
+        s.assert_life(1, 8);
+    }
 }
 
 /// Worldwalker Helm: every artifact token you create arrives with an extra
