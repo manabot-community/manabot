@@ -5046,10 +5046,12 @@ impl Game {
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                let Some(amount) = i32::try_from(*mode)
-                    .ok()
-                    .filter(|v| (*minimum..=*remaining).contains(v))
-                else {
+                let valid = if blocker.is_none() {
+                    0..=1
+                } else {
+                    *minimum..=*remaining
+                };
+                let Some(amount) = i32::try_from(*mode).ok().filter(|v| valid.contains(v)) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal combat damage assignment".into()));
                 };
@@ -9285,5 +9287,37 @@ mod event_result_tests {
             game.place_library_arrivals(&results[0], LibraryEnd::FromTop(2));
             assert_eq!(game.library_top_objects(player, 2), [library[2], pair[1]]);
         }
+    }
+
+    #[test]
+    fn as_unblocked_combat_damage_rejects_modes_above_one() {
+        let player = PlayerId(0);
+        let deck = BTreeMap::from([("Island".into(), 40)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", deck.clone()),
+                PlayerConfig::new("b", deck),
+            ],
+            1,
+            false,
+        );
+        let attacker = game.state.object_of(game.state.players[0].deck[0]);
+        *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame: EffectFrame::new(player, vec![]),
+            decision: Decision::AssignCombatDamage {
+                player,
+                attacker,
+                blocker: None,
+                minimum: 0,
+                remaining: 8,
+                last: false,
+                pass: crate::flow::game::CombatDamagePass::Normal,
+                assigned: Vec::new(),
+            },
+        });
+        assert!(game
+            .execute_decision_action(&Action::ChooseMode { player, mode: 2 })
+            .is_err());
+        assert!(game.state.suspended_decision.is_some());
     }
 }
