@@ -5171,6 +5171,23 @@ fn two_ral_emblems_grant_two_storm_instances() {
     assert_eq!(top_spell(&s).storm, 2, "one instance per emblem");
 }
 
+/// Ral's +1 makes an Otter token and raises loyalty by one.
+#[test]
+fn ral_plus_one_creates_an_otter_and_gains_loyalty() {
+    use crate::support::play::activate;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Ral, Crackling Wit"]);
+    let ral = s.force_permanent_on_battlefield(0, "Ral, Crackling Wit");
+    crate::support::game::set_counters(&mut s, ral, CounterKind::Loyalty, 4);
+    activate(&mut s, ral, 0);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Otter Token").len(), 1);
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty),
+        5
+    );
+}
+
 /// The emblem reaches instants and sorceries only, never creature spells.
 #[test]
 fn ral_emblem_grants_no_storm_to_a_creature_spell() {
