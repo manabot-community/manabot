@@ -794,9 +794,6 @@ pub enum CopyException<N = i32> {
         subtypes: Vec<String>,
     },
     SetColors(Colors),
-    /// "Except it's [color] in addition to its other colors" (CR 707.9b):
-    /// keeps the copied colors, unlike `SetColors`.
-    AddColors(Colors),
     BecomeCreature,
     GrantActivated(Box<ActivatedAbilityDefinition>),
     GrantTriggered(Box<Ability>),

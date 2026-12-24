@@ -913,7 +913,6 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         AddTypes(vec![CardType::Creature]),
         SetTypes { types: vec![CardType::Creature], subtypes: vec!["Wizard".into()] },
         SetColors(Default::default()),
-        AddColors(Default::default()),
         BecomeCreature,
         GrantActivated(activated()),
         GrantTriggered(triggered()),
