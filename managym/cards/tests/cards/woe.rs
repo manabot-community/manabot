@@ -3553,6 +3553,43 @@ fn cooped_up_exiles_the_enchanted_creature() {
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
 
+/// Ruling 2023-09-01: only Cooped Up's controller may activate its ability,
+/// even though the opponent controls the enchanted creature.
+#[test]
+fn only_cooped_ups_controller_may_activate_it() {
+    use crate::support::{game::five_color_setup, inspect::permanent_named};
+    let mut s = five_color_setup(&["Cooped Up", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_at(&mut s, 0, "Cooped Up", ogre);
+    settle(&mut s);
+    let aura = permanent_named(&s, "Cooped Up");
+    s.set_player_mana_pool(1, "2W");
+    s.pass_priority();
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert!(!has_action(&s, |a| {
+        matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == aura)
+    }));
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Ruling 2023-09-01: a Role is created by the spell's resolution, not by
+/// targeting, so a hexproof creature can still have one attached.
+#[test]
+fn a_role_attaches_to_a_hexproof_creature() {
+    use managym::state::permanent::CounterKind;
+    let mut s = crate::support::game::five_color_setup(&["Monstrous Rage", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, ogre, CounterKind::Hexproof, 1);
+    assert!(s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Hexproof));
+    cast_at(&mut s, 0, "Monstrous Rage", ogre);
+    settle(&mut s);
+    assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
+}
+
 /// Bespoke Battlegarb gives +2/+0 and attaches itself at the beginning of
 /// combat after two nonland permanents entered, but not after one.
 #[test]
@@ -4640,5 +4677,146 @@ mod sagas {
         assert_eq!(pt(&s, ogre), (base.0 + 1, base.1 + 1));
         assert_eq!(pt(&s, giant), (3, 3));
         let _ = permanent_named;
+    }
+
+    fn folly_reflection_of_thalia(
+        extra: &[&str],
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut names = vec!["Thalia, Heretic Cathar"];
+        names.extend_from_slice(extra);
+        let mut s = start(&names, "The Apprentice's Folly", "2UR");
+        let thalia = s.force_permanent_on_battlefield(0, "Thalia, Heretic Cathar");
+        cast(&mut s, "The Apprentice's Folly");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(thalia)));
+        settle(&mut s);
+        let token = *s
+            .battlefield_permanents_named(0, "Thalia, Heretic Cathar")
+            .iter()
+            .find(|&&p| p != thalia)
+            .expect("the Reflection token");
+        (s, token)
+    }
+
+    fn clone_copies(
+        s: &mut crate::support::game::Scenario,
+        target: managym::state::game_object::PermanentId,
+    ) -> managym::state::game_object::PermanentId {
+        s.set_player_mana_pool(0, "3U");
+        let clone = cast(s, "Clone");
+        resolve_top(s);
+        assert!(s.choose_target(Target::Permanent(target)));
+        settle(s);
+        crate::support::inspect::permanent_of(s, clone).expect("Clone entered")
+    }
+
+    fn is_reflection(
+        s: &crate::support::game::Scenario,
+        p: managym::state::game_object::PermanentId,
+    ) -> bool {
+        s.game()
+            .characteristics(p)
+            .subtypes
+            .iter()
+            .any(|t| t == "Reflection")
+    }
+
+    /// Ruling 2023-09-01: a copy of the Reflection token is also a hasty,
+    /// nonlegendary Reflection (the exceptions are copiable values, CR 707.2).
+    #[test]
+    fn a_clone_of_the_apprentices_folly_reflection_is_hasty_nonlegendary_and_a_reflection() {
+        let (mut s, token) = folly_reflection_of_thalia(&["Clone"]);
+        let copy = clone_copies(&mut s, token);
+        assert_eq!(
+            s.game().characteristics(copy).name,
+            "Thalia, Heretic Cathar"
+        );
+        assert!(is_reflection(&s, copy));
+        assert!(crate::support::inspect::keywords(&s, copy).has(Keyword::Haste));
+        // Nonlegendary: the legend rule leaves the original, token, and Clone.
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Thalia, Heretic Cathar")
+                .len(),
+            3
+        );
+    }
+
+    /// Ruling 2023-09-01: copying a creature that is itself a copy enters as
+    /// the copied thing with the same exceptions (CR 707.2).
+    #[test]
+    fn a_clone_of_a_clone_of_the_reflection_keeps_the_folly_exceptions() {
+        let (mut s, token) = folly_reflection_of_thalia(&["Clone"]);
+        let first = clone_copies(&mut s, token);
+        let second = clone_copies(&mut s, first);
+        assert_eq!(
+            s.game().characteristics(second).name,
+            "Thalia, Heretic Cathar"
+        );
+        assert!(is_reflection(&s, second));
+        assert!(crate::support::inspect::keywords(&s, second).has(Keyword::Haste));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Thalia, Heretic Cathar")
+                .len(),
+            4
+        );
+    }
+
+    /// Ruling 2023-09-01: a token copy of a token that is itself copying
+    /// something enters as that thing, with the original exceptions.
+    #[test]
+    fn a_token_copy_of_the_reflection_token_enters_as_the_reflection() {
+        let (mut s, token) = folly_reflection_of_thalia(&["Rite of Replication"]);
+        s.set_player_mana_pool(0, "2UU");
+        cast(&mut s, "Rite of Replication");
+        assert!(s.choose_target(Target::Permanent(token)));
+        settle(&mut s);
+        let thalias = s.battlefield_permanents_named(0, "Thalia, Heretic Cathar");
+        assert_eq!(thalias.len(), 3);
+        let reflections: Vec<_> = thalias
+            .into_iter()
+            .filter(|&p| is_reflection(&s, p))
+            .collect();
+        assert_eq!(reflections.len(), 2, "the token and its token copy");
+        for p in reflections {
+            assert!(crate::support::inspect::keywords(&s, p).has(Keyword::Haste));
+        }
+    }
+
+    /// Ruling 2023-09-01: a copy of chapter I exiles its own target and
+    /// chapter III returns every card the Saga exiled.
+    #[test]
+    fn a_copied_princess_chapter_one_exiles_a_second_card_and_chapter_three_returns_both() {
+        let mut s = start(
+            &["Gray Ogre", "Peter Parker's Camera"],
+            "The Princess Takes Flight",
+            "2W",
+        );
+        let camera = s.force_permanent_on_battlefield(0, "Peter Parker's Camera");
+        crate::support::game::set_counters(&mut s, camera, CounterKind::Film, 3);
+        let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let cards = [card_of(&s, first), card_of(&s, second)];
+        cast(&mut s, "The Princess Takes Flight");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(first)));
+        let trigger = s.game().state.stack_objects.last().unwrap().id();
+        s.set_player_mana_pool(0, "CC");
+        activate(&mut s, camera, 0);
+        assert!(s.choose_target(Target::StackAbility(trigger)));
+        crate::support::play::spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(second)), "copy retargets");
+        settle(&mut s);
+        for card in cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 2);
     }
 }
