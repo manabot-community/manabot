@@ -87,7 +87,7 @@ impl EffectFrame {
     ) -> Self {
         Self {
             remembered: remembered.to_vec().into(),
-            ..Self::for_stack(controller, Vec::new(), Vec::new())
+            ..Self::for_stack(controller, Vec::new(), Vec::new(), None)
         }
     }
 
