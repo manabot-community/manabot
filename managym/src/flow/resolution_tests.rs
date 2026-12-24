@@ -13544,6 +13544,63 @@ fn pitch_evoke_single_card_preserves_the_pending_cost_wire_shape() {
     );
 }
 
+/// CR 601.2c: a clause gated on an unpaid additional cost names no targets,
+/// so its effects are skipped, while later clauses keep their numbering.
+#[test]
+fn unpaid_only_if_paid_clause_skips_its_effects_but_keeps_numbering() {
+    use crate::state::ability::{TargetRequirement, TargetSpec};
+    use crate::state::stack_object::{
+        AdditionalCostKind, AnnouncedCost, AnnouncedCosts, AnnouncedPrintedCost,
+    };
+    let clause = |only_if_paid, effects| {
+        let mut requirement = TargetRequirement::one(TargetSpec::creature());
+        requirement.only_if_paid = only_if_paid;
+        Effect::TargetClause {
+            requirement: Box::new(requirement),
+            effects,
+        }
+    };
+    let program = || {
+        vec![
+            clause(
+                Some(AdditionalCostKind::Bargain),
+                vec![Effect::deal_damage(1, ObjectSelector::ClauseTarget(0))],
+            ),
+            clause(
+                None,
+                vec![Effect::deal_damage(2, ObjectSelector::ClauseTarget(1))],
+            ),
+        ]
+    };
+    let queue = |costs: &AnnouncedCosts| {
+        crate::flow::decision::EffectFrame::for_stack(
+            PlayerId(0),
+            program(),
+            Vec::new(),
+            None,
+            costs,
+        )
+        .queue
+        .iter()
+        .map(|effect| match effect {
+            Effect::SelectTargetRequirement { index } => format!("select {index}"),
+            _ => "effect".to_owned(),
+        })
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        queue(&AnnouncedCosts::NONE),
+        ["select 0", "select 1", "effect"]
+    );
+    let mut paid = AnnouncedCosts::NONE;
+    paid.record(AnnouncedCost::Printed {
+        slot: 0,
+        kind: AnnouncedPrintedCost::Bargain,
+        count: 1,
+    });
+    assert_eq!(queue(&paid), ["select 0", "effect", "select 1", "effect"]);
+}
+
 /// CR 700.2: a later bullet's leading empty clause still moves the cursor to
 /// that bullet, so its trailing effects read bullet-local clauses.
 #[test]
@@ -13567,6 +13624,7 @@ fn bullet_start_clause_moves_the_cursor_even_when_empty() {
         program,
         Vec::new(),
         Some(vec![0, 1, 1].into()),
+        &crate::state::stack_object::AnnouncedCosts::NONE,
     );
     let selects: Vec<_> = frame
         .queue

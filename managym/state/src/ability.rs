@@ -10444,9 +10444,6 @@ impl<'a> TargetClauseRef<'a> {
     pub fn max_for(self, x: i32, costs: &AnnouncedCosts) -> usize {
         self.bounds.max_for(x, costs)
     }
-    pub fn only_if_paid(self) -> Option<AdditionalCostKind> {
-        self.bounds.only_if_paid
-    }
 }
 
 /// A program's targeting clauses, borrowed in order.

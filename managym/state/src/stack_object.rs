@@ -62,6 +62,25 @@ pub enum AdditionalCostKind {
 }
 
 impl AnnouncedPrintedCost {
+    /// The payment recording `kind` as paid once; Gift names a recipient, so it has none.
+    pub fn paid(kind: AdditionalCostKind) -> Option<Self> {
+        Some(match kind {
+            AdditionalCostKind::Kicker => Self::Kicker,
+            AdditionalCostKind::Optional => Self::Optional,
+            AdditionalCostKind::Bargain => Self::Bargain,
+            AdditionalCostKind::CollectEvidence => Self::CollectEvidence,
+            AdditionalCostKind::FlashSurcharge => Self::FlashSurcharge,
+            AdditionalCostKind::Replicate => Self::Replicate,
+            AdditionalCostKind::Entwine => Self::Entwine,
+            AdditionalCostKind::Offspring => Self::Offspring,
+            AdditionalCostKind::Buyback => Self::Buyback,
+            AdditionalCostKind::AnyNumber => Self::AnyNumber,
+            AdditionalCostKind::Squad => Self::Squad,
+            AdditionalCostKind::Casualty => Self::Casualty,
+            AdditionalCostKind::Gift => return None,
+        })
+    }
+
     pub fn kind(self) -> AdditionalCostKind {
         match self {
             Self::Kicker => AdditionalCostKind::Kicker,
