@@ -4834,6 +4834,18 @@ mod adventure_witnesses {
             labels.iter().any(|l| l.contains("Forest")),
             "land not playable: {labels:?}"
         );
+        assert!(
+            labels.iter().any(|l| l.contains("Fell Horseman")),
+            "creature half not castable: {labels:?}"
+        );
+        let land = labels.iter().position(|l| l.contains("Forest")).unwrap();
+        s.step_action(land);
+        assert_eq!(zone_of(&s, exiled[0]), Some(ZoneType::Battlefield));
+        let labels = offer_labels(&s);
+        assert!(
+            labels.iter().any(|l| l.contains("Fell Horseman")),
+            "creature half lapsed after the land drop: {labels:?}"
+        );
         s.advance_to_step(StepKind::Cleanup);
         let labels = offer_labels(&s);
         assert!(
