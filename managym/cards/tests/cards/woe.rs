@@ -4892,7 +4892,7 @@ fn graceful_takedown_enchanted_target_loses_its_aura_in_response() {
         "Graceful Takedown",
         &[Target::Permanent(enchanted), Target::Permanent(giant)],
     );
-    let role = s.battlefield_permanents_named(0, "Monster Role Token")[0];
+    let role = s.battlefield_permanents_named(0, "Monster")[0];
     remove_from_battlefield(&mut s, role);
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
