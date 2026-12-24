@@ -6406,6 +6406,52 @@ fn faerie_fencing_cast_condition_is_public_in_both_layouts_only_when_it_held() {
 }
 
 #[test]
+fn the_end_search_offers_library_copies_without_leaking_the_library() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["The End", "Hill Giant", "Hill Giant"]);
+    let giant = game
+        .scenario_force_battlefield(PlayerId(1), "Hill Giant", true)
+        .unwrap();
+    let spell = hand_card(&mut game, player, "The End");
+    *game.state.mana_pool_mut(player) = Mana::parse("2BB").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == giant),
+    );
+    while !game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    // CR 701.19: the searcher sees the searched library while the decision is
+    // pending; the library's owner and nobody else's view may.
+    let chooser = game.action_space().unwrap().player.unwrap();
+    for card_frames in [false, true] {
+        for viewer in [chooser, game.next_player(chooser)] {
+            let input = project_for_player(&game, viewer, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let library = zone_definitions(&input, ZoneType::Library);
+            if viewer == chooser {
+                assert!(!library.is_empty());
+            } else {
+                assert!(library.is_empty(), "{library:?}");
+            }
+        }
+    }
+}
+
+#[test]
 fn compleated_stack_payment_is_public_in_both_layouts() {
     use crate::flow::decision::Decision;
     const NISSA: &str = "Nissa, Ascended Animist";
