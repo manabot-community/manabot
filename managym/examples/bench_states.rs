@@ -3347,6 +3347,7 @@ fn run(
                 && !matches!(
                     checkpoint,
                     "resolution"
+                        | "before-untap"
                         | "before-expiry"
                         | "later-gain"
                         | "horror-resolution"
@@ -3368,6 +3369,12 @@ fn run(
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
+            ("token-swarm", "decline-attack", "step:attack") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::DeclareAttacker { attack: None, .. })),
+            ("token-swarm", "decline-block", "step:block") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::DeclareBlocker { attacker: None, .. })),
             ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
                 |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
             ),
@@ -3795,10 +3802,6 @@ fn main() {
                         .split(',')
                         .map(|s| s.parse().expect("positive size"))
                         .collect();
-                    assert!(
-                        given.iter().all(|&s| s > 0 && s <= 64),
-                        "sizes must be 1..64"
-                    );
                     sizes = Some(given);
                 } else {
                     layers = value.split(',').map(str::to_string).collect();
@@ -3827,6 +3830,8 @@ fn main() {
             continue;
         }
         for &size in sizes.as_deref().unwrap_or_else(|| default_sizes(name)) {
+            let max = if name == "token-swarm" { 250 } else { 64 };
+            assert!((1..=max).contains(&size), "{name} sizes must be 1..{max}");
             let recipe = recipe(name, size);
             let root = build(&recipe);
             for (checkpoint, mut env) in checkpoints(&root, &recipe) {

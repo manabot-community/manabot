@@ -8,6 +8,7 @@ use managym::{
     state::{game_object::PermanentId, mana::Mana},
 };
 
+const GIRL: &str = "The Unbeatable Squirrel Girl";
 const HEROES: &str = "Earth's Mightiest Heroes";
 const ADAPTOID: &str = "Super-Adaptoid";
 const CAPTAIN: &str = "Captain America, Super-Soldier";
@@ -39,11 +40,27 @@ pub(super) const STATES: &[State] = &[
         "Captain America with N shields faces N blockers including Black Panther under Gratuitous Violence",
         &[2, 4, 8],
     ),
+    State::sized(
+        "token-swarm",
+        "The Unbeatable Squirrel Girl and Go Nuts! with N Squirrels per side. Choose teamwork taps, decline attacks and blocks, then untap a swarm",
+        &[64, 250],
+    ),
 ];
 
 pub(super) fn seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
     let [seat, opponent] = seats;
     match name {
+        "token-swarm" => {
+            seat.add(GIRL, 1);
+            seat.add("Forest", 1);
+            seat.hand.push("Go Nuts!".into());
+            seat.cycle(&["token.squirrel_1_1_g"], size);
+            opponent.cycle(&["token.squirrel_1_1_g"], size);
+            opponent.add("Runeclaw Bear", 1);
+            // Hold priority on the last pass before untap.
+            opponent.add("Mountain", 1);
+            opponent.hand.push("Shock".into());
+        }
         "teamwork-elves" => {
             seat.hand.extend([HEROES.into(), "Go Nuts!".into()]);
             seat.add("Forest", 2);
@@ -194,6 +211,52 @@ pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut points = vec![("priority".into(), root.fork().unwrap())];
     let mut env = root.fork().unwrap();
     match recipe.state.as_str() {
+        "token-swarm" => {
+            let girl = permanent(&mut env, GIRL);
+            let bear = permanent(&mut env, "Runeclaw Bear");
+            choose(&mut env, |a| matches!(a, Action::CastSpell { .. }));
+            choose(&mut env, |a| matches!(a, Action::PayCost { .. }));
+            for id in [girl, girl, bear] {
+                choose(&mut env, |a| {
+                    matches!(a, Action::ChooseTarget {
+                    target: super::Target::Permanent(p), ..
+                } if *p == id)
+                });
+            }
+            assert!(actions(&mut env)
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. })));
+            points.push(("teamwork-taps".into(), env));
+
+            let attack = combat(root, false).unwrap();
+            let attacking = follow(&attack, &[("attack", 0)]);
+            points.push(("decline-attack".into(), attack));
+            let block = super::until(attacking, "block one attacker", |e| {
+                e.action_space_kind() == Some(ActionSpaceKind::DeclareBlocker)
+            });
+            points.push(("decline-block".into(), block));
+
+            let mut tapped = root.fork().unwrap();
+            let state = &mut *tapped.fixture_game_mut().state;
+            let squirrels: Vec<_> = state
+                .zones
+                .battlefield_objects(PlayerId(1))
+                .iter()
+                .filter(|&&object| state[object].name == "Squirrel Token")
+                .map(|&object| state.permanent_of(object).unwrap())
+                .collect();
+            assert_eq!(squirrels.len(), recipe.size);
+            for id in squirrels {
+                state.permanents[id].as_mut().unwrap().tapped = true;
+            }
+            tapped.scenario_refresh().unwrap();
+            let end = super::until(tapped, "before untap", |e| {
+                let state = &e.fixture_game_mut().state;
+                state.turn.current_step_kind() == super::StepKind::End
+                    && state.priority.consecutive_passes == 1
+            });
+            points.push(("before-untap".into(), end));
+        }
         "teamwork-elves" | "heroes-entry" | "heroes-entry-observers" => {
             let game = env.fixture_game_mut();
             let spell = game
