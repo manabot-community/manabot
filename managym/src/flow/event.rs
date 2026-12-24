@@ -149,7 +149,7 @@ pub enum GameEvent {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         combat: bool,
         /// A spell dealt it to the one permanent all its targets name
-        /// (CR 115.1), read while the spell is still on the stack.
+        /// (CR 115.1, 115.9c), read while the spell is still on the stack.
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         only_target: bool,
     },

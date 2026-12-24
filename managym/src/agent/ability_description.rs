@@ -697,16 +697,25 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             } else {
                 paying
             };
-            match per {
-                Per::Object if by.is_you() => format!(
-                    "When you tap {}{paying}",
+            let tapper = match by {
+                Actor::You => Some(("you", "tap")),
+                Actor::Opponent => Some(("an opponent", "taps")),
+                Actor::AnyPlayer => None,
+            };
+            match (per, tapper) {
+                (Per::Object, Some((who, verb))) => format!(
+                    "When {who} {verb} {}{paying}",
                     subject_description(subject, attached)
                 ),
-                Per::Object => format!(
+                (Per::Object, None) => format!(
                     "When {} becomes tapped{paying}",
                     subject_description(subject, attached)
                 ),
-                Per::Batch => format!(
+                (Per::Batch, Some((who, verb))) => format!(
+                    "Whenever {who} {verb} {}{paying}",
+                    one_or_more(subject, "permanents", attached)
+                ),
+                (Per::Batch, None) => format!(
                     "Whenever {} become tapped{paying}",
                     one_or_more(subject, "permanents", attached)
                 ),
@@ -7200,7 +7209,16 @@ mod tests {
             first_this_turn: false,
             by: managym_state::ability::Actor::You,
         };
-        assert!(condition_description(&by_you, "it").starts_with("When you tap "));
+        assert_eq!(condition_description(&by_you, "it"), "When you tap this");
+        let by_opponent_batch = TriggerCondition::BecomesTapped {
+            subject: TriggerSubject::This,
+            toward: None,
+            per: managym_state::ability::Per::Batch,
+            first_this_turn: false,
+            by: managym_state::ability::Actor::Opponent,
+        };
+        assert!(condition_description(&by_opponent_batch, "it")
+            .starts_with("Whenever an opponent taps "));
     }
 
     #[test]

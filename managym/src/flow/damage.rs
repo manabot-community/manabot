@@ -332,15 +332,16 @@ impl Game {
                 if view.types.is_battle() {
                     self.change_counter_total(permanent_id, CounterKind::Defense, -amount);
                 }
-                let only_target = source
-                    .and_then(|source| self.spell_on_stack(source))
-                    .is_some_and(|spell| {
-                        let chosen = spell.answers.chosen.as_slice();
-                        !chosen.is_empty()
-                            && chosen
-                                .iter()
-                                .all(|target| *target == Target::Permanent(permanent_id))
-                    });
+                let only_target = !combat
+                    && source
+                        .and_then(|source| self.spell_on_stack(source))
+                        .is_some_and(|spell| {
+                            let chosen = spell.answers.chosen.as_slice();
+                            !chosen.is_empty()
+                                && chosen
+                                    .iter()
+                                    .all(|target| *target == Target::Permanent(permanent_id))
+                        });
                 self.emit(GameEvent::DamageDealt {
                     source,
                     target: DamageTarget::Permanent(permanent_id),

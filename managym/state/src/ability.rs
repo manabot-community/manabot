@@ -2463,7 +2463,7 @@ pub enum DamageRecipientFilter {
     /// planeswalker that player controls.
     PlayerOrPlaneswalker(Actor),
     /// A permanent the subject names that was the damaging spell's only
-    /// target (CR 115.1, 120.2): "that targets only a single creature deals
+    /// target (CR 115.1, 115.9c, 120.2): "that targets only a single creature deals
     /// damage to that creature".
     OnlyTargetPermanent(Box<TriggerSubject>),
 }

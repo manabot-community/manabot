@@ -2219,7 +2219,7 @@
   },
   {
     "key": "woe.likeness_looter",
-    "scryfall_id": "2371ee15-117f-48f2-a469-40e89e035fdf",
+    "scryfall_id": "2957472a-825e-4904-b7e8-62bef1cb432d",
     "name": "Likeness Looter",
     "mana_cost": "{U}{B}",
     "types": ["Creature"],
@@ -2451,7 +2451,7 @@
                 {"effect": "Sacrifice", "what": "Selected"},
                 {
                   "effect": "DrawCards",
-                  "count": {"value": "Objects", "of": "Moved", "in_zone": "Graveyard"}
+                  "count": {"value": "Objects", "of": "Moved"}
                 }
               ]
             }
