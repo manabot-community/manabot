@@ -3,6 +3,8 @@ neo.atsushi_the_blazing_sky
 neo.experimental_synthesizer
 neo.junji_the_midnight_sky
 neo.kyodai_soul_of_kamigawa
+neo.oni_cult_anvil
 neo.reckoner_bankbuster
 neo.spirited_companion
 neo.virus_beetle
+neo.tamiyos_safekeeping

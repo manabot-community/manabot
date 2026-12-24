@@ -820,6 +820,57 @@ fn phyrexian_revoker_stops_cycling_and_a_copy_until_it_leaves() {
     assert!(has_action(&s, cycling));
 }
 
+/// Go for the Throat destroys a nonartifact creature and cannot target an
+/// artifact creature (CR 115.1, 701.8a).
+mod go_for_the_throat {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, offered_targets, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn destroys_a_nonartifact_creature_but_not_an_artifact_creature() {
+        let mut s = five_color_setup(&["Go for the Throat", "Gray Ogre", "Juggernaut"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let juggernaut = s.force_permanent_on_battlefield(1, "Juggernaut");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Go for the Throat");
+        cast_card(&mut s, spell);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ogre)));
+        assert!(!offered.contains(&Target::Permanent(juggernaut)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    }
+
+    /// A target that becomes an artifact creature before resolution is
+    /// illegal, so the spell fizzles (CR 608.2b).
+    #[test]
+    fn fizzles_when_the_target_becomes_an_artifact_in_response() {
+        use crate::support::game::until_end_of_turn;
+        use managym::state::{card::CardType, effect::Modification};
+        let mut s = five_color_setup(&["Go for the Throat", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Go for the Throat");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        until_end_of_turn(
+            &mut s,
+            ogre,
+            Modification::AddTypes(vec![CardType::Artifact]),
+        );
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
+}
+
 /// Sword of Feast and Famine ruling: mana floating around the combat damage
 /// trigger is lost when the step ends, even though the trigger untaps lands.
 #[test]
@@ -874,4 +925,43 @@ fn sword_of_feast_and_famine_discards_and_untaps_lands() {
     assert!(lands
         .iter()
         .all(|&l| !crate::support::inspect::tapped(&s, l)));
+}
+
+/// Ichor Wellspring draws when it enters and when it is put into a graveyard.
+#[test]
+fn ichor_wellspring_draws_on_entering() {
+    use crate::support::{inspect::hand, play::spend_colorless};
+    let mut s = five_color_setup(&["Ichor Wellspring"]);
+    cast(&mut s, "Ichor Wellspring");
+    spend_colorless(&mut s);
+    let before = hand(&s, 0).len();
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Ichor Wellspring ruling 2011-06-01: its leaves trigger fires even while
+/// its enters trigger is still on the stack.
+#[test]
+fn ichor_wellspring_dies_before_its_enters_trigger_resolves() {
+    use crate::support::{
+        game::move_card,
+        inspect::{card_of, hand},
+        play::spend_colorless,
+    };
+    let mut s = five_color_setup(&["Ichor Wellspring"]);
+    cast(&mut s, "Ichor Wellspring");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "enters trigger waits"
+    );
+    let before = hand(&s, 0).len();
+    let wellspring = s.battlefield_permanents_named(0, "Ichor Wellspring")[0];
+    let card = card_of(&s, wellspring);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2, "both triggers draw");
 }

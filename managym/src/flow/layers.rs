@@ -4,6 +4,7 @@
 
 use crate::state::cost_modification::{CostChange, CostModification, CostTarget, ManaAmount};
 use crate::state::permission::PlayKeyword;
+use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     cards::content_pack::default_content_pack,
     flow::{
@@ -938,7 +939,7 @@ impl ReadSet {
                 SUBTYPES
             }
             Some(SourceRelation::ChosenCardType) => CARD_TYPES,
-            Some(SourceRelation::ChosenColor) => COLORS,
+            Some(SourceRelation::ChosenColor | SourceRelation::SharesColorWithSource) => COLORS,
             Some(SourceRelation::SharesCardTypeWithExiledWithSource) => CARD_TYPES,
             // Mana value is not a layered field; `reads_mana_value` covers it.
             Some(SourceRelation::ManaValueAtMostYourLands) => CARD_TYPES | CONTROL,
@@ -1178,8 +1179,7 @@ impl ReadSet {
                     self.zone(*zone);
                 }
             }
-            EffectValue::SharedCardTypesWithExiledWithSource
-            | EffectValue::CardTypesAmongExiledWithSource => {
+            EffectValue::SharedCardTypesWithExiledWithSource => {
                 self.zone(ZoneType::Exile);
             }
             EffectValue::GraveyardsAtLeast { .. } => {
@@ -1322,7 +1322,9 @@ impl ReadSet {
             Condition::FirstOfTurn(crate::state::ability::TurnOccurrence::Upkeep) => {
                 self.state.step = true
             }
-            Condition::FirstSpellOfGame => self.condition_history(condition),
+            Condition::FirstSpellOfGame | Condition::CastAnotherNamedThisGame { .. } => {
+                self.condition_history(condition)
+            }
             Condition::BentAllFourThisTurn
             | Condition::PermanentLeftThisTurn { .. }
             | Condition::WarpedThisTurn { .. }
@@ -1341,11 +1343,13 @@ impl ReadSet {
                 self.state.speed = true
             }
             Condition::AnyGraveyardAtLeast { .. } => self.state.graveyard.any = true,
-            Condition::ObjectsShareColor { of } | Condition::ObjectsShareCardType { of } => {
-                let field = if matches!(condition, Condition::ObjectsShareColor { .. }) {
-                    COLORS
-                } else {
-                    CARD_TYPES
+            Condition::ObjectsShareColor { of }
+            | Condition::ObjectsShareName { of }
+            | Condition::ObjectsShareCardType { of } => {
+                let field = match condition {
+                    Condition::ObjectsShareColor { .. } => COLORS,
+                    Condition::ObjectsShareName { .. } => NAME,
+                    _ => CARD_TYPES,
                 };
                 if self.selector(of) {
                     self.state.graveyard.fields |= field;
@@ -1367,9 +1371,8 @@ impl ReadSet {
             | Condition::HasCitysBlessing
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
-            | Condition::SquadPaid
             | Condition::GiftPromised
-            | Condition::Bargained
+            | Condition::AdditionalCostPaid(_)
             | Condition::PaidToward { .. }
             | Condition::CastWithKeyword { .. }
             | Condition::CastFrom { .. }
@@ -1379,7 +1382,6 @@ impl ReadSet {
             | Condition::SourceSuspended
             | Condition::SourceUnprepared { .. }
             | Condition::SourceHarnessed { .. }
-            | Condition::SourceSolved
             | Condition::SourceSaddled { .. }
             | Condition::SourceClassLevel { .. }
             | Condition::SourceClassLevelAtLeast { .. }
@@ -1506,6 +1508,11 @@ pub(super) fn mana_ability_read_set(ability: &ActivatedAbilityDefinition) -> Opt
             } => {
                 // The sacrificed permanent's outputs are read at activation.
                 reads.fields |= ABILITIES | SUBTYPES | CARD_TYPES;
+            }
+            Effect::AddManaOfType {
+                of: ManaTypeSource::LastNoted,
+            } => {
+                // The source's own noted types ride its characteristics revision.
             }
             Effect::AddManaOfType {
                 of: ManaTypeSource::CouldProduce(predicate),
@@ -2021,11 +2028,12 @@ struct Instruction {
 }
 
 /// Instructions with the same part index, recipients and resolved value within a
-/// controller's immutable layer batch. Applying them still uses each node's origin
-/// and timestamp. Keyword grants read the actual keywords from that node.
+/// controller's immutable layer batch. Keyword grants read the actual keywords
+/// from each node and retain its origin and timestamp.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CreatureInstructions {
     ControlledKeywordGrant,
+    ControlledLegendExemption,
     AttackingController { power: i32, toughness: i32 },
 }
 
@@ -2035,12 +2043,18 @@ impl CreatureInstructions {
             return None;
         };
         match (&plan.scope, modification) {
-            (scope, Modification::AddKeywords(_))
+            (scope, modification)
                 if scope
                     .inclusive_predicate(Whose::controlled_by(Actor::You))
                     .is_some_and(|p| *p == CardPredicate::creature()) =>
             {
-                Some(Self::ControlledKeywordGrant)
+                match modification {
+                    Modification::AddKeywords(_) => Some(Self::ControlledKeywordGrant),
+                    Modification::StateBasedActionDoesntApply(
+                        crate::state::card::StateBasedAction::LegendRule,
+                    ) if plan.condition.is_none() => Some(Self::ControlledLegendExemption),
+                    _ => None,
+                }
             }
             (
                 StaticScope::AttackingYou(p),
@@ -2063,12 +2077,25 @@ impl CreatureInstructions {
 #[derive(Default)]
 struct LayerBatch {
     creature_ranges: [Option<(CreatureInstructions, Range<usize>)>; 2],
+    legend_ranges: [Option<(CreatureInstructions, Range<usize>)>; 2],
+    legend_applied: [bool; 2],
     // Repeated sources commonly ask the same question. A different key
     // simply replaces this answer after reading the board.
     last_threshold: Option<((PlayerId, CardType, usize), bool)>,
 }
 
 impl LayerBatch {
+    // Dependency selection needs every source's full range. Once selected,
+    // repeating the same exemption only sets bits that are already set.
+    fn repeated_exemption(&mut self, range: &Range<usize>) -> bool {
+        for (index, entry) in self.legend_ranges.iter().enumerate() {
+            if entry.as_ref().is_some_and(|(_, shared)| shared == range) {
+                return std::mem::replace(&mut self.legend_applied[index], true);
+            }
+        }
+        false
+    }
+
     fn condition<I: LayerInput>(
         &mut self,
         eval: &Eval<'_, '_, I>,
@@ -2531,7 +2558,10 @@ pub(super) fn evaluate_board<T>(
                         }
                         let slice = &pass.instructions[pass.ranges[slot].clone()];
                         nodes[index].bind_targets(seeds_slice, after_mask, slice);
-                        eval.apply(&nodes[index], slice, Some(&mut pass.granted));
+                        if layer != Layer::Ability || !batch.repeated_exemption(&pass.ranges[slot])
+                        {
+                            eval.apply(&nodes[index], slice, Some(&mut pass.granted));
+                        }
                         // Layer 5 fixes the board-wide colors before a layer 6
                         // ability loss can silence the source (CR 613.6).
                         if layer == Layer::Color {
@@ -3524,11 +3554,6 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
             EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast => {
                 Some(self.game().source_spent_to_cast(self.source?.object, value))
             }
-            EffectValue::CardTypesAmongExiledWithSource => {
-                let game = self.game();
-                let linked = game.linked_to_printed(self.source?.object);
-                Some(game.linked_exiled_card_types(linked).types.len() as i32)
-            }
             _ => None,
         }
     }
@@ -3605,10 +3630,6 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         layers
     }
 
-    /// Select a pending effect under CR 613.8: dependencies first, then
-    /// characteristic-defining status and timestamps. Independent instructions
-    /// can all apply in one pass; dependent sets return one pending index so
-    /// discovery, applicability and dependency ordering are reevaluated.
     fn next_effects(&self, nodes: &[EvalNode], layer: Layer, scratch: &mut PassScratch) {
         let PassScratch {
             pending,
@@ -3696,10 +3717,28 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let independent = !grants_static
             && (batch_reads & batch_writes == 0
                 || !(0..n).any(|a| (0..n).any(|b| plausible(a, b))));
-        if independent && !cfg!(debug_assertions) {
-            selected.extend(0..n);
+        // CR 205.3d, 613.8a: if the only writers add Creature, the first
+        // animation on each target enables all its dormant creature grants.
+        // Further animations are idempotent. Grants on different targets
+        // commute, so rebuild their instructions once after all animations.
+        let animations = !independent
+            && layer == Layer::Type
+            && pending.iter().enumerate().all(|(slot, &index)| {
+                match nodes[index].resolved_modification() {
+                    Some(Modification::AddTypes(types)) => types.as_slice() == [CardType::Creature],
+                    Some(Modification::AddSubtypes(types)) => {
+                        ranges[slot].is_empty() && types.iter().all(|s| is_creature_type(s))
+                    }
+                    _ => false,
+                }
+            });
+        if independent || animations {
+            selected.extend((0..n).filter(|&slot| independent || !ranges[slot].is_empty()));
             selected.sort_by_key(timestamp_order);
-            return;
+            // In debug, check the whole batch against the pairwise oracle below.
+            if !cfg!(debug_assertions) {
+                return;
+            }
         }
         dependencies.clear();
         dependencies.resize(n * n, false);
@@ -3762,12 +3801,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
             *probe_objects = after.objects;
             *probe_views = after.owned_views;
         }
-        if independent {
-            // Keep the complete pairwise oracle in debug, once per independent
-            // batch rather than cloning the same board for every suffix.
-            debug_assert!(dependencies.iter().all(|&edge| !edge));
-            selected.extend(0..n);
-            selected.sort_by_key(timestamp_order);
+        if independent || animations {
+            debug_assert!(!selected.is_empty());
+            debug_assert!(selected
+                .iter()
+                .all(|&a| !dependencies[a * n..(a + 1) * n].contains(&true)));
             return;
         }
         // Transitive reachability identifies only edges within dependency
@@ -4047,7 +4085,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         let controller = self.controller_of(source);
         let shared = batch.and_then(|batch| {
             let key = CreatureInstructions::for_plan(plan)?;
-            Some((key, &mut batch.creature_ranges[controller.0]))
+            let ranges = match key {
+                CreatureInstructions::ControlledLegendExemption => &mut batch.legend_ranges,
+                _ => &mut batch.creature_ranges,
+            };
+            Some((key, &mut ranges[controller.0]))
         });
         if let Some((key, slot)) = &shared {
             if let Some((_, range)) = slot.as_ref().filter(|(previous, _)| previous == key) {
@@ -4202,15 +4244,13 @@ impl<I: LayerInput> Eval<'_, '_, I> {
     fn condition(&self, condition: &Condition, source: NodeSource) -> bool {
         if let Some(entry) = source.permanent.and_then(|id| self.input.entry(id)) {
             let spell = entry.permanent.spell_entry.as_ref();
+            let paid = |kind| spell.is_some_and(|spell| spell.announced_costs.paid_count(kind) > 0);
             match condition {
                 Condition::SourceTapped => return entry.permanent.tapped,
                 Condition::SourceOnBattlefield => return true,
                 Condition::SourceUnprepared => return !entry.prepared,
                 Condition::SourceHarnessed => {
                     return self.input.game().is_harnessed(source.object);
-                }
-                Condition::SourceSolved => {
-                    return self.input.game().is_solved(source.object);
                 }
                 Condition::CastFrom { zone, owner } => {
                     return spell
@@ -4234,21 +4274,11 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                         .and_then(|spell| spell.payment.as_ref())
                         .is_some_and(|paid| paid.paid_toward(*toward))
                 }
-                Condition::GiftPromised => {
-                    return spell
-                        .is_some_and(|spell| spell.announced_costs.gift_promised().is_some())
-                }
-                Condition::Bargained => {
-                    return spell.is_some_and(|spell| spell.announced_costs.was_bargained())
-                }
+                Condition::GiftPromised => return paid(AdditionalCostKind::Gift),
+                Condition::OffspringPaid => return paid(AdditionalCostKind::Offspring),
+                Condition::AdditionalCostPaid(kind) => return paid(*kind),
                 Condition::CastWithKeyword(keyword) => {
                     return spell.is_some_and(|spell| spell.was_cast_with(*keyword))
-                }
-                Condition::OffspringPaid => {
-                    return spell.is_some_and(|spell| spell.announced_costs.was_offspring_paid())
-                }
-                Condition::SquadPaid => {
-                    return spell.is_some_and(|spell| spell.announced_costs.squad_count() > 0)
                 }
                 Condition::Kicked => {
                     return spell
@@ -4402,6 +4432,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 controller: Some(self.controller(id)),
                 object: source.map(|source| source.object),
                 mana_spent: None,
+                colors: crate::state::mana::Color::bits(&self.view(id).colors),
             });
         }
         let asker = Asker::if_present(source.map(|source| source.object));
@@ -5217,7 +5248,6 @@ fn static_acts_in_layer_ability(ability: &StaticAbility) -> bool {
         | StaticAbility::GraveyardCardsHaveScavenge
         | StaticAbility::PlayPermission(_)
         | StaticAbility::CastSpellsAsThoughFlash { .. }
-        | StaticAbility::ScopedBlockRestriction { .. }
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::CantBeCountered

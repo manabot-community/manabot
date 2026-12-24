@@ -51,6 +51,93 @@
     "text_box": "Fading 5 (This enchantment enters with five fade counters on it. At the beginning of your upkeep, remove a fade counter from it. If you can't, sacrifice it.)\nRemove a fade counter from this enchantment: Exile target creature.\nWhen this enchantment leaves the battlefield, each player returns to the battlefield all cards they own exiled with it."
   },
   {
+    "key": "nem.seal_of_fire",
+    "scryfall_id": "37eaf1f6-4bdc-4669-9a15-50b65e016ccf",
+    "name": "Seal of Fire",
+    "mana_cost": "{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice this enchantment: It deals 2 damage to any target."
+  },
+  {
+    "key": "nem.submerge",
+    "scryfall_id": "d2741fe4-37fe-427f-ae85-5107991d4eee",
+    "name": "Submerge",
+    "mana_cost": "{4}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"Mana": "{0}"},
+          "condition": {
+            "AllOf": [
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Land",
+                      "subtype": "Forest"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land",
+                      "subtype": "Island"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "library_end": "Top",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Library"
+      }
+    ],
+    "text_box": "If an opponent controls a Forest and you control an Island, you may cast this spell without paying its mana cost.\nPut target creature on top of its owner's library."
+  },
+  {
     "key": "nem.tangle_wire",
     "scryfall_id": "ad62f313-8a8a-4ffa-ada2-b12b76288729",
     "name": "Tangle Wire",

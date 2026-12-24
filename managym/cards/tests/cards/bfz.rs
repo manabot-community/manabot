@@ -930,3 +930,66 @@ fn gideon_ally_of_zendikar_takes_unpreventable_damage_as_creature_and_planeswalk
         .battlefield_permanents_named(0, "Gideon, Ally of Zendikar")
         .is_empty());
 }
+
+/// When you cast Ulamog, exile two target permanents (CR 603.2); the trigger resolves even
+/// though the spell is still on the stack.
+#[test]
+fn ulamog_the_ceaseless_hunger_cast_trigger_exiles_two_targets() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::zone::ZoneType;
+    const ULAMOG: &str = "Ulamog, the Ceaseless Hunger";
+    let mut s = five_color_setup(&[ULAMOG]);
+    let victims: Vec<_> = ["Plains", "Island"]
+        .into_iter()
+        .map(|name| {
+            let id = s.force_permanent_on_battlefield(1, name);
+            (id, card_of(&s, id))
+        })
+        .collect();
+    let ulamog = force_new_card_in_hand(&mut s, 0, ULAMOG);
+    s.set_player_mana_pool(0, "CCCCCCCCCC");
+    cast_card(&mut s, ulamog);
+    for (id, _) in &victims {
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(*id)));
+    }
+    resolve_everything(&mut s);
+    for (_, card) in &victims {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+    }
+}
+
+/// Ulamog's attack trigger exiles up to twenty cards from the defender's library; a shorter
+/// library is exiled whole without the defender losing until they must draw.
+#[test]
+fn ulamog_the_ceaseless_hunger_attack_exiles_a_short_library_without_losing() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, shorten_library},
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    const ULAMOG: &str = "Ulamog, the Ceaseless Hunger";
+    let mut s = five_color_setup(&[ULAMOG]);
+    let ulamog = s.force_permanent_on_battlefield(0, ULAMOG);
+    clear_summoning_sickness(&mut s, ulamog);
+    shorten_library(&mut s, 1, 5);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ulamog);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), 0);
+    assert!(!s.game().is_game_over());
+
+    let mut s = five_color_setup(&[ULAMOG]);
+    let ulamog = s.force_permanent_on_battlefield(0, ULAMOG);
+    clear_summoning_sickness(&mut s, ulamog);
+    shorten_library(&mut s, 1, 25);
+    let exiled_before = s.zone_size(1, ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ulamog);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), 5);
+    assert_eq!(s.zone_size(1, ZoneType::Exile), exiled_before + 20);
+}

@@ -832,7 +832,7 @@
                 "value": "Arithmetic",
                 "op": "Mul",
                 "left": 2,
-                "right": "TimesAdditionalCostPaid"
+                "right": {"TimesAdditionalCostPaid": "AnyNumber"}
               }
             }
           }
@@ -871,7 +871,7 @@
                 "value": "Arithmetic",
                 "op": "Mul",
                 "left": 2,
-                "right": "TimesAdditionalCostPaid"
+                "right": {"TimesAdditionalCostPaid": "AnyNumber"}
               }
             }
           }
@@ -1066,6 +1066,51 @@
     "text_box": "Ward {3} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {3}.)\nChannel — {2}{U}, Discard this card: Counter target spell or ability unless its controller pays {3}."
   },
   {
+    "key": "neo.oni_cult_anvil",
+    "scryfall_id": "c84db1e2-855c-4169-a9cc-a54c73c14e0c",
+    "name": "Oni-Cult Anvil",
+    "mana_cost": "{B}{R}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {
+              "when": "While",
+              "holds": "YourTurn",
+              "condition": {
+                "when": "LeavesTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Artifact"}
+                  }
+                },
+                "per": "Batch"
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.construct_1_1_c", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}},
+          {"effect": "GainLife", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "Whenever one or more artifacts you control leave the battlefield during your turn, create a 1/1 colorless Construct artifact creature token. This ability triggers only once each turn.\n{T}, Sacrifice an artifact: This artifact deals 1 damage to each opponent. You gain 1 life."
+  },
+  {
     "key": "neo.otawara_soaring_city",
     "scryfall_id": "486d7edc-d983-41f0-8b78-c99aecd72996",
     "name": "Otawara, Soaring City",
@@ -1114,6 +1159,28 @@
     ],
     "mana_abilities": [{"mana": "{U}"}],
     "text_box": "{T}: Add {U}.\nChannel — {3}{U}, Discard this card: Return target artifact, creature, enchantment, or planeswalker to its owner's hand. This ability costs {1} less to activate for each legendary creature you control."
+  },
+  {
+    "key": "neo.patchwork_automaton",
+    "scryfall_id": "7a4e1580-dd26-4f4b-ac98-3e6fa7b879d5",
+    "name": "Patchwork Automaton",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Artifact"}},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhenever you cast an artifact spell, put a +1/+1 counter on this creature."
   },
   {
     "key": "neo.rabbit_battery",
@@ -1250,6 +1317,62 @@
     "mana_abilities": [{"mana": "{C}"}],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
     "text_box": "As this land enters, choose a creature type.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast a creature spell of the chosen type or activate an ability of a creature source of the chosen type."
+  },
+  {
+    "key": "neo.shigeki_jukai_visionary",
+    "scryfall_id": "52a16623-7e6d-405b-95db-bf18aeea3f49",
+    "name": "Shigeki, Jukai Visionary",
+    "mana_cost": "{1}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Snake", "Druid"],
+    "power": 1,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Returned"}
+        ],
+        "mana_cost": "{1}{G}",
+        "effects": [
+          {"effect": "Reveal", "what": {"LibraryTop": 4}},
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 4},
+            "predicate": {"card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+            ],
+            "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{X}{X}{G}{G}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "none_of": [{"supertype": "legendary"}]
+              },
+              "min": 1,
+              "max": 1,
+              "max_x": true
+            },
+            "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}{G}, {T}, Return Shigeki to its owner's hand: Reveal the top four cards of your library. You may put a land card from among them onto the battlefield tapped. Put the rest into your graveyard.\nChannel — {X}{X}{G}{G}, Discard this card: Return X target nonlegendary cards from your graveyard to your hand."
   },
   {
     "key": "neo.sokenzan_crucible_of_defiance",
@@ -1418,6 +1541,27 @@
       }
     ],
     "text_box": "Whenever one or more noncreature permanents are returned to hand, draw a card. This ability triggers only once each turn.\n{X}{W}, Return a land you control to its owner's hand: Return target artifact or enchantment card with mana value X or less from your graveyard to the battlefield. Activate only as a sorcery."
+  },
+  {
+    "key": "neo.tamiyos_safekeeping",
+    "scryfall_id": "fd4b7ee2-de65-4288-872d-486065a4f226",
+    "name": "Tamiyo's Safekeeping",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"}
+        },
+        "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "GainLife", "amount": 2}
+    ],
+    "text_box": "Target permanent you control gains hexproof and indestructible until end of turn. You gain 2 life."
   },
   {
     "key": "neo.the_wandering_emperor",

@@ -172,6 +172,80 @@
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Exile target permanent an opponent controls with mana value 3 or greater.\nII — Noncreature spells your opponents cast cost {2} more to cast until your next turn.\nIII — Return target creature or planeswalker card from your graveyard to the battlefield. Put a +1/+1 counter or a loyalty counter on it."
   },
   {
+    "key": "thb.heliod_sun_crowned",
+    "scryfall_id": "01a8576e-cadc-4521-aadd-3a05f0bc4d20",
+    "name": "Heliod, Sun-Crowned",
+    "mana_cost": "{2}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["God"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_types_any": ["Creature", "Enchantment"]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{W}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"AddKeywords": ["lifelink"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Devotion", "who": "You", "colors": ["White"]},
+          "op": "Lt",
+          "right": 5
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "text_box": "Indestructible\nAs long as your devotion to white is less than five, Heliod isn't a creature.\nWhenever you gain life, put a +1/+1 counter on target creature or enchantment you control.\n{1}{W}: Another target creature gains lifelink until end of turn."
+  },
+  {
     "key": "thb.kiora_bests_the_sea_god",
     "scryfall_id": "2b604451-4f6c-4cfa-8d3a-01f18d01d88f",
     "name": "Kiora Bests the Sea God",
@@ -244,6 +318,59 @@
       }
     ],
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create an 8/8 blue Kraken creature token with hexproof.\nII — Tap all nonland permanents target opponent controls. They don't untap during their controller's next untap step.\nIII — Gain control of target permanent an opponent controls. Untap it."
+  },
+  {
+    "key": "thb.klothys_god_of_destiny",
+    "scryfall_id": "5b3c393c-3596-4bd9-a553-e0b03c2eb950",
+    "name": "Klothys, God of Destiny",
+    "mana_cost": "{1}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["God"],
+    "power": 4,
+    "toughness": 5,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {"effect": "Move", "what": {"select": "Target", "zones": ["Graveyard"]}, "to": "Exile"},
+            {
+              "effect": "If",
+              "condition": {"if": "TargetCardExiled", "card_type": "Land"},
+              "then": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [{"effect": "AddMana", "mana": "{R}"}],
+                    [{"effect": "AddMana", "mana": "{G}"}]
+                  ]
+                }
+              ],
+              "otherwise": [
+                {"effect": "GainLife", "amount": 2},
+                {"effect": "DealDamage", "amount": 2, "what": {"Players": "EachOpponent"}}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Devotion", "who": "You", "colors": ["Red", "Green"]},
+          "op": "Lt",
+          "right": 7
+        },
+        "modifications": [{"RemoveTypes": ["Creature"]}]
+      }
+    ],
+    "text_box": "Indestructible\nAs long as your devotion to red and green is less than seven, Klothys isn't a creature.\nAt the beginning of your first main phase, exile target card from a graveyard. If it was a land card, add {R} or {G}. Otherwise, you gain 2 life and Klothys deals 2 damage to each opponent."
   },
   {
     "key": "thb.kroxa_titan_of_deaths_hunger",

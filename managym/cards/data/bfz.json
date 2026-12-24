@@ -302,6 +302,45 @@
     "text_box": "Target creature gets +3/+0 and gains first strike until end of turn. (It deals combat damage before creatures without first strike.)"
   },
   {
+    "key": "bfz.ulamog_the_ceaseless_hunger",
+    "scryfall_id": "1192f7a9-102e-4b3a-b154-18c8eb332217",
+    "name": "Ulamog, the Ceaseless Hunger",
+    "mana_cost": "{10}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi"],
+    "power": 10,
+    "toughness": 10,
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 2, "max": 2},
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Exile"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "LibraryTopOf", "player": "EachOpponent", "count": 20},
+              "to": "Exile"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When you cast this spell, exile two target permanents.\nIndestructible\nWhenever Ulamog attacks, defending player exiles the top twenty cards of their library."
+  },
+  {
     "key": "bfz.vampiric_rites",
     "scryfall_id": "3416309a-5824-48f5-876e-00e0f180acf9",
     "name": "Vampiric Rites",

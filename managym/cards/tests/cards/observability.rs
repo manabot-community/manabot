@@ -6,6 +6,7 @@
 use managym::state::card::SourceQuality;
 use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::permission::{PlayDuration, PlayScope, PlayTerms, StaticPlay};
+use managym::state::stack_object::AdditionalCostKind;
 
 use crate::support::game::move_card;
 use crate::support::inspect::{current_object, observed, visible_permanent, zone_of};
@@ -69,9 +70,9 @@ use managym::{
             CardType, DamageRecipient, DamageSource, DamageTransform, EntryScope, GiftKind,
             InheritedAbilitySource, InsetSpell, Keyword, Keywords, ManaPaymentAssist,
             ObjectDefinition, PrintedCharacteristics, ReplacementEffect, Restriction,
-            SacrificeCost, SetCharacteristics, StaticAbility, StaticKeywordGrant, StaticLandType,
-            StaticRestriction, StaticScope, StaticTriggeredGrant, StaticTypeGrant,
-            TriggeredManaAbility, TriggeredManaOutput,
+            SacrificeCost, SetCharacteristics, StaticAbility, StaticBlockRestriction,
+            StaticKeywordGrant, StaticLandType, StaticRestriction, StaticScope,
+            StaticTriggeredGrant, StaticTypeGrant, TriggeredManaAbility, TriggeredManaOutput,
         },
         mana::{Mana, ManaCost, ManaRestriction, ManaSpending, SpendPredicate},
         payment::How,
@@ -116,6 +117,7 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         tapped: _,
         phased_out: _,
         designations: _,
+        noted_mana_types: _,
         class_level: _,
         without_continuous_control: _,
         damage: _,
@@ -156,6 +158,10 @@ fn permanent_fields(permanent: &Permanent) -> Vec<(&'static str, Seen)> {
         ("tapped", Seen::Via("PermanentData.tapped")),
         ("phased_out", Seen::Via("PermanentData.phased_out")),
         ("designations", Seen::Via("PermanentData.designations")),
+        (
+            "noted_mana_types",
+            Seen::Via("PermanentData.noted_mana_types"),
+        ),
         ("class_level", Seen::Via("PermanentData.class_level")),
         (
             "summoning_sick",
@@ -728,6 +734,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         this_turn: _,
         unidentified: _,
         cast_in_earlier_turn: _,
+        names_cast: _,
         previous,
     } = casts.as_ref();
     if let Some(previous) = previous.as_deref() {
@@ -834,6 +841,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         ),
         ("extra_turns_begun", Seen::Via("player history")),
         ("casts.cast_in_earlier_turn", Seen::Via("player history")),
+        ("casts.names_cast", Seen::Via("player history")),
         (
             "skipped_turn_actions", Seen::Via("Public continuation frames, Academy schedule and PolicyInput source programs in skip order"),
         ),
@@ -1088,6 +1096,7 @@ effect_variants! {
     RemoveAllCounters,
     GainLife,
     Repeat,
+    Sequence,
     OnNthResolutionThisTurn,
     Scry,
     ManifestDread,
@@ -1118,6 +1127,7 @@ effect_variants! {
     ExileLinked,
     CumulativeUpkeep,
     ShuffleLibrary,
+    NoteManaTypeSpent,
     ShuffleAndPlace,
     ShuffleIntoLibrary,
     ShuffleGraveyardIntoLibrary,
@@ -1427,6 +1437,7 @@ fn effect_witnesses() -> Vec<Effect> {
             count: value(),
             effect: Box::new(Effect::CopyTriggeringObject),
         },
+        Effect::Sequence { effects: draw() },
         Effect::RepeatWhile {
             effects: draw(),
             condition: Box::new(Condition::Moved),
@@ -1562,6 +1573,7 @@ fn effect_witnesses() -> Vec<Effect> {
             each: ManaCost::parse("{1}"),
         },
         Effect::ShuffleLibrary,
+        Effect::NoteManaTypeSpent,
         Effect::shuffle_and_place(
             ObjectSelector::Selected,
             managym::state::ability::LibraryEnd::Top,
@@ -2264,6 +2276,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastThisTurn { .. } => "Condition::CastThisTurn",
         Condition::CastAnotherThisTurn(_) => "Condition::CastAnotherThisTurn",
         Condition::FirstSpellOfGame => "Condition::FirstSpellOfGame",
+        Condition::CastAnotherNamedThisGame { .. } => "Condition::CastAnotherNamedThisGame",
         Condition::AllOf(_) => "Condition::AllOf",
         Condition::Compare { .. } => "Condition::Compare",
         Condition::PerformedThisTurn { .. } => "Condition::PerformedThisTurn",
@@ -2274,10 +2287,9 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
         Condition::Kicked => "Condition::Kicked",
-        Condition::Bargained => "Condition::Bargained",
+        Condition::AdditionalCostPaid(_) => "Condition::AdditionalCostPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
         Condition::OffspringPaid => "Condition::OffspringPaid",
-        Condition::SquadPaid => "Condition::SquadPaid",
         Condition::PaidToward(_) => "Condition::PaidToward",
         Condition::CastWithKeyword(_) => "Condition::CastWithKeyword",
         Condition::AllTargetsLegal => "Condition::AllTargetsLegal",
@@ -2286,7 +2298,6 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::SourceMatches(_) => "Condition::SourceMatches",
         Condition::SourceUnprepared => "Condition::SourceUnprepared",
         Condition::SourceHarnessed => "Condition::SourceHarnessed",
-        Condition::SourceSolved => "Condition::SourceSolved",
         Condition::SourceTapped => "Condition::SourceTapped",
         Condition::SourceAttackingAlone => "Condition::SourceAttackingAlone",
         Condition::SourceAttacking => "Condition::SourceAttacking",
@@ -2297,6 +2308,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::CardsThisWayMatch(_) => "Condition::CardsThisWayMatch",
         Condition::MovedMatching { .. } => "Condition::MovedMatching",
         Condition::ObjectsShareColor { .. } => "Condition::ObjectsShareColor",
+        Condition::ObjectsShareName { .. } => "Condition::ObjectsShareName",
         Condition::ObjectsShareCardType { .. } => "Condition::ObjectsShareCardType",
         Condition::AttachedTo { .. } => "Condition::AttachedTo",
         Condition::TriggeringSpellMatches(_) => "Condition::TriggeringSpellMatches",
@@ -2361,6 +2373,9 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::CastAnotherThisTurn(CardPredicate::default()),
         Condition::FirstSpellOfGame,
+        Condition::CastAnotherNamedThisGame {
+            named: "Approach of the Second Sun".into(),
+        },
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
         Condition::Compare {
@@ -2391,16 +2406,14 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::not(Condition::YourTurn),
         Condition::Kicked,
-        Condition::Bargained,
+        Condition::AdditionalCostPaid(AdditionalCostKind::CollectEvidence),
         Condition::GiftPromised,
         Condition::OffspringPaid,
-        Condition::SquadPaid,
         Condition::PaidToward(managym::state::payment::Toward::Alternative),
         Condition::CastWithKeyword(managym::state::permission::PlayKeyword::Mayhem),
         Condition::AllTargetsLegal,
         Condition::target_matches(CardPredicate::creature()),
         Condition::SourceHarnessed,
-        Condition::SourceSolved,
         Condition::OwnsMeldPair {
             partner: "Fang, Fearless l'Cie".into(),
         },
@@ -2425,6 +2438,9 @@ fn condition_witnesses() -> Vec<Condition> {
             predicate: CardPredicate::creature(),
         },
         Condition::ObjectsShareColor {
+            of: Box::new(ObjectSelector::CardsThisWay),
+        },
+        Condition::ObjectsShareName {
             of: Box::new(ObjectSelector::CardsThisWay),
         },
         Condition::ObjectsShareCardType {
@@ -2578,8 +2594,8 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "hob",
             "thranduil_graveyard_elf_abilities_owner_zone_and_lost_regained_links",
         ),
-        StaticAbility::ScopedBlockRestriction { .. } => witnessed(
-            "StaticAbility::ScopedBlockRestriction",
+        StaticAbility::BlockRestriction(rule) if !rule.scope.is_this() => witnessed(
+            "StaticAbility::BlockRestriction",
             Seen::Actions("block offers omit forbidden pairs"),
             "emblem.the_ring",
             "ltr",
@@ -2996,6 +3012,13 @@ fn cost_seen(cost: &AdditionalCost) -> Witnessed {
             "blb",
             "offspring_requires_payment_and_the_ability_on_entry",
         ),
+        AdditionalCost::CollectEvidence(_) => witnessed(
+            "AdditionalCost::CollectEvidence",
+            Seen::Actions("paying the optional cost exiles graveyard cards and widens the search"),
+            "Analyze the Pollen",
+            "mkm",
+            "collecting_evidence_exiles_the_graveyard_and_widens_the_search",
+        ),
         AdditionalCost::Casualty { .. } => witnessed(
             "AdditionalCost::Casualty",
             Seen::Actions("the cast offers the casualty sacrifice as a yes-or-no choice that never marks the spell kicked; paying it puts a copy trigger on the stack"),
@@ -3158,12 +3181,16 @@ fn static_witnesses() -> Vec<StaticAbility> {
             predicate: CardPredicate::subtype("Elf"),
             scope: StaticScope::This,
         },
-        StaticAbility::ScopedBlockRestriction {
+        StaticAbility::BlockRestriction(StaticBlockRestriction {
             scope: StaticScope::Attached,
-            restriction: Box::new(BlockRestriction::CantBlock(creature())),
-        },
-        StaticAbility::BlockRestriction(BlockRestriction::CantBlock(creature())),
-        StaticAbility::BlockRestriction(BlockRestriction::CantBeBlockedBy(creature())),
+            restriction: Box::new(BlockRestriction::CantBeBlockedBy(creature())),
+        }),
+        StaticAbility::BlockRestriction(StaticBlockRestriction::this(BlockRestriction::CantBlock(
+            creature(),
+        ))),
+        StaticAbility::BlockRestriction(StaticBlockRestriction::this(
+            BlockRestriction::CantBeBlockedBy(creature()),
+        )),
         CostModification::reduce(
             CostSubject::spells(CardPredicate::default()),
             EffectValue::Fixed(1),
@@ -3332,6 +3359,7 @@ fn cost_witnesses() -> Vec<AdditionalCost> {
             PaymentCost::Mana(ManaCost::parse("{2}")),
         ])),
         AdditionalCost::Bargain,
+        AdditionalCost::CollectEvidence(8),
         AdditionalCost::Gift(GiftKind::Treasure),
         AdditionalCost::Gift(GiftKind::Card),
         AdditionalCost::Gift(GiftKind::TappedFish),
@@ -4214,6 +4242,11 @@ fn permanent_status_reaches_both_viewers() {
     );
     check!(
         p,
+        p.noted_mana_types = managym::state::mana::ManaTypeSet::bit(1),
+        noted_mana_types
+    );
+    check!(
+        p,
         p.further_loyalty_activations_this_turn = 1,
         further_loyalty_activations_this_turn
     );
@@ -4602,7 +4635,7 @@ fn every_static_and_cost_variant_reaches_the_learning_tokens() {
         let card = card_definition(row.card);
         let mut names = vec![row.token];
         if let StaticAbility::BlockRestriction(restriction) = &ability {
-            names.push(block_restriction_token(restriction));
+            names.push(block_restriction_token(&restriction.restriction));
         }
         let tokens = tokens_of(&card);
         let mut stripped = card.clone();
@@ -4898,6 +4931,7 @@ fn card_sources() -> Vec<(&'static str, CardSource)> {
             PermanentData.abilities_lost"),
         power => Layered,
         printed_loyalty => Printed("starting loyalty on the copiable face"),
+        printed_defense => Printed("starting defense on the copiable face"),
         toughness => Layered,
         is_legendary => Layered,
         is_ally => Layered,
@@ -5181,6 +5215,45 @@ fn vines_of_vastwood_names_the_casters_opponents_for_both_viewers() {
         assert_eq!(
             visible_permanent(s.game(), &view, ogre).cant_be_targeted_by,
             [format!("opponents of player {caster}")]
+        );
+    }
+}
+
+/// CR 615.1: Dromoka's Command's first bullet names the targeted spell as the
+/// prevented damage source for both viewers, after the spell has resolved.
+#[test]
+fn dromokas_command_shield_names_the_targeted_spell_for_both_viewers() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{
+            cast, cast_card, choose_mode, resolve_everything, spend_colorless, target_opponent,
+        },
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(bolt));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    for viewer in 0..2 {
+        let shared = observe(&s, viewer).shared_effects.unwrap();
+        let described: Vec<_> = shared
+            .iter()
+            .filter_map(|shared| shared.effect.description.as_deref())
+            .collect();
+        assert_eq!(
+            described,
+            ["Prevent all damage Lightning Bolt would deal"],
+            "viewer {viewer}"
         );
     }
 }
@@ -7839,6 +7912,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "DamageTransform::PreventNext",
             ][..],
         ),
+        ("Dromoka's Command", &["DamageSource::Target"][..]),
         (
             "Library of Leng",
             &["ReplacementEffect::DiscardedInstead"][..],
@@ -7963,4 +8037,31 @@ fn party_thrasher_exposes_the_origin_of_its_convoke_grant() {
             "{variant}"
         );
     }
+}
+
+/// CR 118.9 + CR 202.2: Dream Halls' "shares a color with the spell" relation
+/// reaches the learning tokens of the grant that names it.
+#[test]
+fn a_color_sharing_alternative_cost_reaches_the_learning_tokens() {
+    let ability = StaticAbility::SpellsHaveAlternative {
+        who: Actor::AnyPlayer,
+        predicate: CardPredicate::default(),
+        cost: Box::new(AlternativeCost::Pay {
+            cost: Arc::new(PaymentCost::DiscardMatching(Box::new(
+                CardPredicate::default().with_source(SourceRelation::SharesColorWithSource),
+            ))),
+            condition: None,
+            cast_with: None,
+        }),
+    };
+    let definition = ObjectDefinition::face(PrintedCharacteristics {
+        name: "Gray Ogre".into(),
+        statics: vec![ability],
+        ..Default::default()
+    });
+    let tokens = definition_tokens_unchecked(&definition, default_content_pack()).unwrap();
+    assert!(tokens.contains(&(
+        TokenKind::Variant as u16,
+        name_value("SourceRelation::SharesColorWithSource")
+    )));
 }

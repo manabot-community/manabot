@@ -1,2 +1,4 @@
 nem.parallax_wave
+nem.seal_of_fire
 nem.tangle_wire
+nem.submerge

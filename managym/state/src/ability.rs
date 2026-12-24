@@ -1,4 +1,5 @@
 use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
+use crate::stack_object::AdditionalCostKind;
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -462,6 +463,19 @@ impl Program {
         }
     }
 
+    /// The target clauses of the unconditional instructions, or of the chosen
+    /// bullets numbered across modes.
+    pub fn target_clauses_in_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
+        match self {
+            Self::Effects(effects) => effect_target_clauses(effects),
+            Self::Modes(modes) => modes.selected_clauses(chosen),
+        }
+    }
+
+    pub fn target_requirements_in_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
+        clause_requirements(self.target_clauses_in_modes(chosen))
+    }
+
     pub fn selected(&self, chosen: &[usize]) -> Cow<'_, [Effect]> {
         match self {
             Self::Effects(effects) => Cow::Borrowed(effects),
@@ -602,22 +616,13 @@ impl<'a> TriggerRule<'a> {
 
     /// Target clauses belong to the program selected at placement.
     pub fn target_requirements(self, chosen: Option<&[usize]>) -> Cow<'a, [TargetRequirement]> {
-        match (self.program, chosen) {
-            (Program::Effects(effects), _) => effect_target_requirements(effects),
-            (Program::Modes(modes), Some(chosen)) => {
-                effect_target_requirements(modes.selected(chosen))
-            }
-            (Program::Modes(_), None) => Cow::Borrowed(&[]),
-        }
+        clause_requirements(self.target_clauses(chosen))
     }
 
     /// `target_requirements`, borrowed.
     pub fn target_clauses(self, chosen: Option<&[usize]>) -> TargetClauses<'a> {
-        match (self.program, chosen) {
-            (Program::Effects(effects), _) => effect_target_clauses(effects),
-            (Program::Modes(modes), Some(chosen)) => effect_target_clauses(modes.selected(chosen)),
-            (Program::Modes(_), None) => TargetClauses::new(),
-        }
+        self.program
+            .target_clauses_in_modes(chosen.unwrap_or_default())
     }
 
     /// Show the intervening condition alongside the program or its selected bullets.
@@ -1324,6 +1329,12 @@ pub enum Condition {
     /// other than the resolving spell. A copy of a spell was never cast (CR
     /// 707.10), so for a copy the original counts.
     CastAnotherThisTurn(CardPredicate),
+    /// "if you've cast another spell named X this game" (CR 601.2i, 201.5b):
+    /// a spell with that name other than the resolving one, cast by the
+    /// controller in any turn. A copy was never cast (CR 707.10).
+    CastAnotherNamedThisGame {
+        named: Box<str>,
+    },
     /// "if you've done all four this turn": waterbent, earthbent, firebent
     /// and airbent.
     BentAllFourThisTurn,
@@ -1360,17 +1371,14 @@ pub enum Condition {
     Kicked,
     /// The spell that became this permanent was cast with its offspring cost
     /// paid (CR 702.175a); never `Kicked`.
+    // compatibility: remove in 0.5.0 (additional-cost conditions)
     OffspringPaid,
-    /// The spell that became this permanent was cast with its squad cost
-    /// paid at least once (CR 702.157a).
-    SquadPaid,
     /// The gift was promised as the spell or the spell that became this
     /// permanent was cast (CR 702.174a).
+    // compatibility: remove in 0.5.0 (additional-cost conditions)
     GiftPromised,
-    /// The spell or the spell that became this permanent was bargained: an
-    /// artifact, enchantment, or token was sacrificed as it was cast (CR
-    /// 702.166b). A copy of a bargained spell is bargained (CR 707.10).
-    Bargained,
+    /// The source spell paid the specified printed additional cost at least once.
+    AdditionalCostPaid(AdditionalCostKind),
     /// The spell or the spell that became this permanent was cast and paid
     /// part of its cost toward `Toward` (web-slinging, CR 702.188a). A copy
     /// was never cast, so it paid nothing (CR 707.10).
@@ -1423,8 +1431,6 @@ pub enum Condition {
     SourceUnprepared,
     /// "∞ —": the source is harnessed (CR 702.186a).
     SourceHarnessed,
-    /// The source Case is solved (CR 720.3b).
-    SourceSolved,
     /// "while saddled": the source Mount is saddled (CR 702.171b).
     SourceSaddled,
     /// "This Class is level N" exactly (CR 717.2d); a Class with no level
@@ -1451,6 +1457,11 @@ pub enum Condition {
     /// Resolution only: two distinct objects selected by `of` share a color
     /// (CR 105.2). Colorless is the absence of a color.
     ObjectsShareColor {
+        of: Box<ObjectSelector>,
+    },
+    /// Resolution only: two distinct objects selected by `of` share a name
+    /// (CR 201.2a); a split card has both its names (CR 709.4a).
+    ObjectsShareName {
         of: Box<ObjectSelector>,
     },
     /// Resolution only: one card type (CR 205.2) is common to every object
@@ -2003,7 +2014,9 @@ impl Condition {
     pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
-            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => of.reads(read),
+            Self::ObjectsShareColor { of }
+            | Self::ObjectsShareName { of }
+            | Self::ObjectsShareCardType { of } => of.reads(read),
             Self::RememberedAttackersAtYou(_) => read == ContextRead::Remembered,
             Self::AttachedTo { attachment, .. } => {
                 (attachment.is_this() && read == ContextRead::SourceAttachment)
@@ -2015,9 +2028,8 @@ impl Condition {
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
             Self::Kicked
             | Self::OffspringPaid
-            | Self::SquadPaid
             | Self::GiftPromised
-            | Self::Bargained => read == ContextRead::SourceCastPayment,
+            | Self::AdditionalCostPaid(_) => read == ContextRead::SourceCastPayment,
             Self::SpellManaFrom(_) => matches!(
                 read,
                 ContextRead::SourceCastPayment | ContextRead::SpellManaSources
@@ -2034,9 +2046,12 @@ impl Condition {
             Self::PaidToward(_) | Self::CastWithKeyword(_) => {
                 read == ContextRead::SourceCastPayment
             }
-            Self::SourceTapped | Self::SourceOnBattlefield | Self::SourceMatches(_) => {
+            Self::Monarch { who } => who.reads(read),
+            Self::SourceMatches(predicate) => {
                 read == ContextRead::SourceLki
+                    || (predicate.designation.is_some() && read == ContextRead::SourceRecordedState)
             }
+            Self::SourceTapped | Self::SourceOnBattlefield => read == ContextRead::SourceLki,
             Self::SourceSuspended
             | Self::OwnsMeldPair { .. }
             | Self::SourceDealtCombatDamage
@@ -2046,7 +2061,6 @@ impl Condition {
             | Self::SourceAttacking => read == ContextRead::SourceObject,
             Self::SourceUnprepared
             | Self::SourceHarnessed
-            | Self::SourceSolved
             | Self::SourceSaddled
             | Self::SourceClassLevel(_)
             | Self::SourceClassLevelAtLeast(_)
@@ -2067,7 +2081,6 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
-            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::AttackedThisCombat { .. }
             | Self::AttackingYou(_)
@@ -2075,6 +2088,7 @@ impl Condition {
             | Self::WarpedThisTurn { .. }
             | Self::CastThisTurn { .. }
             | Self::CastAnotherThisTurn(_)
+            | Self::CastAnotherNamedThisGame { .. }
             | Self::FirstSpellOfGame
             | Self::BentAllFourThisTurn
             | Self::PerformedThisTurn { .. }
@@ -2097,9 +2111,9 @@ impl Condition {
                 .map(Self::needs)
                 .fold(Needs::default(), Needs::union),
             Self::Not(condition) => condition.needs(),
-            Self::ObjectsShareColor { of } | Self::ObjectsShareCardType { of } => {
-                Needs::FRAME.union(of.needs())
-            }
+            Self::ObjectsShareColor { of }
+            | Self::ObjectsShareName { of }
+            | Self::ObjectsShareCardType { of } => Needs::FRAME.union(of.needs()),
             Self::AttachedTo {
                 attachment,
                 predicate,
@@ -2109,15 +2123,13 @@ impl Condition {
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
             Self::Kicked
             | Self::OffspringPaid
-            | Self::SquadPaid
             | Self::GiftPromised
-            | Self::Bargained
+            | Self::AdditionalCostPaid(_)
             | Self::PaidToward(_)
             | Self::CastWithKeyword(_)
             | Self::OwnsMeldPair { .. }
             | Self::SourceUnprepared
             | Self::SourceHarnessed
-            | Self::SourceSolved
             | Self::SourceTapped
             | Self::SourceOnBattlefield
             | Self::SourceSuspended
@@ -2131,8 +2143,13 @@ impl Condition {
             | Self::SourceDealtDamage
             | Self::SourceDamagedCreatureThisTurn
             | Self::PutCounterOnSourceThisTurn { .. }
-            | Self::SourceMatches(_) => Needs::SOURCE,
-            Self::CastAnotherThisTurn(predicate) => {
+            | Self::CastAnotherNamedThisGame { .. } => Needs::SOURCE,
+            // Static monarch checks read the attachment directly from the source.
+            Self::Monarch {
+                who: PlayerSelector::AttachedController,
+            } => Needs::SOURCE,
+            Self::Monarch { who } => who.needs(),
+            Self::SourceMatches(predicate) | Self::CastAnotherThisTurn(predicate) => {
                 Needs::SOURCE.union(Needs::predicate(predicate))
             }
             Self::CastFrom { .. } => Needs::SOURCE,
@@ -2174,7 +2191,6 @@ impl Condition {
             | Self::HasEnduringStory
             | Self::CompletedDungeon
             | Self::HasCitysBlessing
-            | Self::Monarch { .. }
             | Self::HasMaxSpeed
             | Self::Always
             | Self::DayNight(_)
@@ -2879,6 +2895,9 @@ pub enum ManaTypeSource {
     /// (CR 607.2a, 106.1a): colorless cards add no type, and the colors are
     /// read from the cards as they are in exile now.
     ColorsOfExiledWithSource,
+    /// The types this permanent last noted when mana was spent on its linked
+    /// ability (CR 607.2a, 106.1b); none until it notes one.
+    LastNoted,
     /// A type a permanent sacrificed to pay for this ability could produce
     /// (CR 106.7, 608.2h), as it last existed on the battlefield.
     PaidCouldProduce(How),
@@ -3460,9 +3479,6 @@ pub enum EffectValue {
     /// The number of card types the spell being cast shares with cards
     /// exiled with the cost reduction's source (CR 607.2a, 205.2a).
     SharedCardTypesWithExiledWithSource,
-    /// The number of distinct card types among cards still exiled with the
-    /// source's linked ability (CR 607.2a, 205.2a).
-    CardTypesAmongExiledWithSource,
     /// Excess damage (CR 120.4a) the resolution's latest damage instruction
     /// dealt to its permanent; 0 outside a resolution.
     ExcessDamage,
@@ -3556,13 +3572,11 @@ pub enum EffectValue {
     AttackedThisTurn(Box<CardPredicate>),
     /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
     TimesKicked,
-    /// Number of times the spell's squad cost was paid (CR 702.157a).
-    TimesSquadPaid,
     /// How many times the resolving `OptionalPayment { repeat }` was paid
     /// (CR 118.12).
     TimesPaid,
-    /// The announced count of the spell’s AnyNumber additional cost (CR 601.2b).
-    TimesAdditionalCostPaid,
+    /// The announced count of the specified printed additional cost (CR 601.2b).
+    TimesAdditionalCostPaid(AdditionalCostKind),
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -3786,6 +3800,14 @@ pub enum PaymentCost {
     CollectEvidence(u16),
     /// Generic mana evaluated when a resolution payment is offered (CR 608.2h).
     GenericMana(Box<EffectValue>),
+    /// "Remove [value] [kind] counters from [from]", read when the resolving
+    /// effect starts paying (CR 608.2h): Satya's "pay {E} equal to that
+    /// token's mana value". A value of 0 is always payable (CR 118.5).
+    RemoveCountersValue {
+        from: ObjectSelector,
+        kind: CounterKind,
+        count: Box<EffectValue>,
+    },
 }
 
 impl PaymentCost {
@@ -3814,6 +3836,7 @@ impl PaymentCost {
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::GenericMana(_)
+            | Self::RemoveCountersValue { .. }
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -4015,6 +4038,7 @@ impl PaymentCost {
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::GenericMana(_)
+            | Self::RemoveCountersValue { .. }
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -4884,7 +4908,45 @@ impl Modes {
         &'a self,
         chosen: &'m [usize],
     ) -> impl Iterator<Item = &'a Effect> + Clone + use<'a, 'm> {
-        chosen.iter().flat_map(|&index| &self.modes[index])
+        self.selected_modes(chosen).flatten()
+    }
+
+    /// Each chosen mode's instructions, one slice per mode (CR 700.2).
+    pub fn selected_modes<'a, 'm>(
+        &'a self,
+        chosen: &'m [usize],
+    ) -> impl Iterator<Item = &'a [Effect]> + Clone + use<'a, 'm> {
+        chosen.iter().map(|&index| self.modes[index].as_slice())
+    }
+
+    /// The chosen modes' target clauses in order, each read after the clauses
+    /// of the modes before it.
+    pub fn selected_clauses<'a>(&'a self, chosen: &[usize]) -> TargetClauses<'a> {
+        let mut clauses = TargetClauses::new();
+        for effects in self.selected_modes(chosen) {
+            let before = clauses.len();
+            clauses.extend(
+                effect_target_clauses(effects)
+                    .into_iter()
+                    .map(|clause| clause.after(before)),
+            );
+        }
+        clauses
+    }
+}
+
+impl Modes {
+    /// For each target requirement of the chosen bullets, the index of its
+    /// bullet's first requirement, so `ClauseTarget(i)` is local to its bullet
+    /// (CR 700.2). `None` when every base is zero.
+    pub fn requirement_bases(&self, chosen: &[usize]) -> Option<Box<[usize]>> {
+        let mut bases = Vec::new();
+        for effects in self.selected_modes(chosen) {
+            let count = effect_target_clauses(effects).len();
+            let base = bases.len();
+            bases.extend(std::iter::repeat_n(base, count));
+        }
+        bases.iter().any(|&base| base != 0).then(|| bases.into())
     }
 }
 
@@ -6086,6 +6148,7 @@ pub enum Effect {
     /// CR 701.49b-c: put the venture marker on `room` of `dungeon`, then the
     /// room's ability triggers (CR 309.4). Produced by venturing as the option
     /// the player picks.
+    #[author(runtime)]
     EnterRoom {
         dungeon: crate::dungeon::DungeonId,
         room: u8,
@@ -6271,6 +6334,10 @@ pub enum Effect {
         first: ObjectSelector,
         second: ObjectSelector,
     },
+    /// Note the types of mana spent to pay this ability's activation cost on
+    /// its source, replacing any earlier note (CR 607.2a, 106.1b). Nothing
+    /// happens once the source has left the battlefield (CR 400.7).
+    NoteManaTypeSpent,
     /// Shuffle the resolving player's library (CR 701.24).
     ShuffleLibrary,
     /// "Then shuffle and put that card on top": shuffle the resolving
@@ -6314,6 +6381,11 @@ pub enum Effect {
     /// to two other targets"). Each inner instruction proposes its events
     /// without a decision, and all share an event binding.
     Simultaneously {
+        effects: Vec<Effect>,
+    },
+    /// Perform `effects` one after another as a single instruction (CR 608.2c),
+    /// so a `Repeat` body can hold more than one step.
+    Sequence {
         effects: Vec<Effect>,
     },
     /// Add one mana of each color among matching permanents the controller
@@ -6371,6 +6443,7 @@ pub enum Effect {
     },
     /// CR 701.54. Advance the emblem, then choose a bearer if possible.
     RingTemptsYou,
+    #[author(runtime)]
     ChooseRingBearer {
         what: ObjectSelector,
     },
@@ -7343,6 +7416,22 @@ pub enum TargetRelation {
     OtherThanTargeted,
 }
 
+impl TargetRelation {
+    /// The relation as read in a clause list where `offset` clauses of earlier
+    /// chosen modes come first (CR 700.2, 115.1). Modes are authored with
+    /// mode-local clause numbers.
+    pub fn shift(self, offset: usize) -> Self {
+        match self {
+            Self::AttachedToEarlier(clause) => Self::AttachedToEarlier(clause + offset),
+            Self::DifferentControllerFrom(clause) => Self::DifferentControllerFrom(clause + offset),
+            Self::SameControllerAs(clause) => Self::SameControllerAs(clause + offset),
+            Self::OwnedByEarlier(clause) => Self::OwnedByEarlier(clause + offset),
+            Self::OwnedByControllerOf(clause) => Self::OwnedByControllerOf(clause + offset),
+            other => other,
+        }
+    }
+}
+
 impl ObjectSelector {
     pub fn needs(&self) -> ValueNeeds {
         use ValueNeeds as Needs;
@@ -7535,6 +7624,7 @@ impl PaymentCost {
         match self {
             Self::LifeValue(value) | Self::GenericMana(value) => value.reads(read),
             Self::ObjectManaCost { of, .. } => of.reads(read),
+            Self::RemoveCountersValue { from, count, .. } => from.reads(read) || count.reads(read),
             Self::All(parts) | Self::AnyOf(parts) => parts.iter().any(|part| part.reads(read)),
             Self::RemoveCounters { from: what, .. }
             | Self::RemoveCountersX { from: what, .. }
@@ -7594,6 +7684,7 @@ impl PaymentCost {
             | Self::ObjectManaCost { .. }
             | Self::LifeValue(_)
             | Self::GenericMana(_)
+            | Self::RemoveCountersValue { .. }
             | Self::Discard
             | Self::DiscardMatching(_)
             | Self::Reveal(_)
@@ -8035,11 +8126,13 @@ impl Effect {
             | Self::AddManaCombination { .. }
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ShuffleAndPlace { .. }
             | Self::ShuffleIntoLibrary { .. }
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
@@ -8223,10 +8316,12 @@ impl Effect {
             | Self::Learn
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ShuffleAndPlace { .. }
             | Self::ShuffleIntoLibrary { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::DiscardCards { .. }
@@ -8296,6 +8391,7 @@ impl Effect {
             | Self::ForEachTarget { effects }
             | Self::RepeatWhile { effects, .. }
             | Self::Simultaneously { effects }
+            | Self::Sequence { effects }
             | Self::TargetClause { effects, .. }
             | Self::OwnerPutsIntoLibrary {
                 if_top: effects, ..
@@ -8428,6 +8524,7 @@ impl Effect {
             | Self::AddManaCombination { .. }
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ShuffleAndPlace { .. }
             | Self::ShuffleIntoLibrary { .. }
             | Self::RemoveCounters { .. }
@@ -8622,8 +8719,10 @@ impl Effect {
             | Self::AddOneColorManaValue { .. }
             | Self::AddManaCombination { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::Discard { .. } => None,
@@ -8803,10 +8902,12 @@ impl Effect {
             | Self::AddManaCombination { .. }
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::ShuffleAndPlace { .. }
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
@@ -9116,9 +9217,11 @@ impl Effect {
             | Self::AddManaCombination { .. }
             | Self::Fight { .. }
             | Self::ShuffleLibrary
+            | Self::NoteManaTypeSpent
             | Self::RemoveCounters { .. }
             | Self::ForEachTarget { .. }
             | Self::Simultaneously { .. }
+            | Self::Sequence { .. }
             | Self::AddManaPerColor { .. }
             | Self::AddManaOfType { .. }
             | Self::AddSpellEntryCounters { .. }
@@ -10006,13 +10109,11 @@ impl EffectValue {
                 _ => of.reads(read),
             },
             Self::X => read == ContextRead::AnnouncedX,
-            Self::TimesAdditionalCostPaid | Self::TimesKicked | Self::TimesSquadPaid => {
+            Self::TimesAdditionalCostPaid(_) | Self::TimesKicked => {
                 read == ContextRead::SourceCastPayment
             }
             Self::TimesPaid => false,
-            Self::SharedCardTypesWithExiledWithSource | Self::CardTypesAmongExiledWithSource => {
-                read == ContextRead::SourceRecordedState
-            }
+            Self::SharedCardTypesWithExiledWithSource => read == ContextRead::SourceRecordedState,
             Self::StationAmount => read == ContextRead::PaidCost,
             Self::ManaSpentToCast { .. } | Self::ColorsSpentToCast => {
                 read == ContextRead::SourceCastPayment
@@ -10072,11 +10173,9 @@ impl EffectValue {
                 Needs::FRAME.union(Needs::TRIGGERING)
             }
             Self::SharedCardTypesWithExiledWithSource => Needs::SOURCE.union(Needs::CAST_SPELL),
-            Self::CardTypesAmongExiledWithSource => Needs::SOURCE,
             Self::X => Needs::ANNOUNCED_X,
-            Self::TimesAdditionalCostPaid => Needs::ANNOUNCED_COSTS,
+            Self::TimesAdditionalCostPaid(_) => Needs::ANNOUNCED_COSTS,
             Self::TimesKicked
-            | Self::TimesSquadPaid
             | Self::TimesPaid
             | Self::ChosenNumber
             | Self::TargetDivision
@@ -10138,6 +10237,9 @@ pub struct TargetClauseRef<'a> {
     /// The clause's bounds and conditions. Its `spec` is not this clause's
     /// when inferred, so it never leaves this type.
     bounds: &'a TargetRequirement,
+    /// Target clauses of earlier chosen modes: this clause's relations are
+    /// authored mode-locally and read after them (CR 700.2).
+    clause_offset: usize,
 }
 
 static INFERRED_BOUNDS: LazyLock<TargetRequirement> =
@@ -10148,6 +10250,7 @@ impl<'a> From<&'a TargetRequirement> for TargetClauseRef<'a> {
         Self {
             spec: &requirement.spec,
             bounds: requirement,
+            clause_offset: 0,
         }
     }
 }
@@ -10157,7 +10260,14 @@ impl<'a> TargetClauseRef<'a> {
         Self {
             spec,
             bounds: &INFERRED_BOUNDS,
+            clause_offset: 0,
         }
+    }
+
+    /// The clause after `count` clauses of earlier chosen modes.
+    pub fn after(mut self, count: usize) -> Self {
+        self.clause_offset += count;
+        self
     }
 
     /// The explicit requirement this clause borrows, if any.
@@ -10166,10 +10276,12 @@ impl<'a> TargetClauseRef<'a> {
     }
 
     pub fn to_requirement(self) -> TargetRequirement {
-        match self.explicit() {
+        let mut requirement = match self.explicit() {
             Some(requirement) => requirement.clone(),
             None => TargetRequirement::one(self.spec.clone()),
-        }
+        };
+        requirement.relation = self.relation();
+        requirement
     }
 
     pub fn together(self) -> Option<TargetsTogether> {
@@ -10185,7 +10297,9 @@ impl<'a> TargetClauseRef<'a> {
         self.bounds.condition.as_deref()
     }
     pub fn relation(self) -> Option<TargetRelation> {
-        self.bounds.relation
+        self.bounds
+            .relation
+            .map(|relation| relation.shift(self.clause_offset))
     }
     pub fn max_value(self) -> Option<&'a EffectValue> {
         self.bounds.max_value.as_deref()
@@ -10246,10 +10360,14 @@ pub fn effect_target_clauses<'a>(
 pub fn effect_target_requirements<'a>(
     effects: impl IntoIterator<Item = &'a Effect>,
 ) -> Cow<'a, [TargetRequirement]> {
-    let clauses = effect_target_clauses(effects);
+    clause_requirements(effect_target_clauses(effects))
+}
+
+/// Owned requirements for borrowed clauses, borrowing a lone explicit clause.
+pub fn clause_requirements(clauses: TargetClauses<'_>) -> Cow<'_, [TargetRequirement]> {
     match clauses.as_slice() {
         [] => Cow::Borrowed(&[]),
-        [clause] if clause.explicit().is_some() => {
+        [clause] if clause.clause_offset == 0 && clause.explicit().is_some() => {
             Cow::Borrowed(std::slice::from_ref(clause.explicit().unwrap()))
         }
         clauses => Cow::Owned(
@@ -10634,6 +10752,83 @@ impl TriggerCondition {
 #[cfg(test)]
 mod tests {
     use super::TriggerCondition;
+
+    #[test]
+    fn target_relation_shift_moves_only_clause_references() {
+        use super::TargetRelation as R;
+        assert_eq!(R::OwnedByEarlier(0).shift(2), R::OwnedByEarlier(2));
+        assert_eq!(R::AttachedToEarlier(1).shift(1), R::AttachedToEarlier(2));
+        assert_eq!(R::SameControllerAs(0).shift(3), R::SameControllerAs(3));
+        assert_eq!(
+            R::DifferentControllerFrom(0).shift(1),
+            R::DifferentControllerFrom(1)
+        );
+        assert_eq!(
+            R::OwnedByControllerOf(0).shift(1),
+            R::OwnedByControllerOf(1)
+        );
+        assert_eq!(R::DistinctFromEarlier.shift(5), R::DistinctFromEarlier);
+        assert_eq!(R::OtherThanHost.shift(5), R::OtherThanHost);
+    }
+
+    #[test]
+    fn modes_selected_clauses_rebase_each_mode_after_earlier_ones() {
+        use super::{Effect, Modes, ObjectSelector, TargetRelation, TargetRequirement, TargetSpec};
+
+        let clause = |relation| Effect::TargetClause {
+            requirement: Box::new(TargetRequirement {
+                relation,
+                ..TargetRequirement::one(TargetSpec::creature())
+            }),
+            effects: vec![Effect::deal_damage(1, ObjectSelector::ClauseTarget(0))],
+        };
+        let modes = Modes {
+            modes: vec![
+                vec![clause(None)],
+                vec![
+                    clause(None),
+                    clause(Some(TargetRelation::OwnedByEarlier(0))),
+                ],
+            ],
+            ..Default::default()
+        };
+        let relations = |chosen: &[usize]| -> Vec<_> {
+            modes
+                .selected_clauses(chosen)
+                .iter()
+                .map(|clause| clause.relation())
+                .collect()
+        };
+        // A lone mode reads its own numbering.
+        assert_eq!(
+            relations(&[1]),
+            [None, Some(TargetRelation::OwnedByEarlier(0))]
+        );
+        // After a one-clause mode, the second mode's reference moves up one.
+        assert_eq!(
+            relations(&[0, 1]),
+            [None, None, Some(TargetRelation::OwnedByEarlier(1))]
+        );
+        // Choosing a mode twice rebases the repeat after its first copy.
+        assert_eq!(
+            relations(&[1, 1]),
+            [
+                None,
+                Some(TargetRelation::OwnedByEarlier(0)),
+                None,
+                Some(TargetRelation::OwnedByEarlier(2))
+            ]
+        );
+        // A lone shifted clause cannot borrow its unshifted requirement directly.
+        let requirement = TargetRequirement {
+            relation: Some(TargetRelation::OwnedByEarlier(0)),
+            ..TargetRequirement::one(TargetSpec::creature())
+        };
+        let shifted = super::TargetClauseRef::from(&requirement).after(2);
+        let reqs = super::clause_requirements(smallvec::smallvec![shifted]);
+        assert!(matches!(reqs, std::borrow::Cow::Owned(_)));
+        assert_eq!(reqs[0].relation, Some(TargetRelation::OwnedByEarlier(2)));
+    }
 
     #[test]
     fn player_selectors_supply_trigger_reads_and_target_specs() {
@@ -11267,4 +11462,36 @@ fn is_one_attacker(count: &usize) -> bool {
 
 fn is_one_trigger(max: &u8) -> bool {
     *max == 1
+}
+
+#[test]
+fn additional_cost_reads_require_cast_context() {
+    for condition in [
+        Condition::AdditionalCostPaid(AdditionalCostKind::Bargain),
+        Condition::OffspringPaid,
+        Condition::GiftPromised,
+    ] {
+        assert!(condition.reads(ContextRead::SourceCastPayment));
+        assert_eq!(condition.needs(), ValueNeeds::SOURCE);
+    }
+    let count = EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad);
+    assert!(count.reads(ContextRead::SourceCastPayment));
+    assert_eq!(count.needs(), ValueNeeds::ANNOUNCED_COSTS);
+}
+
+#[test]
+fn conditions_propagate_source_context() {
+    let monarch = Condition::Monarch {
+        who: PlayerSelector::AttachedController,
+    };
+    assert!(monarch.reads(ContextRead::SourceAttachment));
+    assert_eq!(monarch.needs(), ValueNeeds::SOURCE);
+
+    let solved = Condition::SourceMatches(CardPredicate {
+        designation: Some(crate::permanent::Designation::Solved),
+        ..Default::default()
+    });
+    assert!(solved.reads(ContextRead::SourceLki));
+    assert!(solved.reads(ContextRead::SourceRecordedState));
+    assert_eq!(solved.needs(), ValueNeeds::SOURCE);
 }

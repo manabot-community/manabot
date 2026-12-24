@@ -501,7 +501,7 @@ pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
         }
         fn variant(&mut self, _ty: &'static str, name: &'static str) {
             match name {
-                "ColorsSpentToCast" | "ColorsSpent" => self.colors = true,
+                "ColorsSpentToCast" | "ColorsSpent" | "NoteManaTypeSpent" => self.colors = true,
                 "ManaSpentToCast" => self.amount = true,
                 "SpellManaFrom" => self.sources = true,
                 _ => {}
@@ -654,9 +654,10 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "ManaSpentToCast" => HistoryReads::MANA_SPENT,
             "SpellManaFrom" => HistoryReads::MANA_SPENT.union(HistoryReads::MANA_SOURCES),
             "TriggeringSpellManaFrom" => HistoryReads::MANA_SOURCES,
-            "CastThisTurn" | "CastAnotherThisTurn" | "FirstSpellOfGame" => {
-                Player::SpellsCast.bit(ThisTurn)
-            }
+            "CastThisTurn"
+            | "CastAnotherThisTurn"
+            | "FirstSpellOfGame"
+            | "CastAnotherNamedThisGame" => Player::SpellsCast.bit(ThisTurn),
             "Surge" if ty == "AlternativeCost" => Player::SpellsCast.bit(ThisTurn),
             "WarpedThisTurn" => Player::Warped.bit(ThisTurn),
             "SetDayNight" => Player::SpellsCast.bit(LastTurn),
@@ -670,7 +671,9 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             "SourceDealtDamage" => HistoryReads::SOURCE_DAMAGE,
             "SourceDamagedCreatureThisTurn" => HistoryReads::DAMAGE_PAIRS,
             "DrawnThisTurn" => HistoryReads::DRAWN,
-            "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" => HistoryReads::MANA_SPENT,
+            "ManaSpent" | "ColorsSpent" | "ColorsSpentToCast" | "NoteManaTypeSpent" => {
+                HistoryReads::MANA_SPENT
+            }
             "BentAllFourThisTurn" => Player::Bent.bit(ThisTurn),
             "FirstCoinFlipWins" => Player::FlippedCoin.bit(ThisTurn),
             "ReuseExhaustOnceEachTurn" => Player::ExhaustActivations.bit(ThisTurn),

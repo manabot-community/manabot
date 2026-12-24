@@ -1260,3 +1260,40 @@ fn steel_overseer_pumps_each_artifact_creature_you_control_including_itself() {
     assert_eq!(plus(&s, ring), 0);
     assert_eq!(plus(&s, theirs), 0);
 }
+
+#[test]
+fn autumns_veil_protects_a_later_creature_from_counterspell_but_not_mana_tithe() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{top_spell, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::agent::action::ActionType;
+    for (counter, expected) in [
+        ("Counterspell", ZoneType::Battlefield),
+        ("Mana Tithe", ZoneType::Graveyard),
+    ] {
+        let mut s = five_color_setup(&["Autumn's Veil", "Elvish Mystic", counter]);
+        cast(&mut s, "Autumn's Veil");
+        pay_rest(&mut s);
+        settle(&mut s);
+        let response = force_new_card_in_hand(&mut s, 1, counter);
+        let elf = cast(&mut s, "Elvish Mystic");
+        pay_rest(&mut s);
+        let spell = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, response);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        pay_rest(&mut s);
+        if counter == "Mana Tithe" {
+            s.pass_priority();
+            s.pass_priority();
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        } else {
+            resolve_top(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, elf), Some(expected));
+        assert_eq!(zone_of(&s, response), Some(ZoneType::Graveyard));
+    }
+}

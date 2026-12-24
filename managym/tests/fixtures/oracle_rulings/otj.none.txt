@@ -2,3 +2,5 @@ otj.lavaspur_boots
 otj.nurturing_pixie
 otj.stoic_sphinx
 otj.treasure_dredger
+otj.this_town_ain_t_big_enough
+otj.scorching_shot

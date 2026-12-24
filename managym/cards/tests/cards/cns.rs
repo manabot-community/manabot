@@ -462,10 +462,16 @@ fn dack_fayden_minus_two_steals_only_artifacts() {
 fn dack_fayden_emblem_gains_control_of_targeted_permanents() {
     use crate::support::{
         game::force_new_card_in_hand,
-        play::{activate, cast_card},
+        inspect::{card_of, now, permanent_of},
+        play::{activate, cast, cast_card},
     };
     use managym::state::game_object::{PlayerId, Target};
-    let mut s = crate::support::game::five_color_setup(&[DACK, "Lightning Bolt", "Serra Angel"]);
+    let mut s = crate::support::game::five_color_setup(&[
+        DACK,
+        "Lightning Bolt",
+        "Serra Angel",
+        "Unsummon",
+    ]);
     let walker = planeswalker_with_loyalty(&mut s, DACK, 6);
     let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
     activate(&mut s, walker, 2);
@@ -487,6 +493,20 @@ fn dack_fayden_emblem_gains_control_of_targeted_permanents() {
     assert!(s.choose_target(Target::Permanent(angel)));
     settle(&mut s);
     assert_eq!(permanent(&s, angel).controller, PlayerId(0));
+
+    // CR 400.7: the emblem's control effect does not follow a recast card.
+    let card = card_of(&s, angel);
+    s.set_player_mana_pool(0, "U");
+    cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(angel)));
+    settle(&mut s);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.set_player_mana_pool(1, "3WW");
+    let returned = now(&s, card);
+    cast_card(&mut s, returned);
+    settle(&mut s);
+    let recast = permanent_of(&s, now(&s, card)).unwrap();
+    assert_eq!(permanent(&s, recast).controller, PlayerId(1));
 }
 
 /// Dack's −2 lasts indefinitely: the artifact stays yours after Dack leaves
@@ -625,4 +645,14 @@ fn dack_fayden_emblem_still_steals_when_the_spell_is_countered() {
             .controller,
         PlayerId(0)
     );
+}
+
+/// Cogwork Librarian is a vanilla 3/3 artifact creature in gameplay; its
+/// draft text has no rules effect once the game starts.
+#[test]
+fn cogwork_librarian_is_a_vanilla_three_three() {
+    let mut s = crate::support::game::five_color_setup(&["Cogwork Librarian"]);
+    let c = s.force_permanent_on_battlefield(0, "Cogwork Librarian");
+    let ch = s.game().characteristics(c);
+    assert_eq!((ch.power, ch.toughness), (3, 3));
 }

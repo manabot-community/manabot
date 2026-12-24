@@ -210,6 +210,8 @@ pub struct LegacyCardTypesView {
 pub struct LegacyCardView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub printed_loyalty: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printed_defense: Option<i32>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text_box: String,
     pub id: u32,
@@ -471,6 +473,8 @@ pub struct PermanentDetails {
 pub struct LegacyPermanentView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub printed_loyalty: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printed_defense: Option<i32>,
     #[serde(flatten)]
     pub details: PermanentDetails,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -503,6 +507,9 @@ pub struct LegacyPermanentView {
     /// Designations held (CR 701.60, 701.64, 723.3), by lowercase name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub designations: Vec<String>,
+    /// Types of mana last noted by this permanent's linked ability (CR 607.2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub noted_mana_types: Vec<String>,
     /// Class level (CR 717.2d); `0` is level 1 or not a Class.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub class_level: u8,
@@ -796,6 +803,9 @@ pub struct LegacyPlayerView {
     /// Whether this player has cast a spell in an earlier turn of the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cast_in_earlier_turn: bool,
+    /// Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names_cast: Vec<String>,
     /// Additional combat phases still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
@@ -947,6 +957,9 @@ pub struct StackEntryView {
     pub from_prepared: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub buyback: bool,
+    /// Evidence was collected as an additional cost (CR 701.59a).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub evidence_collected: bool,
     /// The spell used its own flash permission with a cleanup sacrifice.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,

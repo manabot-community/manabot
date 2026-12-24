@@ -678,6 +678,34 @@ mod summon_sagas {
         assert_eq!(zone_of(&s, offered[0]), Some(ZoneType::Exile));
     }
 
+    #[test]
+    fn valigarmanda_casts_burn_from_both_graveyards_on_separate_chapters() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            inspect::now,
+            play::{select_card, target_opponent},
+        };
+        let name = "Summon: Esper Valigarmanda";
+        let mut s = five_color_setup(&[name, "Lightning Bolt", "Shock"]);
+        let saga = s.force_permanent_on_battlefield(0, name);
+        let shock = plant_in_graveyard(&mut s, 0, "Shock");
+        let bolt = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        reach_chapter(&mut s, saga, 1);
+        resolve_top(&mut s);
+        select_card(&mut s, shock);
+        settle(&mut s);
+        for (chapter, spell, life) in [(2, shock, 18), (3, bolt, 15)] {
+            reach_chapter(&mut s, saga, chapter);
+            resolve_top(&mut s);
+            let exiled = now(&s, spell);
+            select_card(&mut s, exiled);
+            target_opponent(&mut s);
+            settle(&mut s);
+            assert_eq!(s.life(1), life);
+            assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+        }
+    }
+
     /// Declining the cast during chapter II's resolution forfeits it: the
     /// exiled card is never offered later.
     #[test]
@@ -747,13 +775,14 @@ mod summon_ixion {
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
     }
 
-    /// Chapter II: counters on up to two creatures, then 2 life.
+    /// Chapters II and III each grant two life regardless of how many targets were chosen.
     #[test]
     fn counters_on_two_creatures_and_gains_two_life() {
-        let mut s = five_color_setup(&["Lightning Bolt", "Summon: Ixion", "Gray Ogre"]);
+        let mut s =
+            five_color_setup(&["Lightning Bolt", "Summon: Ixion", "Gray Ogre", "Hill Giant"]);
         let saga = s.force_permanent_on_battlefield(0, "Summon: Ixion");
         let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
-        let b = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Hill Giant");
         reach_chapter(&mut s, saga, 2);
         assert!(s.choose_target(Target::Permanent(a)));
         assert!(s.choose_target(Target::Permanent(b)));
@@ -761,6 +790,15 @@ mod summon_ixion {
         assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
         assert_eq!(counters_of(&s, b, CounterKind::PlusOnePlusOne), 1);
         assert_eq!(s.life(0), 22);
+        reach_chapter(&mut s, saga, 3);
+        assert!(s.choose_target(Target::Permanent(b)));
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, a, CounterKind::PlusOnePlusOne), 1);
+        assert_eq!(counters_of(&s, b, CounterKind::PlusOnePlusOne), 2);
+        assert_eq!(s.life(0), 24);
     }
 
     /// CR 608.2b: a chapter whose every chosen target became illegal does
@@ -848,6 +886,28 @@ fn hildibrand_manderville_graveyard_cast_follows_adventure_timing_and_cost() {
     assert!(cast_profiles(&mut s, card).is_empty(), "the cost is unpaid");
     s.set_player_mana_pool(0, "2B");
     assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+
+    let mut cast = s.clone();
+    crate::support::play::cast_profile(&mut cast, card, SpellProfile::Adventure);
+    settle(&mut cast);
+    assert_eq!(zone_of(&cast, card), Some(ZoneType::Exile));
+    assert_eq!(
+        cast.battlefield_permanents_named(0, "Zombie Token").len(),
+        1
+    );
+    cast.advance_to_active_step(0, StepKind::Main);
+    cast.set_player_mana_pool(0, "3WW");
+    crate::support::play::cast_card(&mut cast, card);
+    settle(&mut cast);
+    assert_eq!(zone_of(&cast, card), Some(ZoneType::Battlefield));
+
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "5WWBB");
+    assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Adventure]);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "5WWBB");
+    assert!(cast_profiles(&mut s, card).is_empty());
 }
 
 mod yuffie {
@@ -1146,4 +1206,141 @@ mod celes_rune_knight {
         settle(&mut s);
         assert_eq!(counters(&s, celes), 0);
     }
+}
+
+/// Gau's Rage puts a +1/+1 counter on it each time it attacks.
+#[test]
+fn gau_feral_youth_grows_each_time_it_attacks() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::counters,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&["Gau, Feral Youth"]);
+    let gau = s.force_permanent_on_battlefield(0, "Gau, Feral Youth");
+    clear_summoning_sickness(&mut s, gau);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, gau);
+    settle(&mut s);
+    assert_eq!(counters(&s, gau), 1);
+    assert_eq!(s.game().characteristics(gau).power, 3);
+}
+
+/// Gau's end-step ability checks at the trigger moment whether a card left your graveyard
+/// this turn: with none it never triggers, with one it deals Gau's power to each opponent,
+/// and a trigger already on the stack still deals Gau's last-known power after Gau dies.
+#[test]
+fn gau_feral_youth_end_step_damage_needs_a_card_to_leave_your_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{bolt, move_and_settle, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    const GAU: &str = "Gau, Feral Youth";
+
+    let mut s = five_color_setup(&[GAU, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, GAU);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    s.assert_life(1, 20);
+
+    let mut s = five_color_setup(&[GAU, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, GAU);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    move_and_settle(&mut s, ogre, ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_everything(&mut s);
+    s.assert_life(1, 18);
+
+    let mut s = five_color_setup(&[GAU, "Gray Ogre", "Lightning Bolt"]);
+    let gau = s.force_permanent_on_battlefield(0, GAU);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    move_and_settle(&mut s, ogre, ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::End);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "Gau's trigger waits");
+    bolt(&mut s, gau);
+    resolve_everything(&mut s);
+    assert!(s.battlefield_permanents_named(0, GAU).is_empty());
+    s.assert_life(1, 18);
+}
+
+/// Yuna's Decision: "Find Another Way" returns up to two permanent cards.
+#[test]
+fn yunas_decision_find_another_way_returns_permanent_cards() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Yuna's Decision",
+        "Gray Ogre",
+        "Hill Giant",
+        "Lightning Bolt",
+    ]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    cast(&mut s, "Yuna's Decision");
+    choose_mode(&mut s, 1);
+    spend_colorless(&mut s);
+    assert!(!s.choose_target(Target::GraveyardCard(bolt)));
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+}
+
+/// Yuna's Decision "Continue the Pilgrimage": sacrifice a creature, draw, then
+/// put a creature card and a land card from hand onto the battlefield.
+#[test]
+fn yunas_decision_continue_the_pilgrimage_sacrifices_draws_and_drops_cards() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{can_play_land, hand, offered_cards},
+        play::{cast, choose_mode, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Yuna's Decision", "Gray Ogre", "Hill Giant", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    move_to_hand(&mut s, "Hill Giant");
+    move_to_hand(&mut s, "Forest");
+    move_to_hand(&mut s, "Forest");
+    let before = hand(&s, 0).len();
+    cast(&mut s, "Yuna's Decision");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        let offered = offered_cards(&s);
+        let id = offered
+            .iter()
+            .copied()
+            .find(|id| matches!(s.game().state[*id].name.as_str(), "Hill Giant" | "Forest"))
+            .unwrap_or(offered[0]);
+        select_card(&mut s, id);
+    }
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+    assert_eq!(
+        s.zone_size(0, managym::state::zone::ZoneType::Graveyard),
+        2,
+        "the sacrificed creature and the spell"
+    );
+    assert_eq!(
+        hand(&s, 0).len(),
+        before - 1,
+        "one card drawn, two put onto the battlefield"
+    );
+    let forest = hand(&s, 0)
+        .into_iter()
+        .find(|id| s.game().state[*id].name == "Forest")
+        .expect("a second Forest stays in hand");
+    assert!(can_play_land(&s, forest), "the land drop is still unused");
 }

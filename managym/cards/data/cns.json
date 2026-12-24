@@ -19,6 +19,17 @@
     "text_box": "Hidden agenda (Start the game with this conspiracy face down in the command zone and secretly choose a card name. You may turn this conspiracy face up any time and reveal that name.)\nSpells with the chosen name you cast cost {1} less to cast."
   },
   {
+    "key": "cns.cogwork_librarian",
+    "scryfall_id": "453de664-0f09-4772-a626-51d58d1173f3",
+    "name": "Cogwork Librarian",
+    "mana_cost": "{4}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 3,
+    "toughness": 3,
+    "text_box": "Draft this card face up.\nAs you draft a card, you may draft an additional card from that booster pack. If you do, put this card into that booster pack."
+  },
+  {
     "key": "cns.councils_judgment",
     "scryfall_id": "17f28b16-da65-41a8-ba4f-f1c5e104aad6",
     "name": "Council's Judgment",

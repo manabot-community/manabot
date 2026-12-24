@@ -381,6 +381,57 @@
     "text_box": "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate."
   },
   {
+    "key": "mh2.chatterfang_squirrel_general",
+    "scryfall_id": "1785cf85-1ac0-4246-9b89-1a8221a8e1b2",
+    "name": "Chatterfang, Squirrel General",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "SacrificeX", "predicate": {"subtype": "Squirrel"}}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "ModifyPt": {
+                    "power": "X",
+                    "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "Landwalk", "card_type": "Land", "subtype": "Forest"}],
+    "replacement_effects": [
+      {
+        "replace": "AddTokens",
+        "predicate": {"token": true},
+        "token": "token.squirrel_1_1_g",
+        "count": 1,
+        "per_token": true
+      }
+    ],
+    "text_box": "Forestwalk\nIf one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are created instead.\n{B}, Sacrifice X Squirrels: Target creature gets +X/-X until end of turn."
+  },
+  {
     "key": "mh2.damn",
     "scryfall_id": "efeae088-9ac5-4d2f-a15c-d8675a471ac5",
     "name": "Damn",
@@ -623,6 +674,16 @@
       }
     ],
     "text_box": "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."
+  },
+  {
+    "key": "mh2.faithless_salvaging",
+    "scryfall_id": "c6ed4077-4ed5-48fb-91c9-a9195d652978",
+    "name": "Faithless Salvaging",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "keywords": ["rebound"],
+    "spell_effects": [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}],
+    "text_box": "Discard a card, then draw a card.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)"
   },
   {
     "key": "mh2.fury",
@@ -1055,6 +1116,40 @@
       }
     ],
     "text_box": "If it's your turn, you may sacrifice a Mountain rather than pay this spell's mana cost.\nMine Collapse deals 5 damage to target creature or planeswalker."
+  },
+  {
+    "key": "mh2.monoskelion",
+    "scryfall_id": "4736aae2-5136-4f8f-9283-baf6b542a6a8",
+    "name": "Monoskelion",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "RemoveCounters", "from": "This", "kind": "plus_one_plus_one", "count": 1}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
+    ],
+    "text_box": "This creature enters with a +1/+1 counter on it.\n{1}, Remove a +1/+1 counter from this creature: It deals 1 damage to any target."
   },
   {
     "key": "mh2.murktide_regent",
@@ -1519,6 +1614,115 @@
       }
     ],
     "text_box": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"
+  },
+  {
+    "key": "mh2.sanctum_weaver",
+    "scryfall_id": "4d42e22d-f60e-40c5-b069-5e1708f3bebc",
+    "name": "Sanctum Weaver",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Dryad"],
+    "power": 0,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{W}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{G}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add X mana of any one color, where X is the number of enchantments you control."
   },
   {
     "key": "mh2.scion_of_draco",
@@ -2043,6 +2247,24 @@
       }
     ],
     "text_box": "Unholy Heat deals 2 damage to target creature or planeswalker.\nDelirium — Unholy Heat deals 6 damage instead if there are four or more card types among cards in your graveyard."
+  },
+  {
+    "key": "mh2.unmarked_grave",
+    "scryfall_id": "492b368b-de32-45c1-8459-238aae54f9fc",
+    "name": "Unmarked Grave",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"none_of": [{"supertype": "legendary"}]},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a nonlegendary card, put that card into your graveyard, then shuffle."
   },
   {
     "key": "mh2.urzas_saga",

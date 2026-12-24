@@ -35,13 +35,14 @@ use crate::{
     },
     state::{
         ability::{
-            effect_target_requirements, Ability, Actor, Aggregate, AttachHost, BoundController,
-            CastFrom, CastManaValue, CastWindow, CompareOp, Condition, ContextRead, CopyTargets,
-            DelayedEvent, DelayedExpiry, DelayedFrequency, Effect, EffectValue, Except, ExileStop,
-            ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser, LinkedExile, ObjectProperty,
-            ObjectSelector, PaymentCost, PlayerSelector, PropertyValue, TargetClauseRef,
-            TargetRequirement, TargetSpec, TargetsTogether, TriggerCondition, TriggerRule,
-            TriggerSubject, TurnStep, ValueNeeds, SELECT_EXACTLY_MAX,
+            clause_requirements, effect_target_clauses, Ability, Actor, Aggregate, AttachHost,
+            BoundController, CastFrom, CastManaValue, CastWindow, CompareOp, Condition,
+            ContextRead, CopyTargets, DelayedEvent, DelayedExpiry, DelayedFrequency, Effect,
+            EffectValue, Except, ExileStop, ExileViewer, HistoryTurn, LibraryEnd, LinkedChooser,
+            LinkedExile, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector,
+            PropertyValue, TargetClauseRef, TargetRequirement, TargetSpec, TargetsTogether,
+            TriggerCondition, TriggerRule, TriggerSubject, TurnStep, ValueNeeds,
+            SELECT_EXACTLY_MAX,
         },
         binding::ZoneSelection,
         card::{
@@ -72,9 +73,9 @@ impl EffectFrame {
     /// its intervening-if reads `Remembered` when it would trigger (CR 603.4).
     pub(crate) fn for_delayed_check(trigger: &DelayedTrigger) -> Self {
         Self {
-            remembered: trigger.remembered.clone(),
+            remembered: trigger.remembered.clone().into(),
             source_identity: Some(trigger.source_identity),
-            ..Self::for_stack(trigger.controller, Vec::new(), Vec::new())
+            ..Self::for_stack(trigger.controller, Vec::new(), Vec::new(), None)
         }
     }
 
@@ -82,10 +83,11 @@ impl EffectFrame {
     /// requirements. Retargeting and copying keep those requirement indices.
     /// A clause with no effects only declares its target: it leaves the cursor
     /// alone, so later instructions read the first clause as "it".
-    fn for_stack(
+    pub(super) fn for_stack(
         controller: PlayerId,
         effects: Vec<Effect>,
         targets: Vec<ResolutionTarget>,
+        requirement_bases: Option<Box<[usize]>>,
     ) -> Self {
         // Clause-free programs run as passed, without a second vector.
         let program = if effects
@@ -97,7 +99,12 @@ impl EffectFrame {
             for effect in effects {
                 match effect {
                     Effect::TargetClause { effects, .. } => {
-                        if !effects.is_empty() {
+                        // A bullet's first clause moves the cursor even when
+                        // empty, so its trailing effects read bullet-local clauses.
+                        let starts_bullet = requirement_bases
+                            .as_deref()
+                            .is_some_and(|bases| bases.get(index) == Some(&index));
+                        if !effects.is_empty() || starts_bullet {
                             bound.push(Effect::SelectTargetRequirement { index });
                         }
                         index += 1;
@@ -112,6 +119,7 @@ impl EffectFrame {
         };
         Self {
             targets,
+            requirement_bases,
             ..Self::new(controller, program)
         }
     }
@@ -522,14 +530,16 @@ impl<'a> GameValueEnv<'a> {
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
-            ObjectSelector::ExiledWithSource if frame.is_none() => {
-                if let Some(source) = self.source {
-                    let linked = game.linked_to_printed(source);
+            ObjectSelector::ExiledWithSource => {
+                let linked = match frame {
+                    Some(frame) => game.linked_ability_source(frame),
+                    None if self.affected_printing.is_some() && self.source.is_none() => None,
+                    None => Some(game.linked_to_printed(self.source?)),
+                };
+                if let Some(linked) = linked {
                     game.state
                         .exiled_with(linked)
                         .for_each(|object| visit(object, None));
-                } else if self.affected_printing.is_none() {
-                    return None;
                 }
             }
             ObjectSelector::Triggering if frame.is_none() => {
@@ -1024,19 +1034,6 @@ impl ValueEnv for GameValueEnv<'_> {
             let exiled = self.game.linked_exiled_card_types(linked);
             return Some(spell.types.types.intersection(&exiled.types).count() as i32);
         }
-        if matches!(value, EffectValue::CardTypesAmongExiledWithSource) {
-            let linked = match self.frame {
-                Some(frame) => self.game.linked_ability_source(frame),
-                None => match self.source {
-                    Some(source) => Some(self.game.linked_to_printed(source)),
-                    None if self.affected_printing.is_some() => None,
-                    None => return None,
-                },
-            };
-            return Some(linked.map_or(0, |linked| {
-                self.game.linked_exiled_card_types(linked).types.len() as i32
-            }));
-        }
         if let EffectValue::ManaSpentToCast { .. } | EffectValue::ColorsSpentToCast = value {
             return Some(match self.frame {
                 Some(frame) => spent_to_cast(&frame.spent, value),
@@ -1046,16 +1043,15 @@ impl ValueEnv for GameValueEnv<'_> {
         if matches!(value, EffectValue::X) {
             return self.triggering?.announced_x;
         }
-        if matches!(value, EffectValue::TimesAdditionalCostPaid) {
+        if let EffectValue::TimesAdditionalCostPaid(kind) = value {
             let costs = self
                 .announced_costs
                 .or_else(|| self.frame.map(|frame| &frame.announced_costs))?;
-            return Some(i32::from(costs.any_number_count()));
+            return Some(i32::from(costs.paid_count(*kind)));
         }
         let frame = self.frame?;
         Some(match value {
             EffectValue::TimesKicked => i32::from(frame.announced_costs.kicker_count()),
-            EffectValue::TimesSquadPaid => i32::from(frame.announced_costs.squad_count()),
             EffectValue::TimesPaid => frame.times_paid,
             EffectValue::ChosenNumber => match frame.chosen_value.as_deref().or(match self.asker {
                 Asker::Entering(_, chosen) => Some(chosen),
@@ -1444,7 +1440,7 @@ impl Game {
         } else if self.spell_on_stack(source).is_some() {
             self.spell_targeting_source(controller, &self.state[source])
         } else if let Some(spell) = self.state.spell_lki.get(&source) {
-            let printing = self.recorded_spell_printing(source, spell.profile);
+            let printing = self.state.recorded_spell_printing(source, spell.profile);
             TargetingSource {
                 source_is_spell: true,
                 ..TargetingSource::from_face(controller, printing, Color::bits(&spell.colors))
@@ -1514,6 +1510,7 @@ impl Game {
             ),
             Target::StackSpell(object) => {
                 let spell = self.spell_info(object)?;
+                let printing = || self.state.recorded_spell_printing(object, spell.profile);
                 match property {
                     ObjectProperty::ManaValue => {
                         Some(PropertyValue::Number(i32::from(spell.mana_value)))
@@ -1525,22 +1522,14 @@ impl Game {
                     ObjectProperty::ColorsSpent => {
                         Some(PropertyValue::Number(i32::from(spell.spent.colors())))
                     }
-                    ObjectProperty::ManaSymbols(color) => {
-                        Some(PropertyValue::Number(Self::symbols_in(
-                            &self
-                                .recorded_spell_printing(object, spell.profile)
-                                .mana_cost,
-                            color,
-                        )))
-                    }
+                    ObjectProperty::ManaSymbols(color) => Some(PropertyValue::Number(
+                        Self::symbols_in(&printing().mana_cost, color),
+                    )),
                     ObjectProperty::Colors => Some(PropertyValue::colors(&spell.colors)),
-                    ObjectProperty::CardTypes => Some(PropertyValue::card_types(
-                        &self.recorded_spell_printing(object, spell.profile).types,
-                    )),
-                    ObjectProperty::Keywords(listed) => Some(PropertyValue::keywords(
-                        self.recorded_spell_printing(object, spell.profile).keywords,
-                        listed,
-                    )),
+                    ObjectProperty::CardTypes => Some(PropertyValue::card_types(&printing().types)),
+                    ObjectProperty::Keywords(listed) => {
+                        Some(PropertyValue::keywords(printing().keywords, listed))
+                    }
                     _ => None,
                 }
             }
@@ -2148,7 +2137,12 @@ impl Game {
                 object,
                 attach_to: None,
             },
-            ..EffectFrame::for_stack(spell.controller, effects, targets)
+            ..EffectFrame::for_stack(
+                spell.controller,
+                effects,
+                targets,
+                program.requirement_bases(),
+            )
         };
         // CR 702.47: legality was checked for the entire spell. Execute
         // each text in a fresh scope, retaining its local clause numbering.
@@ -2166,8 +2160,9 @@ impl Game {
                 announced_costs: frame.announced_costs.clone(),
                 x: frame.x,
                 spent: frame.spent.clone(),
+                chosen_value: frame.chosen_value.clone(),
                 completion: frame.completion,
-                ..EffectFrame::for_stack(spell.controller, effects, local)
+                ..EffectFrame::for_stack(spell.controller, effects, local, None)
             };
             frame.completion = FrameCompletion::Frame(Box::new(next));
         }
@@ -2467,7 +2462,12 @@ impl Game {
             ability_face: Some(linked_face),
             completion: FrameCompletion::Ability(ability.id),
             resolutions_this_turn,
-            ..EffectFrame::for_stack(ability.controller, effects, targets)
+            ..EffectFrame::for_stack(
+                ability.controller,
+                effects,
+                targets,
+                ability.requirement_bases,
+            )
         };
         self.run_frame(frame);
     }
@@ -2505,6 +2505,9 @@ impl Game {
         let intervening_if = rule.intervening_if.cloned();
         let reads_resolution_count = effects.iter().any(Effect::reads_resolution_count);
         let ability_key = triggered.ability_key();
+        let requirement_bases = rule
+            .modes()
+            .and_then(|modes| modes.requirement_bases(&triggered.chosen_modes));
         let copiable_ability = match rule.event {
             TriggerCarrier::Condition(condition)
                 if effects.iter().any(Effect::retains_copy_ability) =>
@@ -2528,7 +2531,7 @@ impl Game {
                 Vec::new()
             },
             copiable_ability,
-            remembered: occurrence.remembered,
+            remembered: occurrence.remembered.into(),
             entered_attached_to,
             source_identity: occurrence.source_identity,
             follows_departure: occurrence.follows_departure,
@@ -2546,7 +2549,7 @@ impl Game {
             ability_face: ability_key.and(triggered.source_definition_id),
             acquired: occurrence.acquired,
             completion: FrameCompletion::Ability(triggered.id),
-            ..EffectFrame::for_stack(occurrence.controller, effects, targets)
+            ..EffectFrame::for_stack(occurrence.controller, effects, targets, requirement_bases)
         };
         // CR 603.4: recheck before counting a resolution. The frame keeps
         // the spell's kicker choice even if its permanent has since left.
@@ -2578,7 +2581,15 @@ impl Game {
                 &spell.announced_costs,
             )
             .requirements(),
-            StackObject::ActivatedAbility(ability) => effect_target_requirements(&ability.effects),
+            StackObject::ActivatedAbility(ability) => {
+                let mut clauses = effect_target_clauses(&ability.effects);
+                if let Some(bases) = ability.requirement_bases.as_deref() {
+                    for (clause, &base) in clauses.iter_mut().zip(bases) {
+                        *clause = clause.after(base);
+                    }
+                }
+                clause_requirements(clauses)
+            }
             StackObject::TriggeredAbility(trigger) => {
                 stacked_trigger_rule(trigger).target_requirements(Some(&trigger.chosen_modes))
             }
@@ -3183,7 +3194,7 @@ impl Game {
                 let frame = frame?;
                 let targeted = |seat: PlayerId| {
                     frame
-                        .legal_slots(Some(*index))
+                        .legal_slots(Some(frame.clause_base() + *index))
                         .any(|slot| slot.target == Target::Player(seat))
                 };
                 let seats = both().map(|seat| targeted(seat).then_some(seat));
@@ -3727,7 +3738,14 @@ impl Game {
                         source, transform, ..
                     } = effect.as_mut()
                     {
-                        if matches!(source, DamageSource::Selected) {
+                        if matches!(source, DamageSource::Target) {
+                            // CR 115.1: an illegal target leaves no source to prevent.
+                            *source = DamageSource::Exact(match frame.primary_target()? {
+                                Target::StackSpell(id) => id,
+                                Target::Permanent(id) => self.permanent_object(id)?,
+                                _ => return None,
+                            });
+                        } else if matches!(source, DamageSource::Selected) {
                             let chosen = *frame.selected.first()?;
                             let (_, pinned) = self
                                 .damage_source_choices()
@@ -3765,18 +3783,20 @@ impl Game {
                             };
                             *quality = SourceQuality::Color(*color);
                         }
-                        StaticAbility::BlockRestriction(
-                            crate::state::card::BlockRestriction::CantBeBlockedBy(predicate)
-                            | crate::state::card::BlockRestriction::CantBlock(predicate),
-                        ) if predicate.source_relation
-                            == Some(crate::state::predicate::SourceRelation::ChosenColor) =>
-                        {
-                            let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
-                            else {
-                                return None;
-                            };
-                            predicate.source_relation = None;
-                            predicate.colors_any = vec![*color];
+                        StaticAbility::BlockRestriction(rule) => {
+                            use crate::state::card::BlockRestriction::*;
+                            let (CantBeBlockedBy(predicate) | CantBlock(predicate)) =
+                                rule.restriction.as_mut();
+                            if predicate.source_relation
+                                == Some(crate::state::predicate::SourceRelation::ChosenColor)
+                            {
+                                let Some(ValueChoice::Color(color)) = frame.chosen_value.as_deref()
+                                else {
+                                    return None;
+                                };
+                                predicate.source_relation = None;
+                                predicate.colors_any = vec![*color];
+                            }
                         }
                         StaticAbility::CantBeTargetedBy {
                             quality: quality @ SourceQuality::Opponents,
@@ -4210,6 +4230,7 @@ impl Game {
                 let library_top_departure = what.is_library_top();
                 let inspected_selection = frame.selected_from.is_none()
                     && !(*to == ZoneType::Hand && *unrevealed)
+                    && !(*to == ZoneType::Exile && *face_down)
                     && selects_scoped_partition(what);
                 let ninja_defender = frame.spent.returned_attack_target();
                 let mut events = Vec::new();
@@ -6084,6 +6105,26 @@ impl Game {
                 frame.batch = Some(self.event_batch(EventBinding::Shuffle { players }, events));
                 None
             }
+            Effect::NoteManaTypeSpent => {
+                // CR 607.2a: a source that left is a new object (CR 400.7).
+                let id = frame
+                    .source()
+                    .and_then(|source| self.state.permanent_of(source))?;
+                let mut noted = crate::state::mana::ManaTypeSet::EMPTY;
+                for unit in frame.spent.mana() {
+                    noted.insert(crate::state::mana::ManaTypeSet::bit(usize::from(
+                        unit.color,
+                    )));
+                }
+                if self.state.permanents[id]
+                    .as_ref()
+                    .is_some_and(|permanent| permanent.noted_mana_types != noted)
+                {
+                    self.state
+                        .edit_permanent(id, |permanent| permanent.noted_mana_types = noted);
+                }
+                None
+            }
             Effect::ShuffleLibrary => {
                 self.shuffle_library(frame.controller);
                 None
@@ -6354,7 +6395,7 @@ impl Game {
                         frame.context,
                     );
                     trigger.follows_departure = follows_departure;
-                    trigger.remembered = frame.remembered.clone();
+                    trigger.remembered = frame.remembered.to_vec();
                     trigger.departed = departed.clone();
                     trigger.announced_costs = frame.announced_costs.clone();
                     trigger.x = x;
@@ -7594,6 +7635,12 @@ impl Game {
                 );
                 None
             }
+            Effect::Sequence { effects } => {
+                for effect in effects.iter().rev() {
+                    frame.queue.push_front(effect.clone());
+                }
+                None
+            }
             Effect::Simultaneously { effects } => {
                 let mut merged: Option<super::proposed_event::EventBatch> = None;
                 // A repeated instruction happens that many times within the one event.
@@ -7640,10 +7687,10 @@ impl Game {
                 None
             }
             Effect::ForEachTarget { effects } => {
-                frame.iteration = Some(TargetIteration {
+                frame.iteration = Some(Box::new(TargetIteration {
                     remaining: frame.active_targets().collect(),
                     effects: effects.clone(),
-                });
+                }));
                 None
             }
         }
@@ -8340,7 +8387,7 @@ impl Game {
             _ => &[],
         };
         let remembered = match except {
-            Some(Except::Remembered) => frame.remembered.as_slice(),
+            Some(Except::Remembered) => &frame.remembered[..],
             _ => &[],
         };
         let targets = matches!(except, Some(Except::Target))
@@ -8692,6 +8739,17 @@ impl Game {
             )),
             PaymentCost::LifeValue(value) => {
                 PaymentCost::Life(self.effect_value(value, frame).max(0) as u32)
+            }
+            PaymentCost::RemoveCountersValue { from, kind, count } => {
+                let count = self
+                    .effect_value(count, frame)
+                    .clamp(0, i32::from(u16::MAX)) as u16;
+                // CR 118.5: a zero-counter cost is still a choice, paying nothing.
+                PaymentCost::RemoveCounters {
+                    from: from.clone(),
+                    kind: Some(*kind),
+                    count,
+                }
             }
             PaymentCost::ObjectManaCost { of, reduce_generic } => self
                 .select_one_or_lki(of, frame)

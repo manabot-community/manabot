@@ -1154,11 +1154,6 @@ impl Game {
             .is_some_and(|permanent| permanent.has_designation(Designation::Harnessed))
     }
 
-    pub(super) fn is_solved(&self, source: ObjectId) -> bool {
-        self.permanent_of_object(source)
-            .is_some_and(|permanent| permanent.has_designation(Designation::Solved))
-    }
-
     /// CR 717.2d: a Class's level; a Class with no level set is level 1.
     pub fn class_level(&self, source: ObjectId) -> u8 {
         self.permanent_of_object(source)

@@ -236,3 +236,54 @@ fn diaochan_checks_hexproof_and_shroud_against_the_ability_controller() {
     settle(&mut s);
     assert!(s.game().state.permanents[mine].is_none());
 }
+
+/// Imperial Seal: an unrevealed search puts the chosen card on top of the
+/// shuffled library and costs 2 life; declining still shuffles.
+mod imperial_seal {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library, library_card, library_top, now},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+
+    #[test]
+    fn puts_the_found_card_on_top_and_loses_two_life() {
+        let mut s = five_color_setup(&["Imperial Seal", "Sol Ring"]);
+        let ring = library_card(&s, 0, "Sol Ring");
+        cast_owned(&mut s, "Imperial Seal");
+        spend_colorless(&mut s);
+        let before = library(&s, 0);
+        resolve_top(&mut s);
+        select_card(&mut s, ring);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), now(&s, ring));
+        s.assert_life(0, 18);
+        assert_ne!(before, library(&s, 0), "the library was shuffled");
+        assert_eq!(library(&s, 0).len(), before.len());
+    }
+
+    /// CR 701.19b: an unqualified search of a nonempty library must find a card.
+    #[test]
+    fn a_nonempty_library_cannot_be_declined() {
+        let mut s = five_color_setup(&["Imperial Seal"]);
+        cast_owned(&mut s, "Imperial Seal");
+        spend_colorless(&mut s);
+        let cards = library(&s, 0).len();
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().actions.len(), cards);
+    }
+
+    #[test]
+    fn an_empty_library_still_shuffles_and_loses_two_life() {
+        let mut s = five_color_setup(&["Imperial Seal"]);
+        cast_owned(&mut s, "Imperial Seal");
+        spend_colorless(&mut s);
+        for object in library(&s, 0) {
+            s.game_mut()
+                .move_object(object, managym::state::zone::ZoneType::Graveyard);
+        }
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.assert_life(0, 18);
+    }
+}

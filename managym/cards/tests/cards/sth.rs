@@ -497,6 +497,125 @@ fn mox_diamond_entry_trigger_and_five_colors() {
     }
 }
 
+#[test]
+fn bandage_prevents_one_damage_to_a_player_once_and_draws_at_resolution() {
+    use crate::support::inspect::hand;
+
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt", "Lightning Bolt"]);
+    let hand_before = hand(&s, 0).len();
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    // The draw is part of resolution, not a reaction to prevented damage.
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+
+    for expected_life in [18, 15] {
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        s.assert_life(0, expected_life);
+    }
+}
+
+#[test]
+fn bandage_shields_a_creature_but_only_for_one_point() {
+    use crate::support::inspect::permanent;
+
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, giant).damage, 2);
+    s.assert_life(1, 20);
+}
+
+#[test]
+fn bandage_is_one_record_and_a_spent_shield_leaves_none() {
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt"]);
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert!(s.game().state.effects.has_replacement());
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 18);
+    // Spending the whole shield ends its record (CR 615.7).
+    assert!(!s.game().state.effects.has_replacement());
+}
+
+#[test]
+fn a_shielded_creature_does_not_shield_its_controller() {
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt", "Hill Giant"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 17);
+    assert!(s.game().state.effects.has_replacement());
+}
+
+#[test]
+fn bandage_expires_at_end_of_turn() {
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt"]);
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!s.game().state.effects.has_replacement());
+}
+
+/// Preventing damage can't happen while damage can't be prevented (CR
+/// 615.12): the shield is not spent and the damage is dealt.
+#[test]
+fn bandage_does_not_prevent_unpreventable_damage() {
+    use managym::state::{
+        ability::DamageKind,
+        effect::{Affected, EffectDuration, Modification},
+    };
+
+    let mut s = five_color_setup(&["Bandage", "Lightning Bolt"]);
+    s.game_mut().apply_continuous(
+        None,
+        PlayerId(1),
+        [Affected::Player(PlayerId(0))],
+        Modification::DamageCantBePrevented(DamageKind::Any),
+        EffectDuration::EndOfTurn,
+    );
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    s.assert_life(0, 17);
+    assert!(s.game().state.effects.has_replacement());
+}
+
+/// A damage doubler and a Bandage shield both replace the same event
+/// (CR 616.1); whichever order is applied, the shield is spent on it.
+#[test]
+fn bandage_and_a_damage_multiplier_both_apply_to_one_event() {
+    let mut s = five_color_setup(&["Bandage", "Fiery Emancipation", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Fiery Emancipation");
+    cast(&mut s, "Bandage");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    let life = s.life(1);
+    assert!(life == 20 - 8 || life == 20 - 6, "life {life}");
+    assert!(!s.game().state.effects.has_replacement());
+}
+
 /// Hermit Druid reveals to the first *basic* land: a nonbasic land with
 /// basic land types is milled with the rest, and with no basic in the
 /// library the whole library is revealed and milled.
@@ -816,5 +935,282 @@ mod nomads_en_kor {
         spend_colorless(&mut s);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Nomads en-Kor").len(), 0);
+    }
+}
+
+/// Dream Halls (CR 118.9): without mana a spell is cast by discarding another
+/// card that shares a color with it; other colors and colorless cards don't
+/// qualify, and a lone card can't pay for itself.
+#[test]
+fn dream_halls_discards_a_card_sharing_a_color_with_the_spell() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{find_owned_card, has_action},
+        play::{choose, target_opponent},
+    };
+    use managym::agent::action::Action;
+    let casts = |object| move |action: &Action| matches!(action, Action::CastSpell { object: c, .. } if *c == object);
+    let mut s = five_color_unfunded_setup(&[
+        "Dream Halls",
+        "Lightning Bolt",
+        "Shock",
+        "Giant Growth",
+        "Sol Ring",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    for card in ["Lightning Bolt", "Giant Growth", "Sol Ring"] {
+        s.force_card_in_hand(0, card);
+    }
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let bolt = find_owned_card(&s, 0, "Lightning Bolt");
+    let growth = find_owned_card(&s, 0, "Giant Growth");
+    let ring = find_owned_card(&s, 0, "Sol Ring");
+    // Bolt (red) shares no color with Giant Growth or Sol Ring; colorless Sol
+    // Ring has no color to share.
+    assert!(!has_action(&s, casts(bolt)));
+    assert!(!has_action(&s, casts(growth)));
+    assert!(!has_action(&s, casts(ring)));
+
+    s.force_card_in_hand(0, "Shock");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let axe = find_owned_card(&s, 0, "Shock");
+    assert!(has_action(&s, casts(bolt)));
+    assert!(!has_action(&s, casts(growth)));
+    choose(&mut s, casts(bolt));
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, axe), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, growth), Some(ZoneType::Hand));
+    s.assert_life(1, 17);
+}
+
+/// CR 118.9 + CR 202.2: a split card in hand has both halves' colors, but the
+/// half being cast has only its own, so Dream Halls offers Fire (red) for a
+/// red discard and withholds Ice (blue).
+#[test]
+fn dream_halls_reads_the_cast_halfs_colors_for_split_cards() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_profiles, castable},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_unfunded_setup(&["Dream Halls", "Fire // Ice", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    let split = force_new_card_in_hand(&mut s, 0, "Fire // Ice");
+    assert!(
+        !castable(&mut s, split),
+        "a lone card cannot discard itself"
+    );
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    let profiles = cast_profiles(&mut s, split);
+    assert!(profiles.contains(&SpellProfile::SplitLeft), "{profiles:?}");
+    assert!(
+        !profiles.contains(&SpellProfile::SplitRight),
+        "{profiles:?}"
+    );
+    // The split card carries red in hand, so it can pay for the red Shock.
+    assert!(castable(&mut s, shock));
+}
+
+/// CR 118.9 + CR 601.2b: the discard for the Adventure half is paid from the
+/// remaining hand, and the creature half is offered on the same terms.
+#[test]
+fn dream_halls_offers_both_faces_of_an_adventure_card() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_profiles,
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_unfunded_setup(&["Dream Halls", "Lovestruck Beast", "Giant Growth"]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    let beast = force_new_card_in_hand(&mut s, 0, "Lovestruck Beast");
+    force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    let profiles = cast_profiles(&mut s, beast);
+    assert!(profiles.contains(&SpellProfile::Adventure), "{profiles:?}");
+    assert!(profiles.len() >= 2, "{profiles:?}");
+}
+
+/// CR 118.9a + CR 601.2h: Dream Halls' discard and the spell's own discard
+/// additional cost compete for the hand. Thrill of Possibility needs two
+/// cards, one of them red; each slot must be left fillable.
+#[test]
+fn dream_halls_and_a_plain_discard_cost_compete_for_the_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, select_cost_cards},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Dream Halls",
+        "Thrill of Possibility",
+        "Shock",
+        "Giant Growth",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    let thrill = force_new_card_in_hand(&mut s, 0, "Thrill of Possibility");
+    let shock = force_new_card_in_hand(&mut s, 0, "Shock");
+    assert!(
+        !castable(&mut s, thrill),
+        "one red card cannot fill both discard slots"
+    );
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    assert!(castable(&mut s, thrill));
+    cast_card(&mut s, thrill);
+    select_cost_cards(&mut s);
+    assert_eq!(zone_of(&s, shock), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, growth), Some(ZoneType::Graveyard));
+    settle(&mut s);
+}
+
+/// CR 118.9d: Dream Halls replaces only the mana cost, so a cost increase
+/// (Thalia) is still owed.
+#[test]
+fn dream_halls_still_owes_cost_increases() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable, castable_with_pool, select_cost_cards},
+    };
+    let mut s = five_color_unfunded_setup(&[
+        "Dream Halls",
+        "Thalia, Guardian of Thraben",
+        "Lightning Bolt",
+        "Shock",
+    ]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 0, "Shock");
+    assert!(!castable(&mut s, bolt), "Thalia's {{1}} is still owed");
+    assert!(castable_with_pool(&mut s, "1", bolt));
+    cast_card(&mut s, bolt);
+    select_cost_cards(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Stack));
+}
+
+/// CR 107.3b: an {X} spell cast for Dream Halls' alternative cost has X = 0,
+/// even when no mana could pay its normal cost.
+#[test]
+fn dream_halls_fixes_x_at_zero_when_only_the_alternative_is_payable() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, castable_with_pool, select_cost_cards},
+    };
+    let mut s = five_color_unfunded_setup(&["Dream Halls", "Subterranean Tremors", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    let tremors = force_new_card_in_hand(&mut s, 0, "Subterranean Tremors");
+    force_new_card_in_hand(&mut s, 0, "Shock");
+    assert!(castable_with_pool(&mut s, "5", tremors));
+    cast_card(&mut s, tremors);
+    select_cost_cards(&mut s);
+    let spell = top_spell(&s);
+    assert_eq!(spell.x, 0);
+    assert_eq!(spell.spent.total(), 0);
+}
+
+/// CR 601.2b/107.3b: the alternative cost is settled before X. Taking Dream
+/// Halls never announces X, and declining it still announces X afterward.
+#[test]
+fn dream_halls_is_offered_before_x_is_announced() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{has_action, top_spell},
+        play::{cast_card, choose, select_cost_cards},
+    };
+    use managym::agent::action::Action;
+    let setup = || {
+        let mut s = five_color_setup(&["Dream Halls", "Subterranean Tremors", "Shock"]);
+        s.force_permanent_on_battlefield(0, "Dream Halls");
+        let tremors = force_new_card_in_hand(&mut s, 0, "Subterranean Tremors");
+        force_new_card_in_hand(&mut s, 0, "Shock");
+        cast_card(&mut s, tremors);
+        s
+    };
+    let mut taken = setup();
+    assert!(has_action(&taken, |a| matches!(a, Action::PayCost { .. })));
+    assert!(!has_action(&taken, |a| matches!(
+        a,
+        Action::ChooseMode { .. }
+    )));
+    choose(&mut taken, |a| matches!(a, Action::PayCost { .. }));
+    select_cost_cards(&mut taken);
+    assert_eq!(top_spell(&taken).x, 0);
+
+    let mut declined = setup();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    assert!(has_action(&declined, |a| matches!(
+        a,
+        Action::ChooseMode { .. }
+    )));
+}
+
+/// Two Dream Halls grant the same alternative cost, which is offered once.
+#[test]
+fn two_dream_halls_offer_one_alternative_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::has_action,
+    };
+    use managym::agent::action::Action;
+    let mut s = five_color_unfunded_setup(&["Dream Halls", "Lightning Bolt", "Shock"]);
+    s.force_permanent_on_battlefield(0, "Dream Halls");
+    s.force_permanent_on_battlefield(1, "Dream Halls");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    force_new_card_in_hand(&mut s, 0, "Shock");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(has_action(
+        &s,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == bolt)
+    ));
+    let offers = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::CastSpell { object, .. } if *object == bolt))
+        .count();
+    assert_eq!(offers, 1);
+}
+
+mod tortured_existence {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{now, zone_of},
+        play::{activate, offers_ability, pay_rest, select_card, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Targets are chosen before the discard cost is paid (CR 602.2b), so the
+    /// discarded creature card is never a candidate; the graveyard card returns.
+    #[test]
+    fn discards_a_creature_card_to_return_another_from_the_graveyard() {
+        let mut s = five_color_setup(&["Tortured Existence", "Gray Ogre", "Craw Wurm"]);
+        let te = s.force_permanent_on_battlefield(0, "Tortured Existence");
+        clear_hand(&mut s, 0);
+        let discarded = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let wurm = plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, te, 0);
+        assert!(!s.choose_target(Target::GraveyardCard(discarded)));
+        assert!(s.choose_target(Target::GraveyardCard(wurm)));
+        pay_rest(&mut s);
+        if s.game().pending_choice.is_some() {
+            select_card(&mut s, discarded);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, discarded), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, wurm), Some(ZoneType::Hand));
+        let _ = now;
+    }
+
+    /// With no creature card in hand the cost cannot be paid.
+    #[test]
+    fn needs_a_creature_card_to_discard_and_one_to_return() {
+        let mut s = five_color_setup(&["Tortured Existence", "Craw Wurm"]);
+        let te = s.force_permanent_on_battlefield(0, "Tortured Existence");
+        clear_hand(&mut s, 0);
+        plant_in_graveyard(&mut s, 0, "Craw Wurm");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!offers_ability(&mut s, te, 0));
+        force_new_card_in_hand(&mut s, 0, "Craw Wurm");
+        assert!(offers_ability(&mut s, te, 0));
     }
 }

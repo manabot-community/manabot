@@ -1382,6 +1382,24 @@ def _redigest(payload: dict[str, object]) -> str:
     return json.dumps(payload)
 
 
+def test_battle_defense_reaches_hand_definition_and_experience() -> None:
+    env = priority_root(("Invasion of Gobakhan",), ("Plains", "Plains"))
+    decision = capture_text_decision(env)
+    assert decision.text.count("printed defense 3") == 2
+    projection = serialize_observation(_viewer_observation(decision))
+    assert projection["agent"]["hand"][0]["printed_defense"] == 3
+    assert "printed_defense" not in projection["agent"]["battlefield"][0]
+
+
+def test_room_unlock_names_the_door_and_records_its_designation() -> None:
+    env = priority_root((), ("Spiked Corridor // Torture Pit",) + ("Mountain",) * 4)
+    _choose(env, "Unlock Torture Pit")
+    _choose(env, "Pay the offered cost")
+    text = capture_text_decision(env).text
+    assert "right-door-unlocked" in text
+    assert "left-door-unlocked" not in text
+
+
 def test_ring_progress_and_bearer_are_public() -> None:
     decision = capture_text_decision(priority_root((), ("Gray Ogre",)))
     payload = json.loads(decision.capture_json)
@@ -2374,6 +2392,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
     managym.ObservationCharacteristics: {
         "name": "the object's alias and definition line",
         "printed_loyalty": "printed loyalty N",
+        "printed_defense": "printed defense N",
         "text_box": "Rules:",
         "power": "power/toughness",
         "toughness": "power/toughness",
@@ -2422,6 +2441,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "has_exile_link": "holds exile link",
         "exile_if_dies_this_turn": "exile if dies this turn",
         "chosen": "chosen color, creature type or card name",
+        "noted_mana_types": "noted mana <types>",
         "temp_subtypes": "temporary subtypes",
         "counters": "<kind> counters",
         "effects": "effect",
@@ -2557,6 +2577,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "sneak_defender": "enters attacking",
         "gift_recipient": "gift promised to",
         "buyback": "buyback paid",
+        "evidence_collected": "evidence collected",
         "from_prepared": "prepare spell",
         "flash_cleanup_sacrifice": "sacrifice at the beginning of the next cleanup step",
         "flashback": "cast with flashback",
@@ -2637,6 +2658,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "extra_turns": "extra turn",
         "extra_turns_begun": "Has begun N extra turn(s)",
         "cast_in_earlier_turn": "Has cast a spell in an earlier turn",
+        "names_cast": "Has cast this game",
         "additional_combats": "additional combat phase",
         "additional_upkeep_steps": "additional upkeep step",
         "additional_end_steps": "additional end step",
@@ -2881,6 +2903,7 @@ def test_combat_lost_abilities_used_activations_and_player_state_text() -> None:
         "completed_dungeons": 0b101,
         "extra_turns": 1,
         "extra_turns_begun": 2,
+        "names_cast": ["Approach of the Second Sun", "Approach of the Second Sun"],
         "cast_in_earlier_turn": True,
         "spells_cast": 2,
         "turn_history": {

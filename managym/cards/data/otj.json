@@ -444,6 +444,49 @@
     "text_box": "Spree (Choose one or more additional costs.)\n+ {1} — Exile target nontoken creature. Return it to the battlefield under its owner's control at the beginning of the next end step.\n+ {2} — Destroy target creature if no other creature has greater power."
   },
   {
+    "key": "otj.gisa_the_hellraiser",
+    "scryfall_id": "37c1ad56-cf6e-4717-a56e-feeb7339b8c3",
+    "name": "Gisa, the Hellraiser",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 4,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "CommitsCrime", "who": "You"}
+          },
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.zombie_rogue_2_2_ub",
+              "count": 2,
+              "tapped": true
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {"Ward": {"All": [{"Mana": "{2}"}, {"Life": 2}]}},
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"any_of": [{"subtype": "Skeleton"}, {"subtype": "Zombie"}]}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}, {"AddKeywords": ["menace"]}]
+      }
+    ],
+    "text_box": "Ward—{2}, Pay 2 life.\nSkeletons and Zombies you control get +1/+1 and have menace.\nWhenever you commit a crime, create two tapped 2/2 blue and black Zombie Rogue creature tokens. This ability triggers only once each turn. (Targeting opponents, anything they control, and/or cards in their graveyards is a crime.)"
+  },
+  {
     "key": "otj.gold_rush",
     "scryfall_id": "15845be1-919d-4450-9de6-3552c52e8623",
     "name": "Gold Rush",
@@ -886,6 +929,21 @@
     "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
   },
   {
+    "key": "otj.scorching_shot",
+    "scryfall_id": "f93d8357-83bd-4157-a389-68e4aa4985c8",
+    "name": "Scorching Shot",
+    "mana_cost": "{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Scorching Shot deals 5 damage to target creature."
+  },
+  {
     "key": "otj.shoot_the_sheriff",
     "scryfall_id": "180d6528-c524-4bb8-8a72-b3775cd2c177",
     "name": "Shoot the Sheriff",
@@ -961,6 +1019,32 @@
       }
     ],
     "text_box": "Flash\nFlying\nThis creature has hexproof as long as you haven't cast a spell this turn."
+  },
+  {
+    "key": "otj.this_town_ain_t_big_enough",
+    "scryfall_id": "bb206e27-da4d-4abe-9d8c-6d18c5f2f52a",
+    "name": "This Town Ain't Big Enough",
+    "mana_cost": "{4}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "max": 2
+        },
+        "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "target": {"Matching": {"whose": {"controlled_by": "You"}}},
+        "change": {"Reduce": {"amount": {"Generic": 3}}}
+      }
+    ],
+    "text_box": "This spell costs {3} less to cast if it targets a permanent you control.\nReturn up to two target nonland permanents to their owners' hands."
   },
   {
     "key": "otj.three_steps_ahead",

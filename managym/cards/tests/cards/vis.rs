@@ -146,7 +146,7 @@ fn necromancy_sorcery_timing_returns_creature_without_cleanup_sacrifice() {
         state::game_object::{PlayerId, Target},
     };
 
-    let mut s = five_color_setup(&["Necromancy", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Necromancy", "Gray Ogre", "Disenchant"]);
     let ogre = library_card(&s, 1, "Gray Ogre");
     let graveyard = move_card(&mut s, ogre, ZoneType::Graveyard);
     let necromancy = cast(&mut s, "Necromancy");
@@ -167,6 +167,18 @@ fn necromancy_sorcery_timing_returns_creature_without_cleanup_sacrifice() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(permanent_of(&s, necromancy).is_some());
     assert!(permanent_of(&s, ogre).is_some());
+
+    s.set_player_mana_pool(0, "1W");
+    s.pass_priority();
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(aura)));
+    settle(&mut s);
+    for card in [necromancy, ogre] {
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Graveyard)
+        );
+    }
 }
 
 #[test]
@@ -194,6 +206,8 @@ fn necromancy_own_flash_sacrifices_at_cleanup_and_grants_priority() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::GraveyardCard(graveyard)));
     settle(&mut s);
+    assert_eq!(zone_of(&s, necromancy), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     s.advance_to_active_step(0, StepKind::Cleanup);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert!(!s.game().state.stack_objects.is_empty());
@@ -782,5 +796,42 @@ mod quirion_ranger {
         resolve_everything(&mut s);
         assert!(s.battlefield_permanents_named(0, "Bayou").is_empty());
         assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
+}
+
+#[test]
+fn flashed_necromancy_returns_a_blocker_that_trades_in_combat() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, force_new_card_in_hand, plant_in_graveyard,
+            response_priority_setup,
+        },
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast_card, pass_until, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = response_priority_setup(&["Gray Ogre", "Necromancy"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let attacking_card = card_of(&s, attacker);
+    clear_summoning_sickness(&mut s, attacker);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let blocker = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let aura = force_new_card_in_hand(&mut s, 1, "Necromancy");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2B");
+    cast_card(&mut s, aura);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(blocker)));
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 20);
+    for card in [attacking_card, blocker, aura] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 }

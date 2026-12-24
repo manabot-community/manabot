@@ -590,6 +590,25 @@ fn containment_priest_rechecks_the_animated_type_after_copying() {
 }
 
 #[test]
+fn containment_priest_exiles_both_players_exhume_choices() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Containment Priest", "Exhume", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Containment Priest");
+    let creatures = [0, 1].map(|owner| plant_in_graveyard(&mut s, owner, "Gray Ogre"));
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, "Exhume");
+    settle(&mut s);
+    for card in creatures {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}
+
+#[test]
 fn containment_priest_exiles_an_uncast_nontoken_creature_but_not_a_cast_one() {
     use crate::support::{
         game::{five_color_setup, force_new_card_in_hand},

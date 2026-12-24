@@ -392,6 +392,35 @@ fn mother_of_runes_protection_drops_an_aura_of_that_color() {
     assert_eq!(zone_of(&s, now(&s, rancor)), Some(ZoneType::Hand));
 }
 
+#[test]
+fn goblin_welder_triggers_both_sacrifice_and_death() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{card_of, counters_of},
+    };
+    use managym::state::permanent::CounterKind;
+    let king = "Korvold, Fae-Cursed King";
+    let mut s = five_color_setup(&["Goblin Welder", "Wurmcoil Engine", king, "Sol Ring"]);
+    let welder = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    clear_summoning_sickness(&mut s, welder);
+    let korvold = s.force_permanent_on_battlefield(0, king);
+    let wurm = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    let card = card_of(&s, wurm);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    activate(&mut s, welder, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    assert!(s.choose_target(Target::GraveyardCard(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+            .len(),
+        2
+    );
+}
+
 /// Goblin Welder: the artifact card is read from the sacrificed artifact's
 /// controller's graveyard, and both leave and enter in one batch (2008-08-01).
 #[test]

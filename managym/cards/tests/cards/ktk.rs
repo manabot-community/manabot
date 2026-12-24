@@ -1248,6 +1248,28 @@ mod murderous_cut_tests {
     }
 }
 
+mod become_immense {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::pt_modifications,
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    #[test]
+    fn gives_plus_six_plus_six_and_keeps_its_mana_value() {
+        let mut s = five_color_setup(&["Become Immense", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Become Immense");
+        assert_eq!(s.game().state[spell].mana_value_with_x(0), 6);
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (6, 6));
+    }
+}
+
 /// Raid — Bloodsoaked Champion returns from the graveyard only after its
 /// controller attacked this turn.
 #[test]
@@ -1277,4 +1299,42 @@ fn bloodsoaked_champion_returns_only_after_attacking() {
         zone_of(&s, card).map(|z| z == ZoneType::Battlefield),
         Some(true)
     );
+}
+
+#[test]
+fn defiant_strike_gives_plus_one_power_and_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Defiant Strike", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Defiant Strike");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ogre), (1, 0));
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+}
+
+/// [2020-06-23] If the target is illegal on resolution, nothing happens and no card is drawn.
+#[test]
+fn defiant_strike_with_an_illegal_target_does_not_draw() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Defiant Strike", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Defiant Strike");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.game_mut().move_object(card, ZoneType::Graveyard);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library);
 }

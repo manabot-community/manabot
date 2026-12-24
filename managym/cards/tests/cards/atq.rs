@@ -110,12 +110,13 @@ fn mishras_workshop_mana_cannot_pay_a_resolving_cost() {
         state::{game_object::Target, player::ManaPayment},
     };
 
-    let mut s = five_color_unfunded_setup(&["Mishra's Workshop", "Pentad Prism", "Spell Pierce"]);
+    let mut s =
+        five_color_unfunded_setup(&["Mishra's Workshop", "Ichor Wellspring", "Spell Pierce"]);
     s.game_mut().mana_payment = [ManaPayment::Auto; 2];
     s.force_permanent_on_battlefield(0, "Mishra's Workshop");
     s.force_permanent_on_battlefield(0, "Mishra's Workshop");
-    let prism = force_new_card_in_hand(&mut s, 0, "Pentad Prism");
-    cast_card(&mut s, prism);
+    let wellspring = force_new_card_in_hand(&mut s, 0, "Ichor Wellspring");
+    cast_card(&mut s, wellspring);
     let spell = top_spell(&s).object;
     s.pass_priority();
     s.set_player_mana_pool(1, "U");

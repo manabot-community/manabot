@@ -3,6 +3,7 @@
 //! No impl formats with `Debug`, every match is exhaustive, and every struct
 //! is destructured in full, so new data fails to compile until it has words.
 //! Anonymous tuples have no type to own words: their call sites say them.
+use crate::state::stack_object::AdditionalCostKind;
 use std::{borrow::Cow, collections::VecDeque, sync::Arc};
 
 use crate::{
@@ -396,11 +397,11 @@ impl ExecutionNote for CastChoices {
         } = self;
         let mut facts = Vec::new();
         let kicks = announced_costs.kicker_count();
-        let squad = announced_costs.squad_count();
+        let squad = announced_costs.paid_count(AdditionalCostKind::Squad);
         if *count_announced && kicks == 0 && squad == 0 {
             facts.push(format!(
                 "additional cost count {}",
-                announced_costs.any_number_count()
+                announced_costs.paid_count(AdditionalCostKind::AnyNumber)
             ));
         }
         if let Some(keyword) = window_keyword {
@@ -428,9 +429,19 @@ impl ExecutionNote for CastChoices {
                 "paying extra for flash",
             ),
             (announced_costs.was_buyback_paid(), "buyback paid"),
+            (
+                announced_costs.was_evidence_collected(),
+                "evidence collected",
+            ),
             (kicks == 1, "kicked"),
-            (announced_costs.was_bargained(), "bargained"),
-            (announced_costs.was_offspring_paid(), "offspring paid"),
+            (
+                announced_costs.paid_count(AdditionalCostKind::Bargain) > 0,
+                "bargained",
+            ),
+            (
+                announced_costs.paid_count(AdditionalCostKind::Offspring) > 0,
+                "offspring paid",
+            ),
             (announced_costs.gift_promised().is_some(), "gift promised"),
             (announced_costs.was_optional_paid(), "optional cost paid"),
             (*resolving, "cast during resolution"),

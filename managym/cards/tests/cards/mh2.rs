@@ -2125,6 +2125,7 @@ fn academy_manufactor_with_doubling_season_is_order_independent_for_either_pick(
     // CR 616.1: choosing Manufactor first or Doubling Season first both end
     // with two of each.
     for pick in [0, 1] {
+        assert_eq!(savor_tokens(2, &["Doubling Season"], pick), [6; 3]);
         assert_eq!(
             savor_tokens(1, &["Doubling Season"], pick),
             [2; 3],
@@ -2134,8 +2135,7 @@ fn academy_manufactor_with_doubling_season_is_order_independent_for_either_pick(
 }
 
 /// XMage `AcademyManufactorTest::testGingerbruteToken`: a token copy of a Food
-/// creature is a Food token, so Manufactor replaces it with one Clue, one Food
-/// and one Treasure (CR 614.1a).
+/// creature is a Food token, so two Manufactors create three of each (CR 614.1a).
 #[test]
 fn academy_manufactor_replaces_a_token_copy_of_a_food_creature() {
     use crate::support::{game::five_color_setup, play::cast};
@@ -2143,14 +2143,15 @@ fn academy_manufactor_replaces_a_token_copy_of_a_food_creature() {
 
     let mut s = five_color_setup(&["Academy Manufactor", "Tough Cookie", "Electroduplicate"]);
     s.force_permanent_on_battlefield(0, "Academy Manufactor");
+    s.force_permanent_on_battlefield(0, "Academy Manufactor");
     let cookie = s.force_permanent_on_battlefield(0, "Tough Cookie");
     cast(&mut s, "Electroduplicate");
     assert!(s.choose_target(Target::Permanent(cookie)));
     crate::support::play::settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(0, "Tough Cookie"), [cookie]);
-    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
-    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 3);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
 }
 
 /// Quina adds a Frog to Savor's Food; with Manufactor chosen second the Food is
@@ -2362,15 +2363,19 @@ const GRIST: &str = "Grist, the Hunger Tide";
 #[test]
 fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
     use crate::support::{
-        game::{force_new_card_in_hand, plant_in_graveyard, put_onto_battlefield},
+        game::{force_new_card_in_hand, move_card, plant_in_graveyard, put_onto_battlefield},
         inspect::observed,
     };
     use managym::state::card::CardType;
 
-    let mut s = crate::support::game::five_color_setup_counts(&[("Grist, the Hunger Tide", 3)]);
-    let in_hand = force_new_card_in_hand(&mut s, 0, GRIST);
-    let in_graveyard = plant_in_graveyard(&mut s, 0, GRIST);
-    for object in [in_hand, in_graveyard] {
+    let grist = "Grist, the Hunger Tide";
+    let mut s = crate::support::game::five_color_setup_counts(&[(grist, 5)]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, grist);
+    let in_graveyard = plant_in_graveyard(&mut s, 0, grist);
+    let extra = force_new_card_in_hand(&mut s, 0, grist);
+    let exile = move_card(&mut s, extra, managym::state::zone::ZoneType::Exile);
+    let library = crate::support::inspect::library_card(&s, 0, grist);
+    for object in [in_hand, in_graveyard, library, exile] {
         let card = &s.game().state[object];
         assert!(card.types.types.contains(&CardType::Creature), "{object:?}");
         assert!(card.types.types.contains(&CardType::Planeswalker));
@@ -2378,7 +2383,7 @@ fn cr_113_6b_grist_is_an_insect_creature_everywhere_but_the_battlefield() {
         assert!(card.subtypes.iter().any(|t| t == "Insect"));
     }
 
-    let walker = put_onto_battlefield(&mut s, 0, GRIST);
+    let walker = put_onto_battlefield(&mut s, 0, grist);
     let now = s.game().characteristics(walker);
     assert!(!now.is_creature(), "a planeswalker only on the battlefield");
     assert!(now.types.types.contains(&CardType::Planeswalker));
@@ -3557,6 +3562,49 @@ mod urzas_saga {
     }
 
     #[test]
+    fn second_construct_in_response_to_chapter_three() {
+        use crate::support::play::{cast, select_card};
+        let mut s = five_color_setup(&[SAGA, "Sol Ring", "Black Lotus"]);
+        s.set_player_mana_pool(0, "");
+        let saga = play_land(&mut s, SAGA);
+        let object = card_of(&s, saga);
+        settle(&mut s);
+        s.allow_priority_floats();
+        tap_for_mana(&mut s, saga);
+        cast(&mut s, "Sol Ring");
+        settle(&mut s);
+        let ring = permanent_named(&s, "Sol Ring");
+
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        tap_for_mana(&mut s, ring);
+        activate(&mut s, saga, 1);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Construct Token").len(),
+            1
+        );
+
+        final_chapter(&mut s, saga);
+        tap_for_mana(&mut s, ring);
+        activate(&mut s, saga, 1);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let lotus = offered_cards(&s)
+            .into_iter()
+            .find(|&id| s.game().state[id].name == "Black Lotus")
+            .unwrap();
+        select_card(&mut s, lotus);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, object), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, lotus), Some(ZoneType::Battlefield));
+        let tokens = s.battlefield_permanents_named(0, "Construct Token");
+        assert_eq!(tokens.len(), 2);
+        for token in tokens {
+            assert_eq!(s.game().characteristics(token).pt(), (4, 4));
+        }
+    }
+
+    #[test]
     fn cr_715_3a_blood_moon_on_entry_pauses_chapters_without_replaying_one() {
         let mut s = five_color_setup(&[SAGA, MOON]);
         let moon = s.force_permanent_on_battlefield(0, MOON);
@@ -3899,17 +3947,24 @@ mod hard_evidence_persist_tests {
 
     #[test]
     fn persist_returns_a_one_toughness_creature_only_to_die_to_state_based_actions() {
-        let mut s = five_color_setup(&["Persist", "Savannah Lions"]);
-        let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+        use crate::support::inspect::hand;
+        let mut s = five_color_setup(&["Persist", "Helpful Hunter"]);
+        let hunter = plant_in_graveyard(&mut s, 0, "Helpful Hunter");
         let card = force_new_card_in_hand(&mut s, 0, "Persist");
         s.set_player_mana_pool(0, "1B");
+        let before = hand(&s, 0).len();
         cast_card(&mut s, card);
-        assert!(s.choose_target(Target::GraveyardCard(lions)));
+        assert!(s.choose_target(Target::GraveyardCard(hunter)));
         resolve_everything(&mut s);
+        assert_eq!(
+            hand(&s, 0).len(),
+            before,
+            "the Hunter drew a card after dying"
+        );
         assert!(s
-            .battlefield_permanents_named(0, "Savannah Lions")
+            .battlefield_permanents_named(0, "Helpful Hunter")
             .is_empty());
-        assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, hunter), Some(ZoneType::Graveyard));
     }
 
     #[test]
@@ -3931,6 +3986,32 @@ mod hard_evidence_persist_tests {
         resolve_everything(&mut s);
         let back = permanent_named(&s, "Gray Ogre");
         assert_eq!(counters_of(&s, back, CounterKind::MinusOneMinusOne), 1);
+    }
+}
+
+mod unmarked_grave {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, offered_cards, zone_of},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn finds_a_nonlegendary_card_but_never_a_legendary_one() {
+        let mut s =
+            five_color_setup(&["Unmarked Grave", "Sol Ring", "Thalia, Guardian of Thraben"]);
+        let ring = library_card(&s, 0, "Sol Ring");
+        let thalia = library_card(&s, 0, "Thalia, Guardian of Thraben");
+        cast_owned(&mut s, "Unmarked Grave");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&ring));
+        assert!(!offered.contains(&thalia));
+        select_card(&mut s, ring);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
     }
 }
 
@@ -4502,4 +4583,408 @@ fn thought_monitor_costs_one_less_per_artifact_and_draws_two() {
     crate::support::play::cast_card(&mut s, monitor);
     settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 2);
+}
+
+mod sanctum_weaver {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, ready},
+        play::{cast_card, castable, settle},
+    };
+    use managym::state::player::ManaPayment;
+
+    /// It adds one mana of a single color for each enchantment you control,
+    /// itself included: three enchantments pay {2}{R}, one does not.
+    #[test]
+    fn adds_a_mana_for_each_enchantment_you_control() {
+        let mut s = five_color_unfunded_setup(&[
+            "Sanctum Weaver",
+            "Seal of Fire",
+            "Tortured Existence",
+            "Gray Ogre",
+        ]);
+        let weaver = s.force_permanent_on_battlefield(0, "Sanctum Weaver");
+        ready(&mut s, "Sanctum Weaver");
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        assert!(!castable(&mut s, ogre));
+        s.force_permanent_on_battlefield(0, "Seal of Fire");
+        s.force_permanent_on_battlefield(0, "Tortured Existence");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(castable(&mut s, ogre));
+        cast_card(&mut s, ogre);
+        // Only the Ogre spell is on the stack: the mana ability never used it.
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, weaver));
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    }
+}
+
+const CHATTERFANG: &str = "Chatterfang, Squirrel General";
+
+/// CR 614.1a: Chatterfang adds one Squirrel per token created, so a three-token
+/// creation yields three more (XMage `ChatterfangSquirrelGeneral`).
+#[test]
+fn chatterfang_adds_a_squirrel_for_each_token_created() {
+    use crate::support::play::{choose_mode, settle};
+    let mut s = five_color_setup(&[CHATTERFANG, "Aerith Rescue Mission"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    crate::support::play::cast(&mut s, "Aerith Rescue Mission");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Hero Token").len(), 3);
+    let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
+    assert_eq!(squirrels.len(), 3);
+    assert_eq!(s.game().characteristics(squirrels[0]).pt(), (1, 1));
+}
+
+/// Chatterfang ruling: the tokens only need to be created under your control,
+/// and only yours; an opponent's creation adds nothing.
+#[test]
+fn chatterfang_ignores_the_opponents_token_creation() {
+    use crate::support::play::{choose_mode, settle};
+    let mut s = five_color_setup(&[CHATTERFANG, "Aerith Rescue Mission"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+    let spell = force_new_card_in_hand(&mut s, 1, "Aerith Rescue Mission");
+    cast_card(&mut s, spell);
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hero Token").len(), 3);
+    assert!(s
+        .battlefield_permanents_named(0, "Squirrel Token")
+        .is_empty());
+    assert!(s
+        .battlefield_permanents_named(1, "Squirrel Token")
+        .is_empty());
+}
+
+/// CR 616.1, 614.1a: Chatterfang adds a Squirrel for each token in the event it
+/// replaces, so its place in the order against Quina's extra Frog matters. One Clue:
+/// Chatterfang first leaves Clue + Squirrel, then Quina adds a Frog (3 tokens);
+/// Quina first leaves Clue + Frog, then Chatterfang adds two Squirrels (4 tokens).
+/// Doubling Season doubles the Squirrel instruction too, so either order makes 4.
+#[test]
+fn chatterfang_squirrels_follow_the_replacement_order_with_quina_and_doubling_season() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_replacement, settle, spend_colorless},
+    };
+    let tokens = |others: &[&str], pick: usize| {
+        let mut s = five_color_setup(&[&[CHATTERFANG, "Bear Cub", "Deduce"], others].concat());
+        s.force_permanent_on_battlefield(0, CHATTERFANG);
+        for other in others {
+            s.force_permanent_on_battlefield(0, other);
+        }
+        cast(&mut s, "Deduce");
+        spend_colorless(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        let count = |name: &str| s.battlefield_permanents_named(0, name).len();
+        (
+            count("Clue Token"),
+            count("Squirrel Token"),
+            count("Frog Token"),
+        )
+    };
+    let mut quina: Vec<_> = (0..2)
+        .map(|pick| tokens(&["Quina, Qu Gourmet"], pick))
+        .collect();
+    quina.sort_by_key(|(clues, squirrels, frogs)| clues + squirrels + frogs);
+    assert_eq!(quina, [(1, 1, 1), (1, 2, 1)]);
+    for pick in 0..2 {
+        assert_eq!(tokens(&["Doubling Season"], pick), (2, 2, 0), "pick {pick}");
+    }
+}
+
+/// `{B}, Sacrifice X Squirrels: +X/-X until end of turn`.
+#[test]
+fn chatterfang_sacrifices_other_squirrels_for_plus_x_minus_x() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{activate, choose_mode, select_card, settle},
+    };
+    let mut s = five_color_setup(&[CHATTERFANG, "Aerith Rescue Mission"]);
+    let fang = s.force_permanent_on_battlefield(0, CHATTERFANG);
+    crate::support::play::cast(&mut s, "Aerith Rescue Mission");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 3);
+    s.set_player_mana_pool(0, "B");
+    activate(&mut s, fang, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(fang)));
+    let fang_object = s.game().state.permanents[fang].as_ref().unwrap().object;
+    for _ in 0..2 {
+        let card = offered_cards(&s)
+            .into_iter()
+            .find(|card| *card != fang_object)
+            .unwrap();
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, CHATTERFANG).len(), 1);
+    assert_eq!(s.game().characteristics(fang).pt(), (5, 1));
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
+}
+
+/// CR 107.1c: announcing X = 0 sacrifices nothing and gives +0/-0.
+#[test]
+fn chatterfang_sacrificing_zero_squirrels_is_plus_zero_minus_zero() {
+    use crate::support::play::{activate, choose_mode, settle};
+    let mut s = five_color_setup(&[CHATTERFANG]);
+    let fang = s.force_permanent_on_battlefield(0, CHATTERFANG);
+    s.set_player_mana_pool(0, "B");
+    activate(&mut s, fang, 0);
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(fang)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, CHATTERFANG).len(), 1);
+    assert_eq!(s.game().characteristics(fang).pt(), (3, 3));
+}
+
+/// Chatterfang's Squirrels are plain 1/1s: they have none of the abilities the other tokens
+/// were created with, and the replacement applies to Treasure tokens as well.
+#[test]
+fn chatterfang_squirrels_copy_no_abilities_and_accompany_treasure_tokens() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    let mut s = five_color_setup(&[CHATTERFANG, "Strike It Rich"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    cast(&mut s, "Strike It Rich");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+    let squirrels = s.battlefield_permanents_named(0, "Squirrel Token");
+    assert_eq!((treasures.len(), squirrels.len()), (1, 1));
+    let treasure = &s.game().state[card_of(&s, treasures[0])];
+    assert!(!treasure.mana_abilities.is_empty() || !treasure.activated_abilities.is_empty());
+    let squirrel = &s.game().state[card_of(&s, squirrels[0])];
+    assert!(squirrel.mana_abilities.is_empty());
+    assert!(squirrel.activated_abilities.is_empty());
+    assert!(squirrel.abilities.is_empty());
+    assert_eq!(s.game().characteristics(squirrels[0]).pt(), (1, 1));
+}
+
+/// CR 702.14c: Forestwalk makes Chatterfang unblockable while the defender controls a Forest.
+#[test]
+fn chatterfang_forestwalk_is_unblockable_only_against_a_forest() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{attack_with, pass_until},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+    };
+    for (land, unblockable) in [("Forest", true), ("Mountain", false)] {
+        let mut s = five_color_setup(&[CHATTERFANG, "Bear Cub", "Forest", "Mountain"]);
+        let fang = s.force_permanent_on_battlefield(0, CHATTERFANG);
+        clear_summoning_sickness(&mut s, fang);
+        let cub = s.force_permanent_on_battlefield(1, "Bear Cub");
+        clear_summoning_sickness(&mut s, cub);
+        s.force_permanent_on_battlefield(1, land);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        attack_with(&mut s, fang);
+        s.advance_to_active_step(0, StepKind::DeclareBlockers);
+        let offered = s.action_space().kind == ActionSpaceKind::DeclareBlocker
+            && s.action_space().actions.iter().any(|a| {
+                matches!(
+                    a,
+                    Action::DeclareBlocker {
+                        attacker: Some(_),
+                        ..
+                    }
+                )
+            });
+        assert_eq!(!offered, unblockable, "defender land {land}");
+    }
+}
+
+/// Monoskelion enters with a +1/+1 counter and pings by removing it.
+#[test]
+fn monoskelion_enters_with_a_counter_and_removes_it_to_ping() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::{counters_of, permanent_named},
+        play::{activate, enter_and_settle, settle, target_opponent},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = crate::support::game::five_color_setup(&["Monoskelion"]);
+    enter_and_settle(&mut s, "Monoskelion");
+    let m = permanent_named(&s, "Monoskelion");
+    assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 1);
+    clear_summoning_sickness(&mut s, m);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, m, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.life(1), 19);
+}
+
+#[test]
+fn primeval_bounty_sees_grist_as_a_creature_only_on_the_stack() {
+    use crate::support::{inspect::permanent_of, play::play_and_settle};
+    let mut s = five_color_setup(&[GRIST, "Primeval Bounty"]);
+    s.force_permanent_on_battlefield(0, "Primeval Bounty");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    let grist = play_and_settle(&mut s, GRIST);
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+    assert!(!s
+        .game()
+        .characteristics(permanent_of(&s, grist).unwrap())
+        .is_creature());
+}
+
+#[test]
+fn chatterfang_counts_the_tokens_created_by_manufactor_if_applied_second() {
+    use crate::support::play::{cast, choose_replacement, resolve_top, settle};
+    let mut counts = [0, 1].map(|pick| {
+        let mut s = five_color_setup(&[CHATTERFANG, "Academy Manufactor", "Thraben Inspector"]);
+        s.force_permanent_on_battlefield(0, CHATTERFANG);
+        s.force_permanent_on_battlefield(0, "Academy Manufactor");
+        cast(&mut s, "Thraben Inspector");
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        for token in ["Clue Token", "Food Token", "Treasure Token"] {
+            assert_eq!(s.battlefield_permanents_named(0, token).len(), 1);
+        }
+        s.battlefield_permanents_named(0, "Squirrel Token").len()
+    });
+    counts.sort();
+    assert_eq!(counts, [1, 3]);
+}
+
+fn faithless_salvaging_discard(s: &mut crate::support::game::Scenario) {
+    use managym::agent::action::{Action, ActionSpaceKind};
+    if s.action_space().kind != ActionSpaceKind::Priority {
+        crate::support::play::choose(s, |a| {
+            matches!(a, Action::SelectCard { .. } | Action::ChooseMode { .. })
+        });
+    }
+}
+
+/// [2021-06-18] Cast from hand it is exiled as it resolves, then rebounds at the
+/// next upkeep and goes to the graveyard.
+#[test]
+fn faithless_salvaging_rebounds_once_then_goes_to_the_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Faithless Salvaging", "Forest"]);
+    let spell = cast(&mut s, "Faithless Salvaging");
+    faithless_salvaging_discard(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    faithless_salvaging_discard(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+/// [2021-06-18] With no card to discard, the spell still draws a card.
+#[test]
+fn faithless_salvaging_draws_even_with_an_empty_hand() {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, move_to_hand},
+        play::{cast_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Faithless Salvaging"]);
+    clear_hand(&mut s, 0);
+    let spell = move_to_hand(&mut s, "Faithless Salvaging");
+    cast_card(&mut s, spell);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+}
+
+/// [2021-06-18] Casting the card from exile with rebound is optional; declining
+/// leaves it exiled for good.
+#[test]
+fn faithless_salvaging_rebound_can_be_declined() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, choose, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Faithless Salvaging", "Forest"]);
+    let spell = cast(&mut s, "Faithless Salvaging");
+    faithless_salvaging_discard(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    for _ in 0..4 {
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            break;
+        }
+        s.pass_priority();
+    }
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+/// [2021-06-18] A countered spell never resolves, so it does not rebound.
+#[test]
+fn a_countered_faithless_salvaging_does_not_rebound() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{now, zone_of},
+        play::{cast_card, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Faithless Salvaging", "Counterspell"]);
+    let spell = force_new_card_in_hand(&mut s, 0, "Faithless Salvaging");
+    s.game_mut().mana_payment = [managym::state::player::ManaPayment::Auto; 2];
+    cast_card(&mut s, spell);
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(now(&s, spell))));
+    s.advance_until(
+        |s| zone_of(s, spell) == Some(ZoneType::Graveyard),
+        "Counterspell countered Faithless Salvaging".into(),
+    );
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
 }

@@ -1124,3 +1124,34 @@ fn muldrotha_spends_the_creature_allowance_even_when_devotion_changes_the_type()
     settle(&mut s);
     assert!(permanent_of(&s, enchantment).is_some());
 }
+
+/// CR 601.3b. Bestow changes which timing permission applies.
+#[test]
+fn cr_601_3b_flash_for_auras_allows_only_bestow() {
+    use crate::support::play::cast_profiles;
+    use managym::state::{
+        card::{SpellProfile, StaticAbility, TextSwap},
+        effect::Modification,
+        predicate::CardPredicate,
+    };
+
+    let mut s = combat_priority_setup(&["Gray Ogre", "Springheart Nantuko"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "1G");
+    assert!(cast_profiles(&mut s, card).is_empty());
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::GrantStatic(Box::new(StaticAbility::CastSpellsAsThoughFlash {
+            predicate: CardPredicate::subtype("Aura"),
+            owned: false,
+            condition: None,
+        })),
+    );
+    assert_eq!(
+        cast_profiles(&mut s, card),
+        [SpellProfile::Swapped(TextSwap::Bestow)]
+    );
+}
