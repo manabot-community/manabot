@@ -14,7 +14,7 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
         card::Keyword,
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::Mana,
         payment::{How, Toward},
         player::ManaPayment,
@@ -4816,7 +4816,7 @@ mod burn_together {
 
 /// Casts `entered` Gray Ogres for player 0, then removes them again when
 /// `remove_entered`, leaving the board as a celebration check would see it.
-fn enter_ogres(s: &mut crate::support::game::Scenario, entered: usize, remove_entered: bool) {
+fn enter_ogres(s: &mut Scenario, entered: usize, remove_entered: bool) {
     use crate::support::game::move_card;
     let mut ogres = vec![];
     for _ in 0..entered {
@@ -4834,10 +4834,7 @@ fn enter_ogres(s: &mut crate::support::game::Scenario, entered: usize, remove_en
     }
 }
 
-fn toughness_of(
-    s: &crate::support::game::Scenario,
-    id: managym::state::game_object::PermanentId,
-) -> i32 {
+fn toughness_of(s: &Scenario, id: PermanentId) -> i32 {
     s.game().characteristics(id).toughness
 }
 
@@ -5224,19 +5221,7 @@ fn boundary_lands_ranger_loots_with_a_big_creature() {
         let hand = s.zone_size(0, ZoneType::Hand);
         let library = s.zone_size(0, ZoneType::Library);
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        for _ in 0..20 {
-            match s.action_space().kind {
-                ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break
-                }
-                ActionSpaceKind::Priority => s.pass_priority(),
-                _ => select_cost_cards(&mut s),
-            }
-        }
+        resolve_choosing(&mut s, None, 0);
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "big: {big}");
         assert_eq!(
             s.zone_size(0, ZoneType::Library),
@@ -5354,11 +5339,11 @@ fn dutiful_griffin_returns_by_sacrificing_two_enchantments() {
 
 /// Resolve the stack, answering a target prompt with `target` and a mode
 /// prompt with `mode`.
-fn resolve_choosing(s: &mut crate::support::game::Scenario, target: Option<Target>, mode: usize) {
+fn resolve_choosing(s: &mut Scenario, target: Option<Target>, mode: usize) {
     for _ in 0..30 {
         match s.action_space().kind {
             ActionSpaceKind::ChooseTarget => {
-                assert!(s.choose_target(target.clone().expect("a target prompt")));
+                assert!(s.choose_target(target.expect("a target prompt")));
             }
             ActionSpaceKind::Modal => crate::support::play::choose_mode(s, mode),
             ActionSpaceKind::Priority
@@ -5374,10 +5359,14 @@ fn resolve_choosing(s: &mut crate::support::game::Scenario, target: Option<Targe
     panic!("did not settle");
 }
 
-fn pt(
-    s: &crate::support::game::Scenario,
-    id: managym::state::game_object::PermanentId,
-) -> (i32, i32) {
+fn cast_permanent(s: &mut Scenario, name: &str, pool: &str) {
+    let card = force_new_card_in_hand(s, 0, name);
+    s.set_player_mana_pool(0, pool);
+    cast_card(s, card);
+    resolve_choosing(s, None, 0);
+}
+
+fn pt(s: &Scenario, id: PermanentId) -> (i32, i32) {
     s.game().characteristics(id).pt()
 }
 
@@ -5606,8 +5595,8 @@ fn experimental_confectioner_makes_a_rat_for_each_sacrificed_food() {
 
 /// The defenders offered to `attacker` while attackers are declared.
 fn attack_offers(
-    s: &crate::support::game::Scenario,
-    attacker: managym::state::game_object::PermanentId,
+    s: &Scenario,
+    attacker: PermanentId,
 ) -> Vec<Option<managym::state::game_object::AttackTarget>> {
     s.action_space()
         .actions
@@ -5656,18 +5645,12 @@ fn archon_of_the_wild_rose_and_cursed_role_apply_in_timestamp_order() {
         let mut s =
             five_color_unfunded_setup(&["Archon of the Wild Rose", "Cursed Courtier", "Rancor"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        let cast = |s: &mut crate::support::game::Scenario, name: &str, pool: &str| {
-            let card = force_new_card_in_hand(s, 0, name);
-            s.set_player_mana_pool(0, pool);
-            cast_card(s, card);
-            resolve_choosing(s, None, 0);
-        };
         if archon_first {
-            cast(&mut s, "Archon of the Wild Rose", "WWWW");
-            cast(&mut s, "Cursed Courtier", "WWW");
+            cast_permanent(&mut s, "Archon of the Wild Rose", "WWWW");
+            cast_permanent(&mut s, "Cursed Courtier", "WWW");
         } else {
-            cast(&mut s, "Cursed Courtier", "WWW");
-            cast(&mut s, "Archon of the Wild Rose", "WWWW");
+            cast_permanent(&mut s, "Cursed Courtier", "WWW");
+            cast_permanent(&mut s, "Archon of the Wild Rose", "WWWW");
         }
         let courtier = s.battlefield_permanents_named(0, "Cursed Courtier")[0];
         assert_eq!(
@@ -5776,7 +5759,7 @@ fn ashiok_exile_leaves_the_library_order_below_the_exiled_card() {
     s.force_permanent_on_battlefield(0, "Mana Confluence");
     let hawk = force_new_card_in_hand(&mut s, 0, "Healer's Hawk");
     shorten_library(&mut s, 0, 5);
-    let library = |s: &crate::support::game::Scenario| {
+    let library = |s: &Scenario| {
         s.game()
             .state
             .zones
@@ -5890,10 +5873,7 @@ fn ashiok_ultimate_exiles_cards_equal_to_total_exiled_mana_value() {
 // ---------------------------------------------------------------------------
 
 /// Whether the card in hand offers its own hand-zone ability (cycling).
-fn offers_hand_ability(
-    s: &mut crate::support::game::Scenario,
-    card: managym::state::game_object::ObjectId,
-) -> bool {
+fn offers_hand_ability(s: &mut Scenario, card: managym::state::game_object::ObjectId) -> bool {
     s.game_mut().scenario_refresh_priority().unwrap();
     has_action(
         s,
@@ -5936,15 +5916,9 @@ fn archon_base_power_toughness_sits_under_modifiers_of_any_age() {
         let mut s =
             five_color_unfunded_setup(&["Archon of the Wild Rose", "Cursed Courtier", "Rancor"]);
         s.game_mut().mana_payment[0] = ManaPayment::Auto;
-        let cast = |s: &mut crate::support::game::Scenario, name: &str, pool: &str| {
-            let card = force_new_card_in_hand(s, 0, name);
-            s.set_player_mana_pool(0, pool);
-            cast_card(s, card);
-            resolve_choosing(s, None, 0);
-        };
-        cast(&mut s, "Cursed Courtier", "WWW");
+        cast_permanent(&mut s, "Cursed Courtier", "WWW");
         let courtier = s.battlefield_permanents_named(0, "Cursed Courtier")[0];
-        let rancor = |s: &mut crate::support::game::Scenario| {
+        let rancor = |s: &mut Scenario| {
             let card = force_new_card_in_hand(s, 0, "Rancor");
             s.set_player_mana_pool(0, "G");
             cast_card(s, card);
@@ -5952,9 +5926,9 @@ fn archon_base_power_toughness_sits_under_modifiers_of_any_age() {
         };
         if rancor_first {
             rancor(&mut s);
-            cast(&mut s, "Archon of the Wild Rose", "WWWW");
+            cast_permanent(&mut s, "Archon of the Wild Rose", "WWWW");
         } else {
-            cast(&mut s, "Archon of the Wild Rose", "WWWW");
+            cast_permanent(&mut s, "Archon of the Wild Rose", "WWWW");
             rancor(&mut s);
         }
         assert_eq!(pt(&s, courtier), (6, 4), "rancor_first = {rancor_first}");
@@ -6006,21 +5980,9 @@ fn boundary_lands_ranger_rechecks_power_when_the_trigger_resolves() {
         !s.game().state.stack_objects.is_empty() || !s.game().state.pending_triggers.is_empty(),
         "the loot trigger is waiting"
     );
-    let dragon = now_object(&s, dragon);
+    let dragon = crate::support::inspect::permanent(&s, dragon).object;
     move_card(&mut s, dragon, ZoneType::Graveyard);
-    for _ in 0..20 {
-        match s.action_space().kind {
-            ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
-            ActionSpaceKind::Priority
-                if s.game().state.stack_objects.is_empty()
-                    && s.game().state.pending_triggers.is_empty() =>
-            {
-                break
-            }
-            ActionSpaceKind::Priority => s.pass_priority(),
-            _ => select_cost_cards(&mut s),
-        }
-    }
+    resolve_choosing(&mut s, None, 0);
     assert_eq!(s.zone_size(0, ZoneType::Library), library, "no draw");
 }
 
@@ -6047,21 +6009,7 @@ fn boundary_lands_ranger_draws_only_after_an_actual_discard() {
         let hand = s.zone_size(0, ZoneType::Hand);
         let library = s.zone_size(0, ZoneType::Library);
         s.advance_to_active_step(0, StepKind::BeginningOfCombat);
-        for _ in 0..20 {
-            match s.action_space().kind {
-                ActionSpaceKind::Modal => {
-                    crate::support::play::choose_mode(&mut s, usize::from(decline))
-                }
-                ActionSpaceKind::Priority
-                    if s.game().state.stack_objects.is_empty()
-                        && s.game().state.pending_triggers.is_empty() =>
-                {
-                    break
-                }
-                ActionSpaceKind::Priority => s.pass_priority(),
-                _ => select_cost_cards(&mut s),
-            }
-        }
+        resolve_choosing(&mut s, None, usize::from(decline));
         let case = format!("in_hand {in_hand}, decline {decline}");
         assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "{case}");
         assert_eq!(
@@ -6094,7 +6042,7 @@ fn archon_and_eriette_ignore_an_opponents_aura() {
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let rancor = s.force_permanent_on_battlefield(1, "Rancor");
-    let attach = |s: &mut crate::support::game::Scenario, to| {
+    let attach = |s: &mut Scenario, to| {
         let card = crate::support::inspect::card_of(s, to);
         s.game_mut().state.permanents[rancor]
             .as_mut()
@@ -6219,11 +6167,9 @@ fn discerning_financier_draws_nothing_when_the_treasure_target_is_gone() {
     let hand = s.zone_size(0, ZoneType::Hand);
     activate(&mut s, financier, 0);
     assert!(s.choose_target(Target::Permanent(treasure)));
-    let treasure = now_object(&s, treasure);
+    let treasure = crate::support::inspect::permanent(&s, treasure).object;
     move_card(&mut s, treasure, ZoneType::Graveyard);
-    for _ in 0..6 {
-        settle(&mut s);
-    }
+    settle(&mut s);
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 }
 
@@ -6283,13 +6229,6 @@ fn experimental_confectioner_rewards_sacrificing_a_nontoken_food_creature_once()
     assert!(s.battlefield_permanents_named(0, "Tough Cookie").is_empty());
 }
 
-fn now_object(
-    s: &crate::support::game::Scenario,
-    id: managym::state::game_object::PermanentId,
-) -> managym::state::game_object::ObjectId {
-    s.game().state.permanents[id].as_ref().unwrap().object
-}
-
 /// Chancellor of Tales copies a targeted Adventure spell; the copy may take
 /// a new target, resolves before the original, and is not cast.
 #[test]
@@ -6309,10 +6248,7 @@ fn chancellor_of_tales_copy_retargets_resolves_first_and_is_not_cast() {
     crate::support::play::cast_profile(&mut s, giant, profile);
     let mut saw_original_alone = false;
     for _ in 0..12 {
-        let alive = |s: &crate::support::game::Scenario,
-                     id: managym::state::game_object::PermanentId| {
-            s.game().state.permanents[id].is_some()
-        };
+        let alive = |s: &Scenario, id: PermanentId| s.game().state.permanents[id].is_some();
         match s.action_space().kind {
             ActionSpaceKind::ChooseTarget => {
                 let pick = if s.game().state.stack_objects.len() == 1 {

@@ -33,6 +33,7 @@ use crate::{
         game_object::{AttachmentTarget, ObjectId, PermanentId, PermanentVec, PlayerId, Timestamp},
         mana::Color,
         permanent::Permanent,
+        zone::ZoneType,
     },
 };
 
@@ -894,19 +895,14 @@ impl Game {
         super::mana::CostBudget {
             life: self.state.players[player.0].life,
             cant_change: self.life_total_cant_change(player),
-            graveyard: self
-                .state
-                .zone_cards(crate::state::zone::ZoneType::Graveyard, player)
-                .count() as u32,
-            library_for_life: self
-                .player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
-                .then(|| {
-                    self.state
-                        .zones
-                        .size(crate::state::zone::ZoneType::Library, player)
-                        as u32
-                }),
+            graveyard: self.state.zone_cards(ZoneType::Graveyard, player).count() as u32,
+            library_for_life: self.library_for_life(player),
         }
+    }
+
+    fn library_for_life(&self, player: PlayerId) -> Option<u32> {
+        self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
+            .then(|| self.state.zones.size(ZoneType::Library, player) as u32)
     }
 
     /// CR 119.4: paying zero is always legal. Positive payments require life
@@ -915,43 +911,32 @@ impl Game {
         life == 0 || self.life_budget(player).can_pay(life)
     }
 
-    /// CR 614.1a, 119.4: pays `life` as a cost. Under "if you would pay life
-    /// while your library has at least that many cards in it, exile that many
-    /// cards from the top of your library instead", the payment is made by
-    /// exiling the top `life` cards (CR 118.11); otherwise the life is lost.
-    /// Callers have checked [`Self::can_pay_life`].
+    /// CR 119.4, 118.11: callers have already checked the life total.
     pub(crate) fn pay_life(&mut self, player: PlayerId, life: u32) {
         if life == 0 {
             return;
         }
-        if self.exiles_library_for_life(player, life) {
-            // CR 614.1a, 701.10: one simultaneous exile of the top `life` cards.
-            let moves: Vec<_> = self
-                .library_top_objects(player, life as usize)
-                .into_iter()
-                .map(|object| {
-                    self.zone_move_proposal(
-                        object,
-                        crate::state::zone::ZoneType::Exile,
-                        ZoneEntry::library_top(),
-                    )
-                })
-                .collect();
-            let batch = self.event_batch(EventBinding::None, moves);
-            self.complete_immediate_batch(batch);
-            self.refresh_visible_cards();
+        if self
+            .library_for_life(player)
+            .is_some_and(|size| size >= life)
+        {
+            self.exile_for_life(player, life);
         } else {
             self.change_life(player, -(life as i32));
         }
     }
 
-    pub(super) fn exiles_library_for_life(&self, player: PlayerId, life: u32) -> bool {
-        self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
-            && self
-                .state
-                .zones
-                .size(crate::state::zone::ZoneType::Library, player)
-                >= life as usize
+    /// CR 614.1a, 701.10: exile the top cards simultaneously.
+    pub(super) fn exile_for_life(&mut self, player: PlayerId, life: u32) {
+        let moves = self
+            .library_top_objects(player, life as usize)
+            .into_iter()
+            .map(|object| {
+                self.zone_move_proposal(object, ZoneType::Exile, ZoneEntry::library_top())
+            });
+        let batch = self.event_batch(EventBinding::None, moves);
+        self.complete_immediate_batch(batch);
+        self.refresh_visible_cards();
     }
 
     /// Whether the permanent is phased out (CR 702.26b): the one authority

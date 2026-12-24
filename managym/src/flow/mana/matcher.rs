@@ -902,7 +902,7 @@ impl SupplyIndex {
         let Some(budget) = demand.budget else {
             return (!incomplete()).then_some(false);
         };
-        let life_capacity = demand.life_capacity();
+        let life_capacity = demand.life_capacity;
         let graveyard = self.has_graveyard_supply && budget.graveyard > 0;
         if let [pip] = demand.pips.as_slice() {
             if remaining_taps == 0 && !graveyard {
@@ -1045,10 +1045,7 @@ pub(super) struct Demand<'a> {
     total: u32,
     budget: Option<CostBudget>,
     life_eligible: u32,
-    /// Life still payable before any `PayLife` it owes: a library payment
-    /// leaves the budget's life intact but a combined payment is one
-    /// payment (CR 601.2h), so the owed amount stays out of capacity.
-    payable: u32,
+    life_capacity: u32,
 }
 
 impl<'a> Demand<'a> {
@@ -1224,12 +1221,10 @@ impl<'a> Demand<'a> {
             total,
             budget,
             life_eligible,
-            payable,
+            // CR 601.2h: the combined payment must fit the life total
+            // even when exile would leave that total unchanged.
+            life_capacity: life_eligible.min(payable / LifePayment::LIFE),
         })
-    }
-
-    fn life_capacity(&self) -> u32 {
-        self.life_eligible.min(self.payable / LifePayment::LIFE)
     }
 
     /// No mana may be activated to make an otherwise unpaid life-only cost
@@ -1244,7 +1239,7 @@ impl<'a> Demand<'a> {
                 .filter(|&(color, restriction, _)| pip.accepts(color, restriction))
                 .map(|(_, _, count)| u32::from(count))
                 .sum::<u32>();
-            let life = if pip.life { self.life_capacity() } else { 0 };
+            let life = if pip.life { self.life_capacity } else { 0 };
             if pooled + life >= pip.count {
                 return Some(true);
             }

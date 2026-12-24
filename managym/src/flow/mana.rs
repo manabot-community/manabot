@@ -9106,9 +9106,7 @@ impl Game {
                 self.exert_permanent(object, player);
             }
         }
-        if activation.life.amount > 0 {
-            self.pay_life(player, activation.life.amount);
-        }
+        self.pay_life(player, activation.life.amount);
         let mut events: Vec<_> = activation
             .sacrificed()
             .filter(|&target| self.state.permanent_of(target).is_some())
