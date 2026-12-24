@@ -13524,3 +13524,43 @@ fn a_twice_cast_name_repeats_in_the_player_programs() {
     Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
     assert_eq!(cast_named(&game), 2, "the count saturates at two");
 }
+
+#[test]
+fn duplicator_waiting_trigger_projects_the_ceased_token_it_remembers() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["Esoteric Duplicator"]);
+    game.scenario_force_battlefield(player, "Esoteric Duplicator", true)
+        .unwrap();
+    for _ in 0..4 {
+        game.scenario_force_battlefield(player, "Island", true)
+            .unwrap();
+    }
+    game.create_token("token.clue", player).unwrap();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(&mut game, |a| matches!(a, Action::ActivateAbility { .. }));
+    for _ in 0..40 {
+        if !game.state.delayed_triggers.is_empty() {
+            break;
+        }
+        let pay = game
+            .action_space()
+            .unwrap()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }));
+        step_offer(&mut game, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                pass_priority(a)
+            }
+        });
+    }
+    let waiting = &game.state.delayed_triggers[0];
+    assert!(!waiting.remembered.is_empty());
+    for card_frames in [false, true] {
+        let input = admitted_input(&game, card_frames);
+        let edge = answers(&input, "remembered").next().unwrap();
+        assert!(input.nodes[edge.target].definition.is_some());
+    }
+}
