@@ -727,6 +727,148 @@
     "text_box": "Backup 2 (When this creature enters, put two +1/+1 counters on target creature. If that's another creature, it gains the following ability until end of turn.)\n{1}, Sacrifice this creature: It deals damage equal to its power to any target."
   },
   {
+    "key": "mom.vorinclex",
+    "scryfall_id": "2903fa0d-a586-4886-981d-7b9b34aed83b",
+    "name": "Vorinclex",
+    "mana_cost": "{3}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Praetor"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["reach", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"subtype": "Forest"},
+              "max": 2,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{6}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Exile"},
+          {
+            "effect": "Move",
+            "what": "Moved",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "Reach, trample\nWhen Vorinclex enters, search your library for up to two Forest cards, reveal them, put them into your hand, then shuffle.\n{6}{G}{G}: Exile Vorinclex, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+    "back_face": {
+      "name": "The Grand Evolution",
+      "color_override": ["Green"],
+      "types": ["Enchantment"],
+      "subtypes": ["Saga"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 1},
+            "program": [
+              {"effect": "MillCards", "count": 10},
+              {
+                "effect": "SelectCards",
+                "from": "CardsThisWay",
+                "predicate": {"card_type": "Creature"},
+                "max": 2,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 2},
+            "program": [
+              {
+                "effect": "TargetClause",
+                "requirement": {
+                  "spec": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  },
+                  "min": 1,
+                  "max": 7,
+                  "division": 7
+                },
+                "effects": [
+                  {
+                    "effect": "PutCounters",
+                    "on": "Targets",
+                    "kind": "plus_one_plus_one",
+                    "amount": "TargetDivision"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 3},
+            "program": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Creature"
+                  }
+                },
+                "modification": {
+                  "GrantActivated": {
+                    "mana_cost": "{1}",
+                    "effects": [
+                      {
+                        "effect": "TargetClause",
+                        "requirement": {
+                          "spec": {
+                            "zones": ["Battlefield"],
+                            "whose": {"controlled_by": "Opponent"},
+                            "card_type": "Creature"
+                          },
+                          "max": 1
+                        },
+                        "effects": [{"effect": "Fight", "first": "This", "second": "Target"}]
+                      }
+                    ]
+                  }
+                },
+                "duration": "EndOfTurn"
+              },
+              {"effect": "Move", "what": "This", "to": "Exile"},
+              {"effect": "Move", "what": "Moved", "to": "Battlefield", "under": "Owner"}
+            ]
+          }
+        }
+      ],
+      "text_box": "(As this Saga enters and after your draw step, add a lore counter.)\nI — Mill ten cards. Put up to two creature cards from among the milled cards onto the battlefield.\nII — Distribute seven +1/+1 counters among any number of target creatures you control.\nIII — Until end of turn, creatures you control gain \"{1}: This creature fights target creature you don't control.\" Exile this Saga, then return it to the battlefield (front face up)."
+    }
+  },
+  {
     "key": "mom.wary_thespian",
     "scryfall_id": "675b29bf-0b64-410f-9a92-c88e5615c27f",
     "name": "Wary Thespian",

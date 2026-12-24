@@ -1980,3 +1980,23 @@ mod deeproot_wayfinder {
         assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
     }
 }
+
+/// CR 712.14: Vorinclex returns transformed as The Grand Evolution, a Saga whose
+/// chapter I mills ten cards.
+#[test]
+fn vorinclex_transforms_into_the_grand_evolution() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::enter_and_settle,
+    };
+    let mut s = five_color_setup(&["Vorinclex"]);
+    enter_and_settle(&mut s, "Vorinclex");
+    let permanent = permanent_named(&s, "Vorinclex");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    assert_eq!(
+        s.game().state[card_of(&s, permanent)].name,
+        "The Grand Evolution"
+    );
+}

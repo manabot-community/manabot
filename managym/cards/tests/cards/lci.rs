@@ -2395,3 +2395,23 @@ fn confounding_riddle_counters_a_spell_unless_four_is_paid() {
         }
     }
 }
+
+/// CR 712.14: `{3}{R/W}{R/W}` exiles Huatli and returns her as the Saga Roar of
+/// the Fifth People, whose chapter I creates two 3/3 Dinosaurs.
+#[test]
+fn huatli_transforms_into_a_saga_that_makes_two_dinosaurs() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate_named, enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Huatli, Poet of Unity"]);
+    enter_and_settle(&mut s, "Huatli, Poet of Unity");
+    activate_named(&mut s, "Huatli, Poet of Unity", 0);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Roar of the Fifth People")
+            .len(),
+        1
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Dinosaur Token").len(), 2);
+}
