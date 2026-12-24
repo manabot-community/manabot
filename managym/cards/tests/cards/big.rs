@@ -1936,6 +1936,29 @@ mod transmutation_font {
         assert!(!offers_ability(&mut s, font, 1));
     }
 
+    /// Choosing a Clue creates the token; it does not "investigate" (CR 701.16a).
+    #[test]
+    fn choosing_a_clue_creates_it_without_investigating() {
+        use crate::support::play::{choose_mode, pass_until};
+        use managym::flow::event::GameEvent;
+        let (mut s, font) = board(&[]);
+        activate(&mut s, font, 0);
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Blood Token").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
+        assert!(
+            !s.game()
+                .state
+                .events
+                .iter()
+                .any(|e| matches!(e, GameEvent::Investigated { .. })),
+            "a Clue created by Font's choice is not investigating"
+        );
+    }
+
     /// The first ability needs no other artifacts and makes a token of choice.
     #[test]
     fn the_first_ability_is_offered_with_no_tokens() {
