@@ -2121,3 +2121,37 @@ mod zilortha_unblocked_damage {
         assert!(!asks_unblocked(&s));
     }
 }
+
+/// Invasion of Ikoria searches for a non-Human creature with mana value X or
+/// less; a Human is never found, and X below the mana value finds nothing.
+#[test]
+fn invasion_of_ikoria_searches_for_a_non_human_creature_with_mana_value_x_or_less() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose, choose_mode, resolve_top, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let run = |x: usize, creature: &str| {
+        let mut s = five_color_unfunded_setup(&["Invasion of Ikoria", creature]);
+        let card = force_new_card_in_hand(&mut s, 0, "Invasion of Ikoria");
+        s.set_player_mana_pool(0, &format!("{x}GG"));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        choose_mode(&mut s, x);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        for _ in 0..4 {
+            eprintln!("KIND {:?}", s.action_space().kind);
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            } else if s.action_space().kind != ActionSpaceKind::Priority {
+                choose_mode(&mut s, 1);
+            }
+        }
+        settle(&mut s);
+        s.battlefield_permanents_named(0, creature).len()
+    };
+    assert_eq!(run(3, "Gray Ogre"), 1, "Ogre, mana value 3");
+    assert_eq!(run(2, "Gray Ogre"), 0, "mana value 3 is above X = 2");
+    assert_eq!(run(3, "Glory Seeker"), 0, "Human is excluded");
+}
