@@ -972,11 +972,11 @@ impl ReadSet {
             fields |= SUPERTYPES;
         }
         // "Equipped" reads the Equipment subtype of each attachment.
-        if p.equipped || p.enchanted || p.modified {
+        if p.equipped || p.enchanted || p.enchanted_by_you || p.modified {
             fields |= SUBTYPES;
         }
         // "Modified" counts only Auras its controller controls (CR 700.9).
-        if p.modified {
+        if p.modified || p.enchanted_by_you {
             fields |= CONTROL;
         }
         if !p.colors_any.is_empty() || p.min_colors.is_some() {
@@ -4505,6 +4505,16 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                             self.view(attachment).subtypes.iter().any(|s| s == "Aura")
                         }),
                 );
+                let you = query.source.as_ref().and_then(|source| source.controller);
+                view.enchanted_by_you = Some(
+                    self.has_attachments
+                        && you.is_some_and(|you| {
+                            game.attachments(id).any(|attachment| {
+                                self.controller(attachment) == you
+                                    && self.view(attachment).subtypes.iter().any(|s| s == "Aura")
+                            })
+                        }),
+                );
             }
             view.matches(query.predicate, query.source.as_ref())
         })
@@ -5577,6 +5587,7 @@ fn permanent_predicate_view<'a>(
         statics_present: None,
         equipped: None,
         enchanted: None,
+        enchanted_by_you: None,
         modified: None,
         power: view.power,
         base_power: view.base_power,
@@ -5608,6 +5619,8 @@ struct CharacteristicView<'a> {
     equipped: Option<bool>,
     /// At intermediate layers, attachments' subtypes live beside the view.
     enchanted: Option<bool>,
+    /// At intermediate layers, Auras the source's controller controls.
+    enchanted_by_you: Option<bool>,
     /// At intermediate layers, counters and attachments live beside the view.
     modified: Option<bool>,
     power: i32,
@@ -5707,6 +5720,13 @@ impl DerivedStatus<'_> {
     fn enchanted(&self) -> bool {
         match self {
             Self::Live { game, id, .. } => game.permanent_enchanted(*id),
+            Self::Entering { .. } | Self::Departed { .. } => false,
+        }
+    }
+
+    fn enchanted_by(&self, you: PlayerId) -> bool {
+        match self {
+            Self::Live { game, id, .. } => game.permanent_enchanted_by(*id, you),
             Self::Entering { .. } | Self::Departed { .. } => false,
         }
     }
@@ -5816,6 +5836,7 @@ pub(super) fn matches_departure(
         statics_present: None,
         equipped: None,
         enchanted: None,
+        enchanted_by_you: None,
         modified: None,
         power: lki.power,
         base_power: lki.power,
@@ -5863,6 +5884,13 @@ impl CharacteristicView<'_> {
                 && (!p.blocked || self.derived.blocked())
                 && (!p.equipped || self.equipped.unwrap_or_else(|| self.derived.equipped()))
                 && (!p.enchanted || self.enchanted.unwrap_or_else(|| self.derived.enchanted()))
+                && (!p.enchanted_by_you
+                    || source
+                        .and_then(|source| source.controller)
+                        .is_some_and(|you| {
+                            self.enchanted_by_you
+                                .unwrap_or_else(|| self.derived.enchanted_by(you))
+                        }))
                 && (!p.power_greater_than_base_power || self.power > self.base_power)
                 && (!p.modified || self.modified.unwrap_or_else(|| self.derived.modified()))
                 && p.with_counter

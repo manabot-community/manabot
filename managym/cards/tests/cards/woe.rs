@@ -4411,3 +4411,129 @@ fn experimental_confectioner_makes_a_rat_for_each_sacrificed_food() {
     assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
     s.assert_life(0, 23);
 }
+
+/// The defenders offered to `attacker` while attackers are declared.
+fn attack_offers(
+    s: &crate::support::game::Scenario,
+    attacker: managym::state::game_object::PermanentId,
+) -> Vec<Option<managym::state::game_object::AttackTarget>> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            Action::DeclareAttacker {
+                permanent, attack, ..
+            } if *permanent == attacker => Some(*attack),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Archon of the Wild Rose gives base 4/4 and flying to each other creature
+/// you control that an Aura you control enchants, and to no other creature.
+#[test]
+fn archon_of_the_wild_rose_buffs_other_creatures_enchanted_by_your_auras() {
+    let mut s = five_color_unfunded_setup(&["Archon of the Wild Rose", "Rancor", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let archon = s.force_permanent_on_battlefield(0, "Archon of the Wild Rose");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bystander = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for target in [ogre, foe] {
+        let rancor = force_new_card_in_hand(&mut s, 0, "Rancor");
+        s.set_player_mana_pool(0, "G");
+        cast_card(&mut s, rancor);
+        resolve_choosing(&mut s, Some(Target::Permanent(target)), 0);
+    }
+    // Rancor's +2/+0 is layer 7c, so it follows the base 4/4.
+    assert_eq!(pt(&s, ogre), (6, 4));
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    assert_eq!(pt(&s, archon), (4, 4));
+    assert_eq!(pt(&s, bystander), (2, 2));
+    assert!(!keywords(&s, bystander).has(Keyword::Flying));
+    // The opponent's creature is not one "you control".
+    assert_eq!(pt(&s, foe), (4, 2));
+    assert!(!keywords(&s, foe).has(Keyword::Flying));
+}
+
+/// Layer 7b follows timestamps (CR 613.7): a Cursed Role made after Archon
+/// shrinks its creature to 1/1; one made before Archon is overridden by it.
+#[test]
+fn archon_of_the_wild_rose_and_cursed_role_apply_in_timestamp_order() {
+    for archon_first in [true, false] {
+        let mut s =
+            five_color_unfunded_setup(&["Archon of the Wild Rose", "Cursed Courtier", "Rancor"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let cast = |s: &mut crate::support::game::Scenario, name: &str, pool: &str| {
+            let card = force_new_card_in_hand(s, 0, name);
+            s.set_player_mana_pool(0, pool);
+            cast_card(s, card);
+            resolve_choosing(s, None, 0);
+        };
+        if archon_first {
+            cast(&mut s, "Archon of the Wild Rose", "WWWW");
+            cast(&mut s, "Cursed Courtier", "WWW");
+        } else {
+            cast(&mut s, "Cursed Courtier", "WWW");
+            cast(&mut s, "Archon of the Wild Rose", "WWWW");
+        }
+        let courtier = s.battlefield_permanents_named(0, "Cursed Courtier")[0];
+        assert_eq!(
+            pt(&s, courtier),
+            if archon_first { (1, 1) } else { (4, 4) },
+            "archon_first = {archon_first}"
+        );
+    }
+}
+
+/// Eriette bars creatures enchanted by her controller's Auras from attacking
+/// her controller or their planeswalkers, and no other creature.
+#[test]
+fn eriette_bars_creatures_enchanted_by_your_auras_from_attacking_you_and_walkers() {
+    use crate::support::game::{clear_summoning_sickness, put_onto_battlefield};
+    use managym::state::game_object::AttackTarget;
+    let mut s = five_color_unfunded_setup(&[
+        "Eriette of the Charmed Apple",
+        "Rancor",
+        "Gray Ogre",
+        "Ajani Resolute",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let eriette = s.force_permanent_on_battlefield(0, "Eriette of the Charmed Apple");
+    let walker = put_onto_battlefield(&mut s, 0, "Ajani Resolute");
+    let enchanted = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let free = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let rancor = force_new_card_in_hand(&mut s, 0, "Rancor");
+    s.set_player_mana_pool(0, "G");
+    cast_card(&mut s, rancor);
+    resolve_choosing(&mut s, Some(Target::Permanent(enchanted)), 0);
+    for ogre in [enchanted, free] {
+        clear_summoning_sickness(&mut s, ogre);
+    }
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::DeclareAttackers);
+    // Neither Eriette's controller nor their planeswalker is a legal defender.
+    assert!(attack_offers(&s, enchanted).is_empty());
+    let free_offers = attack_offers(&s, free);
+    assert!(free_offers.contains(&Some(AttackTarget::Player(PlayerId(0)))));
+    assert!(free_offers.contains(&Some(AttackTarget::Permanent(
+        s.game().state.permanents[walker].as_ref().unwrap().object
+    ))));
+    assert!(s.game().state.permanents[eriette].is_some());
+}
+
+/// Eriette drains one life per Aura she controls at her controller's end step.
+#[test]
+fn eriette_drains_for_each_aura_you_control_at_your_end_step() {
+    let mut s = five_color_unfunded_setup(&["Eriette of the Charmed Apple", "Rancor", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Eriette of the Charmed Apple");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let rancor = force_new_card_in_hand(&mut s, 0, "Rancor");
+    s.set_player_mana_pool(0, "G");
+    cast_card(&mut s, rancor);
+    resolve_choosing(&mut s, Some(Target::Permanent(ogre)), 0);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+}
