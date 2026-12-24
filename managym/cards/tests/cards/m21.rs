@@ -1445,3 +1445,13 @@ fn terror_of_the_peaks_does_not_tax_its_controller() {
     settle(&mut s);
     assert_eq!(s.game().state.players[0].life, 20);
 }
+
+#[test]
+fn terror_of_the_peaks_second_terror_not_targeted_adds_no_tax() {
+    let (mut s, terror) = terror_bolt_setup(1, 20);
+    s.force_permanent_on_battlefield(1, "Terror of the Peaks");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 17);
+}
