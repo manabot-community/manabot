@@ -1451,6 +1451,44 @@ mod tarnation_vista {
         assert!(s.game().state.stack_objects.is_empty());
         assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
     }
+
+    /// CR 605.1a / ruling 2024-04-12: the color ability produces one mana per
+    /// color among monocolored permanents, at most five.
+    #[test]
+    fn tarnation_vista_colors_ability_makes_at_most_five_mana() {
+            use managym::state::mana::Mana;
+        let mut s = five_color_setup(&[
+            "Tarnation Vista",
+            "Savannah Lions",
+            "Wind Drake",
+            "Vampire Nighthawk",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Llanowar Elves",
+        ]);
+        let vista = s.force_permanent_on_battlefield(0, "Tarnation Vista");
+        for name in [
+            "Savannah Lions",
+            "Wind Drake",
+            "Vampire Nighthawk",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Llanowar Elves",
+            "Gray Ogre",
+        ] {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        s.game_mut().mana_floats = [managym::state::player::ManaFloats::All; 2];
+        s.set_player_mana_pool(0, "1");
+        crate::support::play::activate(&mut s, vista, 1);
+        s.step_action(0);
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(&mut s, 0);
+        }
+        let pool = s.game().state.players[0].mana_pool.clone();
+        assert_eq!(pool, Mana::parse("WURGB"));
+    }
+    
 }
 
 /// Fomori Vault: look at the top X cards (X = artifacts), keep one.
@@ -1532,6 +1570,37 @@ mod omenpath_journey {
         settle(&mut s);
         let exiled = s.zone_size(0, ZoneType::Exile);
         assert!((1..=5).contains(&exiled));
+    }
+
+    /// Ruling 2024-04-12: you may exile only one land; the selection can end
+    /// after the first pick.
+    #[test]
+    fn may_exile_only_one_land() {
+        use managym::agent::action::Action;
+        let mut s = five_color_setup(&["Omenpath Journey"]);
+        let id = library_card(&s, 0, "Omenpath Journey");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let land = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .unwrap();
+        select_card(&mut s, land);
+        let done = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| !matches!(a, Action::SelectCard { .. }))
+            .expect("selection can stop after one land");
+        s.step_action(done);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
     }
 
     #[test]
@@ -1702,6 +1771,34 @@ mod esoteric_duplicator {
         s.advance_to_step(StepKind::End);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    /// Ruling 2024-04-12: the copy of an artifact with {X} in its cost has
+    /// X = 0 (Engineered Explosives, so its sunburst copy enters with no
+    /// charge counters).
+    #[test]
+    fn copy_of_an_x_cost_artifact_has_x_zero() {
+        use crate::support::{inspect::counters_of, play::spend_colorless};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Esoteric Duplicator", "Engineered Explosives"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Esoteric Duplicator");
+        let bomb = s.force_permanent_on_battlefield(0, "Engineered Explosives");
+        crate::support::game::set_counters(&mut s, bomb, CounterKind::Charge, 3);
+        s.set_player_mana_pool(0, "4");
+        activate(&mut s, bomb, 0);
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Engineered Explosives")
+            .is_empty());
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        let copies = s.battlefield_permanents_named(0, "Engineered Explosives");
+        assert_eq!(copies.len(), 1);
+        assert_eq!(counters_of(&s, copies[0], CounterKind::Charge), 0);
     }
 
     #[test]

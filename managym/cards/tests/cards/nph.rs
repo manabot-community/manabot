@@ -1099,3 +1099,55 @@ fn torpor_orb_leaves_enters_with_counters_alone() {
     let m = permanent_named(&s, "Monoskelion");
     assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 1);
 }
+
+/// Ruling 2024-04-12: "as [this creature] enters" choices are replacement
+/// effects, so Torpor Orb leaves them alone while still stopping its trigger.
+#[test]
+fn torpor_orb_leaves_as_enters_choices_alone() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::permanent_of,
+        play::{cast_card, resolve_top, spend_colorless},
+    };
+    use managym::{
+        flow::decision::Decision,
+        state::{
+            ability::{Ability, Effect},
+            card::{ReplacementEffect, ValueChoiceKind},
+            permanent::ValueChoice,
+        },
+    };
+    let mut s = five_color_setup(&["Torpor Orb", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    let card = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let fixture = &mut s.game_mut().state[card];
+    fixture
+        .replacement_effects
+        .push(ReplacementEffect::AsEntersChoose {
+            kind: ValueChoiceKind::Color,
+            look_at_opponent_hand: false,
+        });
+    fixture.abilities = vec![Ability::enters(vec![Effect::draw_cards(1.into())])];
+    s.set_player_mana_pool(0, "2R");
+    let hand = s.zone_size(0, managym::state::zone::ZoneType::Hand);
+    cast_card(&mut s, card);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(matches!(
+        s.game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision),
+        Some(Decision::ChooseEntryValue { .. })
+    ));
+    crate::support::play::choose_entry_value(&mut s, "Red");
+    settle(&mut s);
+    let perm = permanent_of(&s, card).expect("entered");
+    assert!(matches!(
+        crate::support::inspect::permanent(&s, perm).chosen.as_deref(),
+        Some(ValueChoice::Color(_))
+    ));
+    // The enters trigger never drew: hand only lost the cast card.
+    assert_eq!(s.zone_size(0, managym::state::zone::ZoneType::Hand), hand - 1);
+}
