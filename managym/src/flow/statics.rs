@@ -3646,6 +3646,9 @@ impl Game {
                         }),
                 })
             }
+            Condition::AsCast(_) => {
+                announced_costs().is_some_and(|costs| costs.cast_condition_met())
+            }
             Condition::Kicked => announced_costs().is_some_and(|costs| costs.has_optional_additional_cost()),
             Condition::GiftPromised => paid(AdditionalCostKind::Gift),
             Condition::OffspringPaid => paid(AdditionalCostKind::Offspring),

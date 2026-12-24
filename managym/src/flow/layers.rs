@@ -1370,6 +1370,7 @@ impl ReadSet {
             | Condition::HasEnduringStory { .. }
             | Condition::HasCitysBlessing
             | Condition::Monarch { .. }
+            | Condition::AsCast(_)
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::GiftPromised

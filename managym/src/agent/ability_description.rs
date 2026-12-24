@@ -1894,6 +1894,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                 condition_text_in(triggering, condition)
             ),
         },
+        Condition::AsCast(inner) => {
+            format!("{} as it was cast", condition_text_in(triggering, inner))
+        }
         Condition::Kicked => "it was kicked".into(),
         Condition::GiftPromised => "its gift was promised".into(),
         Condition::AdditionalCostPaid(AdditionalCostKind::Bargain) => "it was bargained".into(),

@@ -95,6 +95,9 @@ pub enum AnnouncedCost {
     },
     Casualty(CostGrant),
     Conspire(CostGrant),
+    /// CR 601.2i: the "as you cast this spell" condition held as the spell
+    /// became cast. A copy was never cast (CR 707.10).
+    CastCondition,
     Splice {
         card: CardDefId,
         #[serde(serialize_with = "crate::game_object::exact")]
@@ -209,6 +212,11 @@ impl AnnouncedCosts {
             .fold(0u8, |sum, (_, _, n)| sum.saturating_add(n))
     }
 
+    /// CR 601.2i: "as you cast this spell" held when it finished being cast.
+    pub fn cast_condition_met(&self) -> bool {
+        self.entries().contains(&AnnouncedCost::CastCondition)
+    }
+
     pub fn kicker_count(&self) -> u8 {
         self.paid_count(AdditionalCostKind::Kicker)
     }
@@ -310,7 +318,9 @@ impl AnnouncedCosts {
 
     pub fn grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
         self.entries().iter().filter_map(|cost| match cost {
-            AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { .. } => None,
+            AnnouncedCost::Printed { .. }
+            | AnnouncedCost::Splice { .. }
+            | AnnouncedCost::CastCondition => None,
             AnnouncedCost::Casualty(grant) | AnnouncedCost::Conspire(grant) => Some(*grant),
         })
     }
@@ -342,7 +352,9 @@ impl AnnouncedCosts {
                     card,
                     revealed: None,
                 }),
-                AnnouncedCost::Casualty(_) | AnnouncedCost::Conspire(_) => None,
+                AnnouncedCost::Casualty(_)
+                | AnnouncedCost::Conspire(_)
+                | AnnouncedCost::CastCondition => None,
             })
             .collect();
         Self((!entries.is_empty()).then(|| entries.into()))
