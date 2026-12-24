@@ -2,15 +2,20 @@
 
 use crate::support::inspect::permanent_of;
 use crate::support::{
-    game::{five_color_setup, move_to_hand, pin_top, Scenario},
-    inspect::{assert_choice_contract, now, zone_of},
-    play::{cast_card, choose, settle, spend_colorless},
+    game::{
+        five_color_setup, five_color_unfunded_setup, inject_ability, move_to_hand, pin_top,
+        Scenario,
+    },
+    inspect::{assert_choice_contract, card_of, now, tapped, zone_of},
+    play::{cast, cast_card, choose, settle, spend_colorless},
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
+    flow::turn::StepKind,
     state::{
+        ability::{Ability, Effect, EffectValue, PlayerSelector, TriggerCondition, TriggerSubject},
         card::{InsetSpell, PrintedCharacteristics, SpellProfile, StaticAbility},
-        game_object::{ObjectId, PlayerId, Target},
+        game_object::{ObjectId, PermanentId, PlayerId, Target},
         mana::ManaCost,
         zone::ZoneType,
     },
@@ -899,4 +904,358 @@ fn opposition_agent_preserves_mandatory_and_alternative_cast_costs() {
     s.assert_life(1, 19);
     assert_eq!(zone_of(&s, blue), Some(ZoneType::Exile));
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Hullbreacher replaces an opponent's draws except the first of their draw
+/// step with a Treasure for Hullbreacher's controller (CR 614.1a), and draws
+/// of its own controller are untouched.
+#[test]
+fn hullbreacher_turns_extra_opponent_draws_into_treasures_for_its_controller() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Hullbreacher"]);
+    enter_and_settle(&mut s, "Hullbreacher");
+    let own = hand(&s, 0).len();
+    s.game_mut().draw_cards(PlayerId(0), 1);
+    assert_eq!(hand(&s, 0).len(), own + 1, "its controller draws normally");
+
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let theirs = hand(&s, 1).len();
+    s.game_mut().draw_cards(PlayerId(1), 2);
+    assert_eq!(hand(&s, 1).len(), theirs, "upkeep draws are replaced");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+    assert!(s
+        .battlefield_permanents_named(1, "Treasure Token")
+        .is_empty());
+
+    s.advance_to_active_step(1, StepKind::Draw);
+    assert_eq!(hand(&s, 1).len(), theirs + 1, "the draw step's first draw");
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    assert_eq!(hand(&s, 1).len(), theirs + 1, "a second draw that step");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 3);
+}
+
+/// Two Hullbreachers each want to replace the same draw, but a draw is replaced
+/// once (CR 616.1, 614.5): the opponent's extra draw yields one Treasure.
+#[test]
+fn two_hullbreachers_make_one_treasure_per_replaced_draw() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::settle};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+
+    let mut s = five_color_setup(&["Hullbreacher"]);
+    s.force_permanent_on_battlefield(0, "Hullbreacher");
+    s.force_permanent_on_battlefield(0, "Hullbreacher");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    let theirs = hand(&s, 1).len();
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), theirs, "the draw is replaced");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Hullbreacher has flash, so it can enter in response to an opponent's draw
+/// spell and replace both of that spell's draws (CR 614.1a).
+#[test]
+fn hullbreacher_cast_in_response_to_a_draw_spell_replaces_its_draws() {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand};
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+
+    let mut s = five_color_setup(&["Hullbreacher", "Divination"]);
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(0, "Island");
+        s.force_permanent_on_battlefield(1, "Island");
+    }
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let hull = force_new_card_in_hand(&mut s, 0, "Hullbreacher");
+    s.advance_to_active_step(1, StepKind::Main);
+    let divination = force_new_card_in_hand(&mut s, 1, "Divination");
+    cast_card(&mut s, divination);
+    let theirs = hand(&s, 1).len();
+    s.pass_priority();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, hull);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), theirs, "both draws were replaced");
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+}
+
+/// An opponent's own draw replacement competes with Hullbreacher's; the
+/// affected player orders them (CR 616.1) and only the chosen one applies.
+#[test]
+fn hullbreacher_competes_with_the_drawing_players_replacement() {
+    use crate::support::{game::force_new_card_in_hand, inspect::hand, play::pass_until};
+    use managym::{flow::turn::StepKind, state::player::ManaPayment};
+
+    let mut s = five_color_setup(&["Hullbreacher", "Eruth, Tormented Prophet", "Divination"]);
+    s.force_permanent_on_battlefield(0, "Hullbreacher");
+    s.force_permanent_on_battlefield(1, "Eruth, Tormented Prophet");
+    for _ in 0..3 {
+        s.force_permanent_on_battlefield(1, "Island");
+    }
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.advance_to_active_step(1, StepKind::Main);
+    let divination = force_new_card_in_hand(&mut s, 1, "Divination");
+    cast_card(&mut s, divination);
+    let theirs = hand(&s, 1).len();
+    let exiled = s.zone_size(1, ZoneType::Exile);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(s.action_space().actions.len(), 2);
+    let mut outcomes = Vec::new();
+    for mode in 0..2 {
+        let mut branch = s.clone();
+        choose(
+            &mut branch,
+            |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+        );
+        settle(&mut branch);
+        assert_eq!(hand(&branch, 1).len(), theirs, "no card is drawn");
+        outcomes.push((
+            branch.zone_size(1, ZoneType::Exile) - exiled,
+            branch
+                .battlefield_permanents_named(0, "Treasure Token")
+                .len(),
+        ));
+    }
+    outcomes.sort();
+    // The first draw is ordered; the chosen replacement then decides the second.
+    assert_ne!(outcomes[0], outcomes[1], "the two orders differ");
+}
+
+/// Player 0 casts Fall from Favor on `seat`'s Gray Ogre.
+fn fall_from_favor_on(seat: usize) -> (Scenario, PermanentId) {
+    let mut s = five_color_unfunded_setup(&["Fall from Favor", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(seat, "Gray Ogre");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Fall from Favor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    (s, ogre)
+}
+
+/// CR 726.2: entering taps the enchanted creature and crowns the Aura's
+/// controller.
+#[test]
+fn fall_from_favor_taps_its_creature_and_crowns_its_controller() {
+    let (s, ogre) = fall_from_favor_on(1);
+    assert!(tapped(&s, ogre));
+    assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+}
+
+/// CR 502.3: the enchanted creature skips its controller's untap step until
+/// that player becomes the monarch.
+#[test]
+fn fall_from_favor_keeps_an_opposing_creature_tapped_until_its_controller_is_monarch() {
+    let (mut s, ogre) = fall_from_favor_on(1);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(tapped(&s, ogre), "the Aura's controller is the monarch");
+    s.game_mut().state.monarch = Some(PlayerId(1));
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!tapped(&s, ogre), "its controller took the crown");
+}
+
+/// The check follows the enchanted creature's controller, not the Aura's:
+/// on your own creature it untaps only while you are the monarch.
+#[test]
+fn fall_from_favor_on_your_own_creature_untaps_it_only_while_you_are_monarch() {
+    let (mut s, ogre) = fall_from_favor_on(0);
+    assert!(tapped(&s, ogre));
+    let mut kept = s.clone();
+    kept.advance_to_active_step(1, StepKind::Upkeep);
+    kept.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(!tapped(&kept, ogre), "its controller is still the monarch");
+    s.game_mut().state.monarch = Some(PlayerId(1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    assert!(tapped(&s, ogre), "the opponent took the crown");
+}
+
+/// CR 303.4f, 701.3a: an Aura entering attached to its host has become
+/// attached, so "whenever an Aura becomes attached" watchers see it.
+#[test]
+fn an_aura_entering_attached_becomes_attached() {
+    let mut s = five_color_unfunded_setup(&["Fall from Favor", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let watcher = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let watcher_card = card_of(&s, watcher);
+    inject_ability(
+        &mut s,
+        watcher_card,
+        Ability::Triggered {
+            intervening_if: None,
+            condition: TriggerCondition::BecomesAttached {
+                subject: TriggerSubject::Matching {
+                    whose: Default::default(),
+                    another: false,
+                    predicate: Box::new(managym::state::predicate::CardPredicate {
+                        subtype: Some("Aura".into()),
+                        ..Default::default()
+                    }),
+                },
+            },
+            program: vec![Effect::GainLife {
+                who: PlayerSelector::You,
+                amount: EffectValue::Fixed(1),
+            }]
+            .into(),
+        },
+    );
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Fall from Favor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+mod emberwilde_captain {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        play::{attack_with, attack_with_group, enter_and_settle, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::PlayerId,
+    };
+
+    fn opponent_attacks(monarch: bool, hand: usize) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Emberwilde Captain", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Emberwilde Captain");
+        if !monarch {
+            s.game_mut().state.monarch = Some(PlayerId(1));
+        }
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        for _ in 0..hand {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+            "opponent declares attackers".into(),
+        );
+        attack_with(&mut s, ogre);
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn becomes_the_monarch_when_it_enters() {
+        let mut s = five_color_setup(&["Emberwilde Captain"]);
+        enter_and_settle(&mut s, "Emberwilde Captain");
+        assert_eq!(s.game().state.monarch, Some(PlayerId(0)));
+    }
+
+    #[test]
+    fn deals_damage_equal_to_the_attackers_hand_size() {
+        let s = opponent_attacks(true, 3);
+        assert!(s.life(1) <= 17, "life {}", s.life(1));
+    }
+
+    #[test]
+    fn does_nothing_when_you_are_not_the_monarch() {
+        let s = opponent_attacks(false, 3);
+        s.assert_life(1, 20);
+    }
+
+    fn attack_setup(
+        ogres: usize,
+        hand: usize,
+        walker: bool,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+    ) {
+        let mut s =
+            five_color_setup(&["Emberwilde Captain", "Gray Ogre", "Jace, Telepath Unbound"]);
+        enter_and_settle(&mut s, "Emberwilde Captain");
+        if walker {
+            crate::support::game::planeswalker_with_loyalty(&mut s, "Jace, Telepath Unbound", 3);
+        }
+        let attackers: Vec<_> = (0..ogres)
+            .map(|_| {
+                let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                clear_summoning_sickness(&mut s, ogre);
+                ogre
+            })
+            .collect();
+        for _ in 0..hand {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_until(
+            |s| s.action_space().kind == ActionSpaceKind::DeclareAttacker,
+            "opponent declares attackers".into(),
+        );
+        (s, attackers)
+    }
+
+    /// CR 508.1b ruling: one trigger per attacking player, however many
+    /// creatures that player attacks with.
+    #[test]
+    fn triggers_once_per_attacking_player() {
+        let (mut s, ogres) = attack_setup(2, 1, false);
+        let hand = s
+            .game()
+            .state
+            .zones
+            .zone_objects(managym::state::zone::ZoneType::Hand, PlayerId(1))
+            .len() as i32;
+        attack_with_group(&mut s, &ogres);
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - hand, "damaged once by the hand size");
+    }
+
+    /// An attack on a planeswalker you control does not attack you.
+    #[test]
+    fn does_not_trigger_when_only_a_planeswalker_is_attacked() {
+        use managym::{agent::action::Action, flow::combat::AttackTarget};
+        let (mut s, ogres) = attack_setup(1, 1, true);
+        let ogre = ogres[0];
+        crate::support::play::choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(_)), .. } if *permanent == ogre),
+        );
+        settle(&mut s);
+        s.assert_life(1, 20);
+    }
+
+    /// The monarchy changing before the trigger resolves does not stop it.
+    #[test]
+    fn resolves_even_if_the_attacker_became_the_monarch() {
+        let (mut s, ogres) = attack_setup(1, 1, false);
+        let hand = s
+            .game()
+            .state
+            .zones
+            .zone_objects(managym::state::zone::ZoneType::Hand, PlayerId(1))
+            .len() as i32;
+        attack_with(&mut s, ogres[0]);
+        s.game_mut().state.monarch = Some(PlayerId(1));
+        settle(&mut s);
+        assert_eq!(s.life(1), 20 - hand);
+    }
+}
+
+/// CR 608.2b: Fall from Favor whose creature left before resolution is
+/// countered on resolution, so it never enters and nobody becomes the monarch.
+#[test]
+fn fall_from_favor_with_an_illegal_target_never_enters_or_crowns() {
+    use crate::support::game::move_card;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Fall from Favor", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "2U");
+    cast(&mut s, "Fall from Favor");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    let object = s.game().permanent_object(ogre).expect("ogre object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Fall from Favor")
+        .is_empty());
+    assert_eq!(s.game().state.monarch, None);
 }

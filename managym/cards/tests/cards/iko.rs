@@ -1064,22 +1064,47 @@ fn inspired_ultimatum_resolves_unless_every_target_is_illegal() {
 
 /// Reconnaissance Mission: cycling {2} draws a card from hand.
 #[test]
-fn reconnaissance_mission_cycles_for_two() {
-    use crate::support::{game::force_new_card_in_hand, play::choose};
-    use managym::{agent::action::Action, state::zone::ZoneType};
+fn reconnaissance_mission_cycles_for_two_or_one_with_zirda() {
+    use crate::support::{game::force_new_card_in_hand, inspect::has_action};
+    for reduced in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Reconnaissance Mission",
+            "Forest",
+            "Zirda, the Dawnwaker",
+        ]);
+        if reduced {
+            s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Reconnaissance Mission");
+        let cycle =
+            |a: &Action| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card);
+        if !reduced {
+            s.set_player_mana_pool(0, "1");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!has_action(&s, cycle));
+        s.set_player_mana_pool(0, if reduced { "1" } else { "2" });
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        choose(&mut s, cycle);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+}
 
-    let mut s = five_color_unfunded_setup(&["Reconnaissance Mission", "Forest"]);
-    let card = force_new_card_in_hand(&mut s, 0, "Reconnaissance Mission");
-    s.set_player_mana_pool(0, "2");
-    s.game_mut().scenario_refresh_priority().unwrap();
-    let hand = s.zone_size(0, ZoneType::Hand);
-    choose(
-        &mut s,
-        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
-    );
+#[test]
+fn zirda_reduces_equip_two_to_one() {
+    let sword = "Sword of Fire and Ice";
+    let mut s = five_color_unfunded_setup(&[sword, "Zirda, the Dawnwaker"]);
+    let zirda = s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+    let equipment = s.force_permanent_on_battlefield(0, sword);
+    assert!(!offers_ability(&mut s, equipment, 0));
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, equipment, 0);
+    assert!(s.choose_target(Target::Permanent(zirda)));
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
-    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().characteristics(zirda).pt(), (5, 5));
 }
 
 /// Extinction Event exiles every creature with the chosen mana-value parity;
@@ -1454,6 +1479,32 @@ fn jegantha_requires_distinct_printed_symbols() {
         "Jegantha, the Wellspring",
         "Counterspell"
     ));
+    // CR 709.4b: each half has just one red symbol, but the card has two.
+    assert!(!can_reveal_companion(
+        "Jegantha, the Wellspring",
+        "Dead // Gone"
+    ));
+    assert!(can_reveal_companion(
+        "Jegantha, the Wellspring",
+        "Life // Death"
+    ));
+}
+
+#[test]
+fn jegantha_checks_symbols_across_split_halves() {
+    // CR 709.4b. Fire and Ice each print {1}, even with distinct colors.
+    for (card, eligible) in [
+        ("Fire // Ice", false),
+        ("Spiked Corridor // Torture Pit", false),
+        ("Consign // Oblivion", true),
+        ("Life // Death", true),
+    ] {
+        assert_eq!(
+            can_reveal_companion("Jegantha, the Wellspring", card),
+            eligible,
+            "{card}"
+        );
+    }
 }
 
 #[test]
@@ -2736,4 +2787,216 @@ mod yorion_sky_nomad {
         let returned = permanent_of(&s, ogre_card).unwrap();
         assert_ne!(returned, ogre, "a new object");
     }
+}
+
+/// Cranial Insertion 3548 q3: an overloaded Cyclonic Rift still has mana
+/// value 2 (CR 202.3), so the Shark is 2/2 whatever mana was spent.
+#[test]
+fn overloaded_cyclonic_rift_makes_a_shark_of_its_printed_mana_value() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_profile, settle},
+    };
+    use managym::state::card::{SpellProfile, TextSwap};
+    let mut s = five_color_unfunded_setup(&["Shark Typhoon", "Cyclonic Rift"]);
+    s.force_permanent_on_battlefield(0, "Shark Typhoon");
+    let rift = force_new_card_in_hand(&mut s, 0, "Cyclonic Rift");
+    s.set_player_mana_pool(0, "6U");
+    cast_profile(&mut s, rift, SpellProfile::Swapped(TextSwap::Overload));
+    settle(&mut s);
+    let made = s.battlefield_permanents_named(0, "Shark Token");
+    assert_eq!(made.len(), 1);
+    assert_eq!(s.game().characteristics(made[0]).pt(), (2, 2));
+}
+
+mod shark_typhoon {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{keywords, zone_of},
+        play::{cast, choose, choose_mode, settle},
+    };
+    use managym::agent::action::Action;
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    const TYPHOON: &str = "Shark Typhoon";
+
+    fn sharks(s: &crate::support::game::Scenario) -> Vec<managym::state::game_object::PermanentId> {
+        s.battlefield_permanents_named(0, "Shark Token")
+    }
+
+    /// Casting a noncreature spell creates a Shark whose size is that
+    /// spell's mana value, read from the spell as cast (CR 202.3).
+    #[test]
+    fn noncreature_spell_makes_a_shark_of_its_mana_value() {
+        for (spell, mv) in [("Lightning Bolt", 1), ("Divination", 3)] {
+            let mut s = five_color_setup(&[TYPHOON, spell, "Gray Ogre"]);
+            s.force_permanent_on_battlefield(0, TYPHOON);
+            let id = cast(&mut s, spell);
+            let _ = s.choose_target(Target::Player(managym::state::game_object::PlayerId(1)));
+            let _ = id;
+            settle(&mut s);
+            let made = sharks(&s);
+            assert_eq!(made.len(), 1, "{spell}");
+            assert_eq!(s.game().characteristics(made[0]).pt(), (mv, mv), "{spell}");
+            assert!(keywords(&s, made[0]).has(managym::state::card::Keyword::Flying));
+        }
+    }
+
+    /// A creature spell does not trigger Shark Typhoon.
+    #[test]
+    fn creature_spell_makes_no_shark() {
+        let mut s = five_color_setup(&[TYPHOON, "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, TYPHOON);
+        cast(&mut s, "Gray Ogre");
+        settle(&mut s);
+        assert!(sharks(&s).is_empty());
+    }
+
+    /// Cycling announces X before payment; the cycling trigger makes an X/X
+    /// Shark (a 0/0 dies at X=0) and the cycling draw still happens.
+    #[test]
+    fn cycling_x_makes_an_x_by_x_shark() {
+        for x in [0usize, 2] {
+            let mut s = five_color_unfunded_setup(&[TYPHOON, "Forest"]);
+            let card = force_new_card_in_hand(&mut s, 0, TYPHOON);
+            s.set_player_mana_pool(0, "5U");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            choose(
+                &mut s,
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+            );
+            choose_mode(&mut s, x);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            let made = sharks(&s);
+            if x == 0 {
+                assert!(made.is_empty(), "0/0 Shark dies to state-based actions");
+            } else {
+                assert_eq!(made.len(), 1);
+                assert_eq!(s.game().characteristics(made[0]).pt(), (x as i32, x as i32));
+            }
+            assert_eq!(s.zone_size(0, ZoneType::Hand), 1, "the cycled card draws");
+        }
+    }
+
+    /// The cycling trigger goes on the stack above the cycling ability, so the
+    /// Shark exists before the cycling draw resolves.
+    #[test]
+    fn cycling_trigger_resolves_before_the_cycling_draw() {
+        let mut s = five_color_unfunded_setup(&[TYPHOON, "Forest"]);
+        let card = force_new_card_in_hand(&mut s, 0, TYPHOON);
+        s.set_player_mana_pool(0, "5U");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+        );
+        choose_mode(&mut s, 2);
+        crate::support::play::resolve_top(&mut s);
+        assert_eq!(sharks(&s).len(), 1, "the trigger resolved first");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            0,
+            "the draw is still pending"
+        );
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
+}
+
+/// Kogla fights up to one target creature you don't control when it enters.
+#[test]
+fn kogla_the_titan_ape_fights_an_opposing_creature_on_entering() {
+    let mut s = five_color_setup(&["Kogla, the Titan Ape", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    crate::support::play::enter_until_target(&mut s, "Kogla, the Titan Ape");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, ogre_card),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
+    let kogla = s.battlefield_permanents_named(0, "Kogla, the Titan Ape")[0];
+    assert_eq!(crate::support::inspect::permanent(&s, kogla).damage, 2);
+}
+
+/// Kogla's abilities fizzle on an illegal target: the fight needs both creatures still on
+/// the battlefield, and the return-a-Human ability grants indestructible only on resolving.
+#[test]
+fn kogla_the_titan_ape_abilities_need_their_targets_on_resolution() {
+    use crate::support::{
+        game::move_card,
+        inspect::{keywords, permanent},
+        play::{activate, enter_until_target, settle, spend_colorless},
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+    const KOGLA: &str = "Kogla, the Titan Ape";
+
+    // Target gone: no fight.
+    let mut s = five_color_setup(&[KOGLA, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    enter_until_target(&mut s, KOGLA);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    settle(&mut s);
+    let kogla = s.battlefield_permanents_named(0, KOGLA)[0];
+    assert_eq!(permanent(&s, kogla).damage, 0);
+
+    // Kogla gone: the legal target takes no damage.
+    let mut s = five_color_setup(&[KOGLA, "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let kogla_object = enter_until_target(&mut s, KOGLA);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let kogla_now = crate::support::inspect::now(&s, kogla_object);
+    move_card(&mut s, kogla_now, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(permanent(&s, ogre).damage, 0);
+
+    // The returned Human is gone: Kogla does not gain indestructible.
+    let mut s = five_color_setup(&[KOGLA, "Basim Ibn Ishaq"]);
+    let kogla = s.force_permanent_on_battlefield(0, KOGLA);
+    let human = s.force_permanent_on_battlefield(0, "Basim Ibn Ishaq");
+    let human_card = card_of(&s, human);
+    activate(&mut s, kogla, 0);
+    assert!(s.choose_target(Target::Permanent(human)));
+    spend_colorless(&mut s);
+    move_card(&mut s, human_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(!keywords(&s, kogla).has(Keyword::Indestructible));
+}
+
+/// Kogla's attack trigger destroys an opponent's artifact or enchantment; its activated
+/// ability returns a Human you control to hand and grants indestructible until end of turn.
+#[test]
+fn kogla_the_titan_ape_attack_destroys_and_bounce_grants_indestructible() {
+    use crate::support::{
+        inspect::keywords,
+        play::{attack_with, settle},
+    };
+    use managym::state::{card::Keyword, zone::ZoneType};
+    const KOGLA: &str = "Kogla, the Titan Ape";
+
+    let mut s = five_color_setup(&[KOGLA, "Sol Ring"]);
+    let kogla = s.force_permanent_on_battlefield(0, KOGLA);
+    clear_summoning_sickness(&mut s, kogla);
+    let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let ring_card = card_of(&s, ring);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, kogla);
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+
+    let mut s = five_color_setup(&[KOGLA, "Basim Ibn Ishaq"]);
+    let kogla = s.force_permanent_on_battlefield(0, KOGLA);
+    let human = s.force_permanent_on_battlefield(0, "Basim Ibn Ishaq");
+    let human_card = card_of(&s, human);
+    activate(&mut s, kogla, 0);
+    assert!(s.choose_target(Target::Permanent(human)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, human_card), Some(ZoneType::Hand));
+    assert!(keywords(&s, kogla).has(Keyword::Indestructible));
 }

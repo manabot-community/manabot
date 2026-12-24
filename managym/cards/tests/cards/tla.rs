@@ -17131,6 +17131,7 @@ fn ability_loss_over_all_creatures_removes_an_entering_counter_replacement() {
                     }),
                     condition: None,
                     characteristic_defining: false,
+                    in_zone: None,
                     modifications: vec![Modification::LoseAllAbilities],
                 }));
         }
@@ -18272,7 +18273,7 @@ fn bumi_unleashed_adds_a_land_creature_only_combat_phase() {
         },
         "the additional combat's declare attackers step".into(),
     );
-    let schedule = s.game().state.turn.public_schedule();
+    let schedule = s.game().public_schedule();
     assert!(schedule.additional_combats.is_empty());
     assert_eq!(
         schedule.current_combat.unwrap().attackers.as_deref(),
@@ -18558,7 +18559,7 @@ fn the_rise_of_sozin_destroys_names_and_reanimates_as_fire_lord_sozin() {
     );
     s.set_player_mana_pool(0, "6");
     choose_mode(&mut s, 6);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pay_committed(&mut s);
     spend_colorless(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     let object = now(&s, theirs_card);
@@ -18609,7 +18610,7 @@ fn fire_lord_sozin_targets_any_number_of_zero_value_creatures_even_at_the_cap() 
     pass_until(&mut s, ActionSpaceKind::Modal);
     s.set_player_mana_pool(0, "6");
     choose_mode(&mut s, 6);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pay_committed(&mut s);
     spend_colorless(&mut s);
     for (index, card) in targets.into_iter().enumerate() {
         if index > 0 {
@@ -19501,8 +19502,7 @@ fn fire_lord_sozin_payment_precedes_targets_and_caps_their_total() {
         let land = plant_in_graveyard(&mut s, 1, "Forest");
         let target = |s: &Scenario, object| Target::GraveyardCard(now(s, object));
         choose_mode(&mut s, 6);
-        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
-        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        crate::support::play::pay_committed(&mut s);
         assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
         assert!(offered_targets(&s).contains(&target(&s, expensive)));
         assert!(!offered_targets(&s).contains(&target(&s, mine)));
@@ -19552,7 +19552,7 @@ fn fire_lord_sozin_declining_and_zero_payment_are_distinct() {
     let mut s = sozin_payment_setup();
     let nonzero = plant_in_graveyard(&mut s, 1, "Gray Ogre");
     choose_mode(&mut s, 0);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pay_committed(&mut s);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert_eq!(
         s.game().state.stack_objects.len(),
@@ -20877,6 +20877,7 @@ fn secret_of_bloodbending_overlap_resolves_the_chooser_once_and_latest_control_w
             controller: PlayerId(victim),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(
@@ -20911,6 +20912,7 @@ fn secret_of_bloodbending_overlap_resolves_the_chooser_once_and_latest_control_w
             controller: PlayerId(victim),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         s.game_mut().scenario_refresh_priority().unwrap();
         assert_eq!(s.action_space().player, Some(PlayerId(victim)));

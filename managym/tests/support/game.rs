@@ -104,8 +104,12 @@ impl Scenario {
     }
 
     pub fn opening_with_players(players: [PlayerConfig; 2], seed: u64) -> Self {
+        Self::opening_with_setup(Vec::from(players).into(), seed)
+    }
+
+    pub fn opening_with_setup(setup: managym::state::player::GameSetup, seed: u64) -> Self {
         Self {
-            game: Game::new(Vec::from(players), seed, false),
+            game: Game::new(setup, seed, false),
         }
     }
 
@@ -278,12 +282,22 @@ impl Scenario {
 /// A board-wide static over creatures, as if printed on a Forest that
 /// player 1 controls.
 pub fn creature_static(s: &mut Scenario, modification: Modification<EffectValue>) {
+    static_over(s, CardPredicate::creature(), modification);
+}
+
+/// A static over every permanent matching `predicate`, as if printed on a
+/// Forest that player 1 controls.
+pub fn static_over(
+    s: &mut Scenario,
+    predicate: CardPredicate,
+    modification: Modification<EffectValue>,
+) {
     let forest = s.force_permanent_on_battlefield(1, "Forest");
     let card = card_of(s, forest);
     s.game_mut().state[card]
         .statics
         .push(StaticAbility::continuous(
-            StaticScope::all(CardPredicate::creature()),
+            StaticScope::all(predicate),
             None,
             vec![modification],
         ));
@@ -611,6 +625,12 @@ pub fn player_effect(
         modification,
         duration,
     );
+}
+
+pub fn planeswalker_with_loyalty(s: &mut Scenario, name: &str, loyalty: i32) -> PermanentId {
+    let walker = s.force_permanent_on_battlefield(0, name);
+    set_counters(s, walker, CounterKind::Loyalty, loyalty);
+    walker
 }
 
 /// Set a permanent's counters of one kind, without events (scenario setup).

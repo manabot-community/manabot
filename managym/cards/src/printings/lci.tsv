@@ -13,3 +13,19 @@ lci.inti_seneschal_of_the_sun	176f5ba8-6e7b-4234-a298-b6164f51656f	plci pwcs sld
 lci.malcolm_alluring_scoundrel	3bba3b36-f8d7-4fd6-892a-797226210b6e	plci	lci
 lci.preacher_of_the_schism	74947e47-c4ff-4f47-9845-befa7403cbde	plci sch	lci
 lci.sentinel_of_the_nameless_city	a5bbfe32-2fb9-48a0-bc8a-e9899aac1fda	plci	lci
+lci.deep_cavern_bat	e46f6644-6bf1-47b1-817c-906bd3eca99f	sch	lci
+lci.spyglass_siren	4ec9d9eb-14e2-47ea-88a2-d2394e363784	plst	lci
+lci.warden_of_the_inner_sky	5268f772-5b42-4b5b-9e57-c32c662a42f3	plci	lci
+lci.get_lost	522dd417-364b-44ab-8ca9-fb55db5f26a6	plci pspl pwcs	lci
+lci.trumpeting_carnosaur	f2ef8bda-373d-4387-900d-0f1b6ccf72e9	plci	lci
+lci.bonehoard_dracosaur	7ba550a5-81fc-42c2-8df8-ad455d938605	plci	lci
+lci.restless_prairie	c071257a-63e7-48d0-a677-0b396a09b624	plci plst	lci
+lci.restless_ridgeline	4c0f4a63-586a-4dde-9621-b0dd9118b2e5	plci	lci
+lci.restless_vents	696e7ddb-bdc7-40ee-bc5c-59e98f4a7401	plci	lci
+lci.souls_of_the_lost	c05d5a51-8e39-4475-9743-1adc60283c5a	plci	lci
+lci.anim_pakal_thousandth_moon	05551d91-50c6-46d1-86a4-cd3d177d0923	plci plst	lci
+lci.kutzil_malamet_exemplar	3233af43-7826-4895-b67e-03c6102c2cd5	plst sld	lci
+lci.abuelos_awakening	2b22cf44-7b03-4919-9812-6796bf193484	plci	lci
+lci.dusk_rose_reliquary	dca7102e-c020-4fdc-9b59-f186e3e615a5	-	lci
+lci.confounding_riddle	3df49c4d-a285-4826-824e-b742b0deed3a	-	lci
+lci.dreadmaws_ire	781d6981-d389-4677-9eaf-9c46c9192ed6	-	lci

@@ -258,19 +258,35 @@ assert ogre.chosen_modes == []
 | Field on `Permanent` | Meaning | Default (omitted in JSON) | Clears when |
 | --- | --- | --- | --- |
 | `phased_out` | Phased-out status (CR 110.5, 702.26); card definitions phase permanents out with `Effect::PhaseOut { what }` | `false` | Phases in or leaves the battlefield |
-| `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect) |
+| `designations` | Open list of permanent designations: `"harnessed"` (CR 701.64a), `"suspected"` (CR 701.60a), `"prepared"` (CR 723.3), `"monstrous"` (CR 701.37b), `"ring_bearer"` (CR 701.54a–b), `"left_door_unlocked"` and `"right_door_unlocked"` (CR 709.5); duration-bounded `"saddled"` stays a continuous effect until end of turn (CR 702.171b) | `[]` | Leaves the battlefield (or unprepared on cast/effect; `"ring_bearer"` also clears on control change or when that player chooses another Ring-bearer) |
 | `class_level` | Class enchantment level (`>= 2`; `0` means level 1 or not a Class, CR 717.2b, 717.2d) | `0` | Leaves the battlefield |
 | `chosen_modes` | Sorted distinct zero-based mode indices already chosen on this permanent for `unchosen` / `unchosen_this_turn` triggered or activated abilities (CR 700.2; tracked per ability internally with no 8-mode cap) | `[]` | Leaves the battlefield (next turn for `unchosen_this_turn`, CR 514.3a) |
 
-None of these values are copiable (a Clone copying a suspected or prepared
-permanent starts at defaults), and all reset on zone change (CR 400.7).
+None of these values are copiable (a Clone copying a suspected, prepared, or
+monstrous permanent starts at defaults), and all reset on zone change (CR 400.7).
 Observation JSON (`Observation.toJSON()`) and Experience/Academy omit each key
 at its default so unaffected states keep byte-identical JSON and hashes; absent
 keys in older captures read as defaults while historical continuous-effect
 records remain readable in text and Academy fallbacks. Semantic text renders
-these fields from the permanent. The graph encodes them as sparse programs on the
-permanent node (`phased_out`, `harnessed`, `suspected`, `prepared`,
-`class_level`, `chosen_mode`).
+these fields from the permanent, formatting every designation uniformly in
+kebab-case (`ring-bearer`, `left-door-unlocked`, `right-door-unlocked`). The
+graph encodes them as sparse programs on the permanent node (`phased_out`,
+`harnessed`, `suspected`, `prepared`, `monstrous`, `ring_bearer`,
+`left_door_unlocked`, `right_door_unlocked`, `class_level`, `chosen_mode`).
+
+Battle cards, permanents, stack spells, and public definitions expose their
+starting defense through `characteristics.printed_defense` (mirroring
+`printed_loyalty` on planeswalkers):
+
+```python
+invasion = next(c for c in obs.agent_cards if c.characteristics.name == "Invasion of Gobakhan")
+assert invasion.characteristics.printed_defense == 3
+```
+
+Observation JSON, Experience v1, and public definitions omit `printed_defense`
+when absent so all non-Battle records keep byte-identical JSON and hashes.
+Semantic text renders `printed defense N` on Battle cards, permanents, and
+definitions, and Academy Inspect shows `Starting defense N`.
 
 `Permanent.colors` reports a permanent's effective colors in WUBRG order
 whenever a Layer 5 effect changes them from its visible copiable colors (or
@@ -421,6 +437,13 @@ choice and trivial-skipping settings. `GameSnapshot.state_digest` and
 hashes use `MATCH_STATE_HASH_VERSION`, stable card keys and the definitions
 referenced by the state, including runtime tokens.
 
+For a front-face-up transforming token, the digest records the exposed back
+face by stable card key in `back_definition_id`. A single-faced copy of that
+front omits the field. Stored copy effects, departure records and pending
+token copies keep both faces in `faces`. Earlier version 61 recordings that
+included a printed back-face name in these runtime rows can fail digest
+verification at the affected position.
+
 Version 26
 records each life gain's ordinal when it happens.
 Printed ability counts serialize in
@@ -475,7 +498,8 @@ cannot see and keeps everything it can. `Game::determinize` in
 [`managym/src/flow/search.rs`](../managym/src/flow/search.rs) requires an open
 opponent decklist or a branch created with
 [`Env.hypothesize_decklist`](#closed-decklist-hypotheses) for that viewer.
-The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda).
+The viewer must also see [every command-zone card](#conspiracies-and-hidden-agenda),
+and no unconsumed literal [sealed booster pack](#sealed-booster-packs) may remain.
 
 Public hand minima and exact viewer-known library positions reserve distinct
 definition witnesses. A library card whose identity is committed to the viewer
@@ -588,12 +612,15 @@ shuffle clears positional order as usual.
 A card whose printing is public as it enters
 a hidden zone likewise keeps that knowledge at its destination: bouncing a
 face-up creature or a manifested permanent (CR 708.9) to hand increments its
-owner's `known_hand` minimum by one, and putting it into a library records its
-placed position in `known_library`. A shuffle or an unspecified private reorder
-forgets the affected order while `known_decklist` retains any revealed printing.
-Public and private maps independently retain ten
-positions: eight nearest the top and two nearest the bottom among known facts.
-The owner reads their union, so private retention cannot erase a public fact.
+owner's `known_hand` minimum by one. A single public card entering a library
+keeps its known position. When the owner orders several cards together
+(CR 401.4), clear their public and opponent-known positions before opening
+`OrderLibrary`. Only the owner learns the final order. As with a shuffle,
+`known_decklist` retains revealed printings.
+
+Public and private maps each retain ten known positions, eight nearest the
+top and two nearest the bottom. The owner reads their union, so private
+retention cannot erase a public fact.
 
 Curator of Destinies lets its controller look at the top five cards and
 assign each one to a pile. Either pile can be empty. When the split is
@@ -659,7 +686,7 @@ observation. Its `to_dict()` and `from_dict()` methods preserve that identity.
 |---|---|
 | `viewer: int` | Native seat (`0` or `1`) whose knowledge this record summarizes |
 | `opponent: int` | Opposing native seat (`1 - viewer`) |
-| `main_size: int`, `sideboard_size: int` | Opponent's starting main-deck and sideboard roster sizes (public) |
+| `main_size: int`, `sideboard_size: int` | Opponent's current main-deck and starting sideboard roster sizes (public; `main_size` increases if a [sealed booster pack](#sealed-booster-packs) adds a card to the deck) |
 | `known_main: dict[str, int]` | Minimum main-deck copy counts proven to `viewer` so far, keyed by card name |
 | `known_sideboard: dict[str, int]` | Opponent sideboard copies taken from outside the game (such as with Learn), keyed by card name |
 | `complete: bool` | `True` on an open-decklist game (use the disclosed list on the observation); `False` on a closed game |
@@ -1230,7 +1257,9 @@ a strict JSON serialization of `managym-state`'s types:
   the engine.
 - **Strict validation and canonical formatting.** Unknown fields, duplicate
   keys, invalid mana strings, mismatched `<set>.` key prefixes, invalid CDAs,
-  and manually duplicated Ward/Vanishing triggers fail `cargo check -p managym-cards`
+  runtime-only AST variants (such as `Effect::EnterRoom`,
+  `Effect::ChooseRingBearer`, and `Modification::SetLoyalty`),
+  and manually duplicated Ward/Vanishing/Fading triggers fail `cargo check -p managym-cards`
   with the file, card key, and JSON path. Run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
   from `managym/` to rewrite edited data files in canonical key and card order.
 - **Catalog invariants (`--test catalog`).** [`definitions.rs`](../managym/cards/tests/cards/definitions.rs)
@@ -1260,6 +1289,18 @@ a strict JSON serialization of `managym-state`'s types:
     selection's `effects`, `Condition::Moved` and `ObjectSelector::Moved` are
     rejected after `DiscardCards` unless an intervening `Effect::Move` writes
     `Moved`.
+  - Use `PaymentCost::Mana` for fixed costs. Only `OptionalPayment`,
+    `CounterUnlessPays`, and `Ward` accept `GenericMana`, including inside
+    `All` and `AnyOf`.
+  - `PaymentCost::RemoveCountersX { from, kind }` accepts `from: "This"`
+    (omitted in canonical JSON, as on The Astonishing Ant-Man) or
+    `from: {"Players": "You"}` (as on Chthonian Nightmare) with an explicit
+    `CounterKind`; other `from` selectors are rejected by `--test catalog`.
+  - `AdditionalCostPaid(kind)` and `TimesAdditionalCostPaid(kind)` require a
+    matching printed cost on the same face. In `0.4.x`, use `Kicked` for
+    Kicker, Multikicker, Entwine and Optional, `TimesKicked` for kicker counts,
+    `OffspringPaid` for Offspring and `GiftPromised` for Gift. Bargain requires
+    `{"AdditionalCostPaid": "Bargain"}` even though it sets the kicked bit.
   - Every authored activated ability must agree between CR 605.1a
     (`ActivatedAbilityDefinition::is_mana_ability` — no loyalty cost, no target
     requirement, possible mana output on resolution, and no library movement in
@@ -1282,12 +1323,14 @@ a strict JSON serialization of `managym-state`'s types:
 Authored renames avoid key collisions with a parent tag or flattened struct,
 or keep the card JSON name of a Rust field that was renamed:
 
-| JSON key | Rust field | Why |
+| JSON key | Rust field or variant | Why |
 | --- | --- | --- |
 | `then` | `Effect::Repeat.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `then` | `Effect::OnNthResolutionThisTurn.effect` | Avoids colliding with the `"effect"` tag on `Effect`. |
 | `any_clause_of` | `ObjectClause.any_of` | Avoids colliding with `CardPredicate.any_of` flattened into the same object. |
-| `SelectCards` | `Effect::SelectObjects.from` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
+| `SelectCards` | `Effect::SelectObjects` | Card JSON keeps `"SelectCards"` for the effect now named `SelectObjects`. |
+| `left_door_unlocked` | `RoomDoor::Left` | Matches the `Designation` wire name for the left Room door. |
+| `right_door_unlocked` | `RoomDoor::Right` | Matches the `Designation` wire name for the right Room door. |
 
 `PrintedCharacteristics` is what a card and a token share: name, cost, types,
 colors, keywords, abilities, text and power/toughness as printed. It is the
@@ -1340,22 +1383,34 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   current cast and `"nth"` (CR 108.2, 601.1a). [Prosper, Tome-Bound](../managym/cards/data/afc.json)
   combines this restriction with `PlaysLand` in `AnyOf` so either kind of card
   played from exile creates a Treasure and a cast copy creates none.
+  For `PlaysLand.min_nth`, see [Land-play allowances](#land-play-allowances).
 
   `SpellTargetFilter::TargetsMatching` reads every announced target on
   the cast event and accepts a matching player or permanent. Danitha, Sword
   of Hope uses `AnyOf` for its Equipment and creature-targeting conditions.
   One cast can satisfy both alternatives and still count as one occurrence.
-  The same actor and count vocabulary applies to draws (`Draws { who, nth }`), steps
+  The same actor and count vocabulary applies to draws
+  (`Draws { who, nth, except_first_in_draw_step }`), steps
   (`BeginningOf { step, whose }`), keyword actions such as searching, scrying,
   investigating or bending (`Performs { who, any_of }`), cards reaching a graveyard
   (`PutIntoGraveyard { whose, predicate }`) and putting counters
-  (`PutsCounters { who, kind, on }`). Object events name a `TriggerSubject`
-  instead. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
+  (`PutsCounters { who, kind, on }`).
+
+  [Orcish Bowmasters](../managym/cards/data/ltr.json) uses
+  `{"when": "Draws", "who": "Opponent", "except_first_in_draw_step": true}`.
+  Like `DrawInstead`, this skips only the active player's first actual draw
+  in their draw step. An upkeep draw still triggers Bowmasters. If exile
+  replaces the turn-based draw, the next draw that step is the first. If two
+  draws replace it, only the second triggers Bowmasters (CR 504.1, 614.6).
+
+  Object events name a `TriggerSubject`. `{"Matching": {"whose": {"controlled_by": "Opponent"}, "predicate": {"card_type": "Creature"}}}`
   matches a creature an opponent controls. The subject uses the same
   `Whose` restriction as `ObjectClause`, static and entry scopes, and
   damage, graveyard and connive replacements.
   Object events include
   `Dies`, `Sacrificed`, `Attacks { subject, per, attackers }`,
+  `AttacksUnblocked { subject, per, attacked, attacked_kind }`
+  ([unblocked attack triggers](#unblocked-attack-triggers)),
   `Blocks { subject, attacker }`, `BecomesBlocked { subject, by }`,
   `DealsCombatDamage { subject, to, per }` and
   `DealsDamage { kind, source, to, per, min_amount }`, where `per` says whether
@@ -1395,12 +1450,14 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   leave those counts intact. Both Delney scopes require `"card_type": "Creature"`
   because noncreatures have no power (CR 208.3).
 - Delayed triggers (`Effect::CreateDelayedTrigger`) reuse `TriggerCondition`
-  through `DelayedEvent::Whenever` for step, cast, death, mana-tap, and damage
-  events. A damage condition with `source: Remembered` matches the exact
-  captured appearance, including a source that left after dealing damage.
-  Use `"Dies"` for exact-object death watchers such as Searing Blood.
-  Cityscape Leveler's unearth watches the next end step and exiles the captured
-  object. [Cityscape Leveler definition](../managym/cards/data/bro.json)
+  through `DelayedEvent::Whenever`. For permanent events, `"subject": "Remembered"`
+  matches the exact appearances (`ObjectId`s) captured by `remember`. A card
+  that leaves and returns has a new identity (CR 400.7). Printed triggers
+  have no captures. Damage conditions can match a remembered source or
+  recipient even if it left as damage was dealt. Use `"Dies"` for exact-object death
+  watchers such as Searing Blood. Cityscape Leveler's unearth watches the next
+  end step and exiles the captured object.
+  [Cityscape Leveler definition](../managym/cards/data/bro.json)
 
   ```json
   {
@@ -1692,13 +1749,18 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     creature type per CR 205.3m. An empty selection gives `0`.
     Single-object reads (`"This"`, `{"select": "Target", ...}`, `"Triggering"`,
     `"Attached"`, `{"Paid": ...}`) use the same `EffectValue::Property` path
-    with the default `Sum` aggregate.
+    with the default `Sum` aggregate. Linked-exile reads use `"of": "ExiledWithSource"`
+    in both layer evaluation and resolution (returning `0` when no linked
+    source or exiled cards exist): for example,
+    [Keen-Eyed Curator](../managym/cards/data/blb.json) checks four or more
+    distinct card types among its exiled cards with
+    `{"value": "Property", "of": "ExiledWithSource", "property": "CardTypes", "aggregate": "Distinct"}`.
     Exact source, target, triggering object and payment properties can read
     last known information after departure.
   - **Player and event reads.** `{"value": "Player", "who": ..., "quantity": ...}`
     (`EffectValue::Player`) sums a `PlayerQuantity` (`LifeTotal`,
     `StartingLife`, `CardsInHand`, `CardsInLibrary`, `CardsInGraveyard`,
-    `TurnsTaken`, or `Speed`) over the selected players.
+    `TurnsTaken`, `Speed`, or `RingTemptations`) over the selected players.
     `EffectValue::TurnHistory` aggregates a `TurnCount` (such as cards drawn,
     life gained, noncombat damage taken, or creatures that died) over the
     selected players in the current or preceding turn. Two controller
@@ -1755,7 +1817,8 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
     context answers only the reads meaningful there: resolution-only reads
     (`X`, `Target`, `Paid`, etc.) exist during resolution, and
     `ObjectSelector::Affected` reads the modified object inside continuous
-    effects only. An off-battlefield characteristic-defining ability can
+    effects or each damage source in `Effect::DealDamage` when `by` is set. An
+    off-battlefield characteristic-defining ability can
     read the affected printing while counting objects in the game.
     Spell discounts, damage replacement amounts, replacement `ActiveIf`
     conditions, and `TriggerCondition::While` conditions can read their source.
@@ -1839,6 +1902,10 @@ same value. Its program stores only `who` and `count` because `ThisTurn` and
   // not for Forecasting Fortune Teller or Academy Manufactor replacing a Food.
   {"when": "Performs", "who": "You", "any_of": ["Investigate"]}
   ```
+- Write plain connive as `{"effect": "Connive", "what": "This"}`. The default
+  count of one is omitted on serialization. For connive N, supply an
+  `EffectValue` as `count`. [Raffine, Scheming Seer](../managym/cards/data/snc.json)
+  counts attacking creatures when the trigger resolves.
 - The engine registers each card, back face and token as one
   `ObjectDefinition`, the row a `CardDefId` names: its identity, its
   `PrintedCharacteristics` and whether it is a token. Token status is not a
@@ -1893,6 +1960,35 @@ number from a cast trigger, use `ObjectSelector::Triggering` with
 `ObjectProperty::AnnouncedX`. It reads the live spell or, if the spell has
 left the stack, its last known X (CR 608.2h).
 
+`CardPredicate.mana_cost` matches exact printed symbols (CR 202.1). Use the
+same syntax as a card's mana cost and combine alternatives with `any_of`.
+Urza's Saga uses this predicate for chapter III.
+
+```jsonc
+// Urza's Saga: "an artifact card with mana cost {0} or {1}"
+{
+  "any_of": [{"mana_cost": "{0}"}, {"mana_cost": "{1}"}],
+  "card_type": "Artifact"
+}
+```
+
+Mishra's Bauble (`{0}`) and Shadowspear (`{1}`) match. Costs of `{U}`, `{C}`,
+and `{X}` fail even when their mana value is zero or one. Announcing X = 1
+or changing what you pay leaves the printed symbols unchanged.
+
+A missing cost (Treasure Vault, a face-down permanent, or last known
+information without a cost) fails even `{0}` (CR 202.1b). Omit the field
+to leave the printed cost unconstrained.
+
+`CardPredicate.designation` matches a permanent's `Designation` (such as
+`"ring_bearer"`, `"suspected"`, or `"solved"`), reading live designations on
+the battlefield and retained `PermanentLki.designations` after departure.
+Off-battlefield cards without a permanent appearance never match. Checking the
+source's own designation uses `Condition::SourceMatches` (for example,
+[Case of the Gateway Express](../managym/cards/data/mkm.json) guards its
+end-step solve trigger with `{"Not": {"if": "SourceMatches", "designation": "solved"}}`
+and its solved bonus with `{"if": "SourceMatches", "designation": "solved"}`).
+
 Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 ```jsonc
@@ -1901,6 +1997,9 @@ Use `SourceRelation` to compare a candidate with the asking ability's source.
 
 // Phoenix Fleet Airship: "permanents named Phoenix Fleet Airship"
 {"source_relation": "Namesake"}
+
+// Emrakul / Worldspine Wurm: this exact arriving card off the battlefield
+{"source_relation": "This"}
 ```
 
 Every engine matching verb takes an `Asker` that identifies the source context.
@@ -1913,7 +2012,10 @@ game.object_matches_predicate(candidate, &CardPredicate::creature(), Asker::Rule
 
 - `Source` names the exact source appearance. `Entering` also supplies its
   prospective entry choice. `Frame` reads the exact source of a resolving
-  ability and keeps that identity across offers and submission.
+  ability and keeps that identity across offers and submission. Off-battlefield
+  predicate matching supplies the candidate's `ObjectId`, so
+  `{"source_relation": "This"}` matches only that exact card appearance (for
+  example, an `InGraveyard` self-arrival trigger).
 - The source's effective name comes from the current layer context or its last
   known information. A live or prospective source can supply an entry choice.
   A source with no choice fails the chosen-value check. An unnamed source fails
@@ -2005,16 +2107,19 @@ permanent you control", set `"zones": ["Battlefield"]` and
 `Each` can also visit graveyards and exile (for matching cards in a player's
 graveyard, set `"zones": ["Graveyard"]` and `"whose": {"owned_by": ...}`).
 A `BoundController` narrows the battlefield matches to
-permanents controlled by the target player, the chosen player, or a player
-dealt combat damage by the source this turn. Cards in graveyards and exile
-have no controller and cannot match that restriction.
+permanents controlled by the target player, the triggering player (in
+triggered abilities), the chosen player, or a player dealt combat damage by
+the source this turn. Cards in graveyards and exile have no controller and
+cannot match that restriction.
 [Catalog zone checks](../managym/cards/tests/cards/definitions.rs)
 
 ### Player selectors in object slots
 
 Use `ObjectSelector::Players(who)` for non-targeted players in
-`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, and
-`PutCounters`. Painlands use `{"Players": "You"}` in their mana abilities.
+`AddCounterOfEachKind`, `ApplyContinuous`, `DealDamage`, `PutCounters`, and
+player-counter `PaymentCost::RemoveCounters` / `PaymentCost::RemoveCountersX`
+(`from: {"Players": "You"}` with an explicit `kind`, CR 107.14). Painlands use
+`{"Players": "You"}` in their mana abilities.
 Lightning, Army of One uses `Players(TriggeringPlayer)` for its damage
 replacement. Fynn, the Fangbearer uses the same selector to put two poison
 counters on the player dealt combat damage by a deathtouch creature. An empty
@@ -2045,7 +2150,10 @@ A union includes each recipient once. `Condition::CountersPut` records whether
 Omitting `"by"` on `Effect::DealDamage` lets the resolving source deal the
 damage even if it has left the battlefield (CR 608.2h, 113.7a). Set `"by"` when
 another object deals the damage, such as the creature that triggered an
-Equipment's ability. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
+Equipment's ability. When `"by"` selects multiple objects (such as `"Targets"`),
+each remaining legal source deals damage separately with
+`ObjectSelector::Affected` bound to that source so expressions like each
+creature's own power evaluate per source. [Catalog checks](../managym/cards/tests/cards/definitions.rs)
 
 Player-only verbs select their player(s) directly through a `PlayerSelector`
 rather than `ObjectSelector` or a bare `TargetSpec` — including `ControlPlayer`,
@@ -2068,6 +2176,11 @@ Three discard verbs cover hand-to-graveyard discards:
 
 All three bind their committed discards to `ObjectSelector::CardsThisWay`
 (including cards redirected by a graveyard replacement) and never write `Moved`.
+Cards discarded into a public zone (such as exile) keep their characteristics;
+cards put into a hidden zone without being revealed (such as a library) have
+undefined characteristics and do not match predicates through
+`Condition::CardsThisWayMatch`, `SelectCards`, or `ObjectSelector::Matching`
+(CR 701.9c).
 Because `SelectCards` skips `effects` when nothing is selected, optional
 follow-ups sit directly after `DiscardCards` without an `If(Condition::Moved)`
 wrapper, and counted follow-ups read `CardsThisWay`:
@@ -2141,7 +2254,11 @@ library determines the count.
 For multiple players, `ShuffleIntoLibrary` evaluates the object selector from
 each selected player's perspective, moves the cards in one batch, then shuffles
 each selected library in APNAP order. A selected player still shuffles when no
-cards were moved into their library. The next instruction can use
+cards were moved into their library (CR 701.24c–d). `PlayerSelector::SourceOwner`
+reads the live source, its battlefield last known information, or its retired
+object provenance (CR 108.3), so an arrival trigger still resolves its owner
+and shuffles their library even if the card was exiled from the graveyard in
+response or copied on the stack by another player. The next instruction can use
 `ObjectSelector::Matching` with `owned_by` to count each player's share of
 `Moved`, as Winds of Change does.
 [Winds of Change definition](../managym/cards/data/leg.json)
@@ -2193,6 +2310,53 @@ row. Likewise, `TriggerCondition::ActiveIf` and
 `Effect::TriggerModes` map to `Program::Modes`, and `PlayerSelector::Owner`
 maps to `EntersUnder::Owner`. [Token renames](../managym/src/cards/token_renames.rs)
 
+### Multi-zone search and library ordering
+
+In `SelectCards`, use a `Union` of `Zone` or `ZoneOf` selectors for one search
+with a shared quota (CR 701.23). A union containing `OutsideGame` follows
+the separate library and outside-game rules.
+
+[Doomsday](../managym/cards/data/wth.json) searches the library and graveyard
+for five cards. If fewer remain, the player takes all of them (CR 608.2).
+`Unselected` covers the rest of both zones. Even an empty search emits one
+`LibrarySearched` event and proceeds to the life loss.
+
+For a move to the top or bottom of a library, finish zone changes before
+ordering the surviving arrivals together with cards already in the library.
+The owner orders two or more cards privately (CR 401.4). This also covers
+[Stillness in Motion](../managym/cards/data/tdm.json), where every card
+comes from the graveyard.
+
+### Graveyard order and top-matching selectors
+
+At resolution, `ObjectSelector::GraveyardTopMatching { owner, predicate }`
+scans from the top without targeting (CR 404.2). With Lightning Bolt above
+Llanowar Elves above Gray Ogre, [Shallow Grave](../managym/cards/data/mir.json)
+and [Corpse Dance](../managym/cards/data/tmp.json) return Llanowar Elves.
+Both use `If(Moved)` to grant haste until end of turn and schedule exile at
+the next end step. Without a match, neither spell creates a trigger. Leaving
+the battlefield breaks the trigger's reference even if the card returns
+(CR 400.7).
+
+`HistoryReads::GRAVEYARD_ORDER` scans both admitted rosters in open games.
+In closed games it never inspects private submitted cards; it enables only
+when a public rule (`GameSetup::closed_graveyard_order`) or publicly declared
+eligible cube/pool (such as a Pitfight `CardPool` or `SealedPacks::Cube`)
+contains a graveyard-order card. Enabled closed recordings store
+`closed_graveyard_order: true` on both seats; ordinary and legacy closed
+recordings omit it and retain their original action indices, folding, and
+unranked graveyards.
+
+When order matters, each owner orders simultaneous arrivals top first via
+`Decision::OrderGraveyard` in APNAP order (CR 404.3). Sequential
+`SelectCard` picks cover only cards matching a catalog order predicate.
+Skip the prompt for a single definition or one already ordered melded pair.
+
+A decision can expose a card early, so use `CardData.graveyard_rank`
+instead of observation list position. Text identifies the top card and
+Academy lists it first. Both policy layouts use `ObjectNode.rank` with
+1 at the top. Cards at different depths [stay distinct](#runtime-facts-history-gating-and-coverage).
+
 ### Conditions
 
 The optional `player_condition` on `Draws` and `GainsLife` is checked
@@ -2206,6 +2370,8 @@ card or gained the life. The ability still belongs to its source controller.
 | `Compare` over `EffectValue::PermanentsEnteredThisTurn` | Use `{"if": "Compare", "left": {"value": "PermanentsEnteredThisTurn", "predicate": {"card_type": "Land"}}, "op": "Ge", "right": 1}` for a land entering under your control this turn. Set `"another": true` on the value to exclude the source, or raise `"right"` for thresholds such as Spider-UK’s two creatures. |
 | `PermanentLeftThisTurn` and `WarpedThisTurn` | For Void, use `AnyPlayer` on both reads and require a nonland departure or a committed Warp cast. Use last battlefield characteristics for the departure. Phasing doesn't count, and countering a warped spell doesn't undo the cast. Use an intervening condition on end-step triggers a price-lock condition on cost reductions, and a resolution condition on spell effects. |
 | `Compare` over `EffectValue::AttackedThisTurn` | Use `{"if": "Compare", "left": {"value": "AttackedThisTurn"}, "op": "Ge", "right": 1}` for unrestricted Raid (“you attacked this turn”). Add predicate fields such as `"subtype": "Spacecraft"` to the value to filter attackers. |
+| `Compare` over `EffectValue::X` (cast / ETB `intervening_if`) | Available in `intervening_if` on `YouCastThis` and `EntersTheBattlefield { subject: This }` triggers (`ValueNeeds::ANNOUNCED_X`), reading the spell's announced X when the trigger fires and again from the trigger's recorded X at resolution (CR 107.3m, 603.4). Static abilities and `While { holds }` conditions still reject `EffectValue::X`. |
+| `SourceMatches(predicate)` | The ability's source matches `predicate` using its live battlefield characteristics and designations (or last known information after departure). For example, a solved Case checks `{"if": "SourceMatches", "designation": "solved"}`. |
 | `TargetMatches { whose, another, predicate }` | Checks the primary permanent target using its last known information after departure. `another` excludes the exact source object (CR 400.7). Omit `"whose"` or `"predicate"` when only one restriction applies. |
 
 [Condition definitions](../managym/state/src/ability.rs) · [Checkpoint token mappings](../managym/src/cards/token_renames.rs)
@@ -2243,6 +2409,27 @@ Use `Paid` for an exile cost and `Moved` or `Remembered` for an earlier
 instruction (CR 400.7j). Reading a property of `This`, such as power, can
 still use last known information after departure (CR 608.2h).
 
+A card that triggers on its own arrival from anywhere checks its new
+graveyard appearance (CR 603.6c, 113.6k). Both cards below use this condition:
+
+```jsonc
+{
+  "when": "InGraveyard",
+  "condition": {"when": "PutIntoGraveyard", "predicate": {"source_relation": "This"}}
+}
+```
+
+Exile replacing the move prevents the trigger. Exile in response leaves the
+trigger on the stack. Both programs use `ShuffleIntoLibrary` with
+`"player": "SourceOwner"`. The `what` selector determines what moves:
+
+- [Worldspine Wurm](../managym/cards/data/rtr.json) uses `"This"`. Other
+  copies stay put. If the arriving Wurm has left, its owner still shuffles
+  (CR 701.24c).
+- [Emrakul](../managym/cards/data/roe.json) uses
+  `{"select": "ZoneOf", "player": "SourceOwner", "zone": "Graveyard"}`.
+  Its owner shuffles in everything still in their graveyard at resolution.
+
 ### Targets
 
 Every targeting clause declares its [`TargetSpec`](../managym/state/src/ability.rs)
@@ -2279,7 +2466,18 @@ from targeting (CR 702.16b) at announcement, on retargeting, and when
 rechecking targets on resolution (CR 608.2b). Ward triggers when an opponent's
 spell or ability targets the permanent (CR 702.21). An Aura entering without being cast can attach
 to a hexproof or shrouded permanent. Protection still restricts what can
-enchant it (CR 303.4, 702.16c).
+enchant it (CR 303.4, 702.16c), using the entering Aura’s permanent characteristics.
+
+`{"Protection": "ColoredSpells"}` prevents targeting and damage from spells
+with one or more colors, including copies and abilities whose source is such
+a spell (CR 702.16a–b, 105.2, 112.1). Use the live spell or that exact
+object’s last known spell characteristics. Colored permanents can still
+block, deal damage and target through their abilities. A colored Aura spell
+cannot target Emrakul, but the same Aura entering directly can enchant it.
+
+Observations expose `"colored spells"` in `protection_from`, ability
+descriptions render `"Protection from colored spells"`, and Academy permanent
+badges show `"protection from colored spells"`.
 
 An Aura can also enchant a graveyard card (CR 702.5a). Its attachment names
 the exact graveyard appearance. When that card leaves, an Aura still
@@ -2296,12 +2494,12 @@ Only the spell's own permission creates a delayed trigger to sacrifice the
 resulting permanent at the next cleanup (CR 603.7a, 603.7g). The cleanup
 trigger opens priority and causes a repeat cleanup (CR 514.3a).
 
-`TargetRequirement` sets the count, dynamic bounds, division, and relations to
-earlier clauses. A minimum of zero offers a decline. Alesha's reanimation
-trigger bounds mana value by her power. The engine reads `max_mana_value`
-at announcement, copying, retargeting, and resolution, using the bound
-`X` and live power, last known battlefield power for a departed source, or
-printed power for a pending spell. An arithmetic expression in the bound uses
+`TargetRequirement` sets the count, chooser, player-target condition, dynamic
+bounds, division, and relations to earlier clauses. A minimum of zero offers a
+decline. Alesha's reanimation trigger bounds mana value by her power. The engine
+reads `max_mana_value` at announcement, copying, retargeting, and resolution,
+using the bound `X` and live power, last known battlefield power for a departed
+source, or printed power for a pending spell. An arithmetic expression in the bound uses
 the same property read. The division total is set at announcement and is not
 recalculated at resolution. For a single target moved directly from a graveyard
 to the battlefield, the ability description includes the bound in the move
@@ -2382,6 +2580,22 @@ one or two to the first and the second gets the remainder. With one or three
 targets, the split is forced. After placing the counters, the spell doubles
 the +1/+1 counters on each legal target.
 [Biogenic Upgrade definition](../managym/cards/data/rna.json)
+
+`TargetRequirement.chooser` sets who picks the targets (CR 115.4). Omit it for
+the controller, use `"opponent_chooses": true` for the controller's opponent
+([Diaochan](../managym/cards/data/ptk.json)), or use
+`"chooser": "TriggeringPlayer"` for the player fixed by a trigger. The chooser
+sees the private `PLACING_TRIGGER` frame. “You” and targeting restrictions
+still refer to the ability's controller (CR 109.5, 702.11b, 702.16b).
+
+[Oath of Druids](../managym/cards/data/exo.json) lets the upkeep player choose.
+Its `TargetRequirement.condition` compares creature counts with `Gt`, so only
+an opponent with more creatures qualifies. The upkeep player can target Oath's
+controller through hexproof, but protection from everything prevents it.
+With no legal target the trigger leaves the stack (CR 603.3d). Retargeting
+(CR 115.7) and resolution (CR 608.2b) compare current counts against the same
+upkeep player's count. If the target no longer qualifies, the upkeep player
+gets no reveal choice.
 
 | Object selector | Legal announced slots it reads |
 | --- | --- |
@@ -2469,15 +2683,18 @@ The catalog checks these authoring rules. [Catalog audit](../managym/cards/tests
 - At most one mandatory later clause may depend on an earlier one.
   A mandatory `DistinctFromEarlier` clause requires every earlier clause
   to have a minimum of at most one.
-- `TargetRequirement.opponent_chooses` works on spells, triggered abilities,
-  and activated abilities (CR 601.2c, 603.3d): the opponent chooses the target
-  while target legality and "you" stay relative to the spell or ability's
-  controller (CR 109.5, 702.11b).
+- Use `TargetChooser::TriggeringPlayer` and `BoundController::TriggeringPlayer`
+  only in triggered abilities.
+- Put `TargetRequirement.condition` only on a players-only first clause.
+  Each legality check binds the candidate as `TargetPlayer`.
 
 ### Static and entry scopes
 
 A static ability's `StaticScope::Matching` selects battlefield permanents
-by `CardPredicate` and `Whose`. The `another` flag excludes the source.
+by `CardPredicate` and `Whose` (CR 109.2); activation restrictions can opt
+into matching sources in every zone with `StaticRestriction.any_zone: true`
+([Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)).
+The `another` flag excludes the source.
 For “other Elves you control”, write
 `{"Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Elf"}, "another": true}}`.
 To include creatures you own even when an opponent controls them, write
@@ -2550,6 +2767,13 @@ Slumbering Trudge uses `EntersWithCounters.tapped_if` to set tap state in the
 same replacement, before any later counter modifier. A counter modifier checks
 who controls the recipient (`controlled_by`, default `You`) separately from who
 places the counters.
+
+[Jacked Rabbit](../managym/cards/data/blc.json) implements Ravenous with
+`EntersWithCounters(X)` and a self-entry draw trigger (CR 702.156a).
+The trigger checks `X >= 5` on entry and again at resolution. Doubling four
+counters to eight still leaves X at four. A spell copy keeps X, while a
+battlefield copy or reanimated Rabbit enters with X equal to zero.
+
 [Orb of Dreams](../managym/cards/data/bok.json) ·
 [Authority of the Consuls](../managym/cards/data/kld.json) ·
 [Radiant Restraints](../managym/cards/data/vow.json) ·
@@ -2562,9 +2786,10 @@ places the counters.
 `ReplacementEffect::GraveyardInstead { what: GraveyardMover, to: ReplacementZone }`
 redirects objects that would be put into a graveyard (CR 400.6). Use
 `GraveyardMover::Matching { whose, predicate, include_tokens }` for
-battlefield permanents that redirect other objects — omitting `"include_tokens"`
-matches cards only (`false` by default), and setting `"include_tokens": true`
-opts tokens in only when the card's Oracle text says "card or token":
+battlefield permanents or player-attached continuous replacements that redirect
+other objects — omitting `"include_tokens"` matches cards only (`false` by
+default), and setting `"include_tokens": true` opts tokens in only when the
+card's Oracle text says "card or token":
 
 ```jsonc
 // Necrodominance: "If a card or token would be put into your graveyard from anywhere, exile it instead."
@@ -2597,10 +2822,14 @@ normally and spell copies still cease to exist rather than being exiled
 - `GraveyardMover::This` watches the source from any zone;
   `GraveyardMover::ThisPermanent` watches only while the source is on the
   battlefield.
-- `GraveyardMover::Matching` functions from the battlefield and matches cards
+- `GraveyardMover::Matching` functions from a battlefield permanent or a
+  player-attached `Modification::Replacement` record and matches cards
   (`ObjectKind::Card`) by default, adding tokens (`ObjectKind::Token`) only
   when `include_tokens` is true, and always excluding spell copies (CR 707.10a)
-  and emblems (CR 114.4).
+  and emblems (CR 114.4). A card face down in exile still matches an
+  unrestricted card replacement. Its printed type and abilities remain
+  hidden (CR 406.3). If the replacement exiles it again, it becomes a new
+  object in exile (CR 406.7).
 - Ownership names the destination graveyard (CR 400.3). When `Whose` also
   restricts controller, a card in a zone without a controller (such as a hand
   or library) falls back to its owner (CR 108.4a).
@@ -2615,7 +2844,18 @@ creature reaches exile (CR 603.12). The Darkness Crystal excludes tokens with
 grants life during the move (CR 614.6). For a duration-limited “if that
 creature would die this turn, exile it instead” effect on the affected
 permanent, wrap `{"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}`
-in `Modification::Replacement`. For a destination-agnostic “if it would leave
+in `Modification::Replacement`.
+
+[Yawgmoth's Will](../managym/cards/data/usg.json) puts a `GraveyardInstead`
+replacement on `{"Players": "You"}` until end of turn. Its `Matching` clause
+uses `{"whose": {"owned_by": "You"}}` because a card goes to its owner's
+graveyard even if another player controlled it (CR 400.3). The replacement
+exiles Will itself as resolution finishes (CR 608.2n, 614.1a) and still applies
+to cleanup discards (CR 514.1–2). Tokens can still die. If Darksteel Colossus
+would also shuffle itself into its owner's library, the affected player chooses
+which replacement applies first (`Decision::OrderReplacement`, CR 616.1).
+
+For a destination-agnostic “if it would leave
 the battlefield, exile it instead of putting it anywhere else” replacement
 (such as unearth, CR 702.84a), wrap the unit variant
 `ReplacementEffect::ExileInstead` in `Modification::Replacement`:
@@ -2727,16 +2967,47 @@ If opposing effects keep generating mandatory retaliation, the event pipeline
 can draw the game before the current spell finishes resolving (CR 104.4b).
 [Anti-Venom](../managym/cards/data/spm.json) · [Nine Lives](../managym/cards/data/m21.json) · [Comeuppance](../managym/cards/data/c14.json)
 
+[Soul-Scar Mage](../managym/cards/data/akh.json) uses
+`{"ReplaceWithCounters": "minus_one_minus_one"}` for noncombat damage your
+sources would deal to opposing creatures. The creature's controller orders
+damage replacements (CR 616.1). With Twinflame Tyrant, applying the Mage
+first turns Lightning Bolt into three counters. Applying the Tyrant first
+doubles the damage, so the Mage puts six counters on the creature.
+
+The replacement's controller puts one counter of the specified kind on the
+recipient per point of remaining damage. Counter modifiers such as Doubling
+Season apply in the same batch before it commits (CR 614.16, 616.1f).
+Even if the recipient can't receive counters, the damage never happens
+(CR 614.6, 614.17c). It leaves no marked or excess damage and has no
+lifelink or deathtouch consequences. The Mage works even when damage can't
+be prevented and never triggers prevention abilities (CR 615.12–13).
+
 ### Skip replacements
 
-`ReplacementEffect::Skip { who, what }` skips a step (`{"Step": <TurnStep>}`),
-every combat phase (`"CombatPhases"`), an extra turn (`"ExtraTurn"`), or a whole
-turn (`"Turn"`) for a matching player (CR 614.1b, 614.10, 500.11). Printed skip
-abilities live in `replacement_effects`; spell and ability skip effects wrap the
-same `ReplacementEffect::Skip` in `Modification::Replacement` on the affected
-player:
+`ReplacementEffect::Skip { who, what, optional, then }` skips a step
+(`{"Step": <TurnStep>}`), every combat phase (`"CombatPhases"`), an extra turn
+(`"ExtraTurn"`), or a whole turn (`"Turn"`) for a matching player (CR 614.1b,
+614.10, 500.11). `optional` (default `false`) and `then` (default `[]`) are
+omitted from JSON unless set and apply only to turn-boundary skips (`"Turn"`
+and `"ExtraTurn"`). Printed skip abilities live in `replacement_effects`; spell
+and ability skip effects wrap the same `ReplacementEffect::Skip` in
+`Modification::Replacement` on the affected player:
 
 ```jsonc
+// Time Vault: "If you would begin your turn while this artifact is tapped,
+// you may skip that turn instead. If you do, untap this artifact."
+{
+  "replace": "ActiveIf",
+  "active_if": "SourceTapped",
+  "effect": {
+    "replace": "Skip",
+    "who": "You",
+    "what": "Turn",
+    "optional": true,
+    "then": [{"effect": "Untap", "what": "This"}]
+  }
+}
+
 // Necrodominance: "Skip your draw step."
 {"replace": "Skip", "who": "You", "what": {"Step": "Draw"}}
 
@@ -2754,7 +3025,21 @@ player:
 }
 ```
 
-A skipped step, phase, or extra turn never begins: no turn-based actions,
+Tapping Time Vault to activate its ability queues an extra turn on resolution.
+Unless another turn is added above it, that extra turn is the first one you
+can skip. After cleanup and expiring player control end, a tapped Vault offers its
+controller a choice before each ordinary or extra turn (`ProposedEvent::BeginTurn`).
+Declining starts the turn with the Vault tapped. Accepting skips the turn
+without advancing turn counters, running `ExtraTurn.during`, or starting
+`PlayerControlDuration::NextTurn` (or queueing its `extra_turn_after`
+compensating turn; CR 614.10a, [Player control](#player-control)).
+
+The next turn that actually begins runs queued `then` actions in skip order,
+before extra-turn instructions or untap step actions (CR 614.10b). Each untap
+uses the original Vault's `ObjectId` (CR 400.7) and does nothing if that
+permanent has left the battlefield or is already untapped.
+
+A skipped step, phase, or turn never begins: no turn-based actions,
 beginning-of-step triggers, or priority windows occur in it (CR 500.11). On turn
 1, the starting player's draw step is skipped the same way by rule (CR 103.8a),
 so passing on an empty stack in turn 1's upkeep advances directly to the
@@ -2769,12 +3054,13 @@ precombat main phase (`step_after_passes` reports `PRECOMBAT_MAIN_STEP`).
   well.
 - `{"Step": "Combat"}` skips only the beginning-of-combat step; use
   `"CombatPhases"` to skip entire combat phases.
-- If two skips compete for an extra turn, the affected player chooses one
-  through `Decision::OrderReplacement` (CR 616.1, 614.6). Choosing `"Turn"`
-  spends one record from Ral Zarek, Guest Lecturer. Choosing `"ExtraTurn"`
-  from Trouble in Pairs leaves that record for the next turn.
+- The affected player chooses among competing skips through
+  `Decision::OrderReplacement` (CR 616.1, 614.6). Each tapped Vault is a
+  separate choice. `Decline` passes on all skips for this turn and appears
+  only when all are optional. Choosing a Vault or Trouble in Pairs over Ral
+  Zarek's mandatory skip preserves Ral's record for a later turn.
 
-[Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json) · [Ral Zarek, Guest Lecturer](../managym/cards/data/sos.json)
+[Time Vault](../managym/cards/data/lea.json) · [Necrodominance](../managym/cards/data/mh3.json) · [Trouble in Pairs](../managym/cards/data/mkc.json) · [Empty City Ruse](../managym/cards/data/ptk.json) · [Ral Zarek, Guest Lecturer](../managym/cards/data/sos.json)
 
 ### Duplicate replacement folding
 
@@ -2804,7 +3090,7 @@ cards from a mill 2.
 | `ProposedEvent::CreateTokens` | Equal `MultiplyTokens` candidates. | Every eligible candidate must be `MultiplyTokens`, `AddTokens`, or a mandatory `ReplaceTokenCreation` naming a registered token; keyed on `multiplier.max(0)`. `AddTokens` and `ReplaceTokenCreation` never fold. |
 | `ProposedEvent::CounterChange`, battlefield `ProposedEvent::ZoneMove` | Equal `ModifyCounters` candidates (on entry, after non-counter entry replacements finish per CR 616.1g). | Every eligible candidate must be `ModifyCounters`; keyed on `(multiplier, additional)` when one counter kind is affected. On `CounterChange` from a cost or turn action, round 1 still folds equal `effects_only: false` copies: applying one marks the event replaced so round 2 collects any newly applicable `effects_only: true` replacement (such as Doubling Season) alongside the remaining copy. On a `ZoneMove` placing more than one positive counter kind, `kind: Option<CounterKind>` joins the key so a wildcard modifier (`kind: None`) stays separate from a single-kind modifier (`kind: Some(k)`). |
 | `ProposedEvent::Mill` | Equal `ModifyMill` candidates. | Every eligible candidate must be `ModifyMill`; keyed on `(multiplier, additional)`. |
-| `ProposedEvent::BeginExtraTurn` | Equal `Skip` kinds (`Skipped::Turn` or `Skipped::ExtraTurn`). | Every eligible candidate must be `Skip`; keyed on `Skipped`, so multiple turn-skip records or multiple extra-turn skips present one choice per kind. |
+| `ProposedEvent::BeginTurn` | Mandatory skips of the same kind (`Turn` or `ExtraTurn`) with empty `then`. | Optional skips and skips with follow-up effects remain distinct. |
 
 Distinct parameters (such as `+1` with `+2`, or `*2` with `*3`) and all other
 replacement variants stay unfolded. Differential conformance inspects every raw
@@ -2823,21 +3109,41 @@ the player affected by the damage-doubling or skip record.
 
 | Rule kind | Printed / static form | Duration-limited continuous form |
 | --- | --- | --- |
-| Permanent restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
-| Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (`StaticAbility::BlockRestriction`) | `Modification::BlockRestriction(restriction)` |
+| Attack-specific-defender requirement (CR 508.1d) | — | `{"AttackRequirement": {"Player": <selector>}}` (`Modification::AttackRequirement`; [Attack requirements](#attack-requirements)) |
+| Permanent or source restriction | `{"static": "Restriction", "scope": ..., "kind": ..., "unless": ..., "any_zone": ...}` (`StaticAbility::Restriction`) | `Modification::Restriction(kind)` |
+| Filtered block restriction | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (self-only, `scope: This`) or `{"BlockRestriction": {"scope": ..., "restriction": ...}}` (scoped) via `StaticAbility::BlockRestriction(StaticBlockRestriction)` | `Modification::BlockRestriction(restriction)` |
 | Creature rule (defender, damage stat, crew/saddle/station) | `{"static": "CreatureRule", "scope": ..., "rule": ..., "condition": ...}` (`StaticAbility::CreatureRule`) | `Modification::CreatureRule(rule)` on a player |
 | Replacement or prevention | Damage, graveyard, tokens, skips, and battlefield entry through `PrintedCharacteristics.replacement_effects` | Damage, graveyard, departure exile (`ExileInstead`), tokens, skips, and own-entry counters through `Modification::Replacement(Box<ReplacementEffect>)` |
 | Player rule | `{"static": "PlayerHas", "who": ..., "modification": ..., "condition": ...}` (omit `"who"` for `"You"`) | `Effect::ApplyContinuous` on `ObjectSelector::Players(...)` ([Player selectors](#player-selectors-in-object-slots)) |
 | State-based action exemption (`LegendRule`, `ZeroLoyalty`) | `{"static": "Continuous", "scope": ..., "condition": ..., "modifications": [{"StateBasedActionDoesntApply": ...}]}` (Layer 6) | `Modification::StateBasedActionDoesntApply(action)` on a player or permanent |
 | Stack-only "can't be countered" (CR 113.6b) | `"CantBeCountered"` (`StaticAbility::CantBeCountered`) | `{"GrantStatic": "CantBeCountered"}` (`Modification::GrantStatic`) |
 | Protection (permanent or player, CR 702.16) | `{"Protection": <quality>}` on a permanent, or `PlayerHas` with `{"GrantStatic": {"Protection": <quality>}}` | `{"GrantStatic": {"Protection": <quality>}}` (`Modification::GrantStatic`) on a permanent or player |
+| Play permission (zone-wide, CR 601.3, 611.2c) | `{"static": "PlayPermission", ...}` (`StaticAbility::PlayPermission`) on a permanent | `{"GrantStatic": {"static": "PlayPermission", ...}}` (`Modification::GrantStatic`) on a player |
 | Condition required to cast this spell | `StaticAbility::CastOnlyIf(condition)` | — |
+| No-mana casting restriction (CR 113.6b, 601.2h) | `"CantSpendManaToCast"` (`StaticAbility::CantSpendManaToCast`) | — |
 
 Put an “unless” clause directly in `StaticRestriction.unless`, as on Tiger-Dillo.
 For “as long as,” negate the condition. Gutter Skulker's exception is
 `"unless": {"Not": "SourceAttackingAlone"}`. A spell's own `CastOnlyIf`
 takes a positive condition. Proft counts seven graveyard cards, excluding
 itself with `Except::This` when cast from the graveyard. [Gutter Skulker](../managym/cards/data/vow.json) · [Tiger-Dillo](../managym/cards/data/tla.json) · [Proft](../managym/cards/data/fra.json)
+
+Activation restrictions match battlefield permanents by default (CR 109.2).
+For sources in every zone, set `any_zone` to `true` on a `Matching` scope
+with `Whose::ANY` and `another: false` (CR 113.6). The restriction kind
+determines whether mana abilities are exempt (CR 605.1a).
+
+| Card | Kind | `any_zone` | Affected sources |
+| --- | --- | --- | --- |
+| [Phyrexian Revoker](../managym/cards/data/mbs.json) | `CantActivateAbilities` | true | Sources with the chosen name |
+| [Sorcerous Spyglass](../managym/cards/data/xln.json) | `CantActivateNonmanaAbilities` | true | Sources with the chosen name |
+| [Clarion Conqueror](../managym/cards/data/tdm.json) | `CantActivateAbilities` | false | Artifacts, creatures and planeswalkers on the battlefield |
+
+`ChosenName` checks the current layered name on the battlefield and the
+object's current name elsewhere. A copy can match. A face-down permanent
+or an unset choice never matches. The restriction applies to activation
+offers, execution and mana payments. Casting, triggered abilities and
+non-activation costs such as convoke remain legal (CR 602.5).
 
 Evaluate `PlayerHas.condition` from the source controller's perspective.
 The `who` field selects the affected players. Yuriko uses `DuringCombat` with `AnyPlayer`.
@@ -2869,8 +3175,8 @@ permanent (CR 702.16b, 702.16e, 702.16j–k):
 ```
 
 Any `SourceQuality` tested against targeting sources (`Everything`, `Opponents`,
-`Color`, `CardType`, or `Subtype`) blocks matching targeting, enchanting, and
-damage to the protected player.
+`Color`, `CardType`, `Subtype`, or `ColoredSpells`) blocks matching targeting,
+enchanting, and damage to the protected player.
 
 Functioning static player protection from a battlefield permanent or
 command-zone emblem (`StaticAbility::PlayerHas` with
@@ -2899,17 +3205,20 @@ remain off the continuous-effects list.
 
 Observations and Experience v1 use the inner rule's name as the entry's
 `modification` key for `Modification::Restriction` and `Modification::Replacement`
-(for example, `CantBeBlocked` or `ModifyDamage`). `Modification::GrantStatic`
-entries (both resolved records and static player protection) keep `"GrantStatic"`
-as their `modification` key and carry the granted static's tokens in
-`effect.program`, so player and permanent protection share one token sequence
-while `description` supplies the granted static's plain-text description for LLM
-observations and Academy (for example, `"Protection from everything"`,
-`"Protection from each opponent"`, or `"You may look at the top card of your
-library any time"` from Gwenom, Remorseless; historical recordings carrying the
-earlier `"You: "` prefix remain readable). The enum contract guards name
+(for example, `CantBeBlocked`, `ModifyDamage`, or `GraveyardInstead`).
+`Modification::GrantStatic` entries (both resolved records and static player
+protection) keep `"GrantStatic"` as their `modification` key and carry the
+granted static's tokens in `effect.program`, so player and permanent statics
+share one token sequence while `description` supplies plain-text wording for
+LLM observations and Academy. Player-attached granted statics use their own
+wording, such as "Protection from everything" or "You may play cards from your
+graveyard", and player-attached state-based action exemptions describe the
+affected player. Historical recordings with the
+"You: " prefix remain readable. After the source leaves the stack,
+`shared_effects` keeps `source_registry_key` and `source_name` and clears
+`object_id`. The enum contract guards name
 collisions, and the checkpoint vocabulary records historical names.
-[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json)
+[Enum contract](../managym/state/src/effect.rs) · [Checkpoint names](../managym/src/cards/token_renames.rs) · [Absolute Virtue](../managym/cards/data/fin.json) · [Teferi's Protection](../managym/cards/data/c17.json) · [Sen Triplets](../managym/cards/data/arb.json) · [Yawgmoth's Will](../managym/cards/data/usg.json)
 
 ### Companion
 
@@ -3008,6 +3317,248 @@ Unexpected Potential grants `ManaSpending::AnyColor` through
 `Modification::SpendAnyColorToCast`. The named spell still requires
 colorless mana for `{C}` (CR 106.1b).
 
+### Sealed booster packs
+
+Booster Tutor uses `Effect::OpenSealedPack`. The host supplies one of two
+sources through `GameSetup::with_sealed_packs`.
+
+- `SealedPacks::Packs { seats }` holds a queue per seat. Resolution consumes
+  the next pack for the spell's controller before asking for a choice. A copy
+  uses its own controller's queue. An empty queue or absent source does nothing.
+- `SealedPacks::Cube { pool }` draws up to 15 cards without replacement from
+  the full pool on each opening. [Pitfight](../managym/src/pitfight/README.md#custom-card-pools-and-build-visibility)
+  uses the configured pool if either submitted build can open a pack.
+
+Each literal pack and Cube pool must contain at least one card. Setup accepts
+catalog cards except fixtures and Conspiracies. Format legality does not
+restrict which cards can be opened or played.
+
+Both seats see each `CardRevealed` event. During the `sealed_pack` decision,
+the cards are outside the game with no zone (CR 400.11). Both viewers see
+them in `agent_sideboard`, inspected text and both policy layouts. Actual
+sideboards and their counts stay unchanged. The controller must take one
+card into hand, automatically for a lone card with `skip_trivial`. Unchosen
+cards disappear after resolution and are unavailable to wishes and Learn.
+
+The pick joins `player.deck` for this game. It increases `KnownDecklist.main_size`
+and counts toward `known_main` even after a shuffle. To check starting deck
+limits and companion eligibility, admission subtracts public picks by name
+because sampling can reassign printings to hidden slots.
+
+Unopened cards stay out of viewer data. While either seat has a literal pack
+left, both seats lose access to sampling and closed-decklist hypotheses.
+Exact restores and `BranchMode::ShuffleLibraries` remain available. Cube games
+support sampling throughout because each draw uses the game RNG at opening.
+Private replay and state hashes include the source only when configured.
+
+### The monarch
+
+Games start without a monarch. Under [Comprehensive Rules §726](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
+(November 6, 2026), only one player can be the monarch. Card definitions use
+`{"effect": "BecomeMonarch"}` to give the designation to `"You"` by default,
+or specify a `"player"` selector. Naming the current monarch again does
+nothing and emits no `MonarchChanged` event.
+
+The monarch controls two source-less triggered abilities that use the stack
+normally (CR 726.2). Both can be targeted like other triggered abilities.
+
+- At the beginning of the monarch’s end step, that player triggers a draw of
+  one card. They still draw if the crown changes hands before resolution.
+- Each creature that deals combat damage to the monarch triggers a transfer.
+  Fully prevented damage creates no trigger. On resolution the creature’s
+  current controller becomes the monarch. If the creature left, use its last
+  controller even if the card returned (CR 608.2h). In a duel, lethal damage
+  ends the game at state-based actions before transfer. There is no continuing
+  game for the departure rule in CR 726.4.
+
+[Palace Jailer](https://magic.wizards.com/en/news/feature/commander-masters-release-notes)
+uses `Move` to `Exile` with `"linked": "UntilOpponentBecomesMonarch"`. The
+duration follows the resolving ability’s controller, so `Permanent.has_exile_link`
+stays false. Removing the Jailer neither prevents exile nor returns the creature.
+An opponent who already holds the crown must become monarch again. When that
+happens, each object still in that exile returns immediately under its owner’s
+control, without using the stack (CR 610.3). Entry choices can pause resolution.
+
+Attack triggers with `"attacked_kind": "Monarch"` check who holds the crown
+as attackers are declared (CR 508.3a, 726.1). The defender must also match
+`attacked`. Attacks on a planeswalker or battle and creatures entering
+attacking do not qualify (CR 506.3b, 310.8, 508.4). A later change of monarch
+does not undo the trigger (CR 603.2).
+
+[Okoye, Mighty and Adored](../managym/cards/data/msc.json) combines this
+filter with `"subject": "Remembered"` so only the creature targeted at the
+beginning of combat can earn double strike and trample that turn.
+
+Both viewers see `Player.monarch` across forks, replay and sampled worlds.
+Observation JSON and Experience v1 omit false values, and older captures
+default to false. Games without a monarch keep their existing state digests.
+
+### Voting
+
+`Effect::Vote` asks each player to vote publicly for one object, starting with
+the resolving controller and continuing in turn order
+([CR 701.38](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+Evaluate `candidates` once at resolution from that controller’s perspective.
+A permanent that left and returned in response has a new `ObjectId` (CR 400.7).
+With no candidates, skip the vote and its effects. With one, `skip_trivial`
+can play both mandatory votes automatically.
+
+[Council's Judgment](../managym/cards/data/cns.json) offers nonland permanents
+the spell’s controller doesn’t control. Voting doesn’t target, so protection
+from white leaves a permanent eligible (CR 702.16b). If both seats vote for
+it, only it goes to exile. A split vote exiles both permanents simultaneously.
+The follow-up effects see all winners as `Selected` and the rest as
+`Unselected`. Nobody gets priority between votes or before those effects
+run (CR 117.2e).
+
+Each `SelectCard` vote emits `GameEvent::Voted` for both seats. In
+`recent_events`, `VOTED` identifies the voter as the source and the exact
+permanent as the target. The suspended decision retains earlier votes across
+forks. Once a permanent receives a vote, it stays distinct from identical
+unvoted copies so the next voter can agree or split the vote.
+
+### Fading
+
+Add `{"Fading": N}` to `statics` ([CR 702.32a](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+The permanent enters with N fade counters. At the beginning of its controller’s
+upkeep, the generated trigger removes one fade counter. Removing the last
+counter leaves the permanent in play. Only a failed removal by this trigger
+causes a sacrifice. See [Parallax Wave and Tangle Wire](../managym/cards/data/nem.json)
+for a cost that spends fade counters and a trigger that counts them on resolution.
+
+### Monstrosity
+
+Each permanent selected by `Effect::Monstrosity { what, amount }` can become
+monstrous once per battlefield appearance (CR 701.37). Resolve the +1/+1
+counters through normal replacements, then mark the permanent monstrous
+even if the amount was zero or all counters were prevented. Losing abilities
+preserves the designation. A permanent that already left or became monstrous
+gets no counters and triggers nothing.
+
+- [Alpha Deathclaw](../managym/cards/data/pip.json) uses a fixed amount of
+  four and shares one destroy effect across entry and `BecomesMonstrous`
+  through `AnyOf`.
+- [Polukranos, World Eater](../managym/cards/data/ddl.json) divides the
+  announced `X` from `BecomesMonstrous`, regardless of counters placed.
+  At zero there are no targets. Each legal target takes its original share
+  and deals damage equal to its own power back to Polukranos.
+
+### Player control
+
+`Effect::ControlPlayer` delegates decisions during the target's next combat
+phase (`NextCombat`) or turn (`NextTurn`). The target stays active and spends
+their own resources. While control is active, the controller sees the target's
+permitted in-game information, including their hand and face-down cards, but
+never their sideboard; scheduled control (`active: false`) grants no extra
+visibility before the controlled interval begins. When control ends, inspection
+ends and learned card names remain.
+
+[Emrakul, the Promised End](../managym/cards/data/emn.json) sets
+`extra_turn_after: true` on its cast trigger. Countering the spell leaves the
+trigger on the stack. Once it resolves, the schedule follows three rules.
+
+- Skipped turns leave the control pending. At the target's next actual
+  untap step, each starting control clears its flag and pushes one ordinary
+  `ExtraTurn::plain` if the flag was set. The newest active control chooses,
+  even when several controls grant extra turns.
+- The stack runs newest first (CR 500.7). The compensating turn precedes
+  older extra turns and follows any created during the controlled turn.
+  It can itself be skipped.
+- Cleanup removes only active turn controls. A new control created during
+  that turn can therefore apply to the compensating turn.
+
+Both `PolicyInput` layouts project each entry in `TurnState.player_controls` as
+an `Effect` node (`viewer_controls` for the controlling seat, an
+`Effect::ControlPlayer` program carrying `duration` and `extra_turn_after`, and
+an `Affects` edge to the controlled player) with zero new fixed columns.
+For delegated decisions, the chooser's ask has an `Answers` edge labeled
+`player` to the rules owner. This distinguishes passing priority for the
+controlled player from passing for yourself.
+
+Emrakul's cast trigger moves through three stages.
+
+| Stage | `PolicyInput` | Continuation kind 13 | Academy player plate |
+| --- | --- | --- | --- |
+| Scheduled (`active: false`) | Control `Effect` node with `extra_turn_after: true` | `6` (`NextTurn` + pending extra turn) | Scheduled control line noting the extra turn after |
+| Active at untap (`active: true`) | Control `Effect` node clears `extra_turn_after` and adds `player_control_active`; `TextTerm::ExtraTurn` appears on the controlled player | `2` (`NextTurn`) | Active control line beside the queued extra turn count |
+| After cleanup | Control `Effect` node removed; `TextTerm::ExtraTurn` remains until that turn starts | Absent | Queued extra turn count remains until that turn starts |
+
+Card definitions, canonical state and `PlayerControlView` omit
+`extra_turn_after` when false. Continuation kind 13 encodes combat as 1
+and turn as 2, adding 4 for a pending extra turn.
+
+
+### The Ring tempts you
+
+Card definitions use `"RingTemptsYou"` (`Effect::RingTemptsYou`) for the
+keyword action in [CR 701.54](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt).
+When [Samwise the Stouthearted](../managym/cards/data/ltr.json) enters the
+battlefield, its triggered ability returns up to one permanent card put into
+your graveyard from the battlefield this turn and then resolves `"RingTemptsYou"`:
+
+```python
+# After Samwise enters with no target (or a legal target returned to hand) and
+# you choose Samwise as your Ring-bearer (folded automatically if it is your
+# only creature):
+assert obs.agent.ring_temptations == 1
+the_ring = next(c for c in obs.agent_cards if c.zone == managym.ZoneEnum.COMMAND)
+assert the_ring.characteristics.name == "The Ring"
+bearer = next(p for p in obs.agent_permanents if "ring_bearer" in p.designations)
+assert bearer.characteristics.is_legendary is True
+```
+
+If you choose a target for Samwise and that target becomes illegal before
+resolution, the entire trigger fails to resolve and the Ring does not tempt you
+(CR 608.2b). Choosing zero targets resolves normally and tempts you.
+
+**Emblem and temptation count (CR 701.54c).** Each player carries
+`Player.ring_temptations` (default `0`, omitted in Observation JSON and
+Experience v1 when zero; older captures default to `0`). On the first
+temptation (`0 → 1`), the engine puts one [`emblem.the_ring`](../managym/cards/data/emblems.json)
+into that player's command zone *before* bearer selection. Every subsequent
+temptation increments `ring_temptations` without creating another emblem. All
+four abilities belong to the emblem rather than being granted onto the
+creature, so removing the Ring-bearer's own abilities in Layer 6 keeps both the
+`"ring_bearer"` designation and every active Ring ability intact:
+
+| Temptations | Emblem ability | Authoring shape on `emblem.the_ring` |
+| --- | --- | --- |
+| 1+ | Your Ring-bearer is legendary and can't be blocked by creatures with greater power. | Always active: Layer 4 `StaticAbility::Continuous` (`Modification::Legendary`) and `StaticAbility::BlockRestriction` (`StaticBlockRestriction` with `CantBeBlockedBy` / `PowerGreaterThanSource`) scoped to your `"ring_bearer"` permanent. |
+| 2+ | Whenever your Ring-bearer attacks, draw a card, then discard a card. | `TriggerCondition::Attacks` gated by `While` comparing `PlayerQuantity::RingTemptations >= 2`; draw runs before the discard choice. |
+| 3+ | Whenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat. | `TriggerCondition::BecomesBlocked` (`by: Creature`) gated by `RingTemptations >= 3`; creates one delayed end-of-combat trigger per blocking creature remembering that exact `ObjectId`, sacrificing via `who: EachPlayer, what: Remembered` so whichever player controls the blocker at end of combat sacrifices it. |
+| 4+ | Whenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life. | `TriggerCondition::DealsCombatDamage` (`to: AnyPlayer`) gated by `RingTemptations >= 4`; resolves after combat damage is dealt. |
+
+**Ring-bearer selection and lifecycle (CR 701.54a–b, e).** After advancing
+`ring_temptations` (and creating `emblem.the_ring` on the first temptation):
+
+- With no phased-in creatures you control, temptation completes immediately with
+  no bearer chosen (and still advances `ring_temptations`).
+- With one or more phased-in creatures you control, `"RingTemptsYou"` suspends
+  the standard `Decision::SelectObjects` (`min: 1, max: 1, may: false`) into
+  `Effect::ChooseRingBearer`. With `skip_trivial` enabled, a lone creature is
+  selected automatically with no prompt.
+- Choosing a creature clears `"ring_bearer"` from any other permanent you
+  control (including phased-out permanents) and sets `"ring_bearer"` on the
+  chosen creature. Choosing your current Ring-bearer again is legal and keeps
+  the designation.
+- Identical copies never fold across the `"ring_bearer"` designation, so
+  re-choosing the current bearer stays distinct from switching to an identical
+  copy.
+- `"ring_bearer"` clears when the permanent leaves the battlefield (CR 400.7)
+  or changes controller (CR 701.54a; regaining control later does not restore
+  it). Stopping being a creature does not clear it, and copy effects never copy
+  it (CR 701.54b).
+
+**Projections and replay.** Both viewers see `Player.ring_temptations`,
+`Permanent.designations` (`"ring_bearer"`), and `emblem.the_ring` in the
+command zone across `Observation`, Experience v1, cold snapshot replay,
+`PolicyInput` (both `card_frames` layouts, with zero new node columns),
+`text_observation`, and Academy. When `ring_temptations` is below 4,
+`text_observation` and Academy's emblem view show the player's temptation
+progress without presenting unreached tiers as active abilities on the emblem.
+Games where the Ring never tempts either player keep byte-identical JSON and
+state digests.
+
 ### Play permissions
 
 A static ability selects cards by scope. A resolving effect grants permission
@@ -3044,6 +3595,15 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
 }
 ```
 
+For a temporary permission covering a whole zone, use `ApplyContinuous` to
+grant the player a `PlayPermission` via `Modification::GrantStatic` (CR 611.2c).
+[Yawgmoth's Will](../managym/cards/data/usg.json) grants access to the player's
+graveyard until end of turn, even after [exiling itself](#graveyard-replacements).
+Normal costs, timing and land limits apply. Multiple unlimited grants produce
+one offer per play. Spells retain their `Graveyard` origin, so cast-from-hand
+triggers stay silent. Drannith Magistrate prevents those casts but allows land
+plays. Cycling and suspend still require a card in hand.
+
 - **Plot.** A player with priority in their main phase and an empty stack can
   pay a card's printed plot cost to exile it face up without using the stack
   (CR 116.2k, 702.170). `BecomePlotted` gives an exiled card the same
@@ -3062,9 +3622,16 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   card types among the linked cards. Use `max_mana_value` for a dynamic
   mana-value cap and `condition` for a condition on the controller.
 - **Alternative costs.** `PlayCost` names what replaces the mana cost.
-  `PayLifeManaValue` (Inside Information) charges life equal to the face's
-  mana value and no mana, so X is zero; additional costs and taxes such as
-  Thalia's still apply. Observations mark such a grant `pay_life`.
+  `PayLifeManaValue` (Inside Information) and `PayCountersManaValue(kind)`
+  (Amped Raptor) share one mana-value pricing rule (`PlayCost::mana_value_payment`):
+  both replace the printed mana cost with `{0}` and charge life or counters on
+  yourself equal to the chosen face's mana value, so `{X}` is zero and a
+  no-mana-cost spell costs zero (CR 118.6a, 118.9, 202.3a); additional costs
+  and taxes such as Thalia's still apply, while cost reductions affect mana
+  only (CR 118.9d). `PayLifeManaValue` applies to play permissions and grants
+  (where observations mark the grant `pay_life`), while
+  `PayCountersManaValue` applies to resolution `CastWindow`s and is rejected on
+  static play permissions and `GrantPlay`.
   Warp uses a separate alternative-cost choice with the ordinary timing rules.
   Timeline Culler adds a life payment to its Warp price and opens that route
   from its graveyard. Tannuk supplies a hand-only choice, which can coexist
@@ -3098,10 +3665,12 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   source leaves (CR 702.75a, 406.3).
   [Comprehensive Rules](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)
 - **Faces and costs.** `FrontOnly` excludes Adventures, Omens, back faces and
-  cleaved or overloaded casts. It admits either split half, subject to that
+  cleaved, overloaded, or bestowed casts. It admits either split half, subject to that
   half's casting restrictions. `TransformedBack` admits the back face of a transforming
-  card. Only `PlayCost::Normal` allows another alternative cost, including
-  cleave (CR 118.9a). A card without a mana cost needs a payable alternative.
+  card, `AdventureOnly` admits only an Adventure face, and `BestowOnly` admits only
+  a card's bestowed Aura profile (`SpellProfile::Swapped(TextSwap::Bestow)`).
+  Only `PlayCost::Normal` allows another alternative cost, including
+  cleave and bestow (CR 118.9a). A card without a mana cost needs a payable alternative.
   A hand-only casting restriction still permits non-hand land plays.
 - **Split cards and aftermath.** Author two spell faces as
   `inset: {"Split": {"left": ..., "right": ...}}`. The catalog compiles the
@@ -3146,10 +3715,62 @@ The predicate filters spells. Setting `play_lands` also admits land faces.
   the stack.
 - **Foretell.** `StaticAbility::Foretell` is a hand special action that grants
   a later cast from exile.
+- **Madness** (CR 702.35). Use `"statics": [{"Madness": "{R}"}]` for Fiery
+  Temper or `"{0}"` for either Rootwalla. Only plain mana costs are supported.
+  Madness replaces a discard from hand to graveyard with face-up exile.
+  The discard still pays costs, counts for the turn and triggers abilities
+  such as Currency Converter. If Necrodominance applies first, the card
+  is already headed to exile and Madness no longer applies (CR 616.1e–f).
+
+  When Madness applies, its trigger goes above the spell paid for by the
+  discard, or waits for the discarding effect to finish. During cleanup it
+  creates a priority window and another cleanup step (CR 514.3a).
+  On resolution, `Effect::MayCast` offers that exact card for its madness
+  alternative cost (CR 702.35b) with normal targets, cost adjustments and
+  restrictions. The spell goes on the stack with `cast_with: "Madness"`. If
+  the owner declines or cannot cast, the card moves toward their graveyard
+  through normal replacements (CR 400.7k below); when it enters the graveyard
+  this way, it records `GraveyardArrival::Discarded` so Mayhem (CR 702.187b)
+  and other discard-tracking effects find it, whereas casting it with madness
+  first makes a separate object through the stack. Countering the trigger
+  leaves the card in exile. Neither a countered trigger nor a later appearance
+  grants permission to cast.
+
+  [Blazing Rootwalla](../managym/cards/data/mh2.json) ·
+  [Basking Rootwalla and Fiery Temper](../managym/cards/data/tor.json)
+- **Miracle** (CR 702.94). [Metamorphosis Fanatic](../managym/cards/data/dsc.json)
+  prints `"statics": [{"Miracle": "{1}{B}"}]`.
+  [Lorehold, the Historian](../managym/cards/data/sos.json) grants miracle
+  with `CardsInHandHaveMiracle`, a hand-card predicate and a cost.
+
+  On each player's first actual draw each turn, ask privately about each
+  printed miracle in order, then each matching grant, before the next draw.
+  Replaced draws and other moves into hand don't count. Each accepted reveal
+  queues a separate trigger, even if the card is already revealed (CR 701.20c).
+  Only that hand appearance stays revealed, until it leaves hand or the last
+  linked trigger resolves or otherwise leaves the stack.
+
+  Only the resolving trigger offers `PlayCost::Miracle` through `Effect::MayCast`.
+  It ignores normal timing and preserves mana value, targeting, restrictions
+  and cost adjustments. Alternative costs can't be combined (CR 118.9a).
 - **Resolution casting.** Casting during resolution uses
   `Effect::MayCast(CastWindow)` with its own timing and `LeaveStack`.
   Catalog validation limits `CastWindow.cost` to the costs available during
-  resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`, `Miracle`).
+  resolution (`Normal`, `OwnManaCost`, `WithoutPayingManaCost`, `Mana`,
+  `Miracle`, `PayCountersManaValue`).
+
+  [Amped Raptor](../managym/cards/data/mh3.json) gives its controller
+  `{E}{E}` on entry. The trigger remembers where the spell was cast even
+  if Raptor leaves. Only a cast from its controller's hand runs
+  `ExileUntil` and offers the first nonland card via `MayCast` with
+  `"cost": {"PayCountersManaValue": "energy"}`. Lands and uncast cards stay exiled.
+
+  Each affordable spell face gets its own energy price, including adventures,
+  modal back faces, split halves and prototypes (CR 719.3b). A second
+  alternative cost is unavailable (CR 118.9a). Kicker remains optional.
+  Text names the face and price. The policy prompt records the pricing rule
+  and each offer includes any fixed mana tax alongside the counter payment.
+
   Use `CastFrom::Objects` for exact cards in exile or a graveyard. The graph and
   execution text read each card's live zone. For linked exile (CR 607),
   `CastFrom::ExiledWithSource { owner }` filters by owner relative to the
@@ -3253,20 +3874,38 @@ its trigger active — including on stack copies.
 }
 ```
 
+[March of Otherworldly Light and March of Wretched Sorrow](../managym/cards/data/neo.json)
+each reduce generic mana by twice the announced hand-exile count. For example,
+with one Plains and two other white cards in hand, the caster can announce
+`X = 4` and two exiles for March of Otherworldly Light, then target a
+mana-value 4 artifact. The spell costs `{W}` and has mana value 5 on the stack.
+Both cards leave the hand together at payment. At `X = 1`, both exiles are
+still legal even though one would cover the generic cost.
+
 - **Alternative costs (`alternative_costs: Vec<AlternativeCost>`, CR 118.9).**
   Mutually exclusive replacements for the mana cost:
-  `Pay { cost: PaymentCost, condition: Option<Condition> }` (Force of Negation,
-  Blasphemous Edict), `Evoke(ManaCost)`, `Sneak(ManaCost)`,
-  `WebSlinging(ManaCost)`, `Dash(ManaCost)`, `Cleave(ManaCost)`, and `Overload(ManaCost)`. The
-  last two also change the spell's text (CR 702.148a, 702.96a): the card
-  authors that text as `inset: {"Cleave" | "Overload": ...}`, and the offer
-  that selects it takes the cost. Battlefield statics grant
-  alternative costs to other spells with
+  `Pay { cost, condition, cast_with }` (Force of Negation,
+  Blasphemous Edict, Baleful Mastery), `Evoke(PaymentCost)`,
+  `Bestow(PaymentCost)`, `Sneak(ManaCost)`, `WebSlinging(ManaCost)`,
+  `Dash(ManaCost)`, `Cleave(ManaCost)`, and `Overload(ManaCost)`. `Cleave`,
+  `Overload`, and `Bestow` also change the spell's text (CR 702.148a, 702.96a,
+  702.103a): the card authors that text as
+  `inset: {"Cleave" | "Overload" | "Bestow": ...}`, and the offer that selects
+  it takes the cost. `Bestow` keeps bare-mana shorthand (`{"Bestow": "{1}{G}"}`)
+  for mana-only costs and accepts any `PaymentCost` for compound costs.
+  Battlefield statics grant alternative costs to other spells with
   `StaticAbility::SpellsHaveAlternative { predicate, cost }` (for example,
   Amazing Spider-Man granting `AlternativeCost::WebSlinging({G}{W}{U})` to
-  colored legendary spells). Once any alternative is chosen — printed, granted,
-  permission (`PlayCost`), `Warp`, `Cleave`, `Overload`, or `Free` — no second alternative
-  is offered (CR 118.9a).
+  colored legendary spells). Once any
+  alternative is chosen — printed, granted, permission (`PlayCost`), `Warp`,
+  `Cleave`, `Overload`, `Bestow`, or `Free` — no second alternative is offered
+  (CR 118.9a).
+  When an effect checks the printed alternative, set `"cast_with": "AlternativeCost"`
+  on that `Pay` entry. [Baleful Mastery](../managym/cards/data/stx.json) checks
+  `{"CastWithKeyword": "AlternativeCost"}` to decide whether the opponent draws.
+  The receipt records the choice even if a tax or reduction changes the price.
+  Stack copies keep it (CR 707.10). An equally priced unmarked grant stays a
+  separate offer and leaves the receipt unmarked.
 - **Mode costs (`Modes.costs`, CR 700.2h).** One additional cost per bullet,
   paid even on a free cast. Tiered chooses exactly one (CR 702.183); spree is
   `min: 1` with `up_to` the bullet count (CR 702.172a). A bullet is offered only
@@ -3274,18 +3913,44 @@ its trigger active — including on stack copies.
 - **Additional costs (`additional_costs: Vec<AdditionalCost>`, CR 118.8).**
   Additive costs that apply on top of either the mana cost or a chosen
   alternative (CR 118.9d): mandatory `Pay(PaymentCost)`, optional
-  `Kicker(PaymentCost)`, `Entwine(PaymentCost)`, `Optional(PaymentCost)`
-  (teamwork, optional waterbend), `Bargain`, `Gift(GiftKind)`,
-  `FlashSurcharge(PaymentCost)`, and `Replicate(ManaCost)`. `AnnouncedCosts` records which printed slots the caster
+  `Kicker(PaymentCost)`, `Multikicker(PaymentCost)`, `Entwine(PaymentCost)`,
+  `Optional(PaymentCost)` (teamwork, optional waterbend), `Bargain`,
+  `Gift(GiftKind)`, `Offspring(PaymentCost)`, `Squad(PaymentCost)`,
+  `Buyback(PaymentCost)`,
+  `FlashSurcharge(PaymentCost)`, `Replicate(ManaCost)`, and `AnyNumber(PaymentCost)`. `AnnouncedCosts` records which printed slots the caster
   chose and how many times. `PaymentReceipt` records what they spent. For
   example, a Gift promise costs nothing (CR 702.174b), and paying Bargain
-  alone never promises a Gift. Replicate counts are independent of X
-  (CR 702.56a). Card JSON `Condition::Kicked` and wire `kicked` fields group
-  Kicker, Entwine, Optional, Bargain and Gift together. Paying Entwine
-  selects every mode in printed order (CR 702.42a). Separate printed kicker
-  costs can each be paid once (CR 702.33a, 702.33b). `EffectValue::TimesKicked` counts
+  alone never promises a Gift. Replicate, Multikicker, and Squad counts are
+  each independent of X (CR 702.33c, 702.56a, 702.157a).
+  `AnyNumber(PaymentCost)` supports one `ExileFromHand` cost per face.
+  It can reduce the spell price through a `StaticAbility::CostModification`
+  on the spell reading `{"TimesAdditionalCostPaid": "AnyNumber"}`. Its count is
+  announced after splice, with singleton counts folded directly.
+  `Condition::Kicked` and wire `kicked` fields group Kicker, Multikicker,
+  Entwine, Optional, Bargain and Gift together. For individual costs,
+  `AdditionalCostPaid(kind)` and `TimesAdditionalCostPaid(kind)` read
+  `AnnouncedCosts::paid_count(kind)`. For example,
+  [Archon's Glory](../managym/cards/data/woe.json) checks
+  `{"AdditionalCostPaid": "Bargain"}` before granting flying and lifelink.
+  Paying Entwine selects every mode in printed order (CR 702.42a). Separate printed kicker
+  costs can each be paid once (CR 702.33a, 702.33b), and Multikicker may be
+  paid any number of times (CR 702.33c). `EffectValue::TimesKicked` counts
   those payments from the spell's announcement, including when a copy of that
   spell becomes a permanent (CR 707.10).
+  If a chosen optional additional cost introduces X, announce it after
+  cost choices and before splice. Printed X, mandatory X, text-swap X
+  (such as Cleave), and Replicate still prompt before cost choices. Multikicker and Squad announce their count
+  after cost choices and splice via `PendingChoice::AnnounceAdditionalCount`. Set `x_min` on a face with an X cost to require
+  a minimum announcement (default zero, incompatible with Replicate). When a
+  spell's target clause bounds mana value by `X` (`max_mana_value: "X"` or
+  `exact_mana_value: "X"`), castability probes nonzero `X` up to what mana plus
+  available reductions can pay, and `AnnounceX` offers only values of `X` that
+  both are payable and admit a legal target.
+  [Thieving Skydiver](../managym/cards/data/znr.json) pairs
+  `{"Kicker": {"Mana": "{X}"}}` with `"x_min": 1`. Offer kicker only if at
+  least one legal X is payable after reductions or a base-cost waiver. The
+  spell's mana value stays two. Its entry trigger checks the artifact's mana
+  value against X at target selection and resolution (CR 608.2b).
   `StaticAbility::SpellsHaveCasualty { predicate, power }` grants Casualty
   to matching spells (Silverquill, the Disputant). Like Conspire, each paid
   instance triggers only if the same granting object and static ability
@@ -3296,10 +3961,181 @@ its trigger active — including on stack copies.
   (cascade from Quandrix, storm from Prismari).
 - **Mana payment assists (`mana_assists: ManaPaymentAssists`, CR 601.2h).**
   Zero-allocation bitset over `ManaPaymentAssist::{Convoke, Improvise, Delve}`.
-  Battlefield statics grant assists with
-  `StaticAbility::SpellsHaveAssist { predicate, assist }` (Teval granting
-  `Delve`, Ironheart granting `Improvise`). Assists apply only after the
-  spell's total cost is locked (CR 601.2f → 601.2h, 702.51b).
+  `StaticAbility::SpellsHaveAssist { predicate, origin, assist }` grants a
+  keyword to matching spells its controller casts. The optional `origin`
+  defaults to `"Any"` and is omitted from canonical JSON in that case.
+  [Party Thrasher](../managym/cards/data/mh3.json) uses `"Exile"` and a
+  noncreature predicate to grant convoke.
+
+  The total cost locks at CR 601.2f. Check assists at payment (CR 601.2h,
+  702.51b). If Phyrexian Tower sacrifices Party Thrasher for mana during
+  CR 601.2g, only printed convoke or another grant can still supply convoke.
+  Convoke and improvise taps commit on selection, while delve reserves chosen
+  graveyard cards and exiles them together in one batch when payment completes
+  ([delve exile batching](#delve-exile-batching)). A creature matching either
+  color of a two-color hybrid symbol (such as `{B/G}`) can convoke that pip
+  (CR 702.51a), both on spells with printed convoke and under granted convoke.
+  Spells that forbid spending mana pair these assists with
+  `StaticAbility::CantSpendManaToCast`
+  ([No-mana casting restrictions](#no-mana-casting-restrictions)).
+
+#### Bestow and collect evidence
+
+Put the same bestow cost on the front face and `inset.Bestow`. For
+[Detective's Phoenix](../managym/cards/data/mh3.json), both use
+`{"Bestow": {"All": [{"Mana": "{R}"}, {"CollectEvidence": 6}]}}`.
+Its graveyard permission restricts the spell profile with
+`"terms": {"face": "BestowOnly"}`. Omit `keyword` because selecting the Aura
+profile already records `PlayKeyword::Bestow`. A separate permission such as
+Yawgmoth's Will can still allow the normal creature cast.
+
+Before offering bestow, the engine checks graveyard mana value with
+`object_mana_value`, excluding the spell itself (CR 601.2a, 202.3), and uses
+the graveyard-payment lookahead so mana abilities that sacrifice cards during
+casting can supply the required evidence (CR 601.2g–h). The offer shows both
+parts of the price. After mana abilities, the payer can select any unreserved
+card in their graveyard, including lands. At six or more mana value, they can
+choose `Action::PayCost` or add more cards (CR 701.59a–b). Payment records the
+reserved cards on the payment receipt and [exiles the batch
+together](#delve-exile-batching).
+
+Bestow changes the spell into an Aura without changing its mana value.
+If the target becomes illegal, the spell resolves as an enchantment creature.
+If the Aura later detaches, it becomes a creature in place (CR 702.103e–f).
+
+#### Splice
+
+Add `{"static": "Splice", "onto": <CardPredicate>, "cost": <PaymentCost>}` to a
+card's `statics` (CR 702.47a). Splice functions in the hand and adds the card's
+spell text and cost to a matching spell being cast rather than casting the
+spliced card itself.
+
+```jsonc
+// Through the Breach (Splice onto Arcane {2}{R}{R}, CR 702.47a)
+{
+  "statics": [
+    {
+      "static": "Splice",
+      "onto": {"subtype": "Arcane"},
+      "cost": {"Mana": "{2}{R}{R}"}
+    }
+  ]
+}
+```
+
+Casting Otherworldly Journey (`{1}{W}`, Instant — Arcane) while holding Through
+the Breach (`Splice onto Arcane {2}{R}{R}`) and Goryo's Vengeance (`Splice onto
+Arcane {2}{B}`) produces one spell on the stack. This example assumes a legal
+creature target on the battlefield, a targetable legendary creature card in
+your graveyard, and `{5}{W}{B}{R}{R}` available.
+
+1. **Single cast offer and ordered selection (CR 601.2b, 702.47a).** Priority
+   offers `CastSpell` once for Otherworldly Journey — splicing never duplicates
+   priority offers. After alternative, X, and other cast-cost choices settle,
+   if any unchosen physical card in hand has a matching `Splice` static whose
+   addition keeps the combined spell both targetable and payable, the engine
+   prompts for splice cards one at a time in resolution order (plus `Decline`
+   to stop adding). Each physical card can be chosen at most once (two separate
+   copies of the same card can both be spliced; the spell being cast is already
+   on the stack and cannot splice onto itself). Uncommitted picks stay private
+   to the caster while the prompt is open.
+2. **Simultaneous reveal and hand visibility (CR 701.20a, 702.47a–b).** When
+   the caster finishes splicing, all chosen cards are revealed simultaneously:
+   `CardRevealed` fires for each card, public hand knowledge records exact
+   multiplicity, and the cards stay in hand. Each revealed card remains visible
+   to all viewers while it stays in hand and the spliced spell stays on the
+   stack; if a revealed card leaves hand (for example, discarded to pay a cost),
+   its hand exposure ends while the spell keeps the spliced instructions.
+3. **Combined targeting and summed payment (CR 601.2c, 601.2f–h, 702.47d).**
+   The caster chooses targets for Otherworldly Journey and Goryo's Vengeance
+   together as independent target clauses of the single spell, then pays the
+   summed total cost (`{1}{W}` + `{2}{R}{R}` + `{2}{B}`) through the normal
+   payment flow in either automatic or manual mana mode.
+4. **Characteristics, observations, and copies (CR 702.47c, 702.47e, 707.10).**
+   On the stack, the spell keeps Otherworldly Journey's name, mana cost, mana
+   value, color, and source identity. `StackObject.spliced_cards` lists the
+   spliced card names in resolution order (`["Through the Breach", "Goryo's
+   Vengeance"]`); it is omitted when empty in Observation JSON and Experience,
+   and `StackObject.description` stays absent on spells. Copying the spell on
+   the stack copies its spliced cards in order with retargetable clauses and no
+   hand reveal reference. Leaving the stack discards the splice changes.
+5. **Isolated resolution segments (CR 608.2b, 702.47d).** At resolution,
+   Otherworldly Journey's instructions run first, followed by Through the
+   Breach and then Goryo's Vengeance. Each segment keeps its own resolution
+   bindings ("it", "that card", "if you do") so one segment cannot read a move
+   or selection from an earlier segment. If Goryo's Vengeance's graveyard target
+   becomes illegal before resolution while Otherworldly Journey's target stays
+   legal, the spell still resolves: Journey exiles its creature, Breach may put
+   a creature onto the battlefield with haste and its next-end-step sacrifice
+   trigger, and Goryo's Vengeance skips its illegal target without creating an
+   exile trigger. Through the Breach (`chk.through_the_breach`) and Goryo's
+   Vengeance (`bok.goryos_vengeance`) both guard haste and their exact-object
+   delayed sacrifice/exile triggers with `If(Moved)` so declining Breach or
+   preventing the move leaves no phantom trigger.
+
+#### Repeatable additional costs
+
+A face can have one counted slot in `additional_costs`. The caster announces
+its count after splice and before modes, targets, and payment (CR 601.2b).
+`AnnounceAdditionalCount` offers legal counts in order, independently of X.
+A single legal count is automatic. Replicate keeps its `AnnounceX` prompt.
+
+- [Everflowing Chalice](../managym/cards/data/wwk.json) uses
+  `{"Multikicker": {"Mana": "{2}"}}` (CR 702.33c). With four mana, the caster
+  can decline, kick once, or kick twice. Paying twice records two Kicker
+  payments, sets `Kicked`, and gives the artifact two charge counters via
+  `TimesKicked`. Its mana value stays zero and it taps for `{C}{C}`.
+- [Securitron Squadron](../managym/cards/data/pip.json) uses
+  `{"Squad": {"Mana": "{3}"}}` (CR 702.157a). Paying twice costs `{7}{W}`
+  including the spell. Its enters trigger checks `{"AdditionalCostPaid": "Squad"}`
+  and uses `{"TimesAdditionalCostPaid": "Squad"}` for the `CreateTokenCopy`
+  count:
+
+  ```json
+  {
+    "Triggered": {
+      "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+      "intervening_if": {"AdditionalCostPaid": "Squad"},
+      "program": [
+        {"effect": "CreateTokenCopy", "count": {"TimesAdditionalCostPaid": "Squad"}, "of": "This"}
+      ]
+    }
+  }
+  ```
+
+  Both tokens enter together, and all three Squadrons trigger for each token,
+  giving each three +1/+1 counters.
+
+`AnnouncedCosts::printed_payments` includes each payment even on a free cast.
+Apply increases and reductions once to the total (CR 118.9d, 601.2f).
+Multikicker and Squad add to the price, so the engine doubles the count
+then bisects to find the last payable count. For `AnyNumber`, eligible hand
+cards bound the search and each exile can lower the price.
+
+Zero payments leave no receipt. A spell copy keeps the original count, as
+do the resolving permanent and its enters triggers. Token copies created by
+Squad and permanents returning after a flicker have no cast receipt
+(CR 400.7, 707.10). Both seats see nonzero Multikicker and Squad counts on
+stack objects through `StackObjectData.additional_cost_count`.
+Text and Academy label the count as kicks when `kicked` is true and Squad otherwise.
+
+#### Buyback
+
+[Corpse Dance](../managym/cards/data/tmp.json) adds
+`{"Buyback": {"Mana": "{2}"}}` to `additional_costs`. Buyback accepts any
+`PaymentCost`, even on a free cast (CR 118.9d). Paying it replaces the
+resolving spell's move to the graveyard with a move to its owner's hand
+(CR 702.27a). A countered spell or one with no remaining legal targets
+gets no such replacement.
+
+- Copies inherit the choice and cease to exist after leaving the stack
+  without adding a known card to hand (CR 707.10, 704.5e).
+- With Rest in Peace or Yawgmoth's Will, the affected player chooses via
+  `Decision::OrderReplacement` (CR 616.1). Flashback replaces any stack
+  exit, so either order exiles the spell (CR 702.34a).
+- Paid buyback sets `StackObject.buyback` independently of `kicked`.
+  Observation JSON and Experience omit false values. Text and Academy
+  show `buyback paid` and the policy graph emits `[CastWith, Buyback]`.
 
 ### Cost modifications
 
@@ -3394,14 +4230,19 @@ and `{0}` with three or more.
   spell or ability carrying the text. A static on the spell functions in casting
   zones (CR 113.6f); in an activated ability's `cost_modifications` list,
   `"This"` modifies that ability itself. Use `EffectValue` for per-permanent
-  counts (`Objects`) or source power (`Property`). `CostSubject::Spells`
+  counts (`Objects`), source power (`Property`), or announced `AnyNumber`
+  additional-cost counts (`{"TimesAdditionalCostPaid": "AnyNumber"}`,
+  `EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::AnyNumber)`, read
+  from the cast's `AnnouncedCosts` during pricing and resolution). `CostSubject::Spells`
   (`{"subject": "Spells", "predicate": ..., "origin": ...}`) and
   `CostSubject::Activated` (`{"subject": "Activated", "source": ...}`, or
   `"ability": "Equip"` for equip abilities) function on the battlefield. `"who"`
   defaults to `"You"` (omitted in JSON), bound to the static's controller; set
   `"who": "Opponent"` or `"AnyPlayer"` for other actors. `CastOrigin` restricts
-  a spell modifier by casting zone: `"Any"`, `"OutsideHand"` (Bilbo, Thief in
-  the Night), or `"Graveyard"`.
+  a spell modifier (or `StaticAbility::SpellsHaveAssist`) by casting zone:
+  `"Any"`, `"OutsideHand"` (Bilbo, Thief in the Night), `"Graveyard"`,
+  `"GraveyardOrExile"`, or `"Exile"` (Party Thrasher). A missing casting zone
+  matches `"Any"` and `"OutsideHand"`.
 - **Duration-limited spell modifiers.** Temporary player effects wrap a
   `CostModification` in `Modification::SpellCost` (all matching spells until
   expiry) or `Modification::NextSpellCost` (one-shot). Armor Wars chapter II
@@ -3555,6 +4396,49 @@ If the entry choice was suppressed (CR 607.2d), binding drops only the
 chosen-type predicates. Fixed alternatives still apply. If none remain,
 the ability produces mana that cannot be spent.
 
+#### No-mana casting restrictions
+
+Add `"CantSpendManaToCast"` to a spell's `statics` to forbid spending mana
+from any source or pool when casting it from any zone (CR 113.6b, 601.2h).
+The restriction applies to the total after alternative costs, increases and
+reductions (CR 601.2f). It leaves mana value unchanged.
+
+[Hogaak, Arisen Necropolis](../managym/cards/data/mh1.json) combines this
+static with `Convoke`, `Delve` and graveyard `PlayPermission`. From hand or
+graveyard, tap two black or green creatures you control for `{B/G}{B/G}`
+and exile five other cards from your graveyard for `{5}`. With only four
+other cards, another untapped creature of any color can pay the last `{1}`.
+Floating mana cannot.
+
+- Heartless Summoning reduces the generic cost to `{3}`. Omniscience lets
+  you cast Hogaak for free from hand. Its mana value stays 7 (CR 202.3).
+- Spending permissions (CR 609.4b) leave the hybrid symbols intact for
+  convoke. K'rrik can still let you pay 2 life for a `{B/G}` symbol.
+- Mana abilities remain legal during casting (CR 601.2g). Phyrexian Tower
+  can sacrifice a creature to supply a card for delve. The mana stays in
+  the pool. Previews suggest no mana taps and automatic payment waits
+  until the remaining cost reaches zero.
+
+### Priority-only mana abilities
+
+Both `instant_timing` and `sorcery_timing` require priority (CR 602.5d–e).
+`ActivationRestrictions::requires_priority()` keeps these abilities out of
+payment sources, so affordability checks, manual prompts and automatic plans
+all exclude them, even during resolution. The engine offers them at
+[priority](../managym/README.md#mana-taps-at-priority-and-during-payment)
+under every float setting. Omitting `instant_timing` when false preserves
+existing card JSON and policy tokens.
+
+[Lion's Eye Diamond](../managym/cards/data/mir.json) uses `"instant_timing": true`.
+Its controller can activate it on either turn, even with spells on the stack.
+It remains a mana ability (CR 605.1a, 605.3b), so restrictions and triggers
+specific to nonmana abilities ignore it. Discard and sacrifice triggers wait
+until the mana is in the pool.
+
+An empty hand can pay `DiscardHand`, so inline mana execution requires another
+cost that limits activations, such as sacrificing the source. Single-card
+discards, chosen or random, remain outside inline mana execution.
+
 ### Mana producers in payment receipts
 
 When a spell or a live cast trigger checks where the spell's mana came from,
@@ -3632,6 +4516,41 @@ up) and attack taxes; generic `{1}` and colorless `{C}` pips still require mana.
   Two-color hybrid Phyrexian symbols (`{G/W/P}`, etc.) and colored cost
   reductions over Phyrexian pips are not modeled.
 
+#### Compleated
+
+Add `"compleated"` to the planeswalker's `keywords` as in
+[Nissa, Ascended Animist](../managym/cards/data/one.json). For spells with Compleated or an
+`EntersAsCopy` replacement,
+`PaymentReceipt.phyrexian_paid_with_life` counts printed Phyrexian symbols
+paid with life (CR 107.4f, 702.150a). Other life costs and substitutions
+through `PayLifeForMana` contribute nothing. Stack copies and planeswalkers
+that enter without being cast start with full loyalty (CR 707.10).
+
+After base loyalty applies, Compleated makes the planeswalker enter with
+two fewer counters per symbol. The controller orders this `ModifyCounters` replacement
+with Doubling Season through `Decision::OrderReplacement` (CR 306.5b, 614.15,
+616.1e–g). Nissa's mana value stays 7 in every zone. Both payment modes give
+the same starting loyalty. At zero, only Doubling Season applies and there
+is no order prompt.
+
+| `{G/P}` paid with life | No Doubling Season | Compleated first | Doubling Season first |
+| ---: | ---: | ---: | ---: |
+| 0 | 7 | 14 | 14 |
+| 1 | 5 | 10 | 12 |
+| 2 | 3 | 6 | 10 |
+
+Applied Geometry can make a Fractal creature copy of Nissa. Keep the token
+under the legend rule. Phyrexian Metamorph copying that token enters with
+5 loyalty if its `{U/P}` was paid with life or 7 if paid with blue mana.
+Check loyalty at the next legend choice. The six +1/+1 counters stay on
+the token, so the 0/0 Metamorph dies when state-based actions apply.
+
+The copy choice happens after casting. A life-paid Metamorph therefore
+changes the exact state digest wherever its receipt is retained, even if
+it eventually copies something else. Only spells with Compleated on the
+stack show the count publicly. Zero counts stay omitted, preserving the
+receipt and digest for mana-paid copies and unrelated spells like Dismember.
+
 ### Maximum hand size
 
 Use `Modification::MaxHandSize` in `StaticAbility::PlayerHas` (omitting `"who"`
@@ -3640,6 +4559,26 @@ starting at seven. Necrodominance sets the limit to five, Inspired Idea adjusts
 a finite limit by −3, and Proft's Eidetic Memory makes it unlimited. A later
 setting establishes a new finite limit. The engine clamps the final finite
 result at zero.
+
+### Land-play allowances
+
+Use `PlayerHas` for a permanent's static grant or `ApplyContinuous` on players
+for a temporary grant. Each `AdditionalLandPlay` adds one to the normal limit
+of one land per turn. `UnlimitedLandPlays` removes the limit while it applies.
+Compare **all** plays this turn with the current limit (CR 305.2a–b). If you
+lose Fastbond while keeping Exploration, you can still play a second land if
+you've played one, but you can't play a third if you've played two.
+
+Timing, turn ownership and zone permissions still apply (CR 305.1, 305.3).
+Putting a land onto the battlefield, blinking it or creating a land token
+neither counts as a play nor triggers `PlaysLand` (CR 305.4).
+
+[Fastbond](../managym/cards/data/lea.json) pairs `UnlimitedLandPlays` with
+`{"when": "PlaysLand", "who": "You", "min_nth": 2}`. The optional minimum
+matches the second and every later play, including plays allowed by other
+effects. The play number is fixed at the event (CR 603.4). Removing Fastbond
+in response leaves its trigger on the stack to deal 1 preventable damage
+using last known information (CR 113.7a).
 
 ### Layer 6 keyword timestamps
 
@@ -3775,7 +4714,7 @@ planeswalker’s last loyalty counter.
 | --- | --- | --- |
 | Loyalty (CR 306, 606) | Loyalty counters | Pay the signed cost and put an ability on the stack |
 | Class (CR 717) | Class level | Pay mana to activate the next level ability at sorcery timing |
-| Room (CR 709) | Which doors are unlocked | Pay a door’s mana cost as a special action |
+| Room (CR 709) | Which doors are unlocked | Pay a door’s mana cost as a special action (`Action::UnlockDoor`, focusing the live permanent's `permanent.id`) |
 
 The permanent's counter program records current loyalty. Each available
 loyalty activation names its cost and effect in the shared offer.
@@ -3831,11 +4770,54 @@ points the entry prompt at the token about to enter, shows whether it enters
 tapped, and links each attack offer to its defending player or permanent.
 After entry, the token's attack link points to the chosen defender.
 
+### Attack requirements
+
+Use `AttackRequirement` to require an attack on a specific player (CR 508.1d).
+[Ursine Monstrosity](../managym/cards/data/dsc.json) chooses that player at
+random each combat.
+
+```json
+{
+  "effect": "ChooseValue",
+  "kind": "Opponent",
+  "random": true,
+  "effects": [{
+    "effect": "ApplyContinuous",
+    "affected": "This",
+    "modification": {"AttackRequirement": {"Player": "ChosenPlayer"}},
+    "duration": "EndOfCombat"
+  }]
+}
+```
+
+With `random: true`, `ChooseValue` samples its ordinary choices without a
+prompt. It draws once from the game RNG only when multiple choices exist.
+`ChosenPlayer` reads the enclosing choice first, then the source's as-enters
+choice. At resolution, `ApplyContinuous` records the exact defender for each
+live affected creature if a player resolves (CR 608.2h). `EndOfCombat` expires
+before any extra combat.
+
+A legal, untaxed attack on the required player also satisfies
+`AttacksEachCombat`. Attacking their planeswalker cannot substitute for it.
+If `CantAttackYou` bars that player or `AttackTax` makes the attack optional,
+the creature may stay home unless another requirement applies. For example,
+an untaxed planeswalker can still make `AttacksEachCombat` binding (CR 506.3).
+The controller can always decline to pay an attack cost.
+
+`CantAttackAlone` can force the only available partner to join a required
+attack. The partner keeps its own defender requirement.
+
+Observations and `shared_effects` use `ChosenPlayer` in the program and the
+player's public name in the description. Academy shows one `Must attack`
+badge. In both policy layouts, the effect node links to the creature via
+`Affects` and the defender via `Attacks`.
+
 ### Blocking restrictions
 
 Unconditional blocking rules use `Restriction`, while predicate-filtered
-attacker–blocker rules share `BlockRestriction` across both static abilities
-(`StaticAbility::BlockRestriction`) and duration-limited continuous effects
+attacker–blocker rules share `BlockRestriction` across static abilities
+(`StaticAbility::BlockRestriction(StaticBlockRestriction)`, self-only or
+scoped) and duration-limited continuous effects
 (`Modification::BlockRestriction`, CR 509.1b).
 
 ```jsonc
@@ -3861,6 +4843,21 @@ attacker–blocker rules share `BlockRestriction` across both static abilities
   }
 }
 
+// The Ring emblem (tier 1): "Your Ring-bearer can't be blocked by creatures with greater power."
+{
+  "BlockRestriction": {
+    "scope": {
+      "Matching": {
+        "whose": {"controlled_by": "You"},
+        "predicate": {"designation": "ring_bearer"}
+      }
+    },
+    "restriction": {
+      "CantBeBlockedBy": {"source_relation": "PowerGreaterThanSource"}
+    }
+  }
+}
+
 // Speed, Young Avenger: "Target creature with haste can't be blocked this turn except by creatures with haste."
 {
   "effect": "ApplyContinuous",
@@ -3873,6 +4870,9 @@ attacker–blocker rules share `BlockRestriction` across both static abilities
 
 // Relentless X-ATM092: "This creature can't be blocked except by three or more creatures."
 {"static": "Restriction", "scope": "This", "kind": {"MinBlockers": 3}}
+
+// Toby, Beastie Befriender's Beast token: "This creature can't attack or block alone."
+{"static": "Restriction", "scope": "This", "kind": "CantBlockAlone"}
 ```
 
 In this setup, Falkenrath Forebear is excluded from `eligible_blockers` and
@@ -3881,24 +4881,38 @@ reports `PermanentRestriction::CantBlock` (`source: None`, shown as Academy's
 block (CR 113.2a). Blood Hypnotist's target cannot block until cleanup and
 reports `PermanentRestriction::CantBlock` while the continuous effect lasts.
 Wanderlight Spirit remains an eligible blocker, omits the unconditional
-`CantBlock` chip, and is rejected only against nonflying attackers. Speed,
-Young Avenger's restriction is a continuous effect record, so losing abilities
-does not remove it. Relentless X-ATM092 requires at least three blockers.
-Academy shows its threshold as `3+ blockers` when the full label would exceed
-the card's width.
+`CantBlock` chip, and is rejected only against nonflying attackers. The Ring
+emblem's scoped `BlockRestriction` applies from the command zone to your
+Ring-bearer (evaluating `PowerGreaterThanSource` against the Ring-bearer's live
+layered power rather than the emblem's), so losing abilities on the creature in
+Layer 6 leaves the restriction in force. Speed, Young Avenger's restriction is
+a continuous effect record, so losing abilities does not remove it. Relentless
+X-ATM092 requires at least three blockers. Academy shows its threshold as
+`3+ blockers` when the full label would exceed the card's width.
+
+Toby's Beast needs another declared blocker on its side. They can block
+different attackers (CR 506.5, 509.1b–c). With no legal partner, the Beast
+can only decline. The solver maximizes requirements such as `BlocksEachCombat`
+and `MustBeBlocked` across two cases. Either all creatures that can't block
+alone sit out, or at least two creatures block.
 
 | Meaning | Authoring form | Eligibility & permanent details |
 | --- | --- | --- |
 | Unconditional static "can't block" | `{"static": "Restriction", "scope": ..., "kind": "CantBlock"}` (with optional `"unless"`) | Evaluated through the shared restriction evaluator alongside effect records; excludes from `eligible_blockers` and reports `PermanentRestriction::CantBlock` (`source: None` for own static, source name for external statics such as Void Winnower). |
 | Duration-limited "can't block [duration]" | `Effect::ApplyContinuous` with `"modification": {"Restriction": "CantBlock"}` | Shares the same `Restriction` type and evaluator until its `EffectDuration` expires; deduplicated per permanent in `permanent_details` so an own static plus a `Modification::Restriction(Restriction::CantBlock)` record emits one own `CantBlock` entry without hiding external sources. |
+| Can't block alone | `{"static": "Restriction", "scope": ..., "kind": "CantBlockAlone"}` or `"modification": {"Restriction": "CantBlockAlone"}` | Stays in `eligible_blockers`. Reports `PermanentRestriction::CantBlockAlone` (`source: None` for an own static or continuous effect, source name for external statics). Academy shows `Can't block alone`. |
 | Minimum blocker count ("can't be blocked except by N or more creatures") | `{"static": "Restriction", "scope": ..., "kind": {"MinBlockers": n}}` or `"modification": {"Restriction": {"MinBlockers": n}}` | `min_blockers_on` enforces the threshold in combat. `permanent_details` reports `PermanentRestriction::MinBlockers` with `amount: Some(n)` and names external static sources. Own statics and continuous restrictions have `source: None`. The continuous effect record carries its source and duration. Observation, `text_observation`, and the graph expose the printed definition and the active effect record. |
-| Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` as a static or inside `Effect::ApplyContinuous`'s `modification`, with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator; leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
+| Filtered pair restriction ("can't block [predicate]" / "can't be blocked by [predicate]") | `{"BlockRestriction": {"CantBlock" \| "CantBeBlockedBy": <predicate>}}` (self), `{"BlockRestriction": {"scope": ..., "restriction": ...}}` (external/emblem), or `Effect::ApplyContinuous` `"modification"`, each with a nonempty `CardPredicate` | Checked through one shared attacker–blocker pair evaluator with the affected combatant as holder (so `PowerGreaterThanSource` reads that combatant's live layered power); leaves `eligible_blockers` and `PermanentRestriction::CantBlock` unchanged. |
 
 The catalog test rejects an empty `CardPredicate` in both
-`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy`.
+`BlockRestriction::CantBlock` and `BlockRestriction::CantBeBlockedBy` across
+`StaticAbility::BlockRestriction` (both self-only and scoped) and
+`Modification::BlockRestriction`.
 Use `Restriction::CantBlock` or `Restriction::CantBeBlocked` when the rule
 applies regardless of the other creature.
 [Speed, Young Avenger](../managym/cards/data/msh.json) ·
+[Toby, Beastie Befriender](../managym/cards/data/dsk.json) ·
+[Beast token](../managym/cards/data/tokens.json) ·
 [Continuous restrictions](#continuous-restrictions-replacements-and-player-statics)
 
 ### Block triggers and effect-added blockers
@@ -3942,6 +4956,28 @@ in `PermanentData.blocking`. The graph shows the same links. When an attacker
 leaves, the graph and decision memory retain its blocker's blocking status.
 `BlockersDeclared` records only the declaration.
 
+### Unblocked attack triggers
+
+Use `{"when": "AttacksUnblocked", "subject": "This"}` for “whenever this
+creature attacks and isn't blocked” (CR 508.3f, 509.3g). Check once as
+blocker declaration ends, even if no blockers were declared. Creatures that
+entered attacking before declaration count. Later entries (including
+ninjutsu) and block effects cannot trigger it again. A blocked attacker
+stays blocked if its blocker leaves (CR 509.1h).
+
+- By default each matching attacker binds to `ObjectSelector::Triggering`.
+  With `"per": "Batch"`, a nonempty group triggers once and supplies
+  `ObjectSelector::Remembered` and `EffectValue::TriggeringAmount`.
+- `attacked` and `attacked_kind` work as in `Attacks`. If the defending
+  planeswalker left combat (CR 506.4c), both filters must be unrestricted.
+- `PlayerSelector::TriggeringPlayer` remains the attacking player even if
+  every attacker leaves before resolution.
+
+[Coveted Jewel](../managym/cards/data/c18.json) uses a batch with
+`"attacked": "You"` and `"attacked_kind": "Player"`. One unblocked direct
+attacker suffices. On resolution the opponent draws three, gains control
+of the Jewel and untaps it. They can tap it for mana before combat damage.
+
 ### Creature rules
 
 `CreatureRule` covers rules exceptions for how a creature attacks, assigns
@@ -3977,12 +5013,13 @@ With Cloudspire Captain (a 2/3) on the battlefield, it contributes 4 power when
 crewing a Vehicle or saddling a Mount while still dealing 2 combat damage.
 With The Kingpin of Crime's attack trigger paid, a 1/5 you control assigns 5
 combat damage that turn even if it loses its abilities or enters after the
-trigger resolves. The seven `CreatureRule` variants are `AttacksDespiteDefender`,
+trigger resolves. The `CreatureRule` variants are `AttacksDespiteDefender`,
 `AssignDamageWithToughnessWhenGreater`, `AssignDamageWithToughness` (also a
 per-creature `ApplyContinuous` record, e.g. Bill the Pony),
 `AssignDamageWithAbsolutePower`,
-`StationWithToughnessWhenGreater`, `CrewSaddleWithToughness`, and
-`CrewSaddlePowerBonus(n)` (which stacks across instances).
+`StationWithToughnessWhenGreater`, `CrewSaddleWithToughness`,
+`CrewSaddlePowerBonus(n)` (which stacks across instances), and
+`CrewPowerBonus(n)` (crewing only, never saddling).
 [Cloudspire Captain](../managym/cards/data/dft.json) · [Ancient Lumberknot](../managym/cards/data/vow.json) · [The Kingpin of Crime](../managym/cards/data/msh.json)
 
 ## Objects and zones
@@ -4157,7 +5194,8 @@ of Oblivion uses the same trigger to return a creature card of any mana value.
 The trigger remembers kicker if the Cleric dies in response. Exiling and
 returning the Cleric gives it a fresh entry, so it offers no second target.
 
-A spell copy keeps X, printed choices such as kicker, and the objects used
+A spell copy keeps X, printed choices such as kicker, spliced cards in chosen
+order (without keeping a hand reveal reference, CR 707.10), and the objects used
 to pay costs. A Fling copy uses the original sacrifice. A copied permanent
 spell carries those choices onto the battlefield. Copies omit spent mana
 and the grants that triggered Casualty or Conspire. Copying a spell on the
@@ -4210,7 +5248,8 @@ pub fn card_of(&self, object: ObjectId) -> Option<CardId>
 
 `GameState::live(id)` returns the id while it still names an object in a zone,
 and `ZoneManager::successor(id)` returns the object `id` became by its one next
-zone change while that object is still there (CR 400.7e, j). `GameState::card_id`
+zone change while that object is still there (CR 400.7e, j, and k when gated by
+`GameState::madness_fallbacks`). `GameState::card_id`
 reads which card an object is or was without checking that the object still
 exists. It serves a card outside the game (a sideboard is no zone), viewer
 captures of departed objects and stale cast grants; rules code that acts on a
@@ -4301,6 +5340,7 @@ crosses a zone change only as a field of it, with the rule that allows it:
 | CR 400.7g, h | a permission to cast a card, and the effect that granted it, find the spell on the stack | the grant holds the exact `ObjectId` in its permitted zone; casting returns the spell's `ObjectId`, and the spell records the zone it was cast from (`SpellOnStack.cast_from`) |
 | CR 400.7i | an effect that lets a land be played finds the land on the battlefield | the effect frame binds the arrivals when the entry batch completes, including after a replacement choice |
 | CR 400.7j | an effect or cost that moves an object to a public zone finds it there ("exile it, then return it", "if you do") | follow the arrival through a result binding (`Moved`, `CreatedThisWay`), an exile link, or `Paid(How::Exiled)` for an exile cost. `ObjectSelector::This` does not follow a move made by its own ability. |
+| CR 400.7k | an effect, cost, or trigger that caused a Madness card to be discarded still finds it after the Madness trigger's fallback moves it from exile into a public zone | discard triggers bind the exiled arrival (`Target::ExiledCard`); `GameState::madness_fallbacks` records the fallback's face-up public-zone arrival (cleared when it departs), so `ZoneManager::successor` resolves that one hop for triggering-card and paid-discard readers (for example, Currency Converter exiling a declined Fiery Temper from the graveyard), and a graveyard fallback records `GraveyardArrival::Discarded` so Mayhem (`Green Goblin`) and `discarded_this_turn` observations find it; both stop if the card was cast, redirected away from the graveyard/public zone, or moved again |
 | CR 716.3d | resolving an Adventure can give its caster permission to cast the permanent spell from exile | the selected Adventure replacement grants access to the exact exile successor. Bilbo’s competing exile replacement creates no grant. |
 | [Tarkir: Dragonstorm release notes](https://magic.wizards.com/en/news/feature/tarkir-dragonstorm-release-notes) | an Omen uses its own characteristics while casting and on the stack | Vizier permits Twinmaw Stormbrood from the library. Charring Bite resolves into its owner’s library and shuffles it. A counter or loss of its only target sends it to the graveyard. |
 | CR 111.12, 608.3f | a copy of a permanent spell becomes a token | the new object's kind |
@@ -4490,7 +5530,7 @@ type or color for that incarnation.
 
 CR 400.7a to c (effects and prevention applied to a permanent spell continuing
 on the permanent) carry nothing, because no supported effect applies to a
-spell. Madness and stickers (CR 400.7k, m) are not modeled.
+spell. Stickers (CR 400.7m) are not modeled.
 
 Each id handed across is itself an `ObjectId` and goes stale on the next move.
 A creature exiled "until this leaves the battlefield" that leaves exile and is
@@ -4531,9 +5571,16 @@ move can retire the appearance before use. A suspended event batch
 retains ids and validates them at commit. Its result owns the same
 `Transition` a direct mover receives.
 
-`ObjectSelector::Paid` reads battlefield LKI when available. For an exile
-cost it can follow the paying appearance to its immediate successor in exile
-(CR 400.7j). Otherwise it uses the paying appearance while still in a zone.
+`ObjectSelector::Paid` reads battlefield LKI when available. For a graveyard
+exile cost (`Toward::Delve`, `Toward::Forage`, or `Toward::GraveyardExile`),
+`PaymentReceipt` keeps the paying graveyard appearance before and after commit;
+`ObjectSelector::Paid` and post-cast `"Paid with:"` text follow that paying
+appearance to its immediate successor in exile through `Game::paid_appearance`
+(CR 400.7j). For a paid discard of a Madness card whose trigger's fallback
+moved it from exile into a public zone, paid-discard readers follow the exiled
+appearance one further hop through `ZoneManager::successor` gated by
+`GameState::madness_fallbacks` (CR 400.7k). Otherwise `ObjectSelector::Paid`
+uses the paying appearance while still in a zone.
 
 #### Names
 
@@ -4721,7 +5768,7 @@ its kind there; such a token can't return to the battlefield (CR 111.8), exile
 grants skip it, and `flow/sba.rs` removes it by its kind. A selection that
 reads a zone or the cards milled or discarded this way (`Effect::SelectObjects`,
 authored in card JSON as `"SelectCards"`,
-over `Zone`, `ZoneOf`, `LibraryTop`, `LibraryTopOf`, or `CardsThisWay`) offers
+over `Zone`, `ZoneOf`, a `Union` of zone selectors, `LibraryTop`, `LibraryTopOf`, or `CardsThisWay`) offers
 cards alone; a selection over other objects, such as the token an effect just
 created (`CreatedThisWay`), still offers that token.
 
@@ -4746,7 +5793,10 @@ before state-based actions run.
 Outside the game is not a zone (CR 400.11). Sideboards are fixed rosters held
 beside the game (see [Decks](#decks)); a companion starts there and is put into
 its owner's hand by a special action (CR 702.139a, 116.2g), becoming a card in that
-zone.
+zone. Cards revealed from an opened [sealed booster pack](#sealed-booster-packs)
+likewise exist outside the game with no zone during resolution: the chosen card
+enters its controller's hand and deck roster, while the unchosen cards cease to
+exist once resolution finishes.
 
 ### Where the engine departs from the rules
 
@@ -4793,7 +5843,8 @@ single attention token):
   packs only these 20 columns; battlefield permanents still carry runtime
   programs for counters, counters put this turn, `entered_this_turn` (when true),
   `power_up_activations` with the activation count (when non-zero), permanent
-  status and designations (`phased_out`, `harnessed`, `suspected`, `prepared`),
+  status and designations (`phased_out`, `harnessed`, `suspected`, `prepared`,
+  `monstrous`, `ring_bearer`, `left_door_unlocked`, `right_door_unlocked`),
   `class_level` (when non-zero), `chosen_mode` indices, and effective
   characteristics (so an animated or earthbent land reads as a creature with its
   granted keywords, counters such as `+1/+1` or loyalty are preserved, and
@@ -4844,9 +5895,12 @@ disclose that inventory on its own.
 
 Effects hold text for abilities, continuous rules (including
 `NextCreatureCastFlash`, `CantActivatePowerUp`, `CastOnlyFromHand`,
-`GraveyardInstead` exile-on-death replacements, and continuous `MinBlockers`),
+`GraveyardInstead` replacements, continuous `MinBlockers`, and
+`AttackRequirement`), scheduled and active player controls
+(`Effect::ControlPlayer`, carrying `player_control_active` once active),
 and resolving instructions, linked to their subject permanent or player by
-`Affects` edges. The turn node holds the game clock (turn, phase, step, step
+`Affects` edges (and to their required defender by an `Attacks` edge for
+`AttackRequirement`). The turn node holds the game clock (turn, phase, step, step
 after passes, and remaining count) and carries the active `day_night` program
 (`DayNight::Day` or `DayNight::Night`) when day or night is set. Encoding
 runtime facts as sparse node programs and standing edges leaves both the
@@ -4904,7 +5958,9 @@ its boast ability reads that history. The attacker then carries
 `AttackedThisTurn` and has its own node. The graph and
 [object interchangeability](../managym/README.md#indistinguishable-objects)
 use the same history mask over both rosters, sideboards and reachable cards.
-Closed decklists enable all history. Source-specific reads also follow the
+Closed decklists enable all history except for the
+[graveyard ordering](#graveyard-order-and-top-matching-selectors) replay rule.
+Source-specific reads also follow the
 permanent's effective abilities.
 
 - Player nodes carry positive counts as `[word, n]` and previous-turn counts as
@@ -4921,6 +5977,11 @@ permanent's effective abilities.
   from the battlefield also carries `FromBattlefieldThisTurn`. With
   Spider-Islanders in the roster, `DiscardedThisTurn` distinguishes the copy
   eligible for Mayhem.
+- When [graveyard ordering](#graveyard-order-and-top-matching-selectors) is
+  enabled, graveyard cards carry their 1-based
+  depth from the top in `ObjectNode.rank` (`1` = top, matching remembered
+  library ranks) in both `card_frames` layouts, and duplicate graveyard cards
+  at different depths stop folding.
 - A visible `DrawnThisTurn` fact keeps a drawn card distinct from a held copy.
   In a revealed opponent hand, copies whose only difference is private draw
   history fold together.
@@ -4930,31 +5991,59 @@ permanent's effective abilities.
 - `EnteredThisTurn` and `CounterPutThisTurn` keep their unconditional 0.3.x
   encoding.
 
-**Current state.** Player nodes carry counters, enduring story, previous-turn
-ownership, extra turns, additional combats and additional end steps. Scheduled
+**Current state.** Player nodes carry counters, enduring story, monarch
+(`monarch` flag; zero new columns in either `card_frames` layout), Ring
+temptations (`ring_temptations` count when non-zero; zero new columns in either
+`card_frames` layout),
+previous-turn ownership, extra turns, additional combats and additional end
+steps. Scheduled
 turns and combats appear in play order per player, with consecutive identical
 entries counted together. Permanents carry transform count, first-strike
 participation, loyalty activation, granted firebending, unblockability,
-phased-out status, designations (`harnessed`, `suspected`, `prepared`), Class
+phased-out status, designations (`harnessed`, `suspected`, `prepared`,
+`monstrous`, `ring_bearer`, `left_door_unlocked`, `right_door_unlocked`), Class
 level, chosen ability modes, and `[CastWith, <keyword>]` on non-face-down
-permanents cast via a keyword alternative or permission (such as `Sneak`,
-`Evoke`, or `Warp`). `EntryController` identifies the original controller after
-control changes.
+permanents cast via a keyword alternative, a marked printed alternative
+(`AlternativeCost`), or a play permission such as `Flashback`. `EntryController` identifies the original controller after
+control changes. When a skipped turn queues a CR 614.10b `then` action for the
+next actual turn, both seats see the ordered actions in continuation frames
+and the Academy schedule. The policy graph projects that queued action program onto its
+source permanent node so chained pre-turn prompts distinguish a permanent
+already queued to act from another copy on the battlefield.
 Spent graveyard types belong to the granting permanent, with a false boolean
 when the other player spent the permission. `UsedAbility`, `AbilityResolved`,
 and `AbilityTriggered` identify the ability by its text. Acquired trigger
 counts follow the effective grant while it lasts.
 
 **Zone cards.** Each non-`Prepared` play grant on a visible card has its own
-program and span alongside the card's counter programs. Tokens and spell copies
+program and span alongside the card's counter programs. An exiled object held
+under `UntilOpponentBecomesMonarch` connects to its holding player via an
+`Answers` (`ExiledObject`) edge and carries the `UntilOpponentBecomesMonarch`
+program on the exiled node, keeping the pending return observable after the
+exiling permanent leaves the battlefield. Tokens and spell copies
 set `is_token`. A viewer with permission to see a face-down exile card sees
 its identity and `face_down` bit. Other viewers see the concealed exile count.
 
 **Stack objects.** `EffectiveCharacteristics` records keywords that differ
 from the printing in either column layout. A spell cast from a zone other than
 the hand carries `[CastFrom, <zone>]`, and a spell cast with a keyword
-alternative or permission carries `[CastWith, <keyword>]` (leaving `kicked`
-strictly for optional additional costs). Stack objects carry source power when their instructions
+alternative, a marked printed alternative (`AlternativeCost`), a play
+permission, or paid buyback carries `[CastWith, <keyword>]`. Paid buyback sets
+`StackObject.buyback` (omitted when false). The `kicked` flag tracks kicker-family
+optional additional costs. A spliced spell encodes its composed
+program (main effects followed by each spliced card's effects with independent
+target clauses) in both `card_frames` layouts, hides uncommitted splice picks
+from the opponent until simultaneous reveal, and exposes spliced card names in
+resolution order on `StackObject.spliced_cards` (omitted when empty;
+`description` stays absent on spells). For spells with
+`Multikicker` or `Squad` and triggers carrying
+their `announced_costs`, both seats see nonzero announced counts in
+`StackObjectData.additional_cost_count` (omitted when zero, leaving single
+Kicker, Offspring, Replicate, and ordinary stack objects unchanged), text
+observations, Academy stack rows, and sparse policy facts (`TimesKicked` when
+`> 1`, `TimesAdditionalCostPaid(Squad)` when `> 0`). For [Compleated](#compleated) spells, both seats
+see nonzero `phyrexian_paid_with_life` counts in policy facts, text observations
+and Academy. Stack objects carry source power when their instructions
 read it, including last known power after a sacrifice. Activated abilities
 carry the paid amount when their effects read it.
 When the source has left the battlefield, its stacked activation carries any
@@ -4962,8 +6051,10 @@ roster-relevant `DealtCombatDamageTo` edges and its stacked trigger carries
 the `AbilityResolved` count.
 
 **Coverage.** The inventory checks every field of `TurnData`, `PlayerData`,
-`PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData` and
-`SpellData`. The graph omits five fields. It shows live
+`PermanentData`, `CharacteristicsData`, `CardData`, `StackObjectData`,
+`SpellData`, `decision_view::PendingPrograms`, and `PlayerControl`, so adding a
+new scheduled or pending concept fails to compile until classified. The graph
+omits five field categories. It shows live
 zones, the unseen pool and the remaining sideboard, so it omits initial main
 and sideboard counts. Permanent and keyword counter timestamps are inputs to
 layer evaluation. The legacy `CardData.x` field is empty on non-stack
@@ -5068,8 +6159,8 @@ the stack, all waiting and stacked triggers that refer to it share a
 `CopiableSpell` snapshot. Stack copies and reflexive triggers that carry
 the same context keep that snapshot. A resolving frame reads it from its
 stack entry. The last referring trigger releases it when it leaves, and
-`SpellLki` keeps the original mana payment and printed cost choices. It
-omits Casualty and Conspire grants.
+`SpellLki` keeps the original mana payment, printed cost choices, and spliced
+cards (without hand reveal references). It omits Casualty and Conspire grants.
 
 **Ability identity and use limits (CR 602.5b, 603).** An inherited trigger keeps
 the recipient as its source and carries the donor definition (`inherited_from`),
@@ -5118,8 +6209,9 @@ triggers again at pre-priority stabilization.
 A single instruction can make several changes between checks. The untap step
 also has no mid-step check.
 
-**Proposed events.** Damage, life change, mill, destruction, counter change and
-zone movement are submitted as a typed `ProposedEvent` before any state mutates.
+**Proposed events.** Damage, life change, mill, destruction, counter change,
+zone movement and turn beginning are submitted as a typed `ProposedEvent` before
+any state mutates.
 State-based destruction for lethal damage or damage from a source with
 deathtouch (CR 704.5g–h) submits `ProposedEvent::Destroy` with
 `EventCause::StateBasedAction`, sharing the single `Keyword::Indestructible`
@@ -5143,18 +6235,33 @@ before a damage doubler applies. Lifelink uses the damage actually dealt by
 each source. Angels of Vitality replace that source's gain before the damage
 batch commits.
 
-Permanents instructed to connive together finish one at a time (CR 701.50c).
+`Effect::Connive { what, count }` evaluates N once as the instruction resolves
+(CR 608.2h). For N ≤ 0, there is no event to replace or trigger on
+([CR 701.50e](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)).
+Otherwise the creature’s controller draws N cards, discards N cards together
+(or their entire hand if smaller), then puts one batch of +1/+1 counters on
+the creature, one per nonland discarded this way (CR 701.50a, d). Public
+discards to exile count. Unrevealed discards to hidden zones have undefined
+characteristics (CR 701.9c). Even if Eruth replaces every draw, the controller
+still discards from their existing hand. The creature connives once even if
+nothing was drawn or discarded (CR 701.50f).
+
+Permanents instructed to connive together use the same N and finish one at a
+time (CR 701.50c).
 The first player in turn order, starting with the active player, who controls
 a remaining permanent chooses which one connives next. If it has left the
-battlefield, use its last controller and never put its counter on a new
-appearance. Draw replacements and discard choices finish before the next
-permanent connives. No one receives priority in between.
+battlefield, use its last controller and never put its counters on a new
+appearance (CR 701.50b, 400.7). Draw replacements, simultaneous discard choices
+and counter placement finish before the next permanent connives. No one
+receives priority in between.
 
 `ReplacementEffect::ConniveInstead` checks the conniver's owner, its current
 or last controller, and the card predicate. Its effects run under the
-replacement source's controller with the conniver remembered. Leader,
-Super-Genius makes you draw before your creature connives. The same replacement
-can apply only once to that event (CR 614.5). [Leader, Super-Genius](../managym/cards/data/msh.json)
+replacement source's controller with the conniver remembered.
+[Leader, Super-Genius](../managym/cards/data/msh.json) runs its authored draw
+and plain connive effects when it replaces a connive event. The same replacement
+can apply only once to that event (CR 614.5). In the policy graph, connive
+replacement and multi-conniver selection prompts omit `count` only for N = 1.
 
 At a damage or counter replacement choice, the graph points the prompt at the
 recipient. It shows the proposed amount and the source the chooser can see.
@@ -5218,6 +6325,18 @@ The opponent's split shows the revealed lands and how many still go to
 the graveyard. The first pick stays revealed and marked until the split
 commits. Then the chosen lands go to the graveyard and the unchosen lands
 enter tapped.
+
+In a [multi-zone search](#multi-zone-search-and-library-ordering), the policy
+graph records each zone, one edge per owner and one remaining quota. During
+a library and graveyard search, even graveyard picks stay private.
+Opposition Agent controls the entire search and grants play permission for
+the cards it exiles from either zone. Cards exiled by Doomsday's
+`Unselected` instruction receive no such permission.
+
+For a [public vote](#voting), both viewers see `AskTerm::Vote` and the current
+chooser (`Player`) in either `card_frames` layout. Each prior vote pairs the
+voter (`By`) and permanent (`Voted`) in the same slot. Only the chooser gets
+offers, each linking a candidate to the follow-up effects.
 
 When Yuyan Archers enters, the graph shows that the chooser is selecting from
 their own hand. Each offered card carries the discard and draw instructions.
@@ -5318,24 +6437,54 @@ equivalent routes for Revenge of the Rats appear as one offer. A payment that
 exiles a card from hand points to each eligible payment card for the chooser.
 
 **Optional payments.** A resolving optional cost is `Effect::OptionalPayment`
-with a `PaymentCost` (mana, waterbend taps against a generic
-obligation, or life) and `if_paid` / `if_declined` effect lists. Free "you
-may" instructions are not optional payments (`--test catalog` rejects a `{0}`
-mana cost): use `Effect::May` for a single optional branch or a two-branch
-`Effect::ChooseOne` when declining runs its own effects. `PaymentProgress` owns the payer, the
+with a `PaymentCost` (fixed or resolution-evaluated generic mana, an object's
+mana cost, waterbend taps against a generic obligation, life, or player counters) and `if_paid`
+/ `if_declined` effect lists. Free "you may" instructions are not optional
+payments (`--test catalog` rejects a printed `{0}` mana cost): use `Effect::May`
+for a single optional branch or a two-branch `Effect::ChooseOne` when declining
+runs its own effects. `PaymentProgress` owns the payer, the
 `CostComponent` still owed and a `PaymentReceipt` of what has paid, the same
-two records a cast or activation keeps: `CostComponent::resolving` is the one
-place the definition's cost becomes what is owed, and a waterbend tap or a
-life payment is the step an announced cost takes. Completion
+two records a cast or activation keeps. `CostComponent::resolving` converts a
+resolution cost into obligations. Waterbend taps, life, and player-counter
+payments use the same steps as announced costs. Completion
 prepends exactly one branch to the effect frame; counter-unless-paid uses the
 same progress with the spell's controller as payer. A mana ability activated
 during payment stays committed if the payment is then declined, and waterbend
 taps are cost payment, never tapping for mana. A life cost ("Ward—Pay 7
 life.") is one action: Pay is offered only to a player whose life total is at
 least the amount (CR 119.4) and loses the life at once, under manual and
-automatic payment alike; no mana ability is offered for it. People and policies see the same
+automatic payment alike; no mana ability is offered for it.
+
+Paying counters from yourself (such as `{E}`, CR 107.14, 118.3, 122.1b) uses
+`PaymentCost::RemoveCounters` with `from: {"Players": "You"}` and an explicit
+`kind` (`--test catalog` rejects any other player selector or `kind: null`).
+[Guide of Souls](../managym/cards/data/mh3.json) offers one payment per
+attack batch with `"kind": "energy", "count": 3`. In either mana payment
+mode, Pay requires all three counters and offers no mana abilities. With
+fewer counters only Decline is legal, so trivial-choice skipping can
+resolve it automatically.
+
+Pay removes the counters before `WhenYouDo` puts the reflexive trigger on
+the stack and asks for an attacking creature. If no legal target remains,
+the trigger leaves the stack without a refund (CR 603.3d). Both graph
+layouts and text show the payer the counter kind and count. The waiting
+seat sees public events and balances without the payment choices.
+
+People and policies see the same
 native offers (pay or not, waterbend, modal colors, discard), with no
 human-only payment flow.
+
+For a nonzero mana cost with `repeat: true` and for `OptionalManaPaymentX`,
+`Decision::ChoosePaymentX` offers each affordable count and `Decline`
+(CR 608.2d, 608.2g, 605.3a). Counts start at one for repetitions and at the
+printed minimum for X. Paying zero for X still runs `if_paid`. Affordability
+includes all legal mana abilities (`SourcePolicy::All`).
+
+Choosing a count commits one payment of `N × unit` or `{X}`. Completion
+credits `TimesPaid` or retains X for the reflexive trigger (CR 603.12).
+Declining runs `if_declined`. Non-mana repetitions still resolve one payment
+at a time. See [Intrepid Adversary with Ancient Tomb](../managym/README.md#manual-mana-sources)
+for source selection under both payment settings.
 
 `PaymentCost::ObjectManaCost` reads the named object's mana cost during
 resolution (CR 608.2g). Flash names the creature that reached the battlefield,
@@ -5344,9 +6493,22 @@ sets X to zero (CR 107.3g), and reduces only generic mana. The resulting
 unpayable cost (CR 118.6). Flash sacrifices the creature during the same
 resolution if the cost goes unpaid.
 
+`PaymentCost::GenericMana` evaluates an `EffectValue` when the payment is
+offered. [Esper Sentinel](../managym/cards/data/mh2.json) uses
+`{"GenericMana": {"value": "Property", "of": "This", "property": "Power"}}`.
+`Game::bind_resolution_cost` reads the Sentinel's current power or its last
+known power if it left the battlefield (CR 608.2h), then clamps the result
+to `{0}`–`{255}`. At zero or negative power (CR 107.1b), the caster can
+still pay `{0}` even tapped out or decline in either mana payment mode.
+Only declining makes the ability's controller (`ResolvingController`) draw.
+
 The graph prices each offer using the same `CastCostPrompt::answer` transition
 as casting. With five Mountains and no modifiers, Burst Lightning shows
 `{4}{R}` for paying kicker and `{R}` for declining before targets are chosen.
+When an optional additional cost introduces an unannounced `{X}` (such as
+variable kicker `Kicker {X}`), the Pay offer retains the `{X}` pip (for
+example, `{1}{U}{X}` vs `{1}{U}` for Decline) instead of collapsing `{X}` to
+zero.
 The stack shows the choice so an opponent can distinguish four damage from two.
 When a temporary free-cast grant covers a spell with kicker (such as World War
 Hulk with Goblin Bushwhacker), the graph first shows the free-cast choice pricing
@@ -5355,7 +6517,11 @@ from that selection. Alternative-cost prompts (printed or granted web-slinging,
 sneak, evoke, or conditional alternatives) use `alternative_costs`
 (`AskTerm::AlternativeCosts`), while additional-cost prompts use
 `additional_costs` (`AskTerm::AdditionalCosts`); both preserve the
-`"additional_cost"` wire stage. On granted Casualty and Conspire prompts — and
+`"additional_cost"` wire stage. A repeatable cost count prompt uses the same
+`AskTerm::AdditionalCosts` stage, showing the authored cost in the question
+and each legal count beside its post-discount mana price, while multi-card
+hand-exile payment (`AskTerm::ExileFromHand`) reports the remaining count
+whenever more than one card is still owed. On granted Casualty and Conspire prompts — and
 on pending spell payments while those grants are announced — the graph attaches
 `From` provenance edges to each granting permanent (for example, Silverquill,
 the Disputant or Raiding Schemes), matching the `#id` grantor labels and
@@ -5383,8 +6549,25 @@ prompt keeps the same activation in view. Supportive Parents instead asks
 which creatures to tap. The prompt gives the required kind and number still
 owed, and each offer points to one eligible creature.
 
+An inline mana ability with `{X}` in its activation cost (such as Wizard's
+Rockets) opens `Decision::ManaUpfront` at its `"announcement"` stage before
+tapping, sacrificing, or paying `{X}` (CR 601.2b, 601.2f–h, 602.2b, 605.3a).
+The graph announces the activation while the source stays untapped on the
+battlefield and offers each legal `X` in ascending order (`X = 0`, `X = 1`, …),
+bounded by reachable mana and any enclosing payment obligations. Picking `X`
+prices `{X}` onto the activation before its upfront payment and departure costs
+commit. See [Wizard's Rockets in manual and automatic payment](../managym/README.md#manual-mana-sources).
+
 When a source asks which mana to add, it holds the question. Each offer
 carries the mana it will add with its spending restrictions or riders.
+For an X-announced `AddManaCombination` output, `Decision::ManaChoice` resolves
+the `X` colored mana sequentially one color at a time in non-decreasing WUBRG
+order (never `{C}`, at most five offers per step) instead of listing every
+multiset at once. Both viewers see the remaining count and colors chosen so far
+(under both `card_frames` layouts) with no hidden-zone leakage, no partial mana
+enters the pool mid-split, and the combined mana is added before any departure
+trigger goes on the stack (CR 605.3b, 603.3, 117.5). Non-X combination mana
+abilities keep concrete choice offers.
 A triggered mana choice also links to the permanent that caused it and
 shows the mana that permanent already produced. If the choice interrupts a
 payment, the spell or ability that owes the cost keeps its remaining balance
@@ -5401,15 +6584,22 @@ before the caster chooses a target. If the caster chooses the sacrifice cost,
 the payment prompt points to each eligible artifact or creature. The chosen
 permanent stays reserved on the battlefield until the casting cost is paid.
 Return-to-hand costs reserve chosen permanents on the battlefield the same way.
-When a sacrifice or return-to-hand cost requires more than one permanent. The graph
-and text payment views report how many remain (`sacrifices remaining` /
+When a sacrifice or return-to-hand cost requires more than one permanent, the
+graph and text payment views report how many remain (`sacrifices remaining` /
 `returns remaining`) and link each reserved permanent to the announced spell or
 ability (`sacrificed` / `returned`) until the payment completes; once returned,
 hidden cards in hand are not linked on the stack.
 
+Each sacrifice or return needs a distinct permanent (CR 118.10, 601.2h,
+701.21a). Choices exclude permanents already committed to leave, including
+a source that must return to hand or a grantor that must be exiled. If an
+animated Chthonian Nightmare is your only creature, you cannot activate it.
+You need another creature to sacrifice because Nightmare must return to its
+owner's hand (CR 400.3).
+
 <a id="counter-removal-costs"></a>
 
-Counter-removal costs reserve chosen counters on `PaymentReceipt` the same way
+Counter-removal costs on objects reserve chosen counters on `PaymentReceipt` the same way
 until chosen costs commit (`CostStage::ChosenCostsMade`, or when a resolution
 payment finishes). When activating Lieutenant Commander Data with H.M.S.
 Bounty, Unlikely Timeship at eight charge counters, each picked counter is
@@ -5427,6 +6617,52 @@ from the payment subject to its permanent with `counter_removed` carrying the
 `CounterKind` token as the edge literal, and text and observation views report
 each reserved counter with its kind.
 
+Player counter-removal costs (`PaymentCost::RemoveCounters` with
+`from: {"Players": "You"}` and an explicit `kind`) require no object choice:
+they lower to `CostComponent::RemovePlayerCounters`, sum required counts per
+`CounterKind` across composite payments so multiple counter costs cannot
+over-offer, and emit `PlayerCounterChange` in the announced cost batch
+(CR 601.2h) or immediately on resolution payment — sharing the same check and
+removal helpers with variable player-counter payments such as Galvanic
+Discharge (`PlayerCountersToPay`).
+
+Announcing X turns `RemoveCountersX` into `RemoveCounters` on the same source
+or player (CR 107.1c, 602.2b). Fixed costs of that kind reserve counters first.
+X is bounded by the remaining counters and `u16::MAX`. At zero, only the
+variable cost disappears.
+
+[Chthonian Nightmare](../managym/cards/data/mh3.json) uses
+`{"cost": "RemoveCountersX", "from": {"Players": "You"}, "kind": "energy"}`.
+With four energy, a creature to sacrifice and only mana values 1 and 3 among
+creature cards in your graveyard, you can announce 1 or 3. A Walking Ballista
+there also permits 0 because its printed X counts as zero (CR 202.3e).
+You choose the target before paying, so the creature you sacrifice cannot
+be that target (CR 601.2b–c, 602.2b).
+
+<a id="delve-exile-batching"></a>
+
+Choosing a card for delve reserves it on the receipt and closes the
+mana-ability window. The card stays in the graveyard and cannot pay again.
+A discard or sacrifice can supply another card during payment. In either
+selection order, all reserved graveyard cards — including delve, forage,
+collect evidence, and printed graveyard exile costs — leave in one `EventBatch`
+when payment completes (CR 702.66a, 701.59a, 601.2h). Delving seven cards for
+Treasure Cruise therefore triggers Laelia, the Blade Reforged once
+(CR 603.2c).
+
+Convoke, improvise and waterbend taps see the graveyard before that batch.
+The engine cannot offer a sequence that needs a delve exile to change a
+creature's color before it convokes.
+
+Hand-exile costs (`PaymentCost::ExileFromHand`, whether an alternative cost
+such as Force of Negation or a printed `AnyNumber` cost) follow the same
+reservation rule: each pick reserves a distinct card on the receipt while
+keeping it in hand and hidden from the opponent through multi-card selection
+and CR 601.2g mana abilities. When payment completes, all reserved hand exiles
+move together in the announced cost batch (CR 601.2h), running replacement
+effects on the hand-to-exile move and leaving state unchanged if payment is
+rejected.
+
 For Countersculpt, the graph shows the choice of beholding a Jace or paying
 {1} before targeting. The behold prompt distinguishes choosing a Jace on
 the battlefield from revealing one in hand and shows the mana still owed.
@@ -5443,10 +6679,10 @@ to that trigger. Declining leaves the Drill untapped. For a ward payment,
 the decline offer points to the spell or ability that will be countered.
 
 When Wildborn Preserver's trigger resolves, the graph links the resolving ability
-to the Preserver. Each payable value of X carries the instructions for the
-reflexive trigger. Choosing a value opens the payment prompt for that amount.
-After payment, the reflexive trigger on the stack shows the chosen X.
-Declining skips the payment and the reflexive trigger.
+to the Preserver. Each payable X carries the reflexive trigger instructions.
+After payment, the trigger on the stack shows the chosen X. For Intrepid
+Adversary, the question shows the unit cost (`{1}{W}`), each count carries its
+scaled cost and `if_paid` branch, and `Decline` carries `if_declined`.
 
 Crew and saddle prompts show the power still owed, and the resulting ability
 points to each creature tapped to pay it. A triggered ability on the stack

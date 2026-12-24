@@ -3,17 +3,17 @@
 use crate::support::game::move_card;
 use crate::support::inspect::zone_of;
 use crate::support::{
-    game::{five_color_setup, ready},
+    game::{five_color_setup, ready, Scenario},
     inspect::{can_cast, library_card, permanent_named},
     play::{
-        activate_first, activate_named, cast, choose, choose_mode, enter_and_settle,
-        play_and_settle, select_card, settle, spend_colorless,
+        activate, activate_first, activate_named, cast, choose, choose_mode, enter_and_settle,
+        play_and_settle, search_select, select_card, settle, spend_colorless,
     },
 };
 use managym::{
     agent::action::Action,
     state::{
-        game_object::{PlayerId, Target},
+        game_object::{PermanentId, PlayerId, Target},
         zone::ZoneType,
     },
 };
@@ -258,6 +258,7 @@ fn deadly_dispute_additional_sacrifice_uses_delve_from_teval() {
         spell
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, giant)]
     );
@@ -296,6 +297,7 @@ fn deadly_dispute_delves_the_creature_it_sacrifices() {
         spell
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, ogre)]
     );
@@ -1322,5 +1324,442 @@ mod nadaar {
         assert_eq!(s.game().state.stack_objects.len(), 1);
         settle(&mut s);
         assert_eq!(s.game().state.players[0].life, life + 1);
+    }
+}
+
+mod portable_hole {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::zone_of,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Only a nonland permanent with mana value 2 or less is offered, and it
+    /// returns when the Hole leaves (CR 610.3).
+    #[test]
+    fn exiles_a_cheap_permanent_until_the_hole_leaves() {
+        let mut s = five_color_setup(&["Portable Hole", "Llanowar Elves", "Gray Ogre", "Forest"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let card = crate::support::inspect::card_of(&s, elves);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let land = s.force_permanent_on_battlefield(1, "Forest");
+        let hole = enter_until_target(&mut s, "Portable Hole");
+        assert!(!s.choose_target(Target::Permanent(ogre)));
+        assert!(!s.choose_target(Target::Permanent(land)));
+        assert!(s.choose_target(Target::Permanent(elves)));
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Llanowar Elves")
+            .is_empty());
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        let cur = crate::support::inspect::now(&s, hole);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Llanowar Elves").len(), 1);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, hole)),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    /// Ruling 2021-07-23: if the Hole leaves before its ability resolves, the
+    /// target is not exiled (CR 610.3b).
+    #[test]
+    fn leaving_before_the_ability_resolves_exiles_nothing() {
+        let mut s = five_color_setup(&["Portable Hole", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        let hole = enter_until_target(&mut s, "Portable Hole");
+        assert!(s.choose_target(Target::Permanent(elves)));
+        let cur = crate::support::inspect::now(&s, hole);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Llanowar Elves").len(), 1);
+    }
+
+    /// Counters on the exiled permanent cease to exist; the returning card is a
+    /// new object (CR 400.7, 610.3).
+    #[test]
+    fn returning_permanent_has_no_counters() {
+        use crate::support::{game::set_counters, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Portable Hole", "Llanowar Elves"]);
+        let elves = s.force_permanent_on_battlefield(1, "Llanowar Elves");
+        set_counters(&mut s, elves, CounterKind::PlusOnePlusOne, 2);
+        let hole = enter_until_target(&mut s, "Portable Hole");
+        assert!(s.choose_target(Target::Permanent(elves)));
+        settle(&mut s);
+        let cur = crate::support::inspect::now(&s, hole);
+        move_card(&mut s, cur, ZoneType::Graveyard);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(1, "Llanowar Elves");
+        assert_eq!(back.len(), 1);
+        assert_eq!(counters_of(&s, back[0], CounterKind::PlusOnePlusOne), 0);
+    }
+}
+
+mod shambling_ghast {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::pt_modifications,
+        play::{choose_mode, enter_and_settle, pass_until, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn dying_can_create_a_treasure() {
+        let mut s = five_color_setup(&["Shambling Ghast"]);
+        let ghast = enter_and_settle(&mut s, "Shambling Ghast");
+        move_card(&mut s, ghast, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+
+    #[test]
+    fn dying_can_shrink_an_opponents_creature() {
+        let mut s = five_color_setup(&["Shambling Ghast", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ghast = enter_and_settle(&mut s, "Shambling Ghast");
+        move_card(&mut s, ghast, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (-1, -1));
+    }
+}
+
+/// Oswald searches for an artifact with mana value exactly one higher than
+/// the sacrificed artifact's and puts it onto the battlefield.
+#[test]
+fn oswald_fiddlebender_finds_an_artifact_one_mana_value_higher() {
+    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate", "Hedron Archive"]);
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, ring);
+    assert!(!offered.is_empty());
+    assert!(
+        offered.iter().all(|n| n == "Dolmen Gate"),
+        "Sol Ring is mana value 1, so only mana value 2 is offered: {offered:?}"
+    );
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Dolmen Gate").len(), 1);
+}
+
+/// A mana value 0 artifact makes Oswald fetch mana value 1.
+#[test]
+fn oswald_fiddlebender_reads_a_mana_value_zero_sacrifice_as_zero() {
+    let (mut s, oswald) = oswald_ready(&["Black Lotus", "Sol Ring", "Dolmen Gate"]);
+    let lotus = s.force_permanent_on_battlefield(0, "Black Lotus");
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, lotus);
+    assert!(offered.iter().all(|n| n == "Sol Ring"), "{offered:?}");
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+}
+
+/// Oswald with the named cards in the library, ready to activate.
+fn oswald_ready(names: &[&str]) -> (Scenario, PermanentId) {
+    use crate::support::game::{clear_summoning_sickness, put_onto_battlefield};
+    let mut all = vec!["Oswald Fiddlebender"];
+    all.extend_from_slice(names);
+    let mut s = five_color_setup(&all);
+    let oswald = put_onto_battlefield(&mut s, 0, "Oswald Fiddlebender");
+    clear_summoning_sickness(&mut s, oswald);
+    (s, oswald)
+}
+
+fn oswald_sacrifice_and_search(
+    s: &mut Scenario,
+    oswald: PermanentId,
+    fodder: PermanentId,
+) -> Vec<String> {
+    let object = crate::support::inspect::card_of(s, fodder);
+    activate(s, oswald, 0);
+    select_card(s, object);
+    search_select(s, |_| true)
+}
+
+/// A copy has the mana value of what it copies: Copy Artifact copying a
+/// mana value 4 artifact finds mana value 5, not 3.
+#[test]
+fn oswald_fiddlebender_reads_a_copied_artifact_as_the_copied_mana_value() {
+    let (mut s, oswald) = oswald_ready(&[
+        "Hedron Archive",
+        "Copy Artifact",
+        "Gilded Lotus",
+        "Dolmen Gate",
+    ]);
+    let archive = s.force_permanent_on_battlefield(0, "Hedron Archive");
+    cast(&mut s, "Copy Artifact");
+    spend_colorless(&mut s);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(archive)));
+    settle(&mut s);
+    let copy = s.battlefield_permanents_named(0, "Hedron Archive")[1];
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, copy);
+    assert!(!offered.is_empty());
+    assert!(offered.iter().all(|n| n == "Gilded Lotus"), "{offered:?}");
+}
+
+/// A token has mana value 0: sacrificing a Treasure finds mana value 1.
+#[test]
+fn oswald_fiddlebender_reads_an_artifact_token_as_mana_value_zero() {
+    let (mut s, oswald) = oswald_ready(&["Prosperous Innkeeper", "Sol Ring", "Dolmen Gate"]);
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    let treasure = permanent_named(&s, "Treasure Token");
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, treasure);
+    assert!(!offered.is_empty());
+    assert!(offered.iter().all(|n| n == "Sol Ring"), "{offered:?}");
+}
+
+/// An {X} artifact on the battlefield has X = 0 (CR 202.3e).
+#[test]
+fn oswald_fiddlebender_reads_an_x_artifact_as_x_zero() {
+    let (mut s, oswald) = oswald_ready(&["Engineered Explosives", "Sol Ring", "Dolmen Gate"]);
+    let explosives = s.force_permanent_on_battlefield(0, "Engineered Explosives");
+    let offered = oswald_sacrifice_and_search(&mut s, oswald, explosives);
+    assert!(!offered.is_empty());
+    assert!(offered.iter().all(|n| n == "Sol Ring"), "{offered:?}");
+}
+
+/// Oswald's ability is sorcery-speed and needs {W}, no summoning sickness
+/// and an artifact to sacrifice.
+#[test]
+fn oswald_fiddlebender_activation_gates() {
+    use crate::support::{inspect::can_activate, play::offers_ability};
+    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate"]);
+    assert!(
+        !offers_ability(&mut s, oswald, 0),
+        "no artifact to sacrifice"
+    );
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert!(offers_ability(&mut s, oswald, 0));
+    s.set_player_mana_pool(0, "UUUU");
+    assert!(!offers_ability(&mut s, oswald, 0), "{{W}} is required");
+
+    let mut s = five_color_setup(&["Oswald Fiddlebender", "Sol Ring", "Dolmen Gate"]);
+    let oswald = s.force_permanent_on_battlefield(0, "Oswald Fiddlebender");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    assert!(!offers_ability(&mut s, oswald, 0), "summoning sickness");
+    ready(&mut s, "Oswald Fiddlebender");
+    assert!(can_activate(&s, oswald));
+    cast(&mut s, "Dolmen Gate");
+    assert!(!can_activate(&s, oswald), "a spell is on the stack");
+}
+
+/// Declining the found card still leaves the sacrifice paid and nothing new.
+#[test]
+fn oswald_fiddlebender_can_fail_to_find() {
+    let (mut s, oswald) = oswald_ready(&["Sol Ring", "Dolmen Gate"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    activate(&mut s, oswald, 0);
+    crate::support::play::select_cost_cards(&mut s);
+    search_select(&mut s, |_| false);
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+    assert!(s.battlefield_permanents_named(0, "Dolmen Gate").is_empty());
+}
+
+/// Cave of the Frost Dragon, Den of the Bugbear and Hall of Storm Giants enter
+/// untapped with at most one other land and tapped with two or more; lands
+/// entering together do not count one another (CR 614.12).
+#[test]
+fn afr_manlands_enter_tapped_with_two_or_more_other_lands() {
+    use crate::support::play::{check_fastland_up_to, check_simultaneous_fastlands_up_to};
+    for name in [
+        "Cave of the Frost Dragon",
+        "Den of the Bugbear",
+        "Hall of Storm Giants",
+    ] {
+        check_fastland_up_to(name, 1);
+        check_simultaneous_fastlands_up_to(&[name, name], 1);
+    }
+}
+
+#[test]
+fn afr_manlands_animate_into_their_creature_forms_until_end_of_turn() {
+    use crate::support::play::animate_land;
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::Keyword,
+            mana::Color::{Blue, Red, White},
+        },
+    };
+    for (name, mana, pt, subtype, color, keyword) in [
+        (
+            "Cave of the Frost Dragon",
+            "4W",
+            (3, 4),
+            "Dragon",
+            White,
+            Some(Keyword::Flying),
+        ),
+        ("Den of the Bugbear", "3R", (3, 2), "Goblin", Red, None),
+        ("Hall of Storm Giants", "5U", (7, 7), "Giant", Blue, None),
+    ] {
+        let mut s = five_color_setup(&[name]);
+        let land = s.force_permanent_on_battlefield(0, name);
+        animate_land(&mut s, land, 0, mana);
+        let view = s.game().characteristics(land);
+        assert!(view.is_land() && view.is_creature(), "{name}");
+        assert_eq!(view.pt(), pt, "{name}");
+        assert!(view.has_subtype(subtype), "{name}");
+        assert_eq!(view.colors, [color].into_iter().collect(), "{name}");
+        if let Some(keyword) = keyword {
+            assert!(view.keywords.has(keyword), "{name}");
+        }
+        drop(view);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert!(!s.game().characteristics(land).is_creature(), "{name}");
+    }
+}
+
+/// CR 302.6 (rulings 2021-07-23): animated on the turn it entered, none can
+/// tap for mana or attack.
+#[test]
+fn afr_manlands_animated_the_turn_they_enter_have_summoning_sickness() {
+    use crate::support::play::manland_summoning_sickness;
+    manland_summoning_sickness("Cave of the Frost Dragon", 0, "4W");
+    manland_summoning_sickness("Den of the Bugbear", 0, "3R");
+    manland_summoning_sickness("Hall of Storm Giants", 0, "5U");
+}
+
+/// Den of the Bugbear: each activation grants another attack trigger, so two
+/// activations make two tapped-and-attacking Goblin tokens (ruling 2021-07-23).
+#[test]
+fn den_of_the_bugbear_grants_one_goblin_trigger_per_activation() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+    for activations in [1, 2] {
+        let mut s = five_color_setup(&["Den of the Bugbear"]);
+        let land = s.force_permanent_on_battlefield(0, "Den of the Bugbear");
+        clear_summoning_sickness(&mut s, land);
+        for _ in 0..activations {
+            animate_land(&mut s, land, 0, "3R");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, land);
+        settle(&mut s);
+        let goblins = s.battlefield_permanents_named(0, "Goblin Token");
+        assert_eq!(goblins.len(), activations);
+        for goblin in goblins {
+            assert_eq!(s.game().characteristics(goblin).pt(), (1, 1));
+        }
+    }
+}
+
+/// CR 702.21a (ruling 2021-07-23): ward triggers only when the permanent
+/// becomes the target of a spell or ability, so ward granted in response to an
+/// opponent's targeting spell does not trigger for it.
+#[test]
+fn hall_of_storm_giants_ward_granted_in_response_does_not_trigger() {
+    use crate::support::game::{clear_hand, force_lands};
+    use crate::support::play::{activate, cast_only, settle};
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    let mut s = five_color_setup(&["Hall of Storm Giants", "Beast Within"]);
+    let hall = s.force_permanent_on_battlefield(0, "Hall of Storm Giants");
+    force_lands(&mut s, 1, "Forest", 3);
+    clear_hand(&mut s, 1);
+    s.force_card_in_hand(1, "Beast Within");
+    s.advance_to_active_step(1, StepKind::Main);
+    s.allow_priority_floats();
+    cast_only(&mut s);
+    s.choose_target_named("Hall of Storm Giants");
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.set_player_mana_pool(0, "5U");
+    activate(&mut s, hall, 0);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1, "only Beast Within");
+    settle(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(s
+        .battlefield_permanents_named(0, "Hall of Storm Giants")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+}
+
+/// Hall of Storm Giants: each activation grants one more ward {3}
+/// (ruling 2021-07-23); before animating it has none.
+#[test]
+fn hall_of_storm_giants_gains_one_ward_per_activation() {
+    use crate::support::play::animate_land;
+    use managym::state::card::StaticAbility;
+    let mut s = five_color_setup(&["Hall of Storm Giants"]);
+    let land = s.force_permanent_on_battlefield(0, "Hall of Storm Giants");
+    let wards = |s: &Scenario| {
+        s.game()
+            .characteristics(land)
+            .static_abilities
+            .iter()
+            .filter(|ability| matches!(ability, StaticAbility::Ward(_)))
+            .count()
+    };
+    assert_eq!(wards(&s), 0);
+    animate_land(&mut s, land, 0, "5U");
+    assert_eq!(wards(&s), 1);
+    animate_land(&mut s, land, 0, "5U");
+    assert_eq!(wards(&s), 2);
+}
+
+/// Ruling 2021-07-23: animated twice, Hall of Storm Giants has two instances
+/// of ward {3}, each triggering separately, so a targeting spell must pay {3}
+/// twice (CR 702.21a/b) or be countered.
+#[test]
+fn hall_of_storm_giants_animated_twice_triggers_ward_twice() {
+    use crate::support::{
+        game::{clear_hand, force_lands},
+        play::{animate_land, cast_only, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    for (pool, destroyed) in [("6", true), ("3", false)] {
+        let mut s = five_color_setup(&["Hall of Storm Giants", "Beast Within"]);
+        let hall = s.force_permanent_on_battlefield(0, "Hall of Storm Giants");
+        force_lands(&mut s, 1, "Forest", 3);
+        clear_hand(&mut s, 1);
+        s.force_card_in_hand(1, "Beast Within");
+        s.advance_to_active_step(0, StepKind::Main);
+        animate_land(&mut s, hall, 0, "5U");
+        animate_land(&mut s, hall, 0, "5U");
+        s.allow_priority_floats();
+        s.pass_priority();
+        cast_only(&mut s);
+        s.choose_target_named("Hall of Storm Giants");
+        s.set_player_mana_pool(1, pool);
+        let (mut ordered, mut prompts) = (false, 0);
+        for _ in 0..16 {
+            match s.action_space().kind {
+                ActionSpaceKind::OrderTriggers => {
+                    ordered = true;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::PayOrNot if ordered => {
+                    prompts += 1;
+                    s.step_action(0);
+                }
+                ActionSpaceKind::PayOrNot => s.step_action(0),
+                ActionSpaceKind::Priority if !s.game().state.stack_objects.is_empty() => {
+                    s.pass_priority()
+                }
+                _ => break,
+            }
+        }
+        assert!(ordered, "two ward triggers wait to be ordered");
+        settle(&mut s);
+        assert_eq!(prompts, 2, "one prompt per ward trigger, pool {pool}");
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Hall of Storm Giants")
+                .is_empty(),
+            destroyed,
+            "pool {pool}"
+        );
     }
 }

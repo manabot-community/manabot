@@ -166,6 +166,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["drawn_this_turn"] = True
         if card.put_into_graveyard_this_turn:
             details["put_into_graveyard_this_turn"] = True
+        if card.graveyard_rank:
+            details["graveyard_rank"] = card.graveyard_rank
         if card.from_battlefield_this_turn:
             details["from_battlefield_this_turn"] = True
         if card.discarded_this_turn:
@@ -186,6 +188,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["chosen"] = choice
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
+    if characteristics.printed_defense is not None:
+        details["printed_defense"] = characteristics.printed_defense
     if announced_x is not None:
         details["x"] = int(announced_x)
     return {
@@ -216,10 +220,14 @@ def _serialize_permanent(
         details = {"types": types, "is_token": bool(permanent.is_token)}
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
+    if characteristics.printed_defense is not None:
+        details["printed_defense"] = characteristics.printed_defense
     if (cost := permanent.prototype_mana_cost) is not None:
         details["prototype_cost"] = _mana_symbols(cost)
     if permanent.loyalty_activated_this_turn:
         details["loyalty_activated_this_turn"] = True
+    if permanent.further_loyalty_activations_this_turn:
+        details["further_loyalty_activations_this_turn"] = int(permanent.further_loyalty_activations_this_turn)
     return {
         **details,
         "id": int(permanent.id),
@@ -234,13 +242,14 @@ def _serialize_permanent(
                 "power_up_activations",
                 "once_each_turn_used",
                 "granted_firebending",
+                "toxic",
                 "class_level",
             )
             if getattr(permanent, field)
         },
         **{
             field: list(getattr(permanent, field))
-            for field in ("designations", "chosen_modes")
+            for field in ("designations", "noted_mana_types", "chosen_modes")
             if getattr(permanent, field)
         },
         **({"phased_out": True} if permanent.phased_out else {}),
@@ -275,6 +284,8 @@ def _characteristics(permanent: managym.Permanent) -> dict[str, Any]:
             permanent.opponent_counters_put_this_turn
         )
         or None,
+        "targeted_this_turn": bool(permanent.targeted_this_turn) or None,
+        "opponent_targeted_this_turn": bool(permanent.opponent_targeted_this_turn) or None,
         "attached_to": permanent.attached_to,
         "chosen": permanent.chosen,
         **_effective_colors(permanent),
@@ -590,6 +601,7 @@ def _serialize_player(
             else {}
         ),
         **({"cast_in_earlier_turn": True} if player.cast_in_earlier_turn else {}),
+        **({"names_cast": list(player.names_cast)} if player.names_cast else {}),
         **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats
@@ -631,7 +643,9 @@ def _serialize_player(
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),
         **({"citys_blessing": True} if player.citys_blessing else {}),
+        **({"monarch": True} if player.monarch else {}),
         **({"speed": player.speed} if player.speed else {}),
+        **({"ring_temptations": player.ring_temptations} if player.ring_temptations else {}),
         **(
             {"venture_marker": tuple(player.venture_marker)}
             if player.venture_marker is not None
@@ -844,12 +858,18 @@ def stack_entries(
             "chosen_mode": entry.chosen_mode,
             "targets": stack_target_subjects(entry, by_id),
             "x": int(entry.x) or None,
+            "kicked": bool(entry.kicked and entry.additional_cost_count),
+            "additional_cost_count": entry.additional_cost_count or None,
+            "phyrexian_paid_with_life": entry.phyrexian_paid_with_life or None,
+            "spliced_cards": entry.spliced_cards,
             "sneak_defender": by_id.get(entry.sneak_defender)
             if entry.sneak_defender is not None
             else None,
             "gift_recipient": by_id.get(entry.gift_recipient)
             if entry.gift_recipient is not None
             else None,
+            "buyback": entry.buyback,
+            "evidence_collected": entry.evidence_collected,
             "from_prepared": entry.from_prepared,
             "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",

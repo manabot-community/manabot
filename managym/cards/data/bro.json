@@ -292,6 +292,41 @@
     "text_box": "{T}: Add {C}.\n{2}, {T}, Sacrifice this land: Destroy target nonbasic land an opponent controls. That land's controller may search their library for a basic land card, put it onto the battlefield, then shuffle. You may search your library for a basic land card, put it onto the battlefield, then shuffle."
   },
   {
+    "key": "bro.dreams_of_steel_and_oil",
+    "scryfall_id": "261ac92e-c61a-4c11-aa6a-9ae1cb703e5c",
+    "name": "Dreams of Steel and Oil",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1}
+      },
+      {
+        "effect": "Reveal",
+        "what": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"}
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Hand"},
+        "predicate": {"card_types_any": ["Artifact", "Creature"]},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Remember", "what": "Selected"}]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"select": "ZoneOf", "player": {"TargetClause": 0}, "zone": "Graveyard"},
+        "predicate": {"card_types_any": ["Artifact", "Creature"]},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Remember", "what": "Selected"}]
+      },
+      {"effect": "Move", "what": "Remembered", "to": "Exile"}
+    ],
+    "text_box": "Target opponent reveals their hand. You choose an artifact or creature card from it, then choose an artifact or creature card from their graveyard. Exile the chosen cards."
+  },
+  {
     "key": "bro.giant_cindermaw",
     "scryfall_id": "1349465f-d29f-4d4b-a653-f4388574c336",
     "name": "Giant Cindermaw",
@@ -368,6 +403,79 @@
     "text_box": "Whenever a creature deals combat damage to one of your opponents, its controller may pay 1 life. If they do, they draw a card.\n{4}{B}{B}{B}, Discard X cards: Exile the top X cards of target opponent's library. You may play lands and cast spells from among cards exiled this way without paying their mana costs."
   },
   {
+    "key": "bro.gixs_command",
+    "scryfall_id": "9606de75-c25f-411b-a271-258ac5a60987",
+    "name": "Gix's Command",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Selected",
+                  "kind": "plus_one_plus_one",
+                  "amount": 2
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Selected",
+                  "modification": {"AddKeywords": ["lifelink"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature", "max_power": 2}
+              }
+            }
+          ],
+          [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {"card_type": "Creature"},
+              "max": 2,
+              "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+            }
+          ],
+          [
+            {
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+              },
+              "own": true,
+              "chooser": "EachOpponent",
+              "min": 1,
+              "max": 1,
+              "greatest": "Power",
+              "effects": [{"effect": "Sacrifice", "who": "EachOpponent", "what": "Selected"}]
+            }
+          ]
+        ],
+        "min": 2,
+        "up_to": 2
+      }
+    },
+    "text_box": "Choose two —\n• Put two +1/+1 counters on up to one creature. It gains lifelink until end of turn.\n• Destroy each creature with power 2 or less.\n• Return up to two creature cards from your graveyard to your hand.\n• Each opponent sacrifices a creature with the greatest power among creatures they control."
+  },
+  {
     "key": "bro.goblin_firebomb",
     "scryfall_id": "0ba00d0f-0ea5-417c-a792-06b3b9d1c8f1",
     "name": "Goblin Firebomb",
@@ -385,6 +493,48 @@
       }
     ],
     "text_box": "Flash\n{7}, {T}, Sacrifice this artifact: Destroy target permanent."
+  },
+  {
+    "key": "bro.haywire_mite",
+    "scryfall_id": "847a175e-ead1-4596-baf3-5f7f57859e0b",
+    "name": "Haywire Mite",
+    "mana_cost": "{1}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Insect"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "GainLife", "amount": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [
+                  {"none_of": [{"card_type": "Creature"}], "card_type": "Artifact"},
+                  {"none_of": [{"card_type": "Creature"}], "card_type": "Enchantment"}
+                ]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature dies, you gain 2 life.\n{G}, Sacrifice this creature: Exile target noncreature artifact or noncreature enchantment."
   },
   {
     "key": "bro.loran_of_the_third_path",
@@ -431,6 +581,99 @@
     "text_box": "Vigilance\nWhen Loran enters, destroy up to one target artifact or enchantment.\n{T}: You and target opponent each draw a card."
   },
   {
+    "key": "bro.miserys_shadow",
+    "scryfall_id": "514c5e77-9ecc-41c9-b104-76343601fafb",
+    "name": "Misery's Shadow",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Shade"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "ExileIfWouldDie",
+        "whose": {"controlled_by": "Opponent"},
+        "predicate": {"card_type": "Creature"}
+      }
+    ],
+    "text_box": "If a creature an opponent controls would die, exile it instead.\n{1}: This creature gets +1/+1 until end of turn."
+  },
+  {
+    "key": "bro.mishras_research_desk",
+    "scryfall_id": "bb142d99-b210-47c8-897c-be62f90d2192",
+    "name": "Mishra's Research Desk",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 2}, "to": "Exile"},
+          {
+            "effect": "SelectCards",
+            "from": "Moved",
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {
+                "effect": "GrantPlay",
+                "what": "Selected",
+                "until": "ThroughYourNextTurn",
+                "terms": {"play_lands": true}
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{1}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}, Sacrifice this artifact: Exile the top two cards of your library. Choose one of them. Until the end of your next turn, you may play that card.\nUnearth {1}{R} ({1}{R}: Return this card from your graveyard to the battlefield. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
+  },
+  {
     "key": "bro.obliterating_bolt",
     "scryfall_id": "7f886411-8216-4fb7-9172-a408c39043ee",
     "name": "Obliterating Bolt",
@@ -456,6 +699,73 @@
       }
     ],
     "text_box": "Obliterating Bolt deals 4 damage to target creature or planeswalker. If that creature or planeswalker would die this turn, exile it instead."
+  },
+  {
+    "key": "bro.phyrexian_dragon_engine",
+    "scryfall_id": "e2b826be-4256-4fd6-ad4d-6c80933ee940",
+    "notes": [
+      "\"Enters from your graveyard\" (CR 603.6a, 404.1): `FromZone.owner` `You` requires the entering card to be owned by the ability's controller, so an opponent returning your Engine from your graveyard does not trigger it; a cast from the graveyard enters from the stack and does not either.",
+      "Unearth `cost` (CR 702.84a): \"Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.\" The returned object is `Moved`; its haste and exile replacement are records on that exact incarnation, and the delayed trigger remembers it."
+    ],
+    "name": "Phyrexian Dragon Engine",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Phyrexian", "Dragon"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["double_strike"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "FromZone",
+            "zone": "Graveyard",
+            "owner": "You",
+            "condition": {"when": "EntersTheBattlefield", "subject": "This"}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "DiscardHand", "who": "You"},
+                {"effect": "DrawCards", "count": 3}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{3}{R}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Double strike\nWhen this creature enters from your graveyard, you may discard your hand. If you do, draw three cards.\nUnearth {3}{R}{R}\n(Melds with Mishra, Claimed by Gix.)"
   },
   {
     "key": "bro.phyrexian_fleshgorger",
@@ -484,6 +794,420 @@
       }
     },
     "text_box": "Prototype {1}{B}{B} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nMenace, lifelink\nWard—Pay life equal to this creature's power."
+  },
+  {
+    "key": "bro.portal_to_phyrexia",
+    "scryfall_id": "5f608efc-0dbc-4cc3-aadd-ed473bfc29ab",
+    "name": "Portal to Phyrexia",
+    "mana_cost": "{9}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachOpponent",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "predicate": {"card_type": "Creature"},
+                  "min": 3,
+                  "max": 3,
+                  "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"},
+              "to": "Battlefield",
+              "entry_modifications": [{"AddSubtypes": ["Phyrexian"]}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this artifact enters, each opponent sacrifices three creatures of their choice.\nAt the beginning of your upkeep, put target creature card from a graveyard onto the battlefield under your control. It's a Phyrexian in addition to its other types."
+  },
+  {
+    "key": "bro.razorlash_transmogrant",
+    "scryfall_id": "e021e750-74f3-466a-b670-f5cd9cebb84a",
+    "name": "Razorlash Transmogrant",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Zombie"],
+    "power": 3,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "Opponent"},
+                    "none_of": [{"supertype": "basic"}],
+                    "card_type": "Land"
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 4
+            },
+            "change": {"Reduce": {"amount": {"Generic": 4}}}
+          }
+        ],
+        "zone": "Graveyard",
+        "mana_cost": "{4}{B}{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": "This",
+            "to": "Battlefield",
+            "with_counters": [{"kind": "plus_one_plus_one"}]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBlock"}],
+    "text_box": "This creature can't block.\n{4}{B}{B}: Return this card from your graveyard to the battlefield with a +1/+1 counter on it. This ability costs {4} less to activate if an opponent controls four or more nonbasic lands."
+  },
+  {
+    "key": "bro.scrapwork_mutt",
+    "scryfall_id": "4742800a-4872-4c2d-b884-01e0ba16950c",
+    "notes": [
+      "Unearth `cost` (CR 702.84a): the returned object is `Moved`; its haste and exile replacement are records on that exact incarnation, and the delayed trigger remembers it."
+    ],
+    "name": "Scrapwork Mutt",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Dog"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Discard"},
+                {
+                  "effect": "If",
+                  "condition": {"if": "CardsThisWayMatch"},
+                  "then": [{"effect": "DrawCards", "count": 1}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{1}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you may discard a card. If you do, draw a card.\nUnearth {1}{R} ({1}{R}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
+  },
+  {
+    "key": "bro.simian_simulacrum",
+    "scryfall_id": "036eee90-b002-4d9a-a72e-56cef7cc8648",
+    "name": "Simian Simulacrum",
+    "mana_cost": "{3}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Ape"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 2}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{2}{G}{G}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, put two +1/+1 counters on target creature you control.\nUnearth {2}{G}{G} ({2}{G}{G}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
+  },
+  {
+    "key": "bro.steel_seraph",
+    "scryfall_id": "1b6ef5f5-4058-4f89-a573-9e2da87a9f2e",
+    "name": "Steel Seraph",
+    "mana_cost": "{6}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Angel"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ChooseOne",
+                  "options": [
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["flying"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["vigilance"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ],
+                    [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"AddKeywords": ["lifelink"]},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Prototype": {
+        "name": "Steel Seraph",
+        "mana_cost": "{1}{W}{W}",
+        "types": ["Creature", "Artifact"],
+        "subtypes": ["Angel"],
+        "power": 3,
+        "toughness": 3,
+        "keywords": ["flying"],
+        "abilities": [
+          {
+            "Triggered": {
+              "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+              "program": [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    },
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [
+                    {
+                      "effect": "ChooseOne",
+                      "options": [
+                        [
+                          {
+                            "effect": "ApplyContinuous",
+                            "affected": "Target",
+                            "modification": {"AddKeywords": ["flying"]},
+                            "duration": "EndOfTurn"
+                          }
+                        ],
+                        [
+                          {
+                            "effect": "ApplyContinuous",
+                            "affected": "Target",
+                            "modification": {"AddKeywords": ["vigilance"]},
+                            "duration": "EndOfTurn"
+                          }
+                        ],
+                        [
+                          {
+                            "effect": "ApplyContinuous",
+                            "affected": "Target",
+                            "modification": {"AddKeywords": ["lifelink"]},
+                            "duration": "EndOfTurn"
+                          }
+                        ]
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "text_box": "Prototype {1}{W}{W} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nFlying\nAt the beginning of combat on your turn, target creature you control gains your choice of flying, vigilance, or lifelink until end of turn."
+      }
+    },
+    "text_box": "Prototype {1}{W}{W} — 3/3 (You may cast this spell with different mana cost, color, and size. It keeps its abilities and types.)\nFlying\nAt the beginning of combat on your turn, target creature you control gains your choice of flying, vigilance, or lifelink until end of turn."
+  },
+  {
+    "key": "bro.the_mightstone_and_weakstone",
+    "scryfall_id": "02aea379-b444-46a3-82f4-3038f698d4f4",
+    "name": "The Mightstone and Weakstone",
+    "mana_cost": "{5}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Powerstone"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "DrawCards", "count": 2}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [
+                      {
+                        "effect": "ApplyContinuous",
+                        "affected": "Target",
+                        "modification": {"ModifyPt": {"power": -5, "toughness": -5}},
+                        "duration": "EndOfTurn"
+                      }
+                    ]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [[{"restriction": "ExceptNonartifactSpells"}, "{C}{C}"]]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "When The Mightstone and Weakstone enters, choose one —\n• Draw two cards.\n• Target creature gets -5/-5 until end of turn.\n{T}: Add {C}{C}. This mana can't be spent to cast nonartifact spells.\n(Melds with Urza, Lord Protector.)"
   },
   {
     "key": "bro.third_path_iconoclast",

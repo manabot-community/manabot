@@ -23,11 +23,13 @@ describe('bound seats', () => {
 describe('effective battlefield state', () => {
   it('keeps damage dealt, tapping and counter placement in Inspect', () => {
     const p = creature({ has_dealt_damage: true, has_dealt_damage_this_turn: true, tapped_this_turn: true,
-      counters_put_this_turn: ['plus_one_plus_one'], opponent_counters_put_this_turn: ['double_strike'] });
+      counters_put_this_turn: ['plus_one_plus_one'], opponent_counters_put_this_turn: ['double_strike'],
+      targeted_this_turn: true, opponent_targeted_this_turn: true });
     expect(board(p)).toEqual(board(creature()));
     expect(badgesOf(p).map(badgeReading)).toEqual(expect.arrayContaining([
       'has dealt damage', 'has dealt damage this turn', 'tapped this turn',
       'controller put counters on it this turn: +1/+1', 'opponent put counters on it this turn: double strike',
+      'targeted by its controller this turn', 'targeted by an opponent this turn',
     ]));
   });
 
@@ -85,8 +87,18 @@ describe('effective battlefield state', () => {
   });
 
   it('shows status and designations projected from the permanent', () => {
-    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared'] });
-    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared']);
+    const p = creature({ phased_out: true, class_level: 2, designations: ['harnessed', 'prepared', 'ring_bearer', 'left_door_unlocked', 'right_door_unlocked'] });
+    expect(board(p).map(b => b.label)).toEqual(['Phased out', 'Level 2', 'Harnessed', 'Prepared', 'Ring-bearer', 'Left door unlocked', 'Right door unlocked']);
+  });
+
+  it('shows the mana types a permanent has noted', () => {
+    const [badge] = board(creature({ noted_mana_types: ['blue'] }));
+    expect(badge.label).toBe('Noted: Blue');
+    expect(badgeReading(badge)).toBe('noted mana blue');
+    const [both] = board(creature({ noted_mana_types: ['blue', 'colorless'] }));
+    expect(both.label).toBe('Noted: Blue/Colorless');
+    expect(badgeReading(both)).toBe('noted mana blue, colorless');
+    expect(board(creature({ noted_mana_types: [] }))).toEqual([]);
   });
 
   it('packs effective colors before counters and keeps the full reading', () => {
@@ -192,6 +204,21 @@ describe('effective battlefield state', () => {
     const bear = creature({ name: 'Runeclaw Bear',
       restrictions: [{ kind: 'cant_block', source: 'Void Winnower' }] });
     expect(board(bear).map(badgeReading)).toEqual(["Can't block · Void Winnower"]);
+  });
+
+  it('shows the Beast’s two restrictions and merges a matching effect into its badge', () => {
+    const beast = creature({
+      restrictions: [{ kind: 'cant_attack_alone' }, { kind: 'cant_block_alone' }],
+      effects: [{ modification: 'CantBlockAlone', duration: 'EndOfTurn', source: 'Spell', timestamp: 1 }],
+    });
+    expect(board(beast).map(badgeReading)).toEqual([
+      "Can't attack alone", "Can't block alone · Spell, until end of turn",
+    ]);
+  });
+
+  it('shows a face-down creature that cannot be turned face up', () => {
+    const coat = creature({ restrictions: [{ kind: 'cant_turn_face_up', source: 'Unable to Scream' }] });
+    expect(board(coat).map(badgeReading)).toEqual(["Can't turn face up · Unable to Scream"]);
   });
 
   it('names a keyword counter as the source of its keyword, on one chip', () => {

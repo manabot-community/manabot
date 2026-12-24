@@ -88,6 +88,100 @@
     "text_box": "Until end of turn, target creature gets +2/+0 and gains \"When this creature dies, return it to the battlefield tapped under its owner's control and you create a Treasure token.\" (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "snc.fight_rigging",
+    "scryfall_id": "86fd3454-efe7-4feb-a6ad-069ae2fdbd18",
+    "name": "Fight Rigging",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "face_down": true,
+                  "what": "Selected",
+                  "to": "Exile",
+                  "linked": "WithSource"
+                },
+                {"effect": "MayLookAtWhileExiled", "what": "Moved", "viewer": "SourceController"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "AllTargets",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                },
+                {
+                  "effect": "If",
+                  "condition": {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "min_power": 7,
+                          "card_type": "Creature"
+                        }
+                      }
+                    },
+                    "op": "Ge",
+                    "right": 1
+                  },
+                  "then": [
+                    {
+                      "effect": "MayCast",
+                      "from": {"ExiledWithSource": {}},
+                      "cost": "WithoutPayingManaCost",
+                      "play_lands": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Hideaway 5 (When this enchantment enters, look at the top five cards of your library, exile one face down, then put the rest on the bottom in a random order.)\nAt the beginning of combat on your turn, put a +1/+1 counter on target creature you control. Then if you control a creature with power 7 or greater, you may play the exiled card without paying its mana cost."
+  },
+  {
     "key": "snc.gala_greeters",
     "scryfall_id": "3c1baaa2-bd0b-4627-b93a-0753e0acd0f2",
     "name": "Gala Greeters",
@@ -221,6 +315,201 @@
     "text_box": "Vigilance, trample\nWhen this creature enters, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
   },
   {
+    "key": "snc.ledger_shredder",
+    "scryfall_id": "7ea4b5bc-18a4-45db-a56a-ab3f8bd2fb0d",
+    "name": "Ledger Shredder",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Advisor"],
+    "power": 1,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "nth": 2},
+          "program": [{"effect": "Connive", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever a player casts their second spell each turn, this creature connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+  },
+  {
+    "key": "snc.make_disappear",
+    "scryfall_id": "3f2d6a21-ea77-484b-9e3a-1bd49806f907",
+    "name": "Make Disappear",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Casualty": {
+          "cost": {"cost": "Sacrifice", "predicate": {"min_power": 1, "card_type": "Creature"}}
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{2}"}
+      }
+    ],
+    "text_box": "Casualty 1 (As you cast this spell, you may sacrifice a creature with power 1 or greater. When you do, copy this spell and you may choose a new target for the copy.)\nCounter target spell unless its controller pays {2}."
+  },
+  {
+    "key": "snc.ob_nixilis_the_adversary",
+    "scryfall_id": "80226520-6b0a-48ea-a868-a29eb3fbd403",
+    "notes": [
+      "Casualty X (CR 702.153a): the optional additional cost is to sacrifice a creature with power X or greater, X announced as the spell is cast. Paying it triggers the copy as you cast, and the copy is a token spell (CR 707.10f) that is nonlegendary with starting loyalty X (CR 707.9b)."
+    ],
+    "name": "Ob Nixilis, the Adversary",
+    "mana_cost": "{1}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Nixilis"],
+    "loyalty": 3,
+    "additional_costs": [
+      {
+        "Casualty": {
+          "cost": {"cost": "SacrificePowerX", "predicate": {"card_type": "Creature"}},
+          "exceptions": ["Nonlegendary", {"SetLoyalty": "X"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ForPlayer",
+            "player": "EachOpponent",
+            "effects": [
+              {
+                "effect": "OptionalPayment",
+                "cost": "Discard",
+                "if_declined": [{"effect": "LoseLife", "player": "You", "amount": 2}]
+              }
+            ]
+          },
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtypes_any": ["Demon", "Devil"]
+                  }
+                }
+              },
+              "op": "Ge",
+              "right": 1
+            },
+            "then": [{"effect": "GainLife", "amount": 2}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "CreateToken", "token": "token.devil_1_1_r_dies_damage", "count": 1}
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "who": {"Target": {"players": "AnyPlayer"}}, "count": 7},
+          {"effect": "LoseLife", "player": "Target", "amount": 7}
+        ]
+      }
+    ],
+    "text_box": "Casualty X. The copy isn't legendary and has starting loyalty X. (As you cast this spell, you may sacrifice a creature with power X. When you do, copy this spell. The copy becomes a token.)\n+1: Each opponent loses 2 life unless they discard a card. If you control a Demon or Devil, you gain 2 life.\n−2: Create a 1/1 red Devil creature token with \"When this token dies, it deals 1 damage to any target.\"\n−7: Target player draws seven cards and loses 7 life."
+  },
+  {
+    "key": "snc.raffine_scheming_seer",
+    "scryfall_id": "716a44b4-f6b0-4f14-a270-6442aed3251f",
+    "name": "Raffine, Scheming Seer",
+    "mana_cost": "{W}{U}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Sphinx", "Demon"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "attacking": true, "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "Connive",
+                  "what": "Target",
+                  "count": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "attacking": true,
+                        "card_type": "Creature"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{1}"}}],
+    "text_box": "Flying, ward {1}\nWhenever you attack, target attacking creature connives X, where X is the number of attacking creatures. (Draw X cards, then discard X cards. Put a +1/+1 counter on that creature for each nonland card discarded this way.)"
+  },
+  {
+    "key": "snc.raffines_informant",
+    "scryfall_id": "4e64ff87-2099-4360-94f6-164277b7b514",
+    "name": "Raffine's Informant",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Connive", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it connives. (Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on this creature.)"
+  },
+  {
     "key": "snc.raffines_tower",
     "scryfall_id": "a2c56479-4bee-4edb-80d7-4af010b7c793",
     "name": "Raffine's Tower",
@@ -283,6 +572,156 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "({T}: Add {G}, {W}, or {U}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)"
+  },
+  {
+    "key": "snc.tenacious_underdog",
+    "scryfall_id": "9b6a6d00-3e00-4827-8420-13343ac3d0fd",
+    "name": "Tenacious Underdog",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 3,
+    "toughness": 2,
+    "alternative_costs": [{"Blitz": {"All": [{"Mana": "{2}{B}{B}"}, {"Life": 2}]}}],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Blitz",
+        "terms": {
+          "face": "FrontOnly",
+          "cost": {"Mana": "{2}{B}{B}"},
+          "additional_costs": [{"Life": 2}]
+        }
+      }
+    ],
+    "text_box": "Blitz—{2}{B}{B}, Pay 2 life. (If you cast this spell for its blitz cost, it gains haste and \"When this creature dies, draw a card.\" Sacrifice it at the beginning of the next end step.)\nYou may cast this card from your graveyard using its blitz ability."
+  },
+  {
+    "key": "snc.titan_of_industry",
+    "scryfall_id": "5b6f03c1-9e9d-4a0c-af3b-9753b440cd9f",
+    "name": "Titan of Industry",
+    "mana_cost": "{4}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["reach", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Artifact", "Enchantment"]
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Destroy", "what": "Target"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+                    "effects": [
+                      {
+                        "effect": "ForPlayer",
+                        "player": "Target",
+                        "effects": [{"effect": "GainLife", "amount": 5}]
+                      }
+                    ]
+                  }
+                ],
+                [{"effect": "CreateToken", "token": "token.rhino_warrior_4_4_g", "count": 1}],
+                [
+                  {
+                    "effect": "PutCounters",
+                    "on": {
+                      "select": "Chosen",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "kind": "shield",
+                    "amount": 1
+                  }
+                ]
+              ],
+              "min": 2,
+              "up_to": 2
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Reach, trample\nWhen this creature enters, choose two —\n• Destroy target artifact or enchantment.\n• Target player gains 5 life.\n• Create a 4/4 green Rhino Warrior creature token.\n• Put a shield counter on a creature you control."
+  },
+  {
+    "key": "snc.unlicensed_hearse",
+    "scryfall_id": "93ee60f7-31dd-4bc6-b71f-57a1a0d19d20",
+    "name": "Unlicensed Hearse",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Vehicle"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "together": "SameGraveyard",
+              "spec": {"zones": ["Graveyard"]},
+              "max": 2
+            },
+            "effects": [
+              {"effect": "Move", "what": "Targets", "to": "Exile", "linked": "WithSource"}
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "TapPower", "power": 2, "toward": "Crew"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {"value": "Objects", "of": "ExiledWithSource"},
+              "toughness": {"value": "Objects", "of": "ExiledWithSource"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Exile up to two target cards from a single graveyard.\nUnlicensed Hearse's power and toughness are each equal to the number of cards exiled with it.\nCrew 2 (Tap any number of creatures you control with total power 2 or more: This Vehicle becomes an artifact creature until end of turn.)"
   },
   {
     "key": "snc.venom_connoisseur",

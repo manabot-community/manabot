@@ -5880,6 +5880,7 @@ mod attack_tax {
             s,
             elves,
             Modification::GrantStatic(Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
                 kind: Restriction::AttacksEachCombat,
                 scope: StaticScope::This,
                 unless: None,
@@ -11401,6 +11402,7 @@ fn check_wizards_staff_dies_damage(simultaneous: bool) {
                     players: None,
                     spells: false,
                     abilities_only: false,
+                    first_this_turn: false,
                 }),
                 max: 1,
             },

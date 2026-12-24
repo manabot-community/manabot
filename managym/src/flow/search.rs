@@ -120,8 +120,7 @@ impl Game {
                                 fixed.extend(candidates);
                                 fixed.extend(selected);
                                 from.as_ref()
-                                    .and_then(SelectionDomain::whole_zone)
-                                    .filter(|s| s.zone == ZoneType::Library)
+                                    .and_then(SelectionDomain::library_zone)
                                     .map(|s| s.owner)
                             }
                             _ => None,
@@ -377,12 +376,24 @@ impl Game {
             self.hypothesized_for,
             viewer.0,
         )?;
-        self.require_visible_command_zone(viewer)
+        self.require_visible_non_deck_inputs(viewer)
     }
 
-    // Conspiracies and their secret names are outside the deck hypothesis
-    // (CR 315.1–315.3, 702.106a–c, 702.106e).
-    pub(crate) fn require_visible_command_zone(&self, viewer: PlayerId) -> Result<(), AgentError> {
+    pub(crate) fn require_visible_non_deck_inputs(
+        &self,
+        viewer: PlayerId,
+    ) -> Result<(), AgentError> {
+        if self
+            .state
+            .sealed_packs()
+            .is_some_and(|packs| packs.has_unopened_literal_packs())
+        {
+            return Err(AgentError(
+                "cannot sample with unopened literal packs".into(),
+            ));
+        }
+        // Conspiracies and their secret names are outside the deck hypothesis
+        // (CR 315.1–315.3, 702.106a–c, 702.106e).
         for seat in [PlayerId(0), PlayerId(1)] {
             for &object in self
                 .state

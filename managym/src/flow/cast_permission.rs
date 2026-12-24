@@ -27,6 +27,7 @@ use crate::{
         statics::{Asker, PlayerPlayRules},
     },
     state::{
+        ability::LookDuration,
         card::{CardType, PrintedCharacteristics, SpellProfile},
         game_object::{CardId, ObjectId, PlayerId, PublicId},
         mana::ManaCost,
@@ -186,9 +187,9 @@ impl PlayPermission<'_> {
             PlayCost::Normal | PlayCost::OwnManaCost | PlayCost::GrantedBeamMeUp => {
                 spell.mana_cost.clone()
             }
-            PlayCost::WithoutPayingManaCost | PlayCost::PayLifeManaValue => {
-                Some(ManaCost::default())
-            }
+            PlayCost::WithoutPayingManaCost
+            | PlayCost::PayLifeManaValue
+            | PlayCost::PayCountersManaValue(_) => Some(ManaCost::default()),
             PlayCost::Mana(cost)
             | PlayCost::Miracle(cost)
             | PlayCost::Sneak(Some(cost))
@@ -209,15 +210,13 @@ impl PlayPermission<'_> {
         }
     }
 
-    /// Life the permission charges in place of mana: the cast face's mana
-    /// value, its X counting zero (CR 202.3e).
-    pub(super) fn life_cost(
+    pub(super) fn mana_value_payment(
         &self,
         spell: &PrintedCharacteristics,
     ) -> Option<crate::state::ability::PaymentCost> {
-        let life = spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value);
-        (self.terms().cost == PlayCost::PayLifeManaValue && life > 0)
-            .then(|| crate::state::ability::PaymentCost::Life(u32::from(life)))
+        self.terms()
+            .cost
+            .mana_value_payment(spell.mana_cost.as_ref().map_or(0, |cost| cost.mana_value))
     }
 }
 
@@ -246,6 +245,7 @@ fn static_play_code(play: &StaticPlay) -> u8 {
         }
         PlayScope::ExiledWithCounter { .. } => 8,
         PlayScope::ExiledWithSource { .. }
+        | PlayScope::ExiledWithChosen
         | PlayScope::Zone { .. }
         | PlayScope::OutsideGame
         | PlayScope::AnyOf(_) => 12,
@@ -261,6 +261,10 @@ pub struct FaceDownExile {
     pub viewer: Option<FaceDownViewer>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub condition: Option<crate::state::ability::Condition>,
+    /// The permission ends at cleanup (CR 514.2) and the card stays face
+    /// down, hidden from every player.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ends_this_turn: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
@@ -276,11 +280,27 @@ pub enum FaceDownViewer {
 }
 
 impl FaceDownExile {
+    pub(crate) fn hidden_from(&self, game: &Game, viewer: PlayerId) -> bool {
+        let permitted = |player| {
+            game.shares_information(viewer, player)
+                && self
+                    .condition
+                    .as_ref()
+                    .is_none_or(|condition| game.check_static_condition(condition, player))
+        };
+        !match &self.viewer {
+            None => false,
+            Some(FaceDownViewer::Player(player)) => permitted(*player),
+            Some(FaceDownViewer::Source { viewers, .. }) => viewers.iter().copied().any(permitted),
+        }
+    }
+
     pub fn new(object: ObjectId) -> Self {
         Self {
             object,
             viewer: None,
             condition: None,
+            ends_this_turn: false,
         }
     }
 }
@@ -431,31 +451,28 @@ impl Game {
                     },
                 )
             });
-            self.let_look_at_face_down(exiled, FaceDownViewer::Player(owner), None);
+            self.let_look_at_face_down(
+                exiled,
+                FaceDownViewer::Player(owner),
+                None,
+                LookDuration::WhileExiled,
+            );
         }
         self.complete_announcement(Announcement::Foretell);
         self.state.priority_mut().on_non_pass_action();
     }
 
     /// CR 702.170a: priority during the caster's main phase, with an empty stack.
-    pub(super) fn can_plot(&self, player: PlayerId, object: ObjectId) -> bool {
-        self.state.priority.holder == player
-            && self.can_cast_sorceries(player)
-            && self.state.zones.contains(object, ZoneType::Hand, player)
-            && self.state[object]
-                .plot()
-                .is_some_and(|cost| self.can_pay_mana_cost(player, cost))
-    }
-
     pub(super) fn plot(&mut self, player: PlayerId, object: ObjectId) -> Result<(), AgentError> {
         let cost = self
-            .state
-            .object(object)
-            .ok()
-            .and_then(|card| card.plot())
-            .filter(|_| self.can_plot(player, object))
-            .ok_or_else(|| AgentError("card cannot be plotted now".into()))?
-            .clone();
+            .plot_cost(player, object)
+            .filter(|cost| {
+                self.state.priority.holder == player
+                    && self.can_cast_sorceries(player)
+                    && self.state.zones.contains(object, ZoneType::Hand, player)
+                    && self.can_pay_mana_cost(player, cost)
+            })
+            .ok_or_else(|| AgentError("card cannot be plotted now".into()))?;
         let card = self
             .state
             .card_of(object)
@@ -596,6 +613,7 @@ impl Game {
         object: ObjectId,
         viewer: FaceDownViewer,
         condition: Option<crate::state::ability::Condition>,
+        until: LookDuration,
     ) {
         if self.state.zones.zone_of(object) != Some(ZoneType::Exile) {
             return;
@@ -609,28 +627,15 @@ impl Game {
         {
             record.viewer = Some(viewer);
             record.condition = condition;
+            record.ends_this_turn = until == LookDuration::ThisTurn;
         }
     }
 
     /// A face-down card is hidden unless the viewer shares a permitted
     /// player's information and that player's permission condition holds.
     pub(crate) fn hides_face_down_exile(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        self.face_down_record(object).is_some_and(|record| {
-            let permitted = |player| {
-                self.shares_information(viewer, player)
-                    && record
-                        .condition
-                        .as_ref()
-                        .is_none_or(|condition| self.check_static_condition(condition, player))
-            };
-            !match &record.viewer {
-                None => false,
-                Some(FaceDownViewer::Player(player)) => permitted(*player),
-                Some(FaceDownViewer::Source { viewers, .. }) => {
-                    viewers.iter().copied().any(permitted)
-                }
-            }
-        })
+        self.face_down_record(object)
+            .is_some_and(|record| record.hidden_from(self, viewer))
     }
 
     /// `owner`'s face-down exiled cards hidden from `viewer`, in exile
@@ -721,7 +726,7 @@ impl Game {
             && !permissions
                 .face_down
                 .iter()
-                .any(|record| stale(self, record))
+                .any(|record| record.ends_this_turn || stale(self, record))
         {
             return;
         }
@@ -733,9 +738,12 @@ impl Game {
         let permissions = self.state.cast_permissions_mut();
         permissions.spent_types.clear();
         let mut live = live.into_iter();
-        permissions
-            .face_down
-            .retain(|_| live.next().unwrap_or(true));
+        permissions.face_down.retain_mut(|record| {
+            if record.ends_this_turn {
+                *record = FaceDownExile::new(record.object);
+            }
+            live.next().unwrap_or(true)
+        });
         permissions.grants.retain(keeps);
     }
 
@@ -987,6 +995,19 @@ impl Game {
                 .iter()
                 .flat_map(|entry| entry.ability.from.places())
         };
+        let chosen_play = places().any(|place| matches!(place, PlayScope::ExiledWithChosen));
+        let chosen = chosen_play
+            .then(|| self.state.exile_links.iter())
+            .into_iter()
+            .flatten()
+            .filter(move |link| {
+                self.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile)
+                    && self
+                        .state
+                        .emblem_named_objects()
+                        .any(|named| named == link.source)
+            })
+            .map(|link| link.exiled_object);
         let marked_play =
             places().any(|place| matches!(place, PlayScope::ExiledWithCounter { .. }));
         let exile_play = places().any(|place| {
@@ -1047,6 +1068,7 @@ impl Game {
             .map(|grant| grant.object)
             .chain(marked)
             .chain(linked)
+            .chain(chosen)
             .chain(exile)
             .chain(own)
             .filter(move |object| seen.insert(*object))
@@ -1097,7 +1119,12 @@ mod tests {
                                 ..
                             },
                             None
-                            | Some(PlayKeyword::Mayhem | PlayKeyword::Sneak | PlayKeyword::Escape),
+                            | Some(
+                                PlayKeyword::Mayhem
+                                | PlayKeyword::Sneak
+                                | PlayKeyword::Escape
+                                | PlayKeyword::Retrace,
+                            ),
                             PlayLimit::OncePerPermanentTypeEachTurn | PlayLimit::Unlimited,
                         ) => 7,
                         (
@@ -1117,7 +1144,8 @@ mod tests {
                                 | PlayKeyword::Harmonize
                                 | PlayKeyword::BeamMeUp
                                 | PlayKeyword::Aftermath
-                                | PlayKeyword::Escape,
+                                | PlayKeyword::Escape
+                                | PlayKeyword::Blitz,
                             ),
                             PlayLimit::Unlimited,
                         ) => 9,
@@ -1133,7 +1161,13 @@ mod tests {
                             _,
                         ) => 10,
                         (PlayScope::LibraryTop { .. }, None, PlayLimit::OnceEachTurn) => 11,
-                        (PlayScope::ExiledWithSource { .. } | PlayScope::AnyOf(_), None, _) => 12,
+                        (
+                            PlayScope::ExiledWithSource { .. }
+                            | PlayScope::ExiledWithChosen
+                            | PlayScope::AnyOf(_),
+                            None,
+                            _,
+                        ) => 12,
                         shape => panic!("unclassified play permission on {}: {shape:?}", face.name),
                     };
                     assert_eq!(code, expected, "{}", face.name);

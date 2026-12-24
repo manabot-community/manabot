@@ -624,3 +624,1056 @@ fn disciplined_duelist_shield_absorbs_one_bolt_then_dies_to_the_next() {
         .battlefield_permanents_named(0, "Disciplined Duelist")
         .is_empty());
 }
+
+use crate::support::{
+    game::{clear_summoning_sickness, five_color_unfunded_setup, force_new_card_in_hand, pin_top},
+    inspect::{counters_of, hand, now, offered_cards, zone_of},
+    play::{attack_with_group, pass_until, select_card, selection_command},
+};
+use managym::{
+    agent::action::ActionSpaceKind,
+    flow::{event::GameEvent, turn::StepKind},
+    state::{game_object::PermanentId, permanent::CounterKind::PlusOnePlusOne},
+};
+
+const RAFFINE: &str = "Raffine, Scheming Seer";
+
+fn raffine_attack(count: usize, extra: &[&str]) -> (Scenario, Vec<PermanentId>) {
+    let mut names = vec![RAFFINE, "Gray Ogre", "Lightning Bolt", "Hill Giant"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_unfunded_setup(&names);
+    let seer = s.force_permanent_on_battlefield(0, RAFFINE);
+    assert!(keywords(&s, seer).has(Keyword::Flying));
+    let attackers: Vec<_> = (0..count)
+        .map(|_| {
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            clear_summoning_sickness(&mut s, ogre);
+            ogre
+        })
+        .collect();
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    assert!(!s.choose_target(Target::Permanent(seer)));
+    assert!(s.choose_target(Target::Permanent(attackers[0])));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    (s, attackers)
+}
+
+fn connivers(s: &Scenario) -> Vec<PlayerId> {
+    s.game()
+        .state
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            GameEvent::Connived { player } => Some(*player),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn raffine_draws_all_then_discards_together_and_adds_one_counter_batch() {
+    let (mut s, attackers) = raffine_attack(3, &["Ozolith, the Shattered Spire"]);
+    s.force_permanent_on_battlefield(0, "Ozolith, the Shattered Spire");
+    let keep = force_new_card_in_hand(&mut s, 0, "Forest");
+    let drawn = pin_top(&mut s, &["Lightning Bolt", "Island", "Hill Giant"]);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    assert_eq!(offered_cards(&s).len(), 4);
+    select_card(&mut s, drawn[0]);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+    assert_eq!(offered_cards(&s).len(), 3);
+    assert!(connivers(&s).is_empty());
+    let owner = Observation::for_player(s.game(), PlayerId(0));
+    let opponent = Observation::for_player(s.game(), PlayerId(1));
+    for &card in &drawn {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Hand));
+        let id = s.game().state[now(&s, card)].id.0 as i32;
+        assert!(owner.agent_cards.iter().any(|c| c.id == id));
+        assert!(opponent.opponent_cards.iter().all(|c| c.id != id));
+    }
+    let start = s.snapshot();
+    let mut alternative = s.clone();
+    let mut commands = vec![];
+    for &card in &drawn[1..] {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        assert_eq!(hand(&s, 0).len(), 4);
+        assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 0);
+        let cmd = selection_command(&s, now(&s, card));
+        s.game_mut().execute_semantic_command(&cmd).unwrap();
+        commands.push(cmd);
+    }
+    assert_eq!(connivers(&s), [PlayerId(0)]);
+    assert_eq!(hand(&s, 0), [keep]);
+    assert!(drawn
+        .iter()
+        .all(|&c| zone_of(&s, c) == Some(ZoneType::Graveyard)));
+    // Ozolith adds one to the batch of two, only once.
+    assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 3);
+    let end = s.snapshot();
+    s.restore(&start);
+    for cmd in commands {
+        s.game_mut().execute_semantic_command(&cmd).unwrap();
+    }
+    assert_eq!(s.snapshot().state_digest(), end.state_digest());
+    select_card(&mut alternative, drawn[1]);
+    select_card(&mut alternative, keep);
+    assert_eq!(counters_of(&alternative, attackers[0], PlusOnePlusOne), 2);
+    assert_ne!(alternative.snapshot().state_digest(), end.state_digest());
+}
+
+#[test]
+fn raffine_rechecks_target_and_attacker_count_on_resolution() {
+    for removed in [0, 1] {
+        let (mut s, attackers) = raffine_attack(2, &[]);
+        let card = card_of(&s, attackers[removed]);
+        move_card(&mut s, card, ZoneType::Exile);
+        let top = pin_top(&mut s, &["Lightning Bolt", "Hill Giant"]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+        if removed == 0 {
+            assert!(connivers(&s).is_empty());
+            assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Library));
+        } else {
+            assert_eq!(connivers(&s), [PlayerId(0)]);
+            assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 1);
+        }
+    }
+}
+
+#[test]
+fn raffine_connives_even_when_eruth_replaces_every_draw() {
+    for partial in [false, true] {
+        let (mut s, attackers) = raffine_attack(2, &["Eruth, Tormented Prophet"]);
+        s.force_permanent_on_battlefield(0, "Eruth, Tormented Prophet");
+        if partial {
+            force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        }
+        let before = s.zone_size(0, ZoneType::Exile);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), before + 4);
+        assert!(hand(&s, 0).is_empty());
+        assert_eq!(connivers(&s), [PlayerId(0)]);
+        assert_eq!(
+            counters_of(&s, attackers[0], PlusOnePlusOne),
+            i32::from(partial)
+        );
+    }
+}
+
+/// Leader replaces the whole connive event with one draw and a plain connive, so the counted
+/// connive does not pass its count on (CR 614.6, 701.50a, 701.50d).
+#[test]
+fn raffine_replaced_by_leader_draws_one_then_connives_one() {
+    let (mut s, attackers) = raffine_attack(3, &["Leader, Super-Genius"]);
+    s.force_permanent_on_battlefield(0, "Leader, Super-Genius");
+    let top = pin_top(&mut s, &["Island", "Hill Giant", "Forest"]);
+    pass_until(&mut s, ActionSpaceKind::Discard);
+    assert_eq!(hand(&s, 0).len(), 2);
+    select_card(&mut s, top[1]);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert_eq!(connivers(&s), [PlayerId(0)]);
+    assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 1);
+}
+
+#[test]
+fn raffine_counts_public_but_not_hidden_redirected_discards() {
+    use managym::state::{ability::Actor, card::ReplacementEffect};
+    let (mut s, attackers) = raffine_attack(2, &[]);
+    let top = pin_top(&mut s, &["Lightning Bolt", "Hill Giant"]);
+    for (&card, to) in top.iter().zip([ZoneType::Exile, ZoneType::Library]) {
+        s.game_mut().state[card]
+            .replacement_effects
+            .push(ReplacementEffect::DiscardedInstead {
+                by: Actor::AnyPlayer,
+                to,
+                yours: false,
+                optional: false,
+            });
+    }
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Library));
+    assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 1);
+}
+
+#[test]
+fn raffine_counts_tokens_that_enter_attacking_after_targeting() {
+    use managym::flow::combat::AttackTarget;
+    let (mut s, attackers) = raffine_attack(2, &[]);
+    s.game_mut()
+        .create_token_attacking(
+            "token.soldier",
+            PlayerId(0),
+            AttackTarget::Player(PlayerId(1)),
+        )
+        .unwrap();
+    pin_top(&mut s, &["Hill Giant", "Hill Giant", "Lightning Bolt"]);
+    settle(&mut s);
+    assert_eq!(connivers(&s), [PlayerId(0)]);
+    assert_eq!(counters_of(&s, attackers[0], PlusOnePlusOne), 3);
+}
+
+#[test]
+fn raffine_ward_costs_one_mana() {
+    use crate::support::{game::force_lands, inspect::permanent, play::cast_only};
+    use managym::agent::action::ActionType;
+    for pay in [false, true] {
+        let mut s = five_color_unfunded_setup(&[RAFFINE, "Lightning Strike"]);
+        let seer = s.force_permanent_on_battlefield(0, RAFFINE);
+        force_lands(&mut s, 1, "Mountain", 3);
+        s.force_card_in_hand(1, "Lightning Strike");
+        s.advance_to_active_step(1, StepKind::Main);
+        cast_only(&mut s);
+        assert!(s.choose_target(Target::Permanent(seer)));
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert_eq!(s.action_space().player, Some(PlayerId(1)));
+        assert!(s.take_action_by_type(if pay {
+            ActionType::PayCost
+        } else {
+            ActionType::DeclineChoice
+        }));
+        settle(&mut s);
+        assert_eq!(permanent(&s, seer).damage, if pay { 3 } else { 0 });
+    }
+}
+
+#[test]
+fn ledger_shredder_counts_spells_cast_before_it_entered() {
+    use crate::support::{
+        inspect::counters,
+        play::{settle_targeting_opponent, target_opponent},
+    };
+
+    let first_spell = |s: &mut Scenario| {
+        cast(s, "Lightning Bolt");
+        settle_targeting_opponent(s);
+    };
+    for already_cast in [false, true] {
+        let mut s = five_color_setup(&["Ledger Shredder", "Lightning Bolt", "Gray Ogre"]);
+        if already_cast {
+            first_spell(&mut s);
+        }
+        let shredder = s.force_permanent_on_battlefield(0, "Ledger Shredder");
+        if !already_cast {
+            first_spell(&mut s);
+        }
+        assert_eq!(counters(&s, shredder), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+
+        let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+        cast(&mut s, "Lightning Bolt");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+        assert_eq!(counters(&s, shredder), 1);
+    }
+}
+
+/// Tenacious Underdog: blitz from the graveyard (CR 702.152a).
+mod tenacious_underdog {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, move_card},
+        inspect::zone_of,
+        play::{cast_card, castable, choose, resolve_everything, spend_colorless},
+    };
+    use managym::{agent::action::Action, flow::turn::StepKind, state::zone::ZoneType};
+
+    /// The graveyard cast costs {2}{B}{B} and 2 life, and the creature
+    /// returns to the graveyard at the end step.
+    #[test]
+    fn graveyard_blitz_pays_life_and_is_sacrificed() {
+        let mut s = five_color_setup(&["Tenacious Underdog"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Tenacious Underdog");
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::Main);
+        let life = s.game().state.players[0].life;
+        assert!(castable(&mut s, card));
+        cast_card(&mut s, card);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Tenacious Underdog")
+                .len(),
+            1
+        );
+        assert_eq!(s.game().state.players[0].life, life - 2);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Tenacious Underdog")
+            .is_empty());
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+
+    /// From hand, blitz is an offered alternative: declining pays the mana
+    /// cost and the Underdog stays; paying it sacrifices it at the end step.
+    #[test]
+    fn hand_cast_offers_blitz_and_normal() {
+        for blitz in [false, true] {
+            let mut s = five_color_setup(&["Tenacious Underdog"]);
+            let card = force_new_card_in_hand(&mut s, 0, "Tenacious Underdog");
+            s.advance_to_active_step(0, StepKind::Main);
+            let life = s.game().state.players[0].life;
+            cast_card(&mut s, card);
+            choose(&mut s, |a| {
+                if blitz {
+                    matches!(a, Action::PayCost { .. })
+                } else {
+                    matches!(a, Action::Decline { .. })
+                }
+            });
+            spend_colorless(&mut s);
+            resolve_everything(&mut s);
+            assert_eq!(
+                s.game().state.players[0].life,
+                if blitz { life - 2 } else { life }
+            );
+            s.advance_to_active_step(0, StepKind::End);
+            resolve_everything(&mut s);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Tenacious Underdog")
+                    .len(),
+                usize::from(!blitz)
+            );
+        }
+    }
+
+    /// The graveyard cast pays 2 life: at 1 life the Underdog is not castable.
+    #[test]
+    fn graveyard_blitz_needs_the_life() {
+        let mut s = five_color_setup(&["Tenacious Underdog"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Tenacious Underdog");
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(castable(&mut s, card));
+        s.game_mut().state.players[0].life = 1;
+        assert!(!castable(&mut s, card));
+    }
+
+    /// Cast from the graveyard twice in one game: the second cast works
+    /// after the first Underdog was sacrificed back to the graveyard.
+    #[test]
+    fn graveyard_blitz_can_be_cast_again_next_turn() {
+        let mut s = five_color_setup(&["Tenacious Underdog"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Tenacious Underdog");
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::Main);
+        cast_card(&mut s, card);
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PayCost { .. }))
+        {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        spend_colorless(&mut s);
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::End);
+        resolve_everything(&mut s);
+        let again = s
+            .game()
+            .state
+            .zones
+            .zone_objects(
+                ZoneType::Graveyard,
+                managym::state::game_object::PlayerId(0),
+            )
+            .iter()
+            .next()
+            .copied()
+            .expect("underdog returned to the graveyard");
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(crate::support::play::castable_with_pool(
+            &mut s, "2BB", again
+        ));
+    }
+}
+
+mod unlicensed_hearse {
+    use crate::support::game::Scenario;
+    use crate::support::game::{five_color_setup, force_new_card_in_hand, move_card};
+    use crate::support::inspect::observed;
+    use crate::support::play::{activate, settle};
+    use managym::state::game_object::Target;
+    use managym::state::zone::ZoneType;
+
+    fn bear(
+        s: &mut Scenario,
+        player: usize,
+        zone: ZoneType,
+    ) -> managym::state::game_object::ObjectId {
+        let card = force_new_card_in_hand(s, player, "Lightning Bolt");
+        move_card(s, card, zone)
+    }
+
+    fn pt(s: &Scenario, hearse: managym::state::game_object::PermanentId) -> (i32, i32) {
+        let data = observed(s, hearse);
+        (data.power, data.toughness)
+    }
+
+    /// CR 604.3, 607.2a: power and toughness count the cards exiled with it,
+    /// updating live (XMage `UnlicensedHearseTest`); a card leaving exile
+    /// shrinks it; and a cross-graveyard pair is not one legal target set.
+    #[test]
+    fn counts_cards_exiled_with_it_and_rejects_two_graveyards() {
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Lightning Bolt"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let (a, b) = (
+            bear(&mut s, 0, ZoneType::Graveyard),
+            bear(&mut s, 0, ZoneType::Graveyard),
+        );
+        let theirs = bear(&mut s, 1, ZoneType::Graveyard);
+        assert_eq!(pt(&s, hearse), (0, 0));
+
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, hearse, 0);
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        assert!(
+            !s.choose_target(Target::GraveyardCard(theirs)),
+            "second target must come from the same graveyard"
+        );
+        assert!(s.choose_target(Target::GraveyardCard(b)));
+        settle(&mut s);
+        assert_eq!(pt(&s, hearse), (2, 2));
+
+        let exiled = crate::support::inspect::now(&s, a);
+        move_card(&mut s, exiled, ZoneType::Hand);
+        assert_eq!(pt(&s, hearse), (1, 1));
+    }
+
+    /// Oracle ruling 2022-04-29 (CR 702.122, 704.5f): crewing a Hearse that has
+    /// exiled nothing makes it a 0/0 creature, and it dies as a state-based action.
+    #[test]
+    fn crewed_at_zero_cards_is_a_zero_zero_creature_that_dies() {
+        use crate::support::{inspect::card_of, play::select_card};
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Gray Ogre"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hearse_card = card_of(&s, hearse);
+        assert_eq!(pt(&s, hearse), (0, 0));
+        activate(&mut s, hearse, 1);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, hearse_card),
+            Some(ZoneType::Graveyard)
+        );
+    }
+
+    /// CR 613.6, 604.3: a crewed Hearse that loses all abilities loses its
+    /// characteristic-defining ability too, so it is a 0/0 and dies.
+    #[test]
+    fn losing_all_abilities_removes_the_power_toughness_ability() {
+        use crate::support::{game::until_end_of_turn, inspect::card_of, play::select_card};
+        use managym::state::effect::Modification;
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Lightning Bolt", "Gray Ogre"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let (a, b) = (
+            bear(&mut s, 0, ZoneType::Graveyard),
+            bear(&mut s, 0, ZoneType::Graveyard),
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, hearse, 0);
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        assert!(s.choose_target(Target::GraveyardCard(b)));
+        settle(&mut s);
+        activate(&mut s, hearse, 1);
+        let ogre_card = card_of(&s, ogre);
+        select_card(&mut s, ogre_card);
+        settle(&mut s);
+        assert_eq!(pt(&s, hearse), (2, 2));
+
+        until_end_of_turn(&mut s, hearse, Modification::LoseAllAbilities);
+        assert_eq!(pt(&s, hearse), (0, 0));
+        assert!(s.game().characteristics(hearse).is_creature());
+    }
+
+    /// CR 400.7, 607.2a: a Hearse that leaves and re-enters the battlefield is a
+    /// new object that remembers none of the cards its old self exiled.
+    #[test]
+    fn re_entering_the_battlefield_forgets_exiled_cards() {
+        let mut s = five_color_setup(&["Unlicensed Hearse", "Lightning Bolt"]);
+        let hearse = s.force_permanent_on_battlefield(0, "Unlicensed Hearse");
+        let a = bear(&mut s, 0, ZoneType::Graveyard);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, hearse, 0);
+        assert!(s.choose_target(Target::GraveyardCard(a)));
+        settle(&mut s);
+        assert_eq!(pt(&s, hearse), (1, 1));
+
+        let card = crate::support::inspect::card_of(&s, hearse);
+        let in_hand = move_card(&mut s, card, ZoneType::Hand);
+        let back = move_card(&mut s, in_hand, ZoneType::Battlefield);
+        assert_eq!(s.game().object_pt(back), (0, 0));
+    }
+
+    /// CR 604.3, 607.2a: a characteristic-defining ability that counts cards
+    /// exiled with a source reads zero in every zone with no source.
+    #[test]
+    fn off_battlefield_hearse_has_no_exiled_cards_to_count() {
+        let mut s = five_color_setup(&["Unlicensed Hearse"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Unlicensed Hearse");
+        assert_eq!(s.game().object_pt(card), (0, 0));
+        let card = move_card(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(s.game().object_pt(card), (0, 0));
+        let card = move_card(&mut s, card, ZoneType::Exile);
+        assert_eq!(s.game().object_pt(card), (0, 0));
+    }
+}
+
+/// Make Disappear: printed casualty 1 (CR 702.153a) and "counter unless its
+/// controller pays {2}".
+mod make_disappear {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand, Scenario},
+        inspect::{card_of, top_spell},
+        play::{cast_card, choose, pay_rest, resolve_top, select_card, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{game_object::Target, stack_object::StackObject},
+    };
+
+    const SILVERQUILL: &str = "Silverquill, the Disputant";
+
+    /// Player 0's Gray Ogre is on the stack; player 1 holds Make Disappear
+    /// beside `creatures` on the battlefield, with {1}{U} to cast it.
+    fn setup(creatures: &[&str]) -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut s = five_color_unfunded_setup(&[
+            "Gray Ogre",
+            "Make Disappear",
+            "Savannah Lions",
+            "Wall of Omens",
+            SILVERQUILL,
+        ]);
+        s.set_player_mana_pool(0, "2R");
+        s.set_player_mana_pool(1, "1U");
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        let answer = force_new_card_in_hand(&mut s, 1, "Make Disappear");
+        for name in creatures {
+            s.force_permanent_on_battlefield(1, name);
+        }
+        cast_card(&mut s, ogre);
+        pay_rest(&mut s);
+        let target = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, answer);
+        (s, target)
+    }
+
+    fn pay(s: &mut Scenario, pay: bool) {
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(s, |action| match action {
+            Action::PayCost { .. } => pay,
+            Action::Decline { .. } => !pay,
+            _ => false,
+        });
+    }
+
+    fn sacrifice(s: &mut Scenario, name: &str) {
+        let victim = s.battlefield_permanents_named(1, name)[0];
+        let object = card_of(s, victim);
+        select_card(s, object);
+    }
+
+    fn triggers(s: &Scenario) -> usize {
+        (s.game().state.stack_objects.iter())
+            .filter(|object| matches!(object, StackObject::TriggeredAbility(_)))
+            .count()
+    }
+
+    /// CR 702.153a: paying copies the spell, the copy takes a new target and
+    /// resolves first, and neither is a second cast (rulings 2022-04-29).
+    #[test]
+    fn paid_casualty_copies_the_spell_without_casting_it() {
+        let (mut s, ogre) = setup(&["Savannah Lions"]);
+        pay(&mut s, true);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        sacrifice(&mut s, "Savannah Lions");
+        pay_rest(&mut s);
+        assert_eq!(triggers(&s), 1);
+        resolve_top(&mut s);
+        // The copy may take a new target; keeping the Ogre is the decline.
+        choose(&mut s, |action| matches!(action, Action::Decline { .. }));
+        assert_eq!(s.game().state.turn.casts.this_turn[1].len(), 1);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(1, "Savannah Lions")
+            .is_empty());
+        assert!(
+            s.battlefield_permanents_named(0, "Gray Ogre").is_empty(),
+            "{:?}",
+            s.game().state.stack_objects
+        );
+    }
+
+    #[test]
+    fn declined_casualty_sacrifices_nothing_and_makes_no_copy() {
+        let (mut s, ogre) = setup(&["Savannah Lions"]);
+        pay(&mut s, false);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        pay_rest(&mut s);
+        assert_eq!(triggers(&s), 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Savannah Lions").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+
+    /// A creature with power 0 cannot pay casualty 1, so it is never offered.
+    #[test]
+    fn casualty_is_not_offered_without_a_creature_of_enough_power() {
+        let (mut s, ogre) = setup(&["Wall of Omens"]);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        pay_rest(&mut s);
+        assert_eq!(triggers(&s), 0);
+    }
+
+    /// One printed instance sacrifices one creature (ruling 2022-04-29).
+    #[test]
+    fn one_printed_casualty_sacrifices_a_single_creature() {
+        let (mut s, ogre) = setup(&["Savannah Lions", "Savannah Lions"]);
+        pay(&mut s, true);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        sacrifice(&mut s, "Savannah Lions");
+        pay_rest(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Savannah Lions").len(), 1);
+        assert_eq!(triggers(&s), 1);
+    }
+
+    /// CR 702.153b: casualty granted by a static is a second instance beside
+    /// the printed one, each with its own sacrifice and copy.
+    #[test]
+    fn printed_and_granted_casualty_are_paid_independently() {
+        let (mut s, ogre) = setup(&["Savannah Lions", "Savannah Lions", SILVERQUILL]);
+        pay(&mut s, true);
+        pay(&mut s, true);
+        assert!(s.choose_target(Target::StackSpell(ogre)));
+        sacrifice(&mut s, "Savannah Lions");
+        choose(&mut s, |action| matches!(action, Action::SelectCard { .. }));
+        pay_rest(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+        assert_eq!(s.action_space().actions.len(), 2);
+    }
+}
+
+mod raffines_informant {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, pin_top},
+        inspect::counters_of,
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    fn connives_over(drawn: &str) -> i32 {
+        let mut s = five_color_setup(&["Raffine's Informant", drawn]);
+        clear_hand(&mut s, 0);
+        pin_top(&mut s, &[drawn]);
+        enter_and_settle(&mut s, "Raffine's Informant");
+        settle(&mut s);
+        let informant = s.battlefield_permanents_named(0, "Raffine's Informant")[0];
+        counters_of(&s, informant, CounterKind::PlusOnePlusOne)
+    }
+
+    /// Discarding a nonland card earns the counter; a land does not.
+    #[test]
+    fn counter_only_for_a_nonland_discard() {
+        assert_eq!(connives_over("Gray Ogre"), 1);
+        assert_eq!(connives_over("Forest"), 0);
+    }
+}
+
+const OB_NIXILIS: &str = "Ob Nixilis, the Adversary";
+
+/// Cast Ob Nixilis with 1BR, declining casualty or paying it by sacrificing
+/// Craw Wurm (power 6) for `x`.
+fn cast_ob_nixilis(s: &mut Scenario, casualty_x: Option<usize>) {
+    use crate::support::play::{cast_owned, choose};
+    s.set_player_mana_pool(0, "1BR");
+    cast_owned(s, OB_NIXILIS);
+    match casualty_x {
+        None => choose(s, |a| matches!(a, Action::Decline { .. })),
+        Some(x) => {
+            choose(s, |a| matches!(a, Action::PayCost { .. }));
+            choose(
+                s,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+            );
+            let wurm = s.battlefield_permanents_named(0, "Craw Wurm")[0];
+            crate::support::play::select_card(s, card_of(s, wurm));
+        }
+    }
+}
+
+fn loyalties(s: &Scenario) -> Vec<i32> {
+    use managym::state::permanent::CounterKind;
+    let mut found: Vec<_> = s
+        .battlefield_permanents_named(0, OB_NIXILIS)
+        .into_iter()
+        .map(|id| crate::support::inspect::counters_of(s, id, CounterKind::Loyalty))
+        .collect();
+    found.sort();
+    found
+}
+
+/// CR 702.153a, 707.9b: casualty X offers X up to the sacrificed creature's
+/// power; the copy is cast-copied as a token with starting loyalty X and
+/// isn't legendary, so it and the original coexist (XMage
+/// `testVariableCasualtyOnCreature`).
+#[test]
+fn ob_nixilis_casualty_x_copies_with_that_starting_loyalty_and_no_legend_rule() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, Some(6));
+    assert!(s.battlefield_permanents_named(0, "Craw Wurm").is_empty());
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "spell and casualty trigger"
+    );
+    resolve_top(&mut s);
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "copy above the original"
+    );
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [3, 6]);
+}
+
+#[test]
+fn ob_nixilis_declined_casualty_makes_one_legendary_walker() {
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, None);
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [3]);
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+}
+
+/// CR 702.153a: casualty triggers only when its cost was paid, so declining
+/// leaves the spell alone on the stack (no phantom trigger), and paying leaves
+/// the cast unkicked: casualty is not kicker (CR 702.33).
+#[test]
+fn ob_nixilis_casualty_triggers_only_when_paid_and_never_kicks() {
+    for paid in [false, true] {
+        let mut s = five_color_setup(&["Ob Nixilis, the Adversary", "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        cast_ob_nixilis(&mut s, paid.then_some(6));
+        let stack = &s.game().state.stack_objects;
+        assert_eq!(stack.len(), if paid { 2 } else { 1 });
+        assert!(stack.iter().all(|object| !object.kicked()));
+    }
+}
+
+/// CR 702.153a, 707.10: the copy is not cast, so it never triggers casualty
+/// again; one payment makes exactly one copy.
+#[test]
+fn ob_nixilis_casualty_copy_does_not_copy_itself() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, Some(4));
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "original and copy");
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 1, "no copy of the copy");
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [3, 4]);
+}
+
+/// CR 702.153a: a creature with power below zero is below every X, so it
+/// cannot be sacrificed and casualty is not offered.
+#[test]
+fn ob_nixilis_casualty_is_not_offered_for_a_negative_power_creature() {
+    use crate::support::play::cast_owned;
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[OB_NIXILIS, "Wall of Stone"]);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Stone");
+    crate::support::game::set_counters(&mut s, wall, CounterKind::MinusOneMinusOne, 1);
+    s.set_player_mana_pool(0, "1BR");
+    cast_owned(&mut s, OB_NIXILIS);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Wall of Stone").len(), 1);
+}
+
+/// X may be less than the sacrificed creature's power (CR 702.153a), down to
+/// zero: a zero-loyalty copy dies to state-based actions.
+#[test]
+fn ob_nixilis_casualty_x_can_underpay_down_to_a_zero_loyalty_copy() {
+    use crate::support::play::settle;
+    for (x, expected) in [(0, vec![3]), (2, vec![2, 3])] {
+        let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm"]);
+        s.force_permanent_on_battlefield(0, "Craw Wurm");
+        cast_ob_nixilis(&mut s, Some(x));
+        settle(&mut s);
+        assert_eq!(loyalties(&s), expected);
+    }
+}
+
+/// CR 702.153a: casualty may be paid only once per cast, even with several
+/// creatures to sacrifice (XMage `testCanOnlyPayCasualtyOnce`).
+#[test]
+fn ob_nixilis_casualty_is_paid_at_most_once_with_two_creatures() {
+    use crate::support::play::{resolve_top, settle};
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast_ob_nixilis(&mut s, Some(2));
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "spell and one trigger"
+    );
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(loyalties(&s), [2, 3]);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Craw Wurm").len()
+            + s.battlefield_permanents_named(0, "Gray Ogre").len(),
+        1
+    );
+}
+
+/// CR 707.9b, 707.2: the "except it's not legendary" exception becomes part of
+/// the casualty copy's copiable values, so a Clever Impersonator copying that
+/// copy is nonlegendary too and the legend rule leaves all three in play.
+#[test]
+fn clever_impersonator_copying_the_casualty_copy_stays_nonlegendary() {
+    use crate::support::play::{cast_owned, resolve_top, settle};
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[OB_NIXILIS, "Craw Wurm", "Clever Impersonator"]);
+    s.force_permanent_on_battlefield(0, "Craw Wurm");
+    cast_ob_nixilis(&mut s, Some(5));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let copy = s
+        .battlefield_permanents_named(0, OB_NIXILIS)
+        .into_iter()
+        .find(|id| {
+            crate::support::inspect::counters_of(
+                &s,
+                *id,
+                managym::state::permanent::CounterKind::Loyalty,
+            ) == 5
+        })
+        .expect("casualty copy");
+    assert!(!s.game().characteristics(copy).is_legendary);
+    s.set_player_mana_pool(0, "2UU");
+    cast_owned(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(copy)));
+    settle(&mut s);
+    let walkers = s.battlefield_permanents_named(0, OB_NIXILIS);
+    assert_eq!(loyalties(&s), [3, 5, 5]);
+    let legendary = walkers
+        .iter()
+        .filter(|id| s.game().characteristics(**id).is_legendary)
+        .count();
+    assert_eq!(legendary, 1);
+}
+
+/// +1: the opponent loses 2 life unless they discard; a Devil or Demon you
+/// control gains you 2. -2 makes the Devil; -7 draws seven and loses seven.
+#[test]
+fn ob_nixilis_loyalty_abilities_compose_with_the_devil_it_makes() {
+    use crate::support::{
+        game::planeswalker_with_loyalty,
+        play::{activate, choose, resolve_top, settle},
+    };
+    for discard in [false, true] {
+        let mut s = five_color_setup(&[OB_NIXILIS, "Gray Ogre"]);
+        let walker = planeswalker_with_loyalty(&mut s, OB_NIXILIS, 3);
+        crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        activate(&mut s, walker, 0);
+        resolve_top(&mut s);
+        choose(&mut s, |a| {
+            if discard {
+                matches!(a, Action::SelectCard { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (20, if discard { 20 } else { 18 }));
+    }
+    let mut s = five_color_setup(&[OB_NIXILIS]);
+    let walker = planeswalker_with_loyalty(&mut s, OB_NIXILIS, 7);
+    activate(&mut s, walker, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Devil Token").len(), 1);
+    // With the Devil out, +1 also gains 2 life.
+    s.game_mut().state.permanents[walker]
+        .as_mut()
+        .unwrap()
+        .loyalty_activated_this_turn = false;
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!((s.life(0), s.life(1)), (22, 18));
+}
+
+mod titan_of_industry {
+    use crate::support::{
+        game::{five_color_setup, move_card, Scenario},
+        inspect::{card_of, counters_of, library_card, zone_of},
+        play::{choose_mode, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
+    };
+
+    fn enter(s: &mut Scenario, modes: [usize; 2]) {
+        let titan = library_card(s, 0, "Titan of Industry");
+        move_card(s, titan, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(s, ActionSpaceKind::Modal);
+        for mode in modes {
+            choose_mode(s, mode);
+        }
+    }
+
+    /// Modes 3 and 4 target nothing: a 4/4 Rhino Warrior, and a shield
+    /// counter on a creature you control.
+    #[test]
+    fn untargeted_modes_make_a_rhino_and_shield_a_creature() {
+        let mut s = five_color_setup(&["Titan of Industry"]);
+        enter(&mut s, [2, 3]);
+        settle(&mut s);
+        let rhinos = s.battlefield_permanents_named(0, "Rhino Warrior Token");
+        assert_eq!(rhinos.len(), 1);
+        assert_eq!(s.game().characteristics(rhinos[0]).pt(), (4, 4));
+        let titan = s.battlefield_permanents_named(0, "Titan of Industry")[0];
+        let shields = counters_of(&s, titan, CounterKind::Shield)
+            + counters_of(&s, rhinos[0], CounterKind::Shield);
+        assert_eq!(shields, 1);
+    }
+
+    /// Modes 1 and 2: destroy an artifact or enchantment, and a chosen
+    /// player gains 5 life. The ruling that a missing sole target makes the
+    /// whole trigger fizzle is covered by the mode 2 pairing below.
+    #[test]
+    fn destroys_a_permanent_and_gains_five_life() {
+        let mut s = five_color_setup(&["Titan of Industry", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        enter(&mut s, [0, 1]);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ring_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.life(0), 25);
+    }
+
+    /// Pairing a targeted mode with an untargeted one: if the only target
+    /// is illegal on resolution, the whole trigger does nothing.
+    #[test]
+    fn a_missing_sole_target_fizzles_the_whole_trigger() {
+        let mut s = five_color_setup(&["Titan of Industry", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(1, "Sol Ring");
+        let ring_card = card_of(&s, ring);
+        enter(&mut s, [0, 2]);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        move_card(&mut s, ring_card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Rhino Warrior Token")
+            .is_empty());
+    }
+}
+
+/// Hideaway 5, then the combat trigger: the +1/+1 counter lands first, so a
+/// 6-power creature reaches 7 and unlocks the free play of the hidden land.
+fn fight_rigging_at_combat(
+    counters: i32,
+    hidden: &str,
+) -> (Scenario, managym::state::game_object::ObjectId) {
+    use crate::support::game::pin_top;
+    use crate::support::play::{pass_until, select_card};
+    let mut s = five_color_setup(&["Fight Rigging", "Gray Ogre", "Gray Ogre", "Plains"]);
+    let top = pin_top(&mut s, &[hidden, "Gray Ogre", "Plains", "Island", "Swamp"]);
+    let rigging = crate::support::inspect::library_card(&s, 0, "Fight Rigging");
+    move_card(&mut s, rigging, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::LookAndSelect,
+    );
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(
+        &mut s,
+        ogre,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        counters,
+    );
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    (s, top[0])
+}
+
+#[test]
+fn fight_rigging_plays_the_hidden_land_only_once_a_creature_reaches_power_seven() {
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::resolve_top;
+    for (counters, plays) in [(3, false), (4, true)] {
+        let (mut s, card) = fight_rigging_at_combat(counters, "Forest");
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        resolve_top(&mut s);
+        let exiled = now(&s, card);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == exiled));
+        assert_eq!(offered, plays, "{counters} counters before the trigger");
+    }
+}
+
+/// The hidden card may also be a nonland spell, cast without paying its mana
+/// cost once a creature reaches power seven (and not before).
+#[test]
+fn fight_rigging_casts_a_hidden_spell_for_free_only_at_power_seven() {
+    use crate::support::inspect::{now, zone_of};
+    use crate::support::play::resolve_top;
+    for (counters, casts) in [(3, false), (4, true)] {
+        let (mut s, card) = fight_rigging_at_combat(counters, "Gray Ogre");
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        resolve_top(&mut s);
+        let exiled = now(&s, card);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == exiled));
+        assert_eq!(offered, casts, "{counters} counters before the trigger");
+        if casts {
+            crate::support::play::select_card(&mut s, exiled);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Battlefield));
+        } else {
+            assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        }
+    }
+}

@@ -2,14 +2,14 @@
 
 ## Authoring and catalog hygiene
 
-- Author cards in `managym/cards/data/<set>.json` (first printing, sorted by `key`; basics `lea.*`), tokens in `data/tokens.json` (omit `scryfall_id` if unprinted), emblems in `data/emblems.json`, and meld results in `data/meld_results.json` ([JSON shape](../../docs/engine.md#cards-as-programs)). `build.rs` validates into `OUT_DIR/cards.bin`; run `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog` from `managym/` to format.
-- Put static abilities and spell costs in `StaticAbility` / `AlternativeCost` / `AdditionalCost` / `ManaPaymentAssist` (`{alternative_costs, additional_costs, mana_assists}`, `StaticAbility::SpellsHave{Alternative, Assist}`), never ad-hoc fields; check cast keywords with `Condition::CastWithKeyword`, not `Condition::Kicked` ([spell costs](../../docs/engine.md#spell-costs)). New behavior needs a rules-type variant plus a directed test in `managym/cards/tests/cards/<set>.rs`.
-- Unrelated cards must not move state hashes, Academy fixtures, conformance receipts, or tactics admissions. Run `scripts/refresh_academy_fixtures.py` or `./scripts/record-conformance` (in place) only when `MATCH_STATE_HASH_VERSION`, rules, or a referenced card changes.
-- After adding cards/melds/tokens, rebuild and run `scripts/refresh_card_fixture.py`. Fix mismatches against Oracle text; add `scryfall_exceptions.json` entries only when Scryfall is wrong, citing evidence in `reason`. [Scryfall check](tests/cards/README.md#scryfall-printing-check)
-- Keep printing metadata out of definitions; run `scripts/cards/refresh_printings.py` for `printings/<set>.tsv`. Collations own booster membership for collated sets; keep `SHEETS` in `scripts/cards/limited_sheets.py` for uncollated sets only.
+- Author cards in `data/<set>.json` (first printing, sorted by `key`; basics `lea.*`), tokens in `data/tokens.json` (omit unprinted `scryfall_id`), emblems in `data/emblems.json`, and melds in `data/meld_results.json` ([JSON shape](../../docs/engine.md#cards-as-programs)); format via `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog` from `managym/`.
+- Put static abilities and spell costs in `StaticAbility`/`AlternativeCost`/`AdditionalCost`/`ManaPaymentAssist` (`StaticAbility::SpellsHave{Alternative, Assist}`), never ad-hoc fields; check cast keywords with `Condition::CastWithKeyword`, not `Condition::Kicked` ([spell costs](../../docs/engine.md#spell-costs)).
+- Unrelated cards must not change receipts, public output, digests, Academy fixtures, or tactics admissions (use omitted-by-default opt-in markers on shared variants); run `scripts/refresh_academy_fixtures.py` or `./scripts/record-conformance` (in place) only when `MATCH_STATE_HASH_VERSION`, rules, or a referenced card changes.
+- After adding cards/melds/tokens, rebuild and run `scripts/cards/refresh_printings.py`, `scripts/refresh_card_fixture.py`, and `scripts/judge_qa_census.py check` (link newly in-scope Q&A); use `scryfall_exceptions.json` (`reason`) only when Scryfall errs ([Scryfall check](tests/cards/README.md#scryfall-printing-check)). Before marking an Oracle ruling `out-of-scope`, check the catalog for a card exercising it; reuse a witness only if it tests that ruling.
+- Keep printing metadata out of definitions; collations own booster membership for collated sets (`SHEETS` in `scripts/cards/limited_sheets.py` is uncollated-only).
 - Keep `managym/state/src/subtype.rs` aligned with CR 205.3m (not Scryfall); check creature types via `is_creature_type`.
 - Test keyword-storage changes across word boundaries without widening frozen observations; non-evergreen keywords use fact rows.
-- Support is definition (`DefinitionKind::Card`). Restrict sets via `world::set_cards`/`managym.set_cards`, never pack allowlists. Test status and known bugs never change eligibility (file bug Tasks).
+- Support is definition (`DefinitionKind::Card`). Restrict sets via `world::set_cards`/`managym.set_cards`, never allowlists; test status/bugs never change eligibility (file bug Tasks).
 - Test CR examples with the catalog cards they name (define missing cards alongside, or log missing mechanics in the CR ledger).
 
 ## Effects, triggers, and mana
@@ -24,7 +24,7 @@
 ## Testing traps
 
 - Constructed-position helpers clear viewer-knowledge facts invalidated by direct injections (library reorders, hand removals).
-- `five_color_setup` holds 4 copies per card; a 5th `force_permanent_on_battlefield` returns an existing copy. `force_permanent_on_battlefield` skips entry events/triggers and leaves creatures summoning-sick — use `enter_and_settle`/`play_and_settle`, or `clear_summoning_sickness` / `ready=true`.
+- `five_color_setup` has 4 copies/card; a 5th `force_permanent_on_battlefield` returns an existing copy. It skips entry triggers/counters (planeswalkers start at 0 loyalty and die to SBAs — use `planeswalker_with_loyalty`/`set_counters` or `enter_and_settle`) and leaves creatures summoning-sick (`clear_summoning_sickness`/`ready=true`).
 - With exact untapped lands, manual payment auto-finishes after its last choice; calling `pay_rest` then overruns into next priority.
 - Finish native spending decisions in funded fixtures before passing priority or inspecting cast spells; call `spend_colorless` to preserve colors in `five_color_setup`.
 - Drive a resolving spell/ability to test zone moves with mandatory choices (e.g., meld pair ordering); the resolution frame retains the move until committed.

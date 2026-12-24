@@ -9,4 +9,15 @@ mrd.chrome_mox	ec3d4466-547c-4e02-b1b5-a156ec4637e9	2xm ema mps pgpx prm slc slz
 mrd.thoughtcast	cce9bbff-82dc-4b2f-addd-d6715588de20	brc ddf fdc j25 mm2 moc nec plst spg trc wc04	mm2 mrd
 mrd.platinum_angel	b148578c-c0bf-4785-b97c-4b6f83028008	10e brr cn2 ha2 m10 m11 mps plst sld td2 v15	10e bro cn2 m10 m11 mrd
 mrd.myr_retriever	d07d3be3-f69d-4484-8467-cffd43871788	2xm c14 c16 cm2 fdc mma plst td2	2xm mma mrd
+mrd.aether_spellbomb	4b033a0a-c1ae-44d7-9662-72cbbfda024b	arc ddf fdc j22 jmp mma plst	j22 jmp mma mrd
+mrd.pyrite_spellbomb	2c10cae2-951a-4f4f-94e4-8713b58d07dd	2xm aa2 ddu mma plst sld	2xm mma mrd
 mrd.talisman_of_dominance	4c0a0448-b9d6-43a0-8549-64066dac63f0	40k aa1 clb drc e01 fic frc m3c mic mkc msc pip scd sld trc wc04 who woc	mrd
+mrd.talisman_of_progress	00e35322-1a9a-41e3-9ce1-359c8eaa3bc7	40k aa1 cmm fic frc ltc m3c mkc msc pip plst scd sld td2 tdc trc wc04 who	mrd
+mrd.lightning_greaves	ca204b66-8d0c-431a-8d34-282f7c2d17da	2xm afc arc c15 c16 c17 c19 c20 clb cm2 cma cmd cmm dde drc dsc f09 fic lcc ltc m3c mb2 mps msc ncc otc pip plst prm psal pz1 scd sld soc td0 tdc trc who	2xm cmm mrd
+mrd.talisman_of_indulgence	1d9aeaaa-66f6-41cb-9bac-162d6fd8662c	40k aa1 afc dsc e01 fic frc m3c msc pip scd sld trc who	mrd
+mrd.bonesplitter	452e3f5f-ce17-4682-966b-5cc100210aee	cmr ha4 mma pal03 plst prm psal td0 td2	mma mrd
+mrd.talisman_of_impulse	f2ccc9e8-8e92-4f8c-8728-8c748630e0dd	aa1 blc m3c scd sld tdc who	mrd
+mrd.talisman_of_unity	e5fcc5d7-6a60-4a5b-9d02-6c30041a95b9	aa1 mic mkc scd sld who	mrd
+mrd.trash_for_treasure	e69279f6-50a1-4db5-83be-30a2ea7fc6a9	2xm c16 ha5	2xm mrd
+mrd.shrapnel_blast	d3c623f3-c7c9-47c0-8096-6dee3267baff	ddu ea3 f08 m15 mma prm wc04	m15 mma mrd
+mrd.sylvan_scrying	ee24bf27-484d-4e1c-998e-6a74e3d3f6c4	10e bfz ea3 f16 m3c plst prm tsr	10e bfz mrd tsr

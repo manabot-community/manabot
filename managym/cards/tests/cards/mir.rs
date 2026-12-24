@@ -641,3 +641,429 @@ fn phyrexian_dreadnought_never_offers_a_creature_that_cant_be_sacrificed() {
     assert!(!offered.contains(&ogre_object));
     assert!(offered.contains(&now(&s, spell)));
 }
+
+const DIAMOND: &str = "Lion's Eye Diamond";
+
+#[test]
+fn lions_eye_diamond_funds_flashback_only_after_discarding_the_hand() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_activate, can_cast, card_of, hand, library, top_spell, zone_of},
+        play::{activate, cast_card, choose_mode, pay_rest},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            game_object::PlayerId,
+            mana::Mana,
+            player::{ManaFloats, ManaPayment},
+            zone::ZoneType,
+        },
+    };
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        for floats in [ManaFloats::Off, ManaFloats::Usable, ManaFloats::All] {
+            let mut s = five_color_unfunded_setup(&[DIAMOND, "Think Twice", "Shivan Dragon"]);
+            s.game_mut().mana_payment = [payment; 2];
+            s.game_mut().mana_floats = [floats; 2];
+            let diamond = s.force_permanent_on_battlefield(0, DIAMOND);
+            let source = card_of(&s, diamond);
+            let dragon = s.force_permanent_on_battlefield(0, "Shivan Dragon");
+            let draw = move_to_hand(&mut s, "Think Twice");
+            let land = move_to_hand(&mut s, "Island");
+            let deck = library(&s, 0);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            assert!(can_activate(&s, diamond));
+            assert!(!can_activate(&s, dragon));
+            assert!(!can_cast(&s, draw));
+            let opponent = |s: &crate::support::game::Scenario| {
+                Observation::for_player(s.game(), PlayerId(1)).opponent_cards
+            };
+            assert!(!opponent(&s).iter().any(|c| c.zone == ZoneType::Hand));
+
+            s.assert_exact_restore(|s| activate(s, diamond, 0));
+            assert!(hand(&s, 0).is_empty());
+            assert_eq!(library(&s, 0), deck);
+            for card in [draw, land, source] {
+                assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+            }
+            assert_eq!(
+                opponent(&s)
+                    .iter()
+                    .filter(|c| c.zone == ZoneType::Graveyard)
+                    .count(),
+                3
+            );
+            assert!(s.game().state.stack_objects.is_empty());
+            assert_eq!(s.action_space().actions.len(), 5);
+            s.assert_exact_restore(|s| choose_mode(s, 1));
+            assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("UUU"));
+            assert!(s.game().state.stack_objects.is_empty());
+            cast_card(&mut s, draw);
+            pay_rest(&mut s);
+            assert_eq!(top_spell(&s).cast_from, Some(ZoneType::Graveyard));
+            assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("0"));
+        }
+    }
+}
+
+#[test]
+fn lions_eye_diamond_responds_with_an_empty_hand_before_sacrifice_triggers() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::hand,
+        play::{activate, cast, choose_mode},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::mana::Mana};
+
+    let mut s = five_color_unfunded_setup(&[DIAMOND, "Mayhem Devil"]);
+    let diamond = s.force_permanent_on_battlefield(1, DIAMOND);
+    s.force_permanent_on_battlefield(1, "Mayhem Devil");
+    cast(&mut s, DIAMOND);
+    s.pass_priority();
+    assert!(hand(&s, 1).is_empty());
+    activate(&mut s, diamond, 0);
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    choose_mode(&mut s, 3);
+    assert_eq!(s.game().state.players[1].mana_pool, Mana::parse("RRR"));
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+}
+
+#[test]
+fn lions_eye_diamond_ignores_spyglass_but_obeys_clarion_conqueror() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_entry_value, offers_ability, resolve_top, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&[DIAMOND, "Sorcerous Spyglass", "Clarion Conqueror"]);
+    let diamond = s.force_permanent_on_battlefield(0, DIAMOND);
+    cast(&mut s, "Sorcerous Spyglass");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, DIAMOND);
+    assert!(offers_ability(&mut s, diamond, 0));
+    s.force_permanent_on_battlefield(1, "Clarion Conqueror");
+    assert!(!offers_ability(&mut s, diamond, 0));
+}
+
+#[test]
+fn lions_eye_diamond_cannot_pay_during_flash_resolution() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{can_activate, zone_of},
+        play::{cast, choose, pay_rest, resolve_top, select_card},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{player::ManaPayment, zone::ZoneType},
+    };
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s = five_color_unfunded_setup(&[DIAMOND, "Flash", "Mai, Jaded Edge"]);
+        s.game_mut().mana_payment = [payment; 2];
+        let diamond = s.force_permanent_on_battlefield(0, DIAMOND);
+        let creature = move_to_hand(&mut s, "Mai, Jaded Edge");
+        s.set_player_mana_pool(0, "1U");
+        cast(&mut s, "Flash");
+        pay_rest(&mut s);
+        s.allow_priority_floats();
+        for funded in [false, true] {
+            let mut branch = s.clone();
+            if funded {
+                branch.force_permanent_on_battlefield(0, "Mountain");
+            }
+            resolve_top(&mut branch);
+            select_card(&mut branch, creature);
+            assert!(!can_activate(&branch, diamond));
+            if funded {
+                if payment == ManaPayment::Manual {
+                    choose(&mut branch, |a| matches!(a, Action::TapForMana { .. }));
+                }
+                choose(&mut branch, |a| matches!(a, Action::PayCost { .. }));
+                assert_eq!(zone_of(&branch, creature), Some(ZoneType::Battlefield));
+            } else {
+                assert!(matches!(
+                    branch.action_space().actions.as_slice(),
+                    [Action::Decline { .. }]
+                ));
+                branch.step_action(0);
+                assert_eq!(zone_of(&branch, creature), Some(ZoneType::Graveyard));
+            }
+        }
+    }
+}
+
+/// CR 701.24b: "shuffle and put that card on top" is one action, so with
+/// Garruk's Horde revealing the library top, the opponent never sees an
+/// intermediate card there: the found card is the top afterwards, and failing
+/// to find still shuffles (25d85e1e5b9f).
+#[test]
+fn tutors_shuffle_and_place_in_one_action_under_a_revealed_library_top() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library, library_card, library_top, now},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::agent::observation::Observation;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    for (tutor, found, life) in [
+        ("Mystical Tutor", "Dark Ritual", 20),
+        ("Enlightened Tutor", "Sol Ring", 20),
+        ("Vampiric Tutor", "Craw Wurm", 18),
+    ] {
+        for find in [true, false] {
+            let mut s = five_color_setup(&[tutor, found, "Garruk's Horde"]);
+            s.force_permanent_on_battlefield(0, "Garruk's Horde");
+            let card = library_card(&s, 0, found);
+            cast_owned(&mut s, tutor);
+            spend_colorless(&mut s);
+            let before = library(&s, 0);
+            resolve_top(&mut s);
+            let tops = |s: &crate::support::game::Scenario| {
+                Observation::for_player(s.game(), PlayerId(1))
+                    .opponent_cards
+                    .into_iter()
+                    .filter(|c| c.zone == ZoneType::Library)
+                    .count()
+            };
+            if find {
+                select_card(&mut s, card);
+            } else {
+                let last = s.action_space().actions.len() - 1;
+                s.step_action(last);
+            }
+            settle(&mut s);
+            assert!(tops(&s) <= 1, "{tutor}: at most the top is revealed");
+            s.assert_life(0, life);
+            if find {
+                assert_eq!(library_top(&s, 0), now(&s, card), "{tutor}");
+            }
+            assert_ne!(before, library(&s, 0), "{tutor} shuffled (find={find})");
+        }
+    }
+}
+
+#[test]
+fn shallow_grave_and_corpse_dance_exile_only_the_returned_appearance() {
+    use crate::support::{
+        game::{five_color_setup, move_card, plant_in_graveyard},
+        inspect::{keywords, permanent_of, zone_of},
+        play::{cast, pay_or_decline, settle, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, zone::ZoneType},
+    };
+
+    for spell in ["Shallow Grave", "Corpse Dance"] {
+        let mut s = five_color_setup(&[spell, "Gray Ogre", "Hill Giant"]);
+        let other = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let older = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        let newer = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let land = plant_in_graveyard(&mut s, 0, "Swamp");
+        for card in [newer, older] {
+            cast(&mut s, spell);
+            if spell == "Corpse Dance" {
+                pay_or_decline(&mut s, false);
+            }
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert!(keywords(&s, permanent_of(&s, card).unwrap()).has(Keyword::Haste));
+        }
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+        assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+        let gone = move_card(&mut s, newer, ZoneType::Exile);
+        move_card(&mut s, gone, ZoneType::Battlefield);
+        s.advance_to_active_step(1, StepKind::Main);
+        assert_eq!(zone_of(&s, newer), Some(ZoneType::Battlefield));
+        assert_eq!(zone_of(&s, older), Some(ZoneType::Exile));
+    }
+}
+
+#[test]
+fn shallow_grave_ignores_opposing_creatures() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Shallow Grave", "Gray Ogre"]);
+    let other = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Swamp");
+    let spell = cast(&mut s, "Shallow Grave");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn shallow_grave_returns_the_owner_choice_after_traumatize_or_lethal_damage() {
+    use crate::support::{
+        game::{five_color_setup, move_card, move_to_hand, pin_top},
+        inspect::{card_of, library, zone_of},
+        play::{cast, cast_card, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    for effect in ["Traumatize", "Pyroclasm", "Wrath of God"] {
+        let names = ["Gray Ogre", "Llanowar Elves"];
+        let mut s = five_color_setup(&["Shallow Grave", effect, names[0], names[1]]);
+        let grave = move_to_hand(&mut s, "Shallow Grave");
+        let cards = if effect == "Traumatize" {
+            let spell = move_to_hand(&mut s, effect);
+            let cards = pin_top(&mut s, &[names[0], names[1], "Forest", "Forest"]);
+            for id in library(&s, 0) {
+                if !cards.contains(&id) {
+                    move_card(&mut s, id, ZoneType::Exile);
+                }
+            }
+            cast_card(&mut s, spell);
+            assert!(s.choose_target(Target::Player(PlayerId(0))));
+            spend_colorless(&mut s);
+            [cards[0], cards[1]]
+        } else {
+            let cards = names.map(|name| {
+                let id = s.force_permanent_on_battlefield(0, name);
+                card_of(&s, id)
+            });
+            cast(&mut s, effect);
+            spend_colorless(&mut s);
+            cards
+        };
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        assert_eq!(s.action_space().actions.len(), 2);
+        s.assert_exact_restore(|s| {
+            select_card(s, cards[1]);
+            select_card(s, cards[0]);
+            settle(s);
+            cast_card(s, grave);
+            spend_colorless(s);
+            settle(s);
+            assert_eq!(zone_of(s, cards[1]), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(s, cards[0]), Some(ZoneType::Graveyard));
+        });
+    }
+}
+
+mod worldly_tutor {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, library_top, now, offered_cards},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+
+    #[test]
+    fn puts_a_found_creature_on_top_and_offers_only_creatures() {
+        let mut s = five_color_setup(&["Worldly Tutor", "Gray Ogre", "Sol Ring"]);
+        let ogre = library_card(&s, 0, "Gray Ogre");
+        let ring = library_card(&s, 0, "Sol Ring");
+        cast_owned(&mut s, "Worldly Tutor");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&ogre));
+        assert!(!offered.contains(&ring));
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), now(&s, ogre));
+    }
+}
+
+#[test]
+fn one_dreadnought_pays_for_another() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose, pass_until, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Phyrexian Dreadnought"]);
+    let old = s.force_permanent_on_battlefield(0, "Phyrexian Dreadnought");
+    let old = card_of(&s, old);
+    let new = cast(&mut s, "Phyrexian Dreadnought");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, old);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, old), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, new), Some(ZoneType::Battlefield));
+}
+
+/// Rampant Growth finds only a basic land, puts it onto the battlefield
+/// tapped without using the land drop, and may find nothing.
+#[test]
+fn rampant_growth_fetches_a_tapped_basic_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_cards, tapped},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&["Rampant Growth", "Forest", "Stomping Ground"]);
+    cast(&mut s, "Rampant Growth");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    assert!(!offered.is_empty());
+    assert!(offered
+        .iter()
+        .all(|id| s.game().state[*id].name != "Stomping Ground"));
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    let forests = s.battlefield_permanents_named(0, "Forest");
+    let fetched = *forests.last().unwrap();
+    assert!(tapped(&s, fetched));
+    assert!(s
+        .battlefield_permanents_named(0, "Stomping Ground")
+        .is_empty());
+}
+
+/// Rampant Growth's land does not use the land drop, and finding nothing
+/// declines the choice yet still shuffles the library.
+#[test]
+fn rampant_growth_keeps_the_land_drop_and_may_find_nothing() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{can_play_land, library, offered_cards},
+        play::{cast, choose, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let mut s = five_color_setup(&["Rampant Growth", "Forest", "Forest", "Forest"]);
+    let land = force_new_card_in_hand(&mut s, 0, "Forest");
+    let mut declined = s.clone();
+    cast(&mut s, "Rampant Growth");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    select_card(&mut s, offered[0]);
+    settle(&mut s);
+    assert!(can_play_land(&s, land));
+
+    cast(&mut declined, "Rampant Growth");
+    spend_colorless(&mut declined);
+    pass_until(&mut declined, ActionSpaceKind::LookAndSelect);
+    let mut order = library(&declined, 0);
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert!(declined
+        .battlefield_permanents_named(0, "Forest")
+        .is_empty());
+    let mut shuffled = library(&declined, 0);
+    assert_ne!(shuffled, order);
+    order.sort();
+    shuffled.sort();
+    assert_eq!(shuffled, order);
+}

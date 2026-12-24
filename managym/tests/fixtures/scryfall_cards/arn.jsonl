@@ -1,1 +1,3 @@
 {"id":"ee266113-34ce-4189-84e7-ee2c86a2722c","set":"arn","layout":"normal","name":"Library of Alexandria","type_line":"Land","mana_cost":"","colors":[],"oracle_text":"{T}: Add {C}.\n{T}: Draw a card. Activate only if you have exactly seven cards in hand.","keywords":[]}
+{"id":"f4e32327-380d-471e-813b-4c27477787ce","set":"arn","layout":"normal","name":"City of Brass","type_line":"Land","mana_cost":"","colors":[],"oracle_text":"Whenever this land becomes tapped, it deals 1 damage to you.\n{T}: Add one mana of any color.","keywords":[]}
+{"id":"ff37b863-f8c4-4584-8cc2-ac0e096e583f","set":"arn","layout":"normal","name":"Bazaar of Baghdad","type_line":"Land","mana_cost":"","colors":[],"oracle_text":"{T}: Draw two cards, then discard three cards.","keywords":[]}

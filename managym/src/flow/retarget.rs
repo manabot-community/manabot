@@ -144,6 +144,7 @@ impl Game {
                 stacked.spent(),
                 stacked.follows_departure(),
                 stacked.context(),
+                stacked.triggering_player(),
                 stacked.remembered(),
             ),
         };
@@ -516,7 +517,7 @@ impl Game {
                 // it was never cast (CR 707.10) and does not inherit flashback's
                 // exit replacement (CR 702.34a) or spell-bound entry counters.
                 spell.cast_from = None;
-                spell.announced_costs = spell.announced_costs.without_grants();
+                spell.announced_costs = spell.announced_costs.for_copy();
                 spell.spent = spell.spent.without_mana();
                 spell
                     .spent
@@ -614,7 +615,7 @@ impl Game {
             return Vec::new();
         }
         let requirements = self.stack_target_requirements(&stacked, Some(&face));
-        let targeting = self.face_targeting_source(controller, &face);
+        let targeting = self.spell_targeting_source(controller, &face);
         candidates
             .into_iter()
             .filter(|&target| {

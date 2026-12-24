@@ -19,10 +19,17 @@ export interface SeatBuild {
   poison: number;
   upgrades: UpgradeInstance[];
 }
+export type BuildVisibility = "closed" | "open";
+export interface BuildListEntry { oracleId: string; name: string; count: number }
+export interface BuildList { main: BuildListEntry[]; sideboard: BuildListEntry[] }
+export interface OpenBuildLists { agent: BuildList; opponent: BuildList }
+
 export interface PitfightConfig {
   seed: bigint | number | string;
   stage: number;
   builds: [SeatBuild, SeatBuild];
+  cardPool?: string[];
+  buildVisibility?: BuildVisibility;
   printingMap?: PrintingMap;
 }
 export type WasmSource = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
@@ -78,6 +85,7 @@ export interface VisibleInstance {
 }
 export interface PitfightViewerState {
   board: Board;
+  buildLists?: OpenBuildLists;
   currentChooser: Seat | null;
   revision: number;
   decision: Decision | null;
@@ -105,7 +113,7 @@ export interface PitfightResult {
 }
 
 export type PitfightErrorCode =
-  | "not_initialized" | "init_failed" | "disposed" | "invalid_seed" | "invalid_build"
+  | "not_initialized" | "init_failed" | "disposed" | "invalid_pool" | "invalid_seed" | "invalid_build"
   | "unmapped_scryfall_id" | "duplicate_instance_id" | "invalid_seat" | "wrong_seat"
   | "game_over" | "stale_revision" | "unknown_offer" | "malformed_command"
   | "illegal_command" | "invalid_replay";

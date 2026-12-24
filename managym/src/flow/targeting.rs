@@ -1,5 +1,6 @@
 //! Target announcement for spells and abilities (CR 601.2c-d, 602.2b, 603.3d).
 
+use crate::flow::spell_program::SpellProgram;
 use std::collections::BTreeMap;
 
 use serde::ser::SerializeMap;
@@ -17,13 +18,13 @@ use crate::{
     },
     state::{
         ability::{
-            EffectValue, ObjectSelector, PaymentCost, TargetClauseRef, TargetRelation,
-            TargetsTogether,
+            EffectValue, ObjectSelector, PaymentCost, TargetChooser, TargetClauseRef,
+            TargetRelation, TargetsTogether,
         },
         card::EffectiveActivation,
         game_object::{AbilitySource, ObjectId, PlayerId, PublicId, Target},
         payment::{How, PaymentReceipt, Toward},
-        stack_object::TargetAnswers,
+        stack_object::{AnnouncedCosts, TargetAnswers},
     },
 };
 
@@ -160,10 +161,12 @@ struct TargetContext<'a> {
     /// "That much" for a triggered ability; zero otherwise.
     triggering_amount: i32,
     spent: &'a PaymentReceipt,
-    kicked: bool,
+    /// Costs the source announced; `TimesKicked` bounds read them (CR 702.33c).
+    announced_costs: &'a AnnouncedCosts,
     follows_departure: bool,
     /// The triggering event's object (CR 603.3d), read by `Triggering` bounds.
     trigger_context: Option<Target>,
+    triggering_player: Option<PlayerId>,
     producer: TargetProducer<'a>,
     /// The trigger occurrence's remembered subjects (`OtherThanTargeted`).
     remembered: &'a [crate::state::binding::ObjectBinding],
@@ -177,9 +180,10 @@ impl<'a> TargetContext<'a> {
             x: i32::from(cast.x),
             triggering_amount: 0,
             spent: PaymentReceipt::none(),
-            kicked: cast.announced_costs.has_optional_additional_cost(),
+            announced_costs: &cast.announced_costs,
             follows_departure: false,
             trigger_context: None,
+            triggering_player: None,
             producer: TargetProducer::Spell { object, cast },
             remembered: &[],
         }
@@ -192,24 +196,30 @@ impl<'a> TargetContext<'a> {
             x: trigger.x,
             triggering_amount: trigger.triggering_amount,
             spent: &trigger.spent,
-            kicked: trigger.announced_costs.has_optional_additional_cost(),
+            announced_costs: &trigger.announced_costs,
             follows_departure: trigger.follows_departure,
             trigger_context: trigger.context,
+            triggering_player: trigger.player,
             producer: TargetProducer::Trigger,
             remembered: &trigger.remembered,
         }
     }
 
-    fn chooser(self, clause: TargetClauseRef) -> PlayerId {
-        if clause.opponent_chooses() {
-            PlayerId(1 - self.controller.0)
-        } else {
-            self.controller
+    fn chooser(self, clause: TargetClauseRef) -> Option<PlayerId> {
+        match clause.chooser() {
+            TargetChooser::Controller => Some(self.controller),
+            TargetChooser::Opponent => Some(PlayerId(1 - self.controller.0)),
+            TargetChooser::TriggeringPlayer => self.triggering_player,
         }
     }
 
+    /// CR 702.33: an optional additional cost was paid.
+    fn kicked(self) -> bool {
+        self.announced_costs.has_optional_additional_cost()
+    }
+
     fn minimum(self, clause: TargetClauseRef) -> usize {
-        clause.min_for(self.x, self.kicked)
+        clause.min_for(self.x, self.kicked())
     }
 
     fn can_decline(self, clause: TargetClauseRef, count: usize, max: usize) -> bool {
@@ -285,6 +295,7 @@ impl Game {
         x: i32,
         spent: &'a PaymentReceipt,
     ) -> TargetContext<'a> {
+        static NO_COSTS: AnnouncedCosts = AnnouncedCosts::NONE;
         TargetContext {
             controller,
             identity: self
@@ -293,9 +304,10 @@ impl Game {
             x,
             triggering_amount: 0,
             spent,
-            kicked: false,
+            announced_costs: &NO_COSTS,
             follows_departure: false,
             trigger_context: None,
+            triggering_player: None,
             producer: TargetProducer::Activation {
                 source,
                 index,
@@ -329,7 +341,7 @@ impl Game {
         };
         let targeting = match spell {
             Some((object, cast)) => {
-                self.face_targeting_source(player, cast.spell(&self.state[object]))
+                self.spell_targeting_source(player, cast.spell(&self.state[object]))
             }
             None => self.ability_targeting_source(player, identity),
         };
@@ -347,6 +359,7 @@ impl Game {
                 context.spent,
                 context.follows_departure,
                 context.trigger_context,
+                context.triggering_player,
             )
             .filter(|target| {
                 // CR 601.2a/c: the card being cast is already on the stack, so
@@ -522,6 +535,9 @@ impl Game {
         index: usize,
     ) -> bool {
         let clause = requirements[index];
+        if context.chooser(clause).is_none() {
+            return false;
+        }
         let min = context.minimum(clause);
         if min == 0 {
             return true;
@@ -533,6 +549,7 @@ impl Game {
         // later relation or previous selection to check (CR 601.2c).
         if requirements.len() == 1
             && min == 1
+            && clause.condition().is_none()
             && !clause.another()
             && clause.relation().is_none()
             && clause.together().is_none()
@@ -680,6 +697,7 @@ impl Game {
                     &frame,
                     &CostComponent::Unattach(predicate),
                     PaymentReceipt::none(),
+                    &[],
                 )
             })
             .filter(move |&object| {
@@ -712,7 +730,7 @@ impl Game {
         context: TargetContext,
         clause: TargetClauseRef,
     ) -> (usize, Option<i32>) {
-        let mut max = clause.max_for(context.x, context.kicked);
+        let mut max = clause.max_for(context.x, context.kicked());
         let announcement = || {
             let mut frame = EffectFrame::at_announcement(
                 context.controller,
@@ -724,6 +742,7 @@ impl Game {
             );
             frame.triggering_amount = context.triggering_amount;
             frame.spent = context.spent.clone();
+            frame.announced_costs = context.announced_costs.clone();
             frame
         };
         if let Some(value) = clause.max_value() {
@@ -738,6 +757,44 @@ impl Game {
         )
     }
 
+    /// Declining the last clause fixes the spell's targets, so the price they
+    /// leave (a "costs less if it targets ..." discount lost) must stay payable.
+    fn decline_leaves_cost_payable(
+        &self,
+        context: TargetContext,
+        requirements: &[TargetClauseRef<'_>],
+        targets: &TargetAnnouncement,
+    ) -> bool {
+        match context.producer {
+            TargetProducer::Spell { object, cast }
+                if targets.clause + 1 == requirements.len()
+                    && (self.spell_priced_by_targets(object, cast)
+                        || cast.additional_cost.is_some()) =>
+            {
+                self.can_pay_cast_with_targets(
+                    context.controller,
+                    object,
+                    cast,
+                    Some(&targets.answers.chosen),
+                )
+            }
+            _ => true,
+        }
+    }
+
+    fn may_decline(
+        &self,
+        context: TargetContext,
+        requirements: &[TargetClauseRef<'_>],
+        targets: &TargetAnnouncement,
+        clause: TargetClauseRef<'_>,
+        count: usize,
+        max: usize,
+    ) -> bool {
+        context.can_decline(clause, count, max)
+            && self.decline_leaves_cost_payable(context, requirements, targets)
+    }
+
     fn advance_target_announcement<T>(
         &self,
         context: TargetContext,
@@ -747,6 +804,9 @@ impl Game {
         mut read: impl FnMut(&mut dyn Iterator<Item = Target>, usize) -> Option<T>,
     ) -> TargetStep<T> {
         while let Some(&clause) = requirements.get(targets.clause) {
+            let Some(chooser) = context.chooser(clause) else {
+                return TargetStep::Impossible;
+            };
             let count = targets.current_count();
             let min = context.minimum(clause);
             let (max, division) = self.target_limit(context, clause);
@@ -761,9 +821,16 @@ impl Game {
                     });
                 if let Some(legal_targets) = legal {
                     return TargetStep::Offer(TargetOffer {
-                        chooser: context.chooser(clause),
+                        chooser,
                         legal_targets,
-                        can_decline: context.can_decline(clause, count, max),
+                        can_decline: self.may_decline(
+                            context,
+                            requirements,
+                            targets,
+                            clause,
+                            count,
+                            max,
+                        ),
                     });
                 }
                 if count == 0 && min > 0 {
@@ -797,7 +864,7 @@ impl Game {
         let clause = *requirements
             .get(targets.clause)
             .ok_or_else(|| AgentError("no target clause is pending".into()))?;
-        if actor != context.chooser(clause) {
+        if Some(actor) != context.chooser(clause) {
             return Err(AgentError("wrong player for target choice".into()));
         }
         let count = targets.current_count();
@@ -822,7 +889,7 @@ impl Game {
                 return Err(AgentError("illegal target choice".into()));
             }
             targets.choose(target);
-        } else if !context.can_decline(clause, count, max) {
+        } else if !self.may_decline(context, requirements, targets, clause, count, max) {
             return Err(AgentError("cannot decline target choice".into()));
         }
         Ok(
@@ -843,12 +910,18 @@ impl Game {
     ) -> Option<ActionSpace> {
         let context = TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
         let spell = targeting.cast.spell(&self.state[targeting.object]);
-        let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
+        let requirements = SpellProgram::new(
+            spell,
+            &targeting.chosen_modes,
+            &targeting.cast.announced_costs,
+        )
+        .clauses();
         let clause = *requirements.get(targeting.targets.clause)?;
         // A populated cache already proves that the clause has room for a target.
-        let can_decline = targeting.targets.current_count() >= context.minimum(clause);
+        let can_decline = targeting.targets.current_count() >= context.minimum(clause)
+            && self.decline_leaves_cost_payable(context, &requirements, &targeting.targets);
         Some(target_actions(
-            context.chooser(clause),
+            context.chooser(clause)?,
             legal.iter().copied(),
             can_decline,
             vec![self.state[targeting.object].id],
@@ -873,9 +946,10 @@ impl Game {
             .target_clauses_for_modes(&targeting.chosen_modes);
         let clause = *requirements.get(targets.clause)?;
         let can_decline = targets.current_count() >= context.minimum(clause);
+        let chooser = context.chooser(clause)?;
         Some(
             self.clause_candidates(context, &requirements, targets, false, |legal| {
-                target_actions(context.chooser(clause), legal, can_decline, Vec::new())
+                target_actions(chooser, legal, can_decline, Vec::new())
             }),
         )
     }
@@ -887,7 +961,12 @@ impl Game {
         let context = TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
         let step = {
             let spell = targeting.cast.spell(&self.state[targeting.object]);
-            let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
+            let requirements = SpellProgram::new(
+                spell,
+                &targeting.chosen_modes,
+                &targeting.cast.announced_costs,
+            )
+            .clauses();
             self.advance_target_announcement(
                 context,
                 &requirements,
@@ -976,7 +1055,12 @@ impl Game {
                     let context =
                         TargetContext::spell(targeting.player, targeting.object, &targeting.cast);
                     let spell = targeting.cast.spell(&self.state[targeting.object]);
-                    let requirements = spell.target_clauses_for_modes(&targeting.chosen_modes);
+                    let requirements = SpellProgram::new(
+                        spell,
+                        &targeting.chosen_modes,
+                        &targeting.cast.announced_costs,
+                    )
+                    .clauses();
                     self.select_clause_target(
                         context,
                         &requirements,

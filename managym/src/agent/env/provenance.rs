@@ -215,6 +215,8 @@ mod seats {
             skip_serializing_if = "is_constructed_minimum"
         )]
         minimum_deck_size: u16,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        closed_graveyard_order: bool,
     }
 
     fn constructed_minimum() -> u16 {
@@ -232,6 +234,8 @@ mod seats {
             mana_payment: setup.mana_payment[i],
             disclosure: setup.decklists.resolve(0), // resolved at reset
             minimum_deck_size: setup.minimum_deck_size,
+            closed_graveyard_order: setup.closed_graveyard_order
+                && !setup.decklists.resolve(0).is_open(),
         }))
     }
 
@@ -243,7 +247,13 @@ mod seats {
         if seats[0].minimum_deck_size != seats[1].minimum_deck_size {
             return Err(D::Error::custom("inconsistent seat minimum deck size"));
         }
+        if seats[0].closed_graveyard_order != seats[1].closed_graveyard_order {
+            return Err(D::Error::custom("inconsistent seat graveyard ordering"));
+        }
         Ok(Arc::new(GameSetup {
+            closed_graveyard_order: !seats[0].disclosure.is_open()
+                && seats[0].closed_graveyard_order,
+            sealed_packs: None,
             format: None,
             decklists: seats[0].disclosure.into(),
             mana_floats: seats.each_ref().map(|s| s.mana_floats),
@@ -255,7 +265,7 @@ mod seats {
 }
 
 #[cfg(test)]
-mod minimum_deck_size_tests {
+mod setup_tests {
     use super::*;
 
     fn provenance(minimum: u16) -> GameProvenance {
@@ -272,6 +282,47 @@ mod minimum_deck_size_tests {
             decision_memory_include_own: false,
             actions: Arc::new(Vec::new()),
             interventions: Arc::new(Vec::new()),
+        }
+    }
+
+    #[test]
+    fn closed_graveyard_order_replays_the_recorded_rule() {
+        use crate::flow::history_reads::HistoryReads;
+
+        let mut trace = provenance(40);
+        Arc::make_mut(&mut trace.setup).decklists = DecklistDisclosure::Closed.into();
+        let default_closed = serde_json::to_value(&trace).unwrap();
+        for seat in default_closed["player_configs"].as_array().unwrap() {
+            assert!(seat.get("closed_graveyard_order").is_none());
+        }
+        let off: GameProvenance = serde_json::from_value(default_closed.clone()).unwrap();
+        assert!(!off.setup.closed_graveyard_order);
+        assert_eq!(serde_json::to_value(&off).unwrap(), default_closed);
+
+        Arc::make_mut(&mut trace.setup).closed_graveyard_order = true;
+        let mut wire = serde_json::to_value(&trace).unwrap();
+        let enabled: GameProvenance = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(enabled.setup, trace.setup);
+        wire["player_configs"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("closed_graveyard_order");
+        assert!(serde_json::from_value::<GameProvenance>(wire).is_err());
+
+        for recording in [off, enabled] {
+            let env = recording.replay_prefix(419, 0, BTreeSet::new()).unwrap();
+            let expected = HistoryReads::closed(recording.setup.closed_graveyard_order);
+            assert_eq!(env.game.as_ref().unwrap().history_reads(), expected);
+            let raw = env.snapshot().unwrap().to_replay_json().unwrap();
+            let restored = GameSnapshot::from_replay_json(&raw)
+                .unwrap()
+                .restore(RestoreOptions::default())
+                .unwrap();
+            assert_eq!(
+                restored.state_digest().unwrap(),
+                env.state_digest().unwrap()
+            );
+            assert_eq!(restored.game.unwrap().history_reads(), expected);
         }
     }
 

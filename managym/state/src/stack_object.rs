@@ -19,11 +19,66 @@ pub enum AnnouncedPrintedCost {
     Kicker,
     Optional,
     Bargain,
+    CollectEvidence,
     Gift(GiftKind),
     FlashSurcharge,
     Replicate,
     Entwine,
     Offspring,
+    Buyback,
+    AnyNumber,
+    Squad,
+    Casualty,
+}
+
+/// Printed cost identity independent of the choices made at announcement.
+#[derive(
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::walk::Walk,
+)]
+pub enum AdditionalCostKind {
+    Kicker,
+    Optional,
+    Bargain,
+    Gift,
+    FlashSurcharge,
+    Replicate,
+    Entwine,
+    Offspring,
+    Buyback,
+    AnyNumber,
+    Squad,
+    Casualty,
+    CollectEvidence,
+}
+
+impl AnnouncedPrintedCost {
+    pub fn kind(self) -> AdditionalCostKind {
+        match self {
+            Self::Kicker => AdditionalCostKind::Kicker,
+            Self::Optional => AdditionalCostKind::Optional,
+            Self::Bargain => AdditionalCostKind::Bargain,
+            Self::CollectEvidence => AdditionalCostKind::CollectEvidence,
+            Self::Gift(_) => AdditionalCostKind::Gift,
+            Self::FlashSurcharge => AdditionalCostKind::FlashSurcharge,
+            Self::Replicate => AdditionalCostKind::Replicate,
+            Self::Entwine => AdditionalCostKind::Entwine,
+            Self::Offspring => AdditionalCostKind::Offspring,
+            Self::Buyback => AdditionalCostKind::Buyback,
+            Self::AnyNumber => AdditionalCostKind::AnyNumber,
+            Self::Squad => AdditionalCostKind::Squad,
+            Self::Casualty => AdditionalCostKind::Casualty,
+        }
+    }
 }
 
 fn is_one(n: &u8) -> bool {
@@ -40,6 +95,11 @@ pub enum AnnouncedCost {
     },
     Casualty(CostGrant),
     Conspire(CostGrant),
+    Splice {
+        card: CardDefId,
+        #[serde(serialize_with = "crate::game_object::exact")]
+        revealed: Option<ObjectId>,
+    },
 }
 
 /// Choices made during announcement, in order. Ordinary spells allocate nothing.
@@ -79,18 +139,48 @@ impl AnnouncedCosts {
         })
     }
 
+    pub fn printed_payments<'a>(
+        &'a self,
+        spell: &'a PrintedCharacteristics,
+    ) -> impl Iterator<Item = &'a crate::ability::PaymentCost> {
+        self.printed().flat_map(|(slot, _, count)| {
+            spell
+                .additional_costs
+                .get(slot)
+                .and_then(AdditionalCost::payment)
+                .into_iter()
+                .flat_map(move |cost| std::iter::repeat_n(cost, usize::from(count)))
+        })
+    }
+
+    pub fn has_announced_x(&self, spell: &PrintedCharacteristics) -> bool {
+        spell.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
+            || spell.replicate().is_some()
+            || spell
+                .payment_costs()
+                .any(crate::ability::PaymentCost::announces_x)
+            || self
+                .printed_payments(spell)
+                .any(crate::ability::PaymentCost::announces_x)
+    }
+
     pub fn record_additional(&mut self, slot: usize, cost: &AdditionalCost, count: u8) {
         use AnnouncedPrintedCost as Kind;
         let kind = match cost {
             AdditionalCost::Pay(_) => return,
-            AdditionalCost::Kicker(_) => Kind::Kicker,
+            AdditionalCost::Kicker(_) | AdditionalCost::Multikicker(_) => Kind::Kicker,
             AdditionalCost::Entwine(_) => Kind::Entwine,
             AdditionalCost::Optional(_) => Kind::Optional,
             AdditionalCost::Bargain => Kind::Bargain,
+            AdditionalCost::CollectEvidence(_) => Kind::CollectEvidence,
             AdditionalCost::Gift(gift) => Kind::Gift(*gift),
             AdditionalCost::FlashSurcharge(_) => Kind::FlashSurcharge,
+            AdditionalCost::AnyNumber(_) => Kind::AnyNumber,
             AdditionalCost::Replicate(_) => Kind::Replicate,
             AdditionalCost::Offspring(_) => Kind::Offspring,
+            AdditionalCost::Buyback(_) => Kind::Buyback,
+            AdditionalCost::Squad(_) => Kind::Squad,
+            AdditionalCost::Casualty { .. } => Kind::Casualty,
         };
         self.record(AnnouncedCost::Printed { slot, kind, count });
     }
@@ -113,14 +203,14 @@ impl AnnouncedCosts {
         self.printed().any(|(i, _, _)| i == slot)
     }
 
-    fn count(&self, kind: AnnouncedPrintedCost) -> u8 {
+    pub fn paid_count(&self, kind: AdditionalCostKind) -> u8 {
         self.printed()
-            .filter(|(_, k, _)| *k == kind)
+            .filter(|(_, k, _)| k.kind() == kind)
             .fold(0u8, |sum, (_, _, n)| sum.saturating_add(n))
     }
 
     pub fn kicker_count(&self) -> u8 {
-        self.count(AnnouncedPrintedCost::Kicker)
+        self.paid_count(AdditionalCostKind::Kicker)
     }
 
     pub fn was_kicked(&self) -> bool {
@@ -128,15 +218,16 @@ impl AnnouncedCosts {
     }
 
     pub fn was_entwined(&self) -> bool {
-        self.count(AnnouncedPrintedCost::Entwine) > 0
+        self.paid_count(AdditionalCostKind::Entwine) > 0
     }
 
     pub fn was_optional_paid(&self) -> bool {
-        self.count(AnnouncedPrintedCost::Optional) > 0
+        self.paid_count(AdditionalCostKind::Optional) > 0
     }
 
-    pub fn was_bargained(&self) -> bool {
-        self.count(AnnouncedPrintedCost::Bargain) > 0
+    /// CR 701.59c: evidence was collected as the spell was cast.
+    pub fn was_evidence_collected(&self) -> bool {
+        self.paid_count(AdditionalCostKind::CollectEvidence) > 0
     }
 
     /// In a two-player game the caster promises the gift to their only opponent.
@@ -153,15 +244,21 @@ impl AnnouncedCosts {
     }
 
     pub fn has_flash_surcharge(&self) -> bool {
-        self.count(AnnouncedPrintedCost::FlashSurcharge) > 0
+        self.paid_count(AdditionalCostKind::FlashSurcharge) > 0
     }
 
-    pub fn was_offspring_paid(&self) -> bool {
-        self.count(AnnouncedPrintedCost::Offspring) > 0
+    pub fn was_buyback_paid(&self) -> bool {
+        self.paid_count(AdditionalCostKind::Buyback) > 0
+    }
+
+    /// The announced printed casualty slots (CR 702.153a), one per paid cost.
+    pub fn paid_printed_casualty(&self) -> impl Iterator<Item = usize> + '_ {
+        self.printed()
+            .filter_map(|(slot, kind, _)| (kind == AnnouncedPrintedCost::Casualty).then_some(slot))
     }
 
     pub fn replicate_count(&self) -> u8 {
-        self.count(AnnouncedPrintedCost::Replicate)
+        self.paid_count(AdditionalCostKind::Replicate)
     }
     /// Legacy catalog conditions and observation fields use one bit.
     pub fn has_optional_additional_cost(&self) -> bool {
@@ -213,25 +310,42 @@ impl AnnouncedCosts {
 
     pub fn grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
         self.entries().iter().filter_map(|cost| match cost {
-            AnnouncedCost::Printed { .. } => None,
+            AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { .. } => None,
             AnnouncedCost::Casualty(grant) | AnnouncedCost::Conspire(grant) => Some(*grant),
         })
     }
 
-    /// A copy was never cast, so it cannot trigger either granting ability.
-    pub fn without_grants(&self) -> Self {
-        if self.grants().next().is_none() {
+    pub fn spliced(&self) -> impl DoubleEndedIterator<Item = (CardDefId, Option<ObjectId>)> + '_ {
+        self.entries().iter().filter_map(|entry| match *entry {
+            AnnouncedCost::Splice { card, revealed } => Some((card, revealed)),
+            _ => None,
+        })
+    }
+
+    /// Copies keep appended text in order, including duplicate definitions,
+    /// but neither trigger grants nor keep the original hand cards revealed.
+    pub fn for_copy(&self) -> Self {
+        if self.entries().iter().all(|e| {
+            matches!(
+                e,
+                AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { revealed: None, .. }
+            )
+        }) {
             return self.clone();
         }
-        if self.printed().next().is_none() {
-            return Self::NONE;
-        }
-        let mut result = self.clone();
-        if let Some(entries) = &mut result.0 {
-            std::sync::Arc::make_mut(entries)
-                .retain(|e| matches!(e, AnnouncedCost::Printed { .. }));
-        }
-        result
+        let entries: Vec<_> = self
+            .entries()
+            .iter()
+            .filter_map(|&entry| match entry {
+                AnnouncedCost::Printed { .. } => Some(entry),
+                AnnouncedCost::Splice { card, .. } => Some(AnnouncedCost::Splice {
+                    card,
+                    revealed: None,
+                }),
+                AnnouncedCost::Casualty(_) | AnnouncedCost::Conspire(_) => None,
+            })
+            .collect();
+        Self((!entries.is_empty()).then(|| entries.into()))
     }
 }
 
@@ -427,6 +541,10 @@ pub struct ActivatedAbilityOnStack {
     pub chosen_modes: Vec<usize>,
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
+    /// A modal ability's `ClauseTarget(i)` is local to its bullet: the global
+    /// requirement index where each requirement's bullet starts (CR 700.2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requirement_bases: Option<Box<[usize]>>,
     /// The exact activated ability when its effect makes it a copiable value.
     #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<std::sync::Arc<crate::effect::CopyException>>,
@@ -773,6 +891,13 @@ impl StackObject {
         matches!(self, Self::TriggeredAbility(trigger) if trigger.follows_departure)
     }
 
+    pub fn triggering_player(&self) -> Option<PlayerId> {
+        match self {
+            Self::TriggeredAbility(trigger) => trigger.player,
+            Self::Spell(_) | Self::ActivatedAbility(_) => None,
+        }
+    }
+
     /// The triggering event's object for a triggered ability (CR 603.3d).
     pub fn context(&self) -> Option<Target> {
         match self {
@@ -848,6 +973,7 @@ impl TriggerOccurrence {
             Some(TriggerCarrier::Condition(_)) => AbilitySet::Acquired(self.acquired?),
             Some(
                 TriggerCarrier::Delayed
+                | TriggerCarrier::Madness
                 | TriggerCarrier::Reflexive
                 | TriggerCarrier::DungeonRoom(..),
             ) => return None,
@@ -884,4 +1010,19 @@ impl ActivatedAbilityOnStack {
             )
         })
     }
+}
+
+#[test]
+fn paid_count_separates_printed_kinds_and_ignores_gift_payload() {
+    let mut costs = AnnouncedCosts::NONE;
+    costs.record_additional(0, &AdditionalCost::Gift(GiftKind::Treasure), 1);
+    costs.record_additional(
+        1,
+        &AdditionalCost::Squad(crate::ability::PaymentCost::Life(1)),
+        3,
+    );
+    assert_eq!(costs.paid_count(AdditionalCostKind::Gift), 1);
+    assert_eq!(costs.gift_promised(), Some(GiftKind::Treasure));
+    assert_eq!(costs.paid_count(AdditionalCostKind::Squad), 3);
+    assert_eq!(costs.paid_count(AdditionalCostKind::Bargain), 0);
 }

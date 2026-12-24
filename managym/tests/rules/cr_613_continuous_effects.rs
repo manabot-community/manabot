@@ -680,6 +680,36 @@ fn shared_effects_preserve_duplicate_additive_memberships_and_later_entrants() {
 }
 
 #[test]
+fn shared_effects_preserve_interleaved_memberships_at_one_timestamp() {
+    use managym::agent::shared_effects::project;
+
+    let (mut s, ogre) = ogre_scenario();
+    indefinitely(&mut s, ogre, flying());
+    let first = s.game().state.effects.iter().next().unwrap().clone();
+    let mut second = first.clone();
+    second.modification = Modification::LoseAllAbilities;
+    second.duration = EffectDuration::WhileAffectedHasCounter(CounterKind::Charge);
+    s.game_mut()
+        .state
+        .effects
+        .extend([second, first].into_iter().cycle().take(32));
+
+    let shared = project(s.game());
+    assert_eq!(shared.len(), 2);
+    assert_eq!(shared[0].effect.modification, "AddKeywords");
+    assert_eq!(shared[1].effect.modification, "LoseAllAbilities");
+    assert_eq!(shared[0].effect.duration, "Indefinite");
+    assert_eq!(shared[1].effect.duration, "WhileAffectedHasCounter(Charge)");
+    for (start, payload) in shared.iter().enumerate() {
+        assert!(payload
+            .members
+            .iter()
+            .map(|member| member.order)
+            .eq((start..33).step_by(2)));
+    }
+}
+
+#[test]
 fn shared_effects_keep_intervening_grants_and_different_expiries() {
     use managym::agent::shared_effects::project;
     let (mut s, ogre) = ogre_scenario();
@@ -854,6 +884,7 @@ fn continuous(
         scope,
         condition: None,
         characteristic_defining: false,
+        in_zone: None,
         modifications,
     })
 }
@@ -1224,6 +1255,7 @@ fn cr_613_humility_opalescence_and_dress_down_cda_timestamp_orders() {
                 scope: StaticScope::This,
                 condition: None,
                 characteristic_defining: true,
+                in_zone: None,
                 modifications: vec![Modification::SetBasePt {
                     power: Some(
                         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::default())
@@ -1593,6 +1625,7 @@ fn cr_613_tap_condition_invalidates_cache_and_dependency_loop_uses_timestamps() 
             scope: StaticScope::all(CardPredicate::creature()),
             condition: Some(Condition::SourceTapped),
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::ModifyPt {
                 power: EffectValue::Fixed(2),
                 toughness: EffectValue::Fixed(2),
@@ -1931,6 +1964,7 @@ fn cr_613_source_relative_alternatives_agree_in_layers_and_rule_restrictions() {
                     }],
                 ),
                 StaticAbility::Restriction(StaticRestriction {
+                    any_zone: false,
                     scope,
                     kind: Restriction::DoesntUntap,
                     unless: None,
@@ -2853,4 +2887,190 @@ fn cr_609_2_animation_affects_lands_in_play_and_tax_applies_during_casting() {
     cast_card(&mut s, bolt);
     target_opponent(&mut s);
     assert_eq!(top_spell(&s).spent.total(), 2);
+}
+
+#[test]
+fn cr_613_pt_only_level_symbol_never_starts_if_removed_in_layer_six() {
+    use managym::state::{
+        ability::Condition,
+        card::{CardType, StaticAbility, StaticContinuous, StaticScope},
+    };
+    let (mut s, _) = ogre_scenario();
+    let symbol = StaticAbility::Continuous(StaticContinuous {
+        scope: StaticScope::This,
+        condition: Some(Condition::at_least(
+            ObjectSelector::This
+                .property(ObjectProperty::Counters(CounterKind::Level), Aggregate::Sum),
+            1,
+        )),
+        characteristic_defining: false,
+        in_zone: None,
+        modifications: vec![Modification::SetBasePt {
+            power: Some(EffectValue::Fixed(4)),
+            toughness: Some(EffectValue::Fixed(4)),
+        }],
+    });
+    let mut creature = witness("Leveler", &[CardType::Creature], "{G}", vec![symbol]);
+    creature.power = Some(1);
+    creature.toughness = Some(1);
+    let id = layer_fixture(&mut s, "Gray Ogre", creature);
+    assert_eq!(s.game().characteristics(id).pt(), (1, 1));
+    set_counters(&mut s, id, CounterKind::Level, 1);
+    assert_eq!(s.game().characteristics(id).pt(), (4, 4));
+    until_end_of_turn(&mut s, id, Modification::LoseAllAbilities);
+    assert_eq!(s.game().characteristics(id).pt(), (1, 1));
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert_eq!(s.game().characteristics(id).pt(), (4, 4));
+}
+
+#[test]
+fn cr_613_8a_animation_enables_only_its_own_creature_subtypes() {
+    use managym::state::card::CardType;
+
+    let (mut s, _) = ogre_scenario();
+    let lands = ["Mountain"; 3].map(|name| s.force_permanent_on_battlefield(0, name));
+    let mut grant = |id, modification| {
+        let affected = s.game().affected_permanent(id).unwrap();
+        s.game_mut().apply_continuous(
+            None,
+            PlayerId(0),
+            [affected],
+            modification,
+            EffectDuration::Indefinite,
+        );
+    };
+    for id in lands {
+        grant(
+            id,
+            Modification::AddSubtypes(vec!["Robot".into(), "Villain".into()]),
+        );
+    }
+    for id in [lands[1], lands[0]] {
+        grant(id, Modification::AddTypes(vec![CardType::Creature]));
+    }
+    for id in lands {
+        let view = s.game().characteristics(id);
+        assert_eq!(view.has_subtype("Robot"), id != lands[2]);
+        assert_eq!(view.has_subtype("Villain"), id != lands[2]);
+    }
+}
+
+/// CR 205.3d, 613.8a: an indefinite subtype grant goes with the card type
+/// whose list it is on. A land is not a Phyrexian until a later Layer 4 effect
+/// makes it a creature, and stops being one when that effect ends; a creature
+/// stripped of its type loses the subtype and regains it with the type.
+#[test]
+fn cr_205_3d_613_8a_a_creature_subtype_grant_depends_on_the_creature_type() {
+    use managym::state::card::CardType;
+
+    let (mut s, ogre) = ogre_scenario();
+    let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+    let phyrexian = |s: &Scenario, id| s.game().characteristics(id).has_subtype("Phyrexian");
+    let grant = |s: &mut Scenario, id, modification, duration| {
+        let affected = s.game().affected_permanent(id).unwrap();
+        s.game_mut()
+            .apply_continuous(None, PlayerId(0), [affected], modification, duration);
+    };
+    let phyrexian_grant = || Modification::AddSubtypes(vec!["Phyrexian".into()]);
+    grant(&mut s, ogre, phyrexian_grant(), EffectDuration::Indefinite);
+    grant(
+        &mut s,
+        mountain,
+        phyrexian_grant(),
+        EffectDuration::Indefinite,
+    );
+    assert!(phyrexian(&s, ogre));
+    assert!(!phyrexian(&s, mountain));
+
+    // Adding Artifact neither invalidates the Ogre's grant nor enables the Mountain's.
+    grant(
+        &mut s,
+        ogre,
+        Modification::AddTypes(vec![CardType::Artifact]),
+        EffectDuration::EndOfTurn,
+    );
+    assert!(phyrexian(&s, ogre));
+    assert!(!phyrexian(&s, mountain));
+
+    // The later animation makes the earlier grant apply.
+    grant(
+        &mut s,
+        mountain,
+        Modification::BecomeCreature,
+        EffectDuration::EndOfTurn,
+    );
+    assert!(phyrexian(&s, mountain));
+
+    // Stripping the creature type, later still, removes it again.
+    grant(
+        &mut s,
+        ogre,
+        Modification::RemoveTypes(vec![CardType::Creature]),
+        EffectDuration::EndOfTurn,
+    );
+    assert!(!phyrexian(&s, ogre));
+
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(phyrexian(&s, ogre));
+    assert!(!phyrexian(&s, mountain));
+}
+
+/// CR 613.8a, 205.3d: a static subtype grant depends on a later static that
+/// makes the permanent a creature, however the two are timestamped.
+#[test]
+fn cr_613_8a_static_creature_subtype_waits_for_a_later_static_creature_type() {
+    use managym::state::card::{CardType, StaticScope};
+
+    let mut s = response_priority_setup(&["Candelabra of Tawnos"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let card = card_of(&s, candelabra);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::This,
+        vec![Modification::AddSubtypes(vec!["Bear".into()])],
+    )];
+    assert!(!s.game().characteristics(candelabra).has_subtype("Bear"));
+
+    s.game_mut().state[card].statics.push(continuous(
+        StaticScope::This,
+        vec![Modification::AddTypes(
+            vec![CardType::Creature].into_iter().collect(),
+        )],
+    ));
+    let view = s.game().characteristics(candelabra);
+    assert!(view.is_creature() && view.has_subtype("Bear"));
+}
+
+/// One static that grants a creature type and a creature subtype in order
+/// (`StaticTypeGrant`) leaves a noncreature with both.
+#[test]
+fn cr_613_8a_one_static_granting_creature_and_its_subtype_applies_both() {
+    use managym::state::card::StaticScope;
+
+    let mut s = response_priority_setup(&["Candelabra of Tawnos"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let card = card_of(&s, candelabra);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::This,
+        vec![
+            Modification::BecomeCreature,
+            Modification::AddSubtypes(vec!["Bear".into()]),
+        ],
+    )];
+    let view = s.game().characteristics(candelabra);
+    assert!(view.is_creature() && view.has_subtype("Bear"));
+}
+
+/// CR 205.3d: setting creature types on a noncreature gives it none.
+#[test]
+fn cr_205_3d_set_creature_types_gives_a_noncreature_no_creature_subtypes() {
+    use managym::state::card::StaticScope;
+
+    let mut s = response_priority_setup(&["Candelabra of Tawnos"]);
+    let candelabra = s.force_permanent_on_battlefield(0, "Candelabra of Tawnos");
+    let card = card_of(&s, candelabra);
+    s.game_mut().state[card].statics = vec![continuous(
+        StaticScope::This,
+        vec![Modification::SetCreatureTypes(vec!["Bear".into()])],
+    )];
+    assert!(!s.game().characteristics(candelabra).has_subtype("Bear"));
 }

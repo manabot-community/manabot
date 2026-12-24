@@ -267,6 +267,29 @@ fn lobotomy_chooses_one_name_and_requires_only_public_matches() {
     }
 }
 
+/// Lotus Petal sacrifices itself as a cost for one mana of any color.
+#[test]
+fn lotus_petal_adds_one_mana_of_any_color_and_is_sacrificed() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode},
+    };
+    use managym::state::mana::Mana;
+    for (mode, color) in "WUBRG".chars().enumerate() {
+        let mut s = five_color_unfunded_setup(&["Lotus Petal"]);
+        s.allow_priority_floats();
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        activate(&mut s, petal, 0);
+        assert_eq!(s.action_space().actions.len(), 5);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(&color.to_string())
+        );
+        assert!(s.battlefield_permanents_named(0, "Lotus Petal").is_empty());
+    }
+}
+
 /// "Artifacts and lands enter tapped" applies to every player's artifacts
 /// and lands, cards and tokens alike, and to nothing else: Eye of Ugin and
 /// the opponent's Island enter tapped, a Treasure token enters tapped,
@@ -800,4 +823,499 @@ fn time_warp_gives_the_extra_turn_to_the_target_player() {
             assert_eq!(s.active_player(), expected);
         }
     }
+}
+
+/// Tolarian Academy counts Lotus Petal only while the Petal is still on the
+/// battlefield (CR 605.3a): tapping the Academy first adds {U}, but
+/// sacrificing the Petal first leaves the Academy nothing to count.
+#[test]
+fn tolarian_academy_counts_lotus_petal_only_before_it_is_sacrificed() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, choose_mode, tap_for_mana},
+    };
+    const BLUE: usize = 1;
+
+    let setup = || {
+        let mut s = five_color_unfunded_setup(&["Tolarian Academy", "Lotus Petal"]);
+        let academy = s.force_permanent_on_battlefield(0, "Tolarian Academy");
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        s.allow_priority_floats();
+        s.set_player_mana_pool(0, "");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        (s, academy, petal)
+    };
+
+    let (mut s, academy, petal) = setup();
+    tap_for_mana(&mut s, academy);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[BLUE], 1);
+    activate(&mut s, petal, 0);
+    choose_mode(&mut s, 0);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[BLUE], 1);
+
+    let (mut s, academy, petal) = setup();
+    activate(&mut s, petal, 0);
+    choose_mode(&mut s, 1);
+    assert_eq!(s.game().state.players[0].mana_pool.mana[BLUE], 1);
+    tap_for_mana(&mut s, academy);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana[BLUE],
+        1,
+        "the Academy added nothing"
+    );
+}
+
+/// Auto payment of {U}{U} taps Tolarian Academy before sacrificing Lotus
+/// Petal, so the Academy still counts the Petal (CR 605.3a).
+#[test]
+fn academy_and_lotus_petal_pay_two_blue_in_either_payment_mode() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::{activate, cast_card, choose_mode, settle, tap_for_mana},
+    };
+    use managym::state::player::ManaPayment;
+
+    for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+        let mut s =
+            five_color_unfunded_setup(&["Tolarian Academy", "Lotus Petal", "Lord of Atlantis"]);
+        s.game_mut().mana_payment[0] = payment;
+        let academy = s.force_permanent_on_battlefield(0, "Tolarian Academy");
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let lord = move_to_hand(&mut s, "Lord of Atlantis");
+        cast_card(&mut s, lord);
+        if payment == ManaPayment::Manual {
+            tap_for_mana(&mut s, academy);
+            activate(&mut s, petal, 0);
+            choose_mode(&mut s, 1);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Lord of Atlantis").len(),
+            1,
+            "{payment:?}"
+        );
+        assert!(s.battlefield_permanents_named(0, "Lotus Petal").is_empty());
+    }
+}
+
+/// Wasteland destroys only nonbasic lands: a basic Forest is not a target, a
+/// nonbasic land is, and Wasteland is sacrificed as a cost.
+#[test]
+fn wasteland_targets_only_nonbasic_lands() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Wasteland", "Strip Mine", "Forest"]);
+    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let mine = s.force_permanent_on_battlefield(1, "Strip Mine");
+    activate(&mut s, wasteland, 0);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Permanent(mine)));
+    assert!(!targets.contains(&Target::Permanent(forest)));
+    assert!(s.choose_target(Target::Permanent(mine)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Strip Mine").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Wasteland").is_empty());
+}
+
+/// Wasteland destroys a nonbasic land that has basic land types (a dual
+/// land), since "nonbasic" is about the supertype, not the land types.
+#[test]
+fn wasteland_destroys_a_dual_land_with_basic_land_types() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Wasteland", "Tropical Island"]);
+    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    let island = s.force_permanent_on_battlefield(1, "Tropical Island");
+    activate(&mut s, wasteland, 0);
+    assert!(offered_targets(&s).contains(&Target::Permanent(island)));
+    assert!(s.choose_target(Target::Permanent(island)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(1, "Tropical Island")
+        .is_empty());
+}
+
+/// Wasteland's {T}: Add {C} ability keeps the land on the battlefield.
+#[test]
+fn wasteland_taps_for_colorless_and_stays() {
+    use crate::support::game::five_color_unfunded_setup;
+    use managym::state::mana::Mana;
+    let mut s = five_color_unfunded_setup(&["Wasteland"]);
+    s.allow_priority_floats();
+    let wasteland = s.force_permanent_on_battlefield(0, "Wasteland");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, managym::agent::action::Action::TapForMana { permanent, .. } if *permanent == wasteland),
+    );
+    assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("C"));
+    assert_eq!(s.battlefield_permanents_named(0, "Wasteland").len(), 1);
+}
+
+fn painted_grindstone(cards: &[&str]) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_library_top},
+        inspect::library,
+        play::{activate_named, cast, choose_entry_value, resolve_top, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Grindstone", "Painter's Servant", cards[0]]);
+    s.force_permanent_on_battlefield(0, "Grindstone");
+    let keep = pin_library_top(&mut s, 1, cards);
+    for card in library(&s, 1) {
+        if !keep.contains(&card) {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    s.set_player_mana_pool(0, "2");
+    cast(&mut s, "Painter's Servant");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "3");
+    activate_named(&mut s, "Grindstone", 0);
+    target_opponent(&mut s);
+    s
+}
+
+#[test]
+fn grindstone_cannot_follow_progenitus_into_the_library() {
+    use crate::support::play::settle;
+    use managym::state::zone::ZoneType;
+    // CR 701.17c only follows milled cards into public zones.
+    for count in 1..=2 {
+        let mut s = painted_grindstone(&vec!["Progenitus"; count]);
+        settle(&mut s);
+        assert!(!s.game().is_game_over());
+        assert_eq!(s.zone_size(1, ZoneType::Library), count);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    }
+}
+
+#[test]
+fn grindstone_finishes_before_ulamogs_shuffle_triggers() {
+    use crate::support::play::{resolve_top, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = painted_grindstone(&[
+        "Ulamog, the Infinite Gyre",
+        "Ulamog, the Infinite Gyre",
+        "Plains",
+        "Forest",
+    ]);
+    resolve_top(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 4);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Library), 4);
+}
+
+#[test]
+fn grindstone_mills_two_and_repeats_while_the_milled_cards_share_a_color() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        play::{activate_named, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Grindstone",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Serra Angel",
+        "Plains",
+    ]);
+    s.force_permanent_on_battlefield(0, "Grindstone");
+    pin_library_top(
+        &mut s,
+        1,
+        &[
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+            "Serra Angel",
+            "Plains",
+        ],
+    );
+    s.set_player_mana_pool(0, "3");
+    let before = s.zone_size(1, ZoneType::Library);
+    activate_named(&mut s, "Grindstone", 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    // Ogre + Giant share red and repeat; Wurm (green) + Angel (white) stop.
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 4);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 4);
+}
+
+#[test]
+fn grindstone_stops_when_both_milled_cards_are_colorless() {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        play::{activate_named, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Grindstone", "Plains", "Forest", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Grindstone");
+    pin_library_top(&mut s, 1, &["Plains", "Forest", "Gray Ogre", "Hill Giant"]);
+    s.set_player_mana_pool(0, "3");
+    let before = s.zone_size(1, ZoneType::Library);
+    activate_named(&mut s, "Grindstone", 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), before - 2);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
+}
+
+#[test]
+fn corpse_dance_buyback_returns_the_resolving_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::{keywords, permanent_of, top_spell, zone_of},
+        play::{cast, pay_or_decline, pay_rest, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, player::ManaPayment, zone::ZoneType},
+    };
+
+    for mode in [ManaPayment::Auto, ManaPayment::Manual] {
+        for (mana, paid) in [("4B", true), ("4B", false), ("2B", false)] {
+            let mut s = five_color_unfunded_setup(&["Corpse Dance", "Gray Ogre"]);
+            s.game_mut().mana_payment = [mode; 2];
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            s.set_player_mana_pool(0, mana);
+            let dance = cast(&mut s, "Corpse Dance");
+            if mana == "4B" {
+                pay_or_decline(&mut s, paid);
+            }
+            pay_rest(&mut s);
+            let costs = &top_spell(&s).announced_costs;
+            assert_eq!(costs.was_buyback_paid(), paid);
+            assert!(!costs.was_kicked());
+            s.assert_exact_restore(|s| {
+                settle(s);
+                assert_eq!(
+                    zone_of(s, dance),
+                    Some(if paid {
+                        ZoneType::Hand
+                    } else {
+                        ZoneType::Graveyard
+                    })
+                );
+                assert!(keywords(s, permanent_of(s, ogre).unwrap()).has(Keyword::Haste));
+                s.advance_to_active_step(1, StepKind::Main);
+                assert_eq!(zone_of(s, ogre), Some(ZoneType::Exile));
+            });
+        }
+    }
+}
+
+#[test]
+fn corpse_dance_cast_for_free_still_charges_for_buyback() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{top_spell, zone_of},
+        play::{cast, pay_or_decline, pay_rest, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Omniscience", "Corpse Dance"]);
+    s.force_permanent_on_battlefield(0, "Omniscience");
+    s.set_player_mana_pool(0, "2");
+    let dance = cast(&mut s, "Corpse Dance");
+    pay_or_decline(&mut s, true);
+    pay_rest(&mut s);
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, dance), Some(ZoneType::Hand));
+}
+
+#[test]
+fn corpse_dance_counter_and_fork_only_return_a_resolving_card() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{hand, top_spell, zone_of},
+        play::{cast, pay_or_decline, resolve_top, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    for response in ["Fork", "Counterspell"] {
+        let mut s = five_color_setup(&["Corpse Dance", response, "Gray Ogre", "Hill Giant"]);
+        let older = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let newer = plant_in_graveyard(&mut s, 0, "Hill Giant");
+        cast(&mut s, "Corpse Dance");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        let dance = top_spell(&s).object;
+        cast(&mut s, response);
+        assert!(s.choose_target(Target::StackSpell(dance)));
+        resolve_top(&mut s);
+        if response == "Fork" {
+            assert_ne!(top_spell(&s).object, dance);
+            assert!(top_spell(&s).announced_costs.was_buyback_paid());
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, newer), Some(ZoneType::Battlefield));
+            assert!(hand(&s, 0).is_empty());
+            settle(&mut s);
+            assert_eq!(zone_of(&s, older), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(&s, dance), Some(ZoneType::Hand));
+            assert_eq!(hand(&s, 0).len(), 1);
+        } else {
+            assert_eq!(zone_of(&s, dance), Some(ZoneType::Graveyard));
+            assert_eq!(zone_of(&s, newer), Some(ZoneType::Graveyard));
+        }
+    }
+}
+
+#[test]
+fn corpse_dance_competes_with_rest_in_peace_even_on_an_empty_graveyard() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::zone_of,
+        play::{cast, choose_replacement, pay_or_decline, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+
+    let destinations = [0, 1].map(|pick| {
+        let mut s = five_color_setup(&["Corpse Dance", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let dance = cast(&mut s, "Corpse Dance");
+        pay_or_decline(&mut s, true);
+        spend_colorless(&mut s);
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        zone_of(&s, dance).unwrap()
+    });
+    assert!(destinations.contains(&ZoneType::Hand));
+    assert!(destinations.contains(&ZoneType::Exile));
+}
+
+#[test]
+fn corpse_dance_cast_during_end_step_loses_haste_before_next_exile() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{keywords, permanent_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Corpse Dance", "Gray Ogre"]);
+    s.advance_to_active_step(0, StepKind::End);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Corpse Dance");
+    settle(&mut s);
+    let permanent = permanent_of(&s, ogre).unwrap();
+    assert!(keywords(&s, permanent).has(Keyword::Haste));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!keywords(&s, permanent).has(Keyword::Haste));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}
+
+/// Altar of Dementia mills the sacrificed creature's power in cards.
+#[test]
+fn altar_of_dementia_mills_the_sacrificed_creatures_power() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library, zone_of},
+        play::{activate, select_card, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Altar of Dementia", "Hill Giant"]);
+    let altar = s.force_permanent_on_battlefield(0, "Altar of Dementia");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let before = library(&s, 1).len();
+    activate(&mut s, altar, 0);
+    target_opponent(&mut s);
+    select_card(&mut s, giant_card);
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), before - 3, "Hill Giant has power 3");
+}
+
+/// Altar of Dementia mills the sacrificed creature's last known power,
+/// counters included, and a library shorter than that is simply emptied.
+#[test]
+fn altar_of_dementia_uses_last_known_power_and_a_short_library_survives() {
+    use crate::support::{
+        game::{five_color_setup, set_counters, shorten_library},
+        inspect::{card_of, library},
+        play::{activate, select_card, settle, target_opponent},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Altar of Dementia", "Hill Giant"]);
+    let altar = s.force_permanent_on_battlefield(0, "Altar of Dementia");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    shorten_library(&mut s, 1, 4);
+    let giant_card = card_of(&s, giant);
+    activate(&mut s, altar, 0);
+    target_opponent(&mut s);
+    select_card(&mut s, giant_card);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 1).len(),
+        0,
+        "power 5 empties a four-card library"
+    );
+    assert!(
+        !s.game().is_game_over(),
+        "no draw from an empty library yet"
+    );
+}
+
+/// Dismiss counters the target spell and draws a card, even when the spell can't be countered.
+#[test]
+fn dismiss_counters_the_spell_and_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dismiss", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    cast(&mut s, "Dismiss");
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    spend_colorless(&mut s);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+}
+
+#[test]
+fn dismiss_draws_even_when_the_spell_cannot_be_countered() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::now,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dismiss", "Howlpack Piper"]);
+    let piper = cast(&mut s, "Howlpack Piper");
+    spend_colorless(&mut s);
+    cast(&mut s, "Dismiss");
+    assert!(s.choose_target(Target::StackSpell(now(&s, piper))));
+    spend_colorless(&mut s);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Howlpack Piper").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
 }

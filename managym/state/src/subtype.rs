@@ -27,6 +27,8 @@
 )]
 pub enum SubtypeCategory {
     Artifact,
+    /// Battle types (CR 310.2): Siege.
+    Battle,
     Creature,
     Enchantment,
     Land,
@@ -34,7 +36,7 @@ pub enum SubtypeCategory {
     Spell,
 }
 
-use SubtypeCategory::{Artifact, Creature, Enchantment, Land, Planeswalker, Spell};
+use SubtypeCategory::{Artifact, Battle, Creature, Enchantment, Land, Planeswalker, Spell};
 
 /// Sorted by name for binary search; `subtype_table_is_sorted` checks it.
 pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
@@ -116,6 +118,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Clown", Creature),
     ("Clue", Artifact),
     ("Cockatrice", Creature),
+    ("Comet", Planeswalker),
     ("Communicator", Artifact),
     ("Construct", Creature),
     ("Contraption", Artifact),
@@ -127,6 +130,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Custodes", Creature),
     ("Cyberman", Creature),
     ("Cyclops", Creature),
+    ("Dack", Planeswalker),
     ("Dalek", Creature),
     ("Dauthi", Creature),
     ("Dellian", Planeswalker),
@@ -185,6 +189,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Gate", Land),
     ("Germ", Creature),
     ("Giant", Creature),
+    ("Gideon", Planeswalker),
     ("Giraffe", Creature),
     ("Gith", Creature),
     ("Glimmer", Creature),
@@ -200,6 +205,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Graveborn", Creature),
     ("Gremlin", Creature),
     ("Griffin", Creature),
+    ("Grist", Planeswalker),
     ("Guest", Creature),
     ("Hag", Creature),
     ("Halfling", Creature),
@@ -238,6 +244,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Junk", Artifact),
     ("Kaito", Planeswalker),
     ("Kangaroo", Creature),
+    ("Karn", Planeswalker),
     ("Kavu", Creature),
     ("Kaya", Planeswalker),
     ("Kelpien", Creature),
@@ -277,6 +284,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Mine", Land),
     ("Minion", Creature),
     ("Minotaur", Creature),
+    ("Minsc", Planeswalker),
     ("Mite", Creature),
     ("Mole", Creature),
     ("Monger", Creature),
@@ -293,12 +301,15 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Myr", Creature),
     ("Mystic", Creature),
     ("Na'kuhl", Creature),
+    ("Narset", Planeswalker),
     ("Nautilus", Creature),
     ("Necron", Creature),
     ("Nephilim", Creature),
     ("Nightmare", Creature),
     ("Nightstalker", Creature),
     ("Ninja", Creature),
+    ("Nissa", Planeswalker),
+    ("Nixilis", Planeswalker),
     ("Noble", Creature),
     ("Noggle", Creature),
     ("Nomad", Creature),
@@ -359,9 +370,11 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Role", Enchantment),
     ("Romulan", Creature),
     ("Room", Enchantment),
+    ("Rowan", Planeswalker),
     ("Rune", Enchantment),
     ("Sable", Creature),
     ("Saga", Enchantment),
+    ("Saheeli", Planeswalker),
     ("Salamander", Creature),
     ("Samurai", Creature),
     ("Sand", Creature),
@@ -385,6 +398,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Sheep", Creature),
     ("Shi'ar", Creature),
     ("Shrine", Enchantment),
+    ("Siege", Battle),
     ("Siren", Creature),
     ("Skeleton", Creature),
     ("Skrull", Creature),
@@ -423,6 +437,8 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Talaxian", Creature),
     ("Talosian", Creature),
     ("Tamarian", Creature),
+    ("Tamiyo", Planeswalker),
+    ("Teferi", Planeswalker),
     ("Tellarite", Creature),
     ("Tentacle", Creature),
     ("Terminus", Artifact),
@@ -432,6 +448,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Tholian", Creature),
     ("Thopter", Creature),
     ("Thrull", Creature),
+    ("Tibalt", Planeswalker),
     ("Tiefling", Creature),
     ("Time Lord", Creature),
     ("Tosk", Creature),
@@ -461,6 +478,7 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Vivien", Planeswalker),
     ("Volver", Creature),
     ("Vorta", Creature),
+    ("Vraska", Planeswalker),
     ("Vulcan", Creature),
     ("Wall", Creature),
     ("Walrus", Creature),
@@ -470,12 +488,14 @@ pub(crate) const SUBTYPES: &[(&str, SubtypeCategory)] = &[
     ("Weird", Creature),
     ("Werewolf", Creature),
     ("Whale", Creature),
+    ("Will", Planeswalker),
     ("Wizard", Creature),
     ("Wolf", Creature),
     ("Wolverine", Creature),
     ("Wombat", Creature),
     ("Worm", Creature),
     ("Wraith", Creature),
+    ("Wrenn", Planeswalker),
     ("Wurm", Creature),
     ("Xindi", Creature),
     ("Yeti", Creature),
@@ -512,8 +532,7 @@ pub(crate) fn subtype_index(subtype: &str) -> Option<usize> {
 
 /// Whether `subtype` is on the list of a card type the object has
 /// (CR 205.3d): kindred uses creature types (CR 205.3m), and instants and
-/// sorceries share spell types (CR 205.3k). Planeswalker and battle types are
-/// not in the table, so nothing corresponds to them.
+/// sorceries share spell types (CR 205.3k).
 pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -> bool {
     use crate::card::CardType as T;
     let wanted = match card_type {
@@ -522,7 +541,9 @@ pub fn subtype_corresponds_to(subtype: &str, card_type: crate::card::CardType) -
         T::Artifact => Artifact,
         T::Enchantment => Enchantment,
         T::Instant | T::Sorcery => Spell,
-        T::Planeswalker | T::Battle | T::Conspiracy => return false,
+        T::Battle => Battle,
+        T::Planeswalker => Planeswalker,
+        T::Conspiracy => return false,
     };
     subtype_category(subtype) == Some(wanted)
 }

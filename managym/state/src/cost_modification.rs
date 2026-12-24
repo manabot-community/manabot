@@ -170,6 +170,7 @@ fn value_reads_zones(value: &EffectValue, zones: [ZoneType; 2]) -> bool {
             | PlayerQuantity::ExtraTurnsBegun
             | PlayerQuantity::TotalCounters
             | PlayerQuantity::Counters(_)
+            | PlayerQuantity::RingTemptations
             | PlayerQuantity::Speed => false,
             PlayerQuantity::PartySize => zones.contains(&ZoneType::Battlefield),
         },
@@ -233,6 +234,8 @@ pub enum CostSubject {
     /// "This Equipment's equip abilities": activations of this permanent's
     /// own abilities, only those of `ability` when given.
     ThisActivated { ability: Option<ActivatedKind> },
+    /// Plotting a card from hand, a special action (CR 116.2k, 702.170a).
+    Plot,
 }
 
 /// A keyword activated ability that cost effects name.
@@ -254,6 +257,8 @@ pub enum ActivatedKind {
     PowerUp,
     /// Exhaust (CR 702.177a), mana abilities included.
     Exhaust,
+    /// Boast (CR 702.142a).
+    Boast,
 }
 
 impl CostSubject {
@@ -313,6 +318,24 @@ pub enum CastOrigin {
     Graveyard,
     /// A spell cast from either zone (CR 601.2a, 601.2f).
     GraveyardOrExile,
+    /// A spell cast from exile (CR 601.2a, 601.2f).
+    Exile,
+}
+
+impl CastOrigin {
+    pub fn is_any(&self) -> bool {
+        *self == Self::Any
+    }
+
+    pub fn matches(self, zone: Option<ZoneType>) -> bool {
+        match self {
+            Self::Any => true,
+            Self::OutsideHand => zone != Some(ZoneType::Hand),
+            Self::Graveyard => zone == Some(ZoneType::Graveyard),
+            Self::GraveyardOrExile => matches!(zone, Some(ZoneType::Graveyard | ZoneType::Exile)),
+            Self::Exile => zone == Some(ZoneType::Exile),
+        }
+    }
 }
 
 // Cost modifications live in shared statics or ability lists. Keep the

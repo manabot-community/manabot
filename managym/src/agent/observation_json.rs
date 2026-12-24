@@ -243,6 +243,9 @@ impl Serialize for CardJson<'_> {
         if value.from_battlefield_this_turn {
             map.serialize_entry("from_battlefield_this_turn", &true)?;
         }
+        if value.graveyard_rank != 0 {
+            map.serialize_entry("graveyard_rank", &value.graveyard_rank)?;
+        }
         map.serialize_entry("id", &value.id)?;
         map.serialize_entry("is_ally", &value.is_ally)?;
         map.serialize_entry("is_legendary", &value.is_legendary)?;
@@ -256,6 +259,9 @@ impl Serialize for CardJson<'_> {
         map.serialize_entry("power", &value.power)?;
         if let Some(loyalty) = value.printed_loyalty {
             map.serialize_entry("printed_loyalty", &loyalty)?;
+        }
+        if let Some(defense) = value.printed_defense {
+            map.serialize_entry("printed_defense", &defense)?;
         }
         if value.put_into_graveyard_this_turn {
             map.serialize_entry("put_into_graveyard_this_turn", &true)?;
@@ -467,6 +473,12 @@ impl Serialize for StackObjectJson<'_> {
         if value.flash_cleanup_sacrifice {
             map.serialize_entry("flash_cleanup_sacrifice", &true)?;
         }
+        if value.buyback {
+            map.serialize_entry("buyback", &true)?;
+        }
+        if value.evidence_collected {
+            map.serialize_entry("evidence_collected", &true)?;
+        }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
         }
@@ -478,6 +490,15 @@ impl Serialize for StackObjectJson<'_> {
         }
         if let Some(recipient) = value.gift_recipient {
             map.serialize_entry("gift_recipient", &recipient)?;
+        }
+        if value.additional_cost_count > 0 {
+            map.serialize_entry("additional_cost_count", &value.additional_cost_count)?;
+        }
+        if value.phyrexian_paid_with_life > 0 {
+            map.serialize_entry("phyrexian_paid_with_life", &value.phyrexian_paid_with_life)?;
+        }
+        if !value.spliced_cards.is_empty() {
+            map.serialize_entry("spliced_cards", &value.spliced_cards)?;
         }
         if let Some(defender) = value.sneak_defender {
             map.serialize_entry("sneak_defender", &defender)?;
@@ -1006,6 +1027,8 @@ pub(super) struct WireCardData {
     pub toughness: i32,
     #[serde(default)]
     pub printed_loyalty: Option<i32>,
+    #[serde(default)]
+    pub printed_defense: Option<i32>,
     /// Set for an object that is no card: a token or a copy of a spell.
     pub is_token: bool,
     pub is_legendary: bool,
@@ -1042,6 +1065,8 @@ pub(super) struct WireCardData {
     /// (`TurnState::graveyard_arrivals`).
     #[serde(default)]
     pub from_battlefield_this_turn: bool,
+    #[serde(default)]
+    pub graveyard_rank: i32,
     /// A graveyard card that was put there from any zone this turn
     /// (`TurnState::graveyard_arrivals`).
     #[serde(default)]
@@ -1124,6 +1149,8 @@ pub(super) struct WirePermanentData {
     pub phased_out: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub designations: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub noted_mana_types: Vec<String>,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub class_level: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1135,9 +1162,14 @@ pub(super) struct WirePermanentData {
     pub once_each_turn_used: i32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub further_loyalty_activations_this_turn: u8,
     /// Firebending granted until end of turn, summed over grants.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: i32,
+    /// Total toxic value (CR 702.164b).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub toxic: u32,
     pub temp_subtypes: Vec<String>,
     /// Effective keywords after layered grants and removals. The battlefield
     /// card entry reads the same layered view.
@@ -1153,6 +1185,14 @@ pub(super) struct WirePermanentData {
     /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opponent_counters_put_this_turn: Vec<String>,
+    /// A spell or ability its controller controlled targeted it this turn
+    /// (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub targeted_this_turn: bool,
+    /// A spell or ability its controller's opponent controlled targeted it
+    /// this turn (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opponent_targeted_this_turn: bool,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1291,11 +1331,21 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub cast_with: Option<String>,
     #[serde(default)]
+    pub additional_cost_count: u8,
+    #[serde(default)]
+    pub phyrexian_paid_with_life: u8,
+    #[serde(default)]
+    pub spliced_cards: Vec<String>,
+    #[serde(default)]
     pub sneak_defender: Option<i32>,
     #[serde(default)]
     pub gift_recipient: Option<i32>,
     #[serde(default)]
     pub from_prepared: bool,
+    #[serde(default)]
+    pub buyback: bool,
+    #[serde(default)]
+    pub evidence_collected: bool,
     #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
     #[serde(default)]
@@ -1329,6 +1379,7 @@ impl From<WireCardData> for CardData {
                 .chain(w.cast_permissions)
                 .collect(),
             x: w.x,
+            graveyard_rank: w.graveyard_rank,
             from_battlefield_this_turn: w.from_battlefield_this_turn,
             put_into_graveyard_this_turn: w.put_into_graveyard_this_turn,
             discarded_this_turn: w.discarded_this_turn,
@@ -1344,6 +1395,7 @@ impl From<WireCardData> for CardData {
                 power: w.power,
                 toughness: w.toughness,
                 printed_loyalty: w.printed_loyalty,
+                printed_defense: w.printed_defense,
                 is_legendary: w.is_legendary,
                 is_ally: w.is_ally,
                 is_lesson: w.is_lesson,
@@ -1359,10 +1411,12 @@ impl From<WireCardData> for CardData {
     }
 }
 
-impl From<WirePermanentData> for PermanentData {
-    fn from(w: WirePermanentData) -> Self {
+impl TryFrom<WirePermanentData> for PermanentData {
+    type Error = String;
+
+    fn try_from(w: WirePermanentData) -> Result<Self, Self::Error> {
         let card = w.card;
-        Self {
+        Ok(Self {
             chosen: w.chosen,
             front_mana_value: w.front_mana_value,
             back_face_up: w.back_face_up,
@@ -1390,15 +1444,20 @@ impl From<WirePermanentData> for PermanentData {
             power_up_activations: w.power_up_activations,
             phased_out: w.phased_out,
             designations: w.designations,
+            noted_mana_types: crate::state::mana::ManaTypeSet::from_names(&w.noted_mana_types)?,
             class_level: w.class_level,
             chosen_modes: w.chosen_modes,
             once_each_turn_used: w.once_each_turn_used,
             loyalty_activated_this_turn: w.loyalty_activated_this_turn,
+            further_loyalty_activations_this_turn: w.further_loyalty_activations_this_turn,
             granted_firebending: w.granted_firebending,
+            toxic: w.toxic,
             temp_subtypes: w.temp_subtypes,
             counters: w.counters,
             counters_put_this_turn: w.counters_put_this_turn,
             opponent_counters_put_this_turn: w.opponent_counters_put_this_turn,
+            targeted_this_turn: w.targeted_this_turn,
+            opponent_targeted_this_turn: w.opponent_targeted_this_turn,
             attached_to: w.attached_to,
             name: w.name,
             creature_types: w.creature_types,
@@ -1445,7 +1504,7 @@ impl From<WirePermanentData> for PermanentData {
                 },
                 |c| c.characteristics,
             ),
-        }
+        })
     }
 }
 
@@ -1460,6 +1519,7 @@ impl PermanentData {
             face_down: false,
             cast_permissions: vec![],
             x: None,
+            graveyard_rank: 0,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,
@@ -1508,15 +1568,20 @@ impl Serialize for PermanentData {
             power_up_activations: self.power_up_activations,
             phased_out: self.phased_out,
             designations: self.designations.clone(),
+            noted_mana_types: self.noted_mana_types.names().map(str::to_owned).collect(),
             class_level: self.class_level,
             chosen_modes: self.chosen_modes.clone(),
             once_each_turn_used: self.once_each_turn_used,
             loyalty_activated_this_turn: self.loyalty_activated_this_turn,
+            further_loyalty_activations_this_turn: self.further_loyalty_activations_this_turn,
             granted_firebending: self.granted_firebending,
+            toxic: self.toxic,
             temp_subtypes: self.temp_subtypes.clone(),
             counters: self.counters.clone(),
             counters_put_this_turn: self.counters_put_this_turn.clone(),
             opponent_counters_put_this_turn: self.opponent_counters_put_this_turn.clone(),
+            targeted_this_turn: self.targeted_this_turn,
+            opponent_targeted_this_turn: self.opponent_targeted_this_turn,
             attached_to: self.attached_to,
             name: self.name.clone(),
             creature_types: self.creature_types.clone(),
@@ -1578,10 +1643,15 @@ impl From<WireStackObjectData> for StackObjectData {
             x: w.x,
             granted_keywords: w.granted_keywords,
             kicked: w.kicked,
+            additional_cost_count: w.additional_cost_count,
             cast_with: w.cast_with,
+            phyrexian_paid_with_life: w.phyrexian_paid_with_life,
+            spliced_cards: w.spliced_cards,
             sneak_defender: w.sneak_defender,
             gift_recipient: w.gift_recipient,
             from_prepared: w.from_prepared,
+            buyback: w.buyback,
+            evidence_collected: w.evidence_collected,
             flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,
@@ -1627,6 +1697,7 @@ impl SpellData {
             face_down: false,
             cast_permissions: vec![],
             x: self.has_announced_x.then_some(x),
+            graveyard_rank: 0,
             from_battlefield_this_turn: false,
             put_into_graveyard_this_turn: false,
             discarded_this_turn: false,

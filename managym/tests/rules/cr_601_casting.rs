@@ -473,6 +473,7 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
         CastOrigin::OutsideHand,
         CastOrigin::Graveyard,
         CastOrigin::GraveyardOrExile,
+        CastOrigin::Exile,
     ] {
         for zone in [ZoneType::Hand, ZoneType::Graveyard, ZoneType::Exile] {
             for condition_holds in [false, true] {
@@ -551,6 +552,7 @@ fn cr_601_2f_recorded_spell_costs_use_their_controller_condition_and_cast_origin
                 let applies = condition_holds
                     && match origin {
                         CastOrigin::Any => true,
+                        CastOrigin::Exile => zone == ZoneType::Exile,
                         CastOrigin::OutsideHand => zone != ZoneType::Hand,
                         CastOrigin::Graveyard => zone == ZoneType::Graveyard,
                         CastOrigin::GraveyardOrExile => {
@@ -961,7 +963,7 @@ fn creature_chosen_by_an_opponent() -> managym::state::ability::Effect {
     use managym::state::ability::{Effect, TargetRequirement, TargetSpec};
     Effect::TargetClause {
         requirement: Box::new(TargetRequirement {
-            opponent_chooses: true,
+            chooser: managym::state::ability::TargetChooser::Opponent,
             ..TargetRequirement::one(TargetSpec::creature())
         }),
         effects: vec![Effect::gain_life(1)],
@@ -1024,6 +1026,15 @@ fn cr_603_3d_an_opponent_chooses_a_trigger_target() {
 
     assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
     assert_eq!(s.action_space().player, Some(PlayerId(1)));
+
+    let frames = s.game().continuation_frames(PlayerId(1));
+    let placing = frames.iter().find(|frame| frame.kind == 8).unwrap();
+    assert_eq!(placing.controller, 0);
+    assert!(s
+        .game()
+        .continuation_frames(PlayerId(0))
+        .iter()
+        .all(|frame| frame.kind != 8));
 
     // The opponent's choice completes the announcement, and "you" is still
     // the controller as it resolves.
@@ -1112,4 +1123,35 @@ fn muldrotha_spends_the_creature_allowance_even_when_devotion_changes_the_type()
     cast_card(&mut s, enchantment);
     settle(&mut s);
     assert!(permanent_of(&s, enchantment).is_some());
+}
+
+/// CR 601.3b. Bestow changes which timing permission applies.
+#[test]
+fn cr_601_3b_flash_for_auras_allows_only_bestow() {
+    use crate::support::play::cast_profiles;
+    use managym::state::{
+        card::{SpellProfile, StaticAbility, TextSwap},
+        effect::Modification,
+        predicate::CardPredicate,
+    };
+
+    let mut s = combat_priority_setup(&["Gray Ogre", "Springheart Nantuko"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = force_new_card_in_hand(&mut s, 0, "Springheart Nantuko");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "1G");
+    assert!(cast_profiles(&mut s, card).is_empty());
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::GrantStatic(Box::new(StaticAbility::CastSpellsAsThoughFlash {
+            predicate: CardPredicate::subtype("Aura"),
+            owned: false,
+            condition: None,
+        })),
+    );
+    assert_eq!(
+        cast_profiles(&mut s, card),
+        [SpellProfile::Swapped(TextSwap::Bestow)]
+    );
 }

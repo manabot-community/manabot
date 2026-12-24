@@ -16,7 +16,10 @@ use crate::state::{
 
 /// An event can bind a triggering context without naming a target.
 #[derive(Clone, Copy)]
-pub(crate) struct TriggeringContext(pub Option<Target>);
+pub(crate) struct TriggeringContext {
+    pub target: Option<Target>,
+    pub announced_x: Option<i32>,
+}
 
 /// An unsupported read is `None`. A supported read with no objects or players
 /// is zero, including when the source or target no longer exists.
@@ -232,6 +235,9 @@ impl Game {
             PlayerQuantity::Counters(kind) => self.state.players[player.0].counters.get(kind),
             PlayerQuantity::PartySize => self.party_size(player),
             PlayerQuantity::LifeTotal => self.state.players[player.0].life,
+            PlayerQuantity::RingTemptations => self.state.players[player.0]
+                .ring_temptations
+                .min(i32::MAX as u32) as i32,
             PlayerQuantity::Speed => self.state.players[player.0].speed as i32,
             PlayerQuantity::StartingLife => self.state.players[player.0].starting_life,
             PlayerQuantity::CardsInHand => self.hand_size(player),
@@ -310,15 +316,20 @@ pub(super) fn matches_selection(
     mut selector: &ObjectSelector,
     matches: &impl Fn(&CardPredicate) -> bool,
     owned_by: &impl Fn(Actor) -> bool,
+    controlled_by: &impl Fn(Actor) -> bool,
 ) -> bool {
     while let ObjectSelector::Matching {
         of,
         predicate,
         owned_by: owner,
+        controlled_by: controller,
         ..
     } = selector
     {
-        if (!owner.is_any() && !owned_by(*owner)) || !matches(predicate) {
+        if (!owner.is_any() && !owned_by(*owner))
+            || (!controller.is_any() && !controlled_by(*controller))
+            || !matches(predicate)
+        {
             return false;
         }
         selector = of;

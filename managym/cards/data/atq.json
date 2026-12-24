@@ -1,5 +1,31 @@
 [
   {
+    "key": "atq.candelabra_of_tawnos",
+    "scryfall_id": "35a335bf-7358-460f-b7c9-1e8bc4300f64",
+    "name": "Candelabra of Tawnos",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{X}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "max_x": true
+            },
+            "effects": [{"effect": "Untap", "what": "Targets"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{X}, {T}: Untap X target lands."
+  },
+  {
     "key": "atq.feldons_cane",
     "scryfall_id": "bb6af436-bcfd-4d47-a1aa-e84b587a725a",
     "name": "Feldon's Cane",
@@ -74,6 +100,30 @@
     "text_box": "{T}: Add {C}.\n{1}: This land becomes a 2/2 Assembly-Worker artifact creature until end of turn. It's still a land.\n{T}: Target Assembly-Worker creature gets +1/+1 until end of turn."
   },
   {
+    "key": "atq.mishras_workshop",
+    "scryfall_id": "135de5c7-6ac9-4b68-8f1a-97f120a4b125",
+    "name": "Mishra's Workshop",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": {
+              "mana": "",
+              "classes": [
+                [{"restriction": {"Only": [{"Spell": {"card_type": "Artifact"}}]}}, "{C}{C}{C}"]
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {C}{C}{C}. Spend this mana only to cast artifact spells."
+  },
+  {
     "key": "atq.strip_mine",
     "scryfall_id": "e7880157-7f27-4f1b-9cdc-ab36a6252376",
     "name": "Strip Mine",
@@ -133,5 +183,66 @@
     ],
     "replacement_effects": [{"replace": "AsEntersChoose", "kind": "Opponent"}],
     "text_box": "As this artifact enters, choose an opponent.\nAt the beginning of the chosen player's upkeep, this artifact deals X damage to that player, where X is 3 minus the number of cards in their hand."
+  },
+  {
+    "key": "atq.transmute_artifact",
+    "scryfall_id": "6eab6765-eba3-4844-81ca-ae37a6e903df",
+    "name": "Transmute Artifact",
+    "mana_cost": "{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Sacrifice",
+        "what": {
+          "select": "Chosen",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Artifact"
+          }
+        }
+      },
+      {
+        "effect": "If",
+        "condition": "Moved",
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Artifact"},
+            "max": 1,
+            "effects": [
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {"value": "Property", "of": "Selected", "property": "ManaValue"},
+                  "op": "Le",
+                  "right": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+                },
+                "then": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}],
+                "otherwise": [
+                  {
+                    "effect": "OptionalPayment",
+                    "cost": {
+                      "GenericMana": {
+                        "value": "Arithmetic",
+                        "op": "Sub",
+                        "left": {"value": "Property", "of": "Selected", "property": "ManaValue"},
+                        "right": {"value": "Property", "of": "Moved", "property": "ManaValue"}
+                      }
+                    },
+                    "if_paid": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}],
+                    "if_declined": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}]
+                  }
+                ]
+              }
+            ]
+          },
+          "ShuffleLibrary"
+        ]
+      }
+    ],
+    "text_box": "Sacrifice an artifact. If you do, search your library for an artifact card. If that card's mana value is less than or equal to the sacrificed artifact's mana value, put it onto the battlefield. If it's greater, you may pay {X}, where X is the difference. If you do, put it onto the battlefield. If you don't, put it into its owner's graveyard. Then shuffle."
   }
 ]

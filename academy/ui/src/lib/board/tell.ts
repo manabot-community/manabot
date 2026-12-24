@@ -273,7 +273,7 @@ export function tell(
     case 'attack_group': {
       const attackers = joinSegments(kind.attackers.map(id => obj(id, 'a creature')));
       if (kind.defender.kind === 'object') {
-        const defender = obj(kind.defender.id, 'a planeswalker');
+        const defender = obj(kind.defender.id, 'a permanent');
         return form === 'sentence'
           ? [...attackers, txt(' attacked '), defender]
           : [txt('Attack '), defender, txt(' with '), ...attackers];
@@ -451,6 +451,10 @@ export function tell(
     }
     case 'turn_started':
       return [txt(`Turn ${kind.turn_number} · ${subjectName(kind.player, players)}`)];
+    case 'voted':
+      return [txt(`${subjectName(kind.player, players)} voted for `), obj(kind.object, 'a permanent')];
+    case 'monarch':
+      return [txt(`${subjectName(kind.player, players)} became the monarch`)];
     case 'day_night':
       return [txt(`It became ${kind.to}`)];
   }

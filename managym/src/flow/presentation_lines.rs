@@ -575,17 +575,27 @@ impl Game {
             },
             Proliferated { .. } => return vec![],
             FacedDilemma { .. } => return vec![],
+            Voted { player, object } => {
+                let Some(object) = self.named_object(*object, viewer, &mut labels) else {
+                    return vec![];
+                };
+                Kind::Voted {
+                    player: seat(*player),
+                    object,
+                }
+            }
             CoinFlipped { player, won } => Kind::CoinFlipped {
                 player: seat(*player),
                 results: vec![*won],
             },
             DieRolled { .. } => return vec![],
             Connived { .. } => return vec![],
-            Investigated { .. } => return vec![],
+            RingTempted { .. } | Investigated { .. } => return vec![],
             Surveilled { player } => Kind::Looked {
                 player: seat(*player),
                 action: LookAction::Surveil,
             },
+            MonarchChanged { to, .. } => Kind::Monarch { player: seat(*to) },
             DayNightChanged { to, .. } => Kind::DayNight { to: *to },
             TurnStarted {
                 player,

@@ -46,6 +46,8 @@ pub(crate) enum FunctionZones {
     /// CR 113.6 default + CR 114.4: battlefield permanents (while phased in)
     /// and emblems and face-up conspiracies in the command zone.
     Default,
+    /// CR 113.6b: characteristics a card has everywhere except the battlefield.
+    NotBattlefield,
     /// CR 113.6: an ability restricted to a single zone, such as foretell
     /// in hand or flashback in the graveyard.
     InZone(ZoneType),
@@ -94,6 +96,7 @@ impl AbilitySourceContext {
                 _ => false,
             },
             FunctionZones::OutsideGame => zone.is_none() && kind == ObjectKind::Card,
+            FunctionZones::NotBattlefield => zone.is_some_and(|zone| zone != ZoneType::Battlefield),
             FunctionZones::InZone(expected) => zone == Some(expected),
             FunctionZones::InZones(zones) => zone.is_some_and(|zone| zones.contains(zone)),
             FunctionZones::Casting => matches!(
@@ -118,6 +121,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::Continuous(effect) if effect.characteristic_defining => {
             FunctionZones::AllZones
         }
+        StaticAbility::Continuous(effect) => effect
+            .in_zone
+            .map_or(FunctionZones::Default, FunctionZones::InZone),
         StaticAbility::PlayPermission(play) => match play.from {
             PlayScope::ThisCard(zone) => FunctionZones::InZone(zone),
             PlayScope::AnyOf(ref places) => {
@@ -135,12 +141,16 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         StaticAbility::CantBeCountered | StaticAbility::CantBeCopied => {
             FunctionZones::InZone(ZoneType::Stack)
         }
+        StaticAbility::OffBattlefieldCharacteristics { .. } => FunctionZones::NotBattlefield,
         StaticAbility::AnyNumberInDeck => FunctionZones::DeckConstruction,
         StaticAbility::Companion(_) => FunctionZones::OutsideGame,
         StaticAbility::BeginOnBattlefield
         | StaticAbility::BeginOnBattlefieldWith { .. }
+        | StaticAbility::Splice { .. }
         | StaticAbility::OpeningHandReveal { .. }
         | StaticAbility::Foretell(_)
+        | StaticAbility::Madness(_)
+        | StaticAbility::Miracle(_)
         | StaticAbility::Plot(_)
         | StaticAbility::Morph(_)
         | StaticAbility::Suspend { .. } => FunctionZones::InZone(ZoneType::Hand),
@@ -154,9 +164,9 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         }
         StaticAbility::FlashIf(_)
         | StaticAbility::FlashWithCleanupSacrifice
+        | StaticAbility::CantSpendManaToCast
         | StaticAbility::CastOnlyIf(_) => FunctionZones::Casting,
-        StaticAbility::Continuous(_)
-        | StaticAbility::HexproofFrom(_)
+        StaticAbility::HexproofFrom(_)
         | StaticAbility::AbilitiesCantTarget(_)
         | StaticAbility::CantBeTargetedBy { .. }
         | StaticAbility::Protection(_)
@@ -170,7 +180,10 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::BlockRestriction(_)
         | StaticAbility::CostModification(_)
         | StaticAbility::Ward(_)
+        | StaticAbility::Toxic(_)
         | StaticAbility::Vanishing(_)
+        | StaticAbility::Fading(_)
+        | StaticAbility::Reconfigure
         | StaticAbility::RevealLibraryTop
         | StaticAbility::LookAtLibraryTop
         | StaticAbility::AttachedHas(_)
@@ -190,6 +203,7 @@ fn static_ability_zones(ability: &StaticAbility) -> FunctionZones {
         | StaticAbility::TriggeredGrant(_)
         | StaticAbility::UntapsDuringOtherUntapSteps
         | StaticAbility::MayNotUntap
+        | StaticAbility::UntapLimit { .. }
         | StaticAbility::MayExertAsAttacks { .. }
         | StaticAbility::SpellsHaveAssist { .. }
         | StaticAbility::SpellsHaveCasualty { .. }
@@ -235,10 +249,14 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::EntersTheBattlefield { .. }
         | TriggerCondition::Transforms { .. }
         | TriggerCondition::TurnedFaceUp { .. }
+        | TriggerCondition::UnlocksDoor { .. }
+        | TriggerCondition::FullyUnlocksRoom { .. }
+        | TriggerCondition::BecomesAttached { .. }
         | TriggerCondition::ControlChanged { .. }
         | TriggerCondition::Dies { .. }
         | TriggerCondition::LeavesTheBattlefield { .. }
         | TriggerCondition::Attacks { .. }
+        | TriggerCondition::AttacksUnblocked { .. }
         | TriggerCondition::CrewsOrSaddles { .. }
         | TriggerCondition::Blocks { .. }
         | TriggerCondition::BecomesBlocked { .. }
@@ -249,6 +267,7 @@ fn trigger_condition_zones(condition: &TriggerCondition) -> FunctionZones {
         | TriggerCondition::YourAttackingCreatureTriggers
         | TriggerCondition::Chapter { .. }
         | TriggerCondition::BecomesClassLevel(_)
+        | TriggerCondition::BecomesMonstrous { .. }
         | TriggerCondition::NthCounter { .. }
         | TriggerCondition::LastCounterRemoved { .. }
         | TriggerCondition::PutsCountersOn { .. }
@@ -297,6 +316,7 @@ fn replacement_effect_zones(effect: &ReplacementEffect) -> FunctionZones {
         | ReplacementEffect::AsEntersChoose { .. }
         | ReplacementEffect::AsEntersMove { .. }
         | ReplacementEffect::AsEntersPutCounter { .. }
+        | ReplacementEffect::AsEntersCreateEmblem { .. }
         | ReplacementEffect::EnterOrZone { .. }
         | ReplacementEffect::EntersTapped {
             on: EntryScope::This,
@@ -458,6 +478,15 @@ impl Game {
             self.object_function_context(object),
             &self.state[object].statics,
         )
+    }
+
+    pub(super) fn graveyard_continuous_statics(
+        &self,
+        object: ObjectId,
+    ) -> impl Iterator<Item = (usize, &StaticAbility)> + '_ {
+        self.functioning_object_statics_indexed(object).filter(|(_, ability)| {
+            matches!(ability, StaticAbility::Continuous(effect) if effect.in_zone == Some(ZoneType::Graveyard))
+        })
     }
 
     pub(crate) fn trigger_condition_functions(
@@ -693,6 +722,7 @@ mod tests {
         game.state[object].statics = statics;
         game.state[object].abilities = vec![Ability::Triggered {
             condition: TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: None,
                 player_condition: None,
@@ -1135,6 +1165,7 @@ mod tests {
         // 3. Graveyard opt-in: InGraveyard trigger functions in graveyard, not on battlefield.
         let gy_trigger = TriggerCondition::InGraveyard {
             condition: Box::new(TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: None,
                 player_condition: None,

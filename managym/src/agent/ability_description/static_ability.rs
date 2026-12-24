@@ -29,6 +29,20 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::HasChosenCreatureType => {
             "This is the chosen creature type in addition to its other types".into()
         }
+        StaticAbility::OffBattlefieldCharacteristics {
+            types,
+            subtypes,
+            power,
+            toughness,
+        } => format!(
+            "This is a {power}/{toughness} {} card in every zone but the battlefield",
+            subtypes
+                .iter()
+                .cloned()
+                .chain(types.iter().map(|ty| format!("{ty:?}")))
+                .collect::<Vec<_>>()
+                .join(" ")
+        ),
         StaticAbility::HasChosenBasicLandType => "This is the chosen basic land type".into(),
         StaticAbility::BeginOnBattlefield => {
             "If this card is in your opening hand, you may begin the game with it on the battlefield"
@@ -145,6 +159,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             condition,
             // Only orders the layers (CR 604.3); it has no words of its own.
             characteristic_defining: _,
+            in_zone,
             modifications,
         }) => {
             let (subject, affected) = scope_subject(scope);
@@ -162,7 +177,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 })
                 .collect::<Vec<_>>()
                 .join("; ");
-            while_condition(condition.as_ref(), sentences)
+            let sentences = while_condition(condition.as_ref(), sentences);
+            match in_zone {
+                Some(ZoneType::Graveyard) => {
+                    format!("While this card is in your graveyard: {sentences}")
+                }
+                Some(_) | None => sentences,
+            }
         }
         StaticAbility::GraveyardCardsHaveScavenge => {
             "Each creature card in your graveyard has scavenge. The scavenge cost is equal to its mana cost.".into()
@@ -201,16 +222,15 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             let subject = capitalized(scope_subject(scope).0);
             format!("{subject} has all activated abilities of all {cards} {source}")
         }
-        StaticAbility::BlockRestriction(restriction) => modification_sentence(
-            TriggerText::symbolic("permanent"),
-            "This",
-            &ObjectSelector::This,
-            &Modification::BlockRestriction(Box::new(restriction.clone())),
-            EffectDuration::Indefinite,
-        ),
+        StaticAbility::BlockRestriction(rule) => {
+            let (subject, affected) = scope_subject(&rule.scope);
+            modification_sentence(TriggerText::symbolic("permanent"), &capitalized(subject), &affected,
+                &Modification::BlockRestriction(rule.restriction.clone()), EffectDuration::Indefinite)
+        }
         StaticAbility::CostModification(modifier) => static_cost_description(modifier),
         StaticAbility::CantBeCountered => "This spell can't be countered".into(),
         StaticAbility::CantBeCopied => "This spell can't be copied".into(),
+        StaticAbility::CantSpendManaToCast => "You can't spend mana to cast this spell".into(),
         StaticAbility::FlashWithCleanupSacrifice => "you may cast this as though it had flash. If you use this permission, sacrifice it at the beginning of the next cleanup step".into(),
         StaticAbility::FlashIf(condition) => format!(
             "If {}, you may cast this spell as though it had flash",
@@ -221,6 +241,8 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             condition_text("spell", condition)
         ),
         StaticAbility::Plot(cost) => format!("Plot {}", cost_description(cost)),
+        StaticAbility::Madness(cost) => format!("Madness {}", cost_description(cost)),
+        StaticAbility::Miracle(cost) => format!("Miracle {}", cost_description(cost)),
         StaticAbility::Foretell(cost) => format!("Foretell {}", cost_description(cost)),
         StaticAbility::Companion(_) => "Companion".into(),
         StaticAbility::Morph(cost) => format!("Morph {}", cost_description(cost)),
@@ -228,6 +250,9 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             format!("Suspend {time}—{}", cost_description(cost))
         }
         StaticAbility::Ward(cost) => ward_description(cost),
+        StaticAbility::Toxic(n) => format!("Toxic {n}"),
+        StaticAbility::Reconfigure => "Reconfigure".into(),
+        StaticAbility::Fading(n) => format!("Fading {n}"),
         StaticAbility::Vanishing(0) => "Vanishing".into(),
         StaticAbility::Vanishing(counters) => format!("Vanishing {counters}"),
         StaticAbility::LookAtLibraryTop => {
@@ -267,11 +292,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             ),
         ),
         StaticAbility::Restriction(StaticRestriction {
+            any_zone,
             scope,
             kind,
             unless,
         }) => {
-            let (subject, affected) = scope_subject(scope);
+            let noun = if *any_zone { "source" } else { "permanent" };
+            let (subject, affected) = scope_subject_with_noun(scope, noun);
             let sentence = modification_sentence(
                 TriggerText::symbolic("permanent"),
                 &capitalized(subject),
@@ -411,6 +438,13 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
         StaticAbility::MayNotUntap => {
             "You may choose not to untap this during your untap step".into()
         }
+        StaticAbility::UntapLimit { predicate, max, condition } => while_condition(
+            condition.as_ref(),
+            format!(
+                "Players can't untap more than {max} {} during their untap steps",
+                predicate_description(predicate, "permanents")
+            ),
+        ),
         StaticAbility::UntapsDuringOtherUntapSteps => {
             "Untap this during each other player's untap step".into()
         }
@@ -418,14 +452,15 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             "{} you cast have casualty {power}",
             capitalized(predicate_description(predicate, "spells"))
         ),
-        StaticAbility::SpellsHaveAssist { predicate, assist } => {
+        StaticAbility::SpellsHaveAssist { predicate, origin, assist } => {
+            let origin = cast_origin_text(*origin, "your");
             let assist = match assist {
                 ManaPaymentAssist::Convoke => "convoke",
                 ManaPaymentAssist::Improvise => "improvise",
                 ManaPaymentAssist::Delve => "delve",
             };
             format!(
-                "{} you cast have {assist}",
+                "{} you cast{origin} have {assist}",
                 capitalized(predicate_description(predicate, "spells"))
             )
         }
@@ -444,7 +479,7 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
             actor_noun(*who),
             agree(*who, "cast", "casts"),
             match cost.as_ref() {
-                AlternativeCost::Pay { cost, condition } => {
+                AlternativeCost::Pay { cost, condition, .. } => {
                     let condition = condition.as_ref().map_or_else(String::new, |condition| {
                         format!(" if {}", condition_text("spell", condition))
                     });
@@ -456,11 +491,12 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                 AlternativeCost::Surge(cost) => format!("have surge {}", cost_description(cost)),
                 AlternativeCost::Evoke(cost) => format!("have evoke {}", payment_description(cost)),
                 AlternativeCost::Dash(cost) => format!("have dash {}", cost_description(cost)),
+                AlternativeCost::Blitz(cost) => format!("have blitz {}", payment_description(cost)),
                 AlternativeCost::Sneak(cost) => format!("have sneak {}", cost_description(cost)),
                 AlternativeCost::WebSlinging(cost) => {
                     format!("have web-slinging {}", cost_description(cost))
                 }
-                AlternativeCost::Bestow(cost) => format!("have bestow {}", cost_description(cost)),
+                AlternativeCost::Bestow(cost) => format!("have bestow {}", payment_description(cost)),
                 AlternativeCost::Emerge { cost, from } => format!(
                     "have emerge {} from {}",
                     cost_description(cost),
@@ -474,6 +510,11 @@ pub(crate) fn static_ability_description(ability: &StaticAbility) -> String {
                     format!("have overload {}", cost_description(cost))
                 }
             }
+        ),
+        StaticAbility::Splice { onto, cost } => format!(
+            "Splice onto {} {}",
+            predicate_description(onto, "spell"),
+            payment_description(cost)
         ),
         StaticAbility::SpellsHaveConspire { predicate } => format!(
             "{} you cast have conspire",
@@ -516,6 +557,10 @@ fn while_condition(condition: Option<&Condition>, mut sentence: String) -> Strin
 /// A static's scope as the singular subject of a sentence ("each creature you
 /// control"), with the selector the shared sentences read for agreement.
 fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
+    scope_subject_with_noun(scope, "permanent")
+}
+
+fn scope_subject_with_noun(scope: &StaticScope, noun: &str) -> (String, ObjectSelector) {
     let each = |predicate: &CardPredicate, noun: &str| {
         format!("each {}", predicate_description(predicate, noun))
     };
@@ -530,7 +575,7 @@ fn scope_subject(scope: &StaticScope) -> (String, ObjectSelector) {
             let other = if *another { "other " } else { "" };
             format!(
                 "each {other}{}{}",
-                predicate_description(predicate, "permanent"),
+                predicate_description(predicate, noun),
                 whose_description(*whose, false)
             )
         }
@@ -569,18 +614,14 @@ fn static_cost_description(modifier: &CostModification) -> String {
         Some(ActivatedKind::Equip) => "equip ",
         Some(ActivatedKind::PowerUp) => "power-up ",
         Some(ActivatedKind::Exhaust) => "exhaust ",
+        Some(ActivatedKind::Boast) => "boast ",
     };
     let actor = actor_noun(*who);
     let (subject, costs, verb) = match subject {
         CostSubject::This => ("this spell or ability".to_owned(), "costs", "used"),
         CostSubject::Spells { predicate, origin } => {
             let possessive = actor_possessive(*who);
-            let origin = match origin {
-                CastOrigin::Any => String::new(),
-                CastOrigin::OutsideHand => format!(" from anywhere other than {possessive} hand"),
-                CastOrigin::Graveyard => format!(" from {possessive} graveyard"),
-                CastOrigin::GraveyardOrExile => " from graveyards or exile".into(),
-            };
+            let origin = cast_origin_text(*origin, possessive);
             let spells = predicate_description(predicate, "spells");
             let cast = agree(*who, "cast", "casts");
             (format!("{spells} {actor} {cast}{origin}"), "cost", "cast")
@@ -613,6 +654,11 @@ fn static_cost_description(modifier: &CostModification) -> String {
                 "activated",
             )
         }
+        CostSubject::Plot => (
+            format!("plotting cards from {} hand", actor_possessive(*who)),
+            "costs",
+            "plotted",
+        ),
         CostSubject::ThisActivated { ability } => (
             format!("this permanent's {}abilities", activated(ability)),
             "cost",
@@ -711,6 +757,9 @@ fn play_permission_description(play: &StaticPlay) -> String {
                 };
                 format!("from among the cards exiled with this{when}{owned}")
             }
+            PlayScope::ExiledWithChosen => {
+                "from among the cards exiled with the permanent this emblem names".to_owned()
+            }
             PlayScope::ExiledWithCounter { counter, owner } => format!(
                 "from among {} exiled cards with {} counters on them",
                 possessive(owner),
@@ -767,6 +816,7 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
         PlayFace::Any => {}
         PlayFace::FrontOnly => text.push_str(" using only the front face"),
         PlayFace::TransformedBack => text.push_str(" transformed"),
+        PlayFace::BestowOnly => text.push_str(" using bestow"),
         PlayFace::AdventureOnly => text.push_str(" as an Adventure"),
     }
     if *flash {
@@ -788,6 +838,10 @@ fn push_play_costs(text: &mut String, terms: &PlayTerms) {
         }
         PlayCost::WaterbendManaValue => text.push_str(" by waterbending its mana value"),
         PlayCost::Foretell => text.push_str(" for its foretell cost"),
+        PlayCost::PayCountersManaValue(kind) => text.push_str(&format!(
+            " by paying {} counters equal to its mana value",
+            super::counter_description(*kind)
+        )),
         PlayCost::PayLifeManaValue => {
             text.push_str(" by paying life equal to its mana value rather than its mana cost");
         }
@@ -953,6 +1007,19 @@ mod tests {
                 .any(|(a, b)| a.is_lowercase() && b.is_uppercase());
             assert!(!camel, "{word:?} in {text}");
         }
+    }
+
+    #[test]
+    fn phyrexian_revoker_describes_sources_across_zones() {
+        let pack = default_content_pack();
+        let id = pack.definition_id("Phyrexian Revoker").unwrap();
+        let mut ability = pack.definition(id).unwrap().printed.statics[0].clone();
+        assert!(static_ability_description(&ability).contains("source with the chosen name"));
+        let StaticAbility::Restriction(rule) = &mut ability else {
+            unreachable!()
+        };
+        rule.any_zone = false;
+        assert!(static_ability_description(&ability).contains("permanent with the chosen name"));
     }
 
     #[test]

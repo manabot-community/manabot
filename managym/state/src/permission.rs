@@ -198,6 +198,9 @@ pub enum PlayScope {
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         this_turn: bool,
     },
+    /// Cards exiled with the objects this emblem names (CR 114.4, 607.2a),
+    /// which stay linked after those objects leave the battlefield.
+    ExiledWithChosen,
     ExiledWithCounter {
         counter: CounterKind,
         owner: Actor,
@@ -321,10 +324,20 @@ pub enum PlayKeyword {
     Plot,
     /// Surge (CR 702.117a): the spell was cast for its surge cost.
     Surge,
+    /// Retrace (CR 702.81a): cast from the graveyard, discarding a land card
+    /// as an additional cost.
+    Retrace,
+    Madness,
+    /// Cast for the spell's own unkeyworded alternative cost (CR 118.9).
+    AlternativeCost,
+    /// Blitz (CR 702.152a): the spell was cast for its blitz cost, so a
+    /// creature has haste, draws a card when it dies, and is sacrificed at the
+    /// next end step.
+    Blitz,
 }
 
 impl PlayKeyword {
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 24] = [
         Self::Flashback,
         Self::Disturb,
         Self::Foretold,
@@ -345,6 +358,10 @@ impl PlayKeyword {
         Self::Aftermath,
         Self::Plot,
         Self::Surge,
+        Self::Retrace,
+        Self::Madness,
+        Self::AlternativeCost,
+        Self::Blitz,
     ];
 }
 
@@ -368,6 +385,7 @@ pub enum PlayFace {
     TransformedBack,
     /// "Cast it as an Adventure" (CR 716.3a): only the Adventure face.
     AdventureOnly,
+    BestowOnly,
 }
 
 #[derive(
@@ -430,6 +448,8 @@ pub enum PlayCost {
     /// Beam me up (CR 702.196a) granted to a card: its own mana cost and a
     /// creature returned, so a card with its own beam me up is cast through either.
     GrantedBeamMeUp,
+    /// Replace mana with player counters during resolution (CR 118.9).
+    PayCountersManaValue(CounterKind),
 }
 
 impl PlayCost {
@@ -441,6 +461,7 @@ impl PlayCost {
             | Self::OwnManaCost
             | Self::WithoutPayingManaCost
             | Self::Mana(_)
+            | Self::PayCountersManaValue(_)
             | Self::Miracle(_) => true,
             Self::Sneak(_)
             | Self::BeamMeUp(_)
@@ -448,6 +469,20 @@ impl PlayCost {
             | Self::WaterbendManaValue
             | Self::Foretell
             | Self::PayLifeManaValue => false,
+        }
+    }
+
+    /// Price the chosen spell face. A zero mana value needs no payment step.
+    pub fn mana_value_payment(&self, mana_value: u8) -> Option<PaymentCost> {
+        match self {
+            _ if mana_value == 0 => None,
+            Self::PayLifeManaValue => Some(PaymentCost::Life(mana_value.into())),
+            Self::PayCountersManaValue(kind) => Some(PaymentCost::RemoveCounters {
+                from: crate::ability::ObjectSelector::you(),
+                kind: Some(*kind),
+                count: mana_value.into(),
+            }),
+            _ => None,
         }
     }
 

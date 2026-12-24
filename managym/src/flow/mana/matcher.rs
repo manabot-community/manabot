@@ -59,8 +59,7 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
         let mut flow = Flow::new(&pips, |_| 1, 0);
         for (color, restriction, count) in pooled_units(pool) {
             flow.supply(u32::from(count), false, |(colors, generic, _)| {
-                colors.contains(color)
-                    && restriction.is_none_or(|r| r.allows_pip(&cost.purpose, *generic))
+                colors.contains(color) && cost.purpose.admits(restriction, *generic)
             });
         }
         flow.unpaid(pips.len() as u32);
@@ -72,7 +71,7 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
     }
     let mut available = [0_u32; 6];
     for (color, restriction, count) in pooled_units(pool) {
-        if restriction.is_none_or(|r| r.allows(&cost.purpose)) {
+        if cost.purpose.admits(restriction, false) {
             available[color] += u32::from(count);
         }
     }
@@ -108,7 +107,7 @@ pub(super) fn unfunded(cost: &ManaCost, pool: &Mana) -> ManaCost {
     remaining
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct Units {
     ordinary: ManaTypeSet,
     restricted: Vec<Unit>,
@@ -133,7 +132,7 @@ impl Units {
     }
 
     fn pays(&self, pip: &Pip<'_>) -> bool {
-        !self.ordinary.intersection(pip.colors).is_empty()
+        (!self.ordinary.intersection(pip.colors).is_empty() && pip.purpose.allows_mana())
             || self
                 .restricted
                 .iter()
@@ -141,7 +140,7 @@ impl Units {
     }
 }
 
-#[derive(Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 struct TapSupply {
     free: Units,
     graveyard: Units,
@@ -245,13 +244,14 @@ fn fixed_fee_tap(ability: &ManaActivation) -> bool {
     ability.tap_source
         && ability.chosen.is_none()
         && !ability.limited
-        && ability.source_departure.is_none()
+        // A counter tap already survived counter and source reservations.
+        // Its departure consumes nothing another tap could use.
+        && (ability.facts.counter_tap || (ability.source_departure.is_none()
+            && ability.counter_cost.is_none() && !ability.facts.sacrifices))
         && ability.life_cost == 0
         && ability.life_delta == 0
-        && ability.counter_cost.is_none()
         && !ability.facts.counters
         && !ability.facts.life
-        && !ability.facts.sacrifices
         && !ability.facts.funded_tap_cost
         && !ability.facts.exhaust_closes_reuse
         && !ability.facts.unverified_suffix
@@ -279,14 +279,14 @@ fn counted_unit_cost(ability: &ManaActivation) -> Option<&ChosenObjects> {
     .then_some(cost)
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 struct CountedMana {
     capacity: u32,
     units: Units,
 }
 
-/// Immutable totals and identity-to-class lookup for one source projection.
-#[derive(Debug)]
+/// Totals and identity-to-class lookup for one source projection.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct SupplyIndex {
     classes: Vec<(TapSupply, u32)>,
     has_graveyard_supply: bool,
@@ -526,6 +526,52 @@ impl SupplyIndex {
             },
             untapped,
         }
+    }
+
+    /// Unallocated units of a single mana combination share a color domain.
+    /// They have no permanent identity and cannot be tapped for another cost.
+    pub(super) fn add_split(&mut self, choices: &[Mana], remaining: u8) {
+        let mut supply = TapSupply::default();
+        for choice in choices {
+            supply.free.include_colors(choice);
+        }
+        supply.free.normalize();
+        self.classes.push((supply, u32::from(remaining)));
+    }
+
+    /// Remove one independent tap. Rebuild lazily if removing the first
+    /// representative moves its class behind the next class in source order.
+    pub(super) fn without_tap(&mut self, sources: &[ManaSource], permanent: PermanentId) -> bool {
+        debug_assert_eq!(self.counted_mana.capacity, 0);
+        let Ok(slot) = self
+            .untapped
+            .binary_search_by_key(&permanent, |&(id, _)| id)
+        else {
+            return false;
+        };
+        let (_, class) = self.untapped.remove(slot);
+        self.classes[class].1 -= 1;
+        if self.classes[class].1 == 0 {
+            self.classes.remove(class);
+            for (_, other) in &mut self.untapped {
+                if *other > class {
+                    *other -= 1;
+                }
+            }
+            self.has_graveyard_supply = self
+                .classes
+                .iter()
+                .any(|(s, _)| s.graveyard != Units::default());
+        } else if class + 1 < self.classes.len() {
+            for source in sources.iter().filter(|s| s.untapped) {
+                match self.class_of(source.permanent) {
+                    Some(i) if i == class => return true,
+                    Some(i) if i == class + 1 => return false,
+                    _ => {}
+                }
+            }
+        }
+        true
     }
 
     fn class_of(&self, id: PermanentId) -> Option<usize> {
@@ -989,8 +1035,7 @@ struct Pip<'a> {
 
 impl Pip<'_> {
     fn accepts(&self, color: usize, restriction: Option<&ManaRestriction>) -> bool {
-        self.colors.contains(color)
-            && restriction.is_none_or(|r| r.allows_pip(self.purpose, self.generic))
+        self.colors.contains(color) && self.purpose.admits(restriction, self.generic)
     }
 }
 
@@ -1112,7 +1157,11 @@ impl<'a> Demand<'a> {
             for &pair in &cost.hybrid {
                 push(
                     ManaTypeSet::hybrid(pair),
-                    Taps::None,
+                    if taps == Taps::Convoke {
+                        taps
+                    } else {
+                        Taps::None
+                    },
                     1,
                     life_allowed && life_colors & (pair[0].bit() | pair[1].bit()) != 0,
                     false,

@@ -888,3 +888,268 @@ fn traumatize_mills_half_rounded_down_including_zero() {
         assert_eq!(s.zone_size(1, ZoneType::Hand), hand_size);
     }
 }
+
+#[test]
+fn upheaval_returns_every_permanent_to_its_owners_hand() {
+    let mut s = five_color_setup(&["Upheaval", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let cards = [card_of(&s, mine), card_of(&s, theirs)];
+    cast(&mut s, "Upheaval");
+    settle(&mut s);
+    for card in cards {
+        assert_eq!(
+            zone_of(&s, now(&s, card)),
+            Some(managym::state::zone::ZoneType::Hand)
+        );
+    }
+}
+
+#[allow(unused_imports)]
+mod firebolt_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn firebolt_flashback_deals_two_again_then_exiles() {
+        let mut s = five_color_setup(&["Firebolt"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Firebolt");
+        s.set_player_mana_pool(0, "R");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 18);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        s.set_player_mana_pool(0, "4R");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        resolve_everything(&mut s);
+        assert_eq!(s.life(1), 16);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}
+
+mod tainted_pact_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_setup_counts, move_to_hand, pin_top, shorten_library,
+            Scenario,
+        },
+        inspect::{library, library_top},
+        play::{cast, cast_card, resolve_top, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+
+    const PACT: &str = "Tainted Pact";
+
+    /// Cast Pact with `top` pinned as the top of the library; returns the
+    /// scenario at its first prompt and the hand size once Pact is cast.
+    fn start(mut s: Scenario, top: &[&str]) -> (Scenario, usize) {
+        if !top.is_empty() {
+            pin_top(&mut s, top);
+        }
+        cast(&mut s, PACT);
+        let hand = zone_len(&s, ZoneType::Hand);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        (s, hand)
+    }
+
+    fn zone_len(s: &Scenario, zone: ZoneType) -> usize {
+        s.game().state.zones.zone_objects(zone, PlayerId(0)).len()
+    }
+
+    fn prompted(s: &Scenario) -> bool {
+        s.action_space().kind == ActionSpaceKind::Modal
+    }
+
+    /// "You may put that card into your hand": mode 0 is yes, 1 is no.
+    fn answer(s: &mut Scenario, take: bool) {
+        assert!(
+            prompted(s),
+            "expected a may prompt, saw {:?}",
+            s.action_space().kind
+        );
+        s.step_action(if take { 0 } else { 1 });
+    }
+
+    fn names(s: &Scenario, zone: ZoneType) -> Vec<String> {
+        s.game()
+            .state
+            .zones
+            .zone_objects(zone, PlayerId(0))
+            .iter()
+            .map(|id| s.game().state[*id].name.to_string())
+            .collect()
+    }
+
+    #[test]
+    fn taking_the_first_card_stops_the_loop() {
+        let (mut s, hand) = start(five_color_setup(&[PACT]), &["Forest", "Island"]);
+        answer(&mut s, true);
+        assert!(!prompted(&s));
+        assert_eq!(names(&s, ZoneType::Exile), Vec::<String>::new());
+        assert_eq!(zone_len(&s, ZoneType::Hand), hand + 1);
+        assert_eq!(s.game().state[library_top(&s, 0)].name, "Island");
+    }
+
+    #[test]
+    fn declined_cards_stay_exiled_until_one_is_taken() {
+        let (mut s, hand) = start(
+            five_color_setup(&[PACT]),
+            &["Forest", "Island", "Mountain", "Swamp"],
+        );
+        answer(&mut s, false);
+        answer(&mut s, false);
+        answer(&mut s, true);
+        assert!(!prompted(&s));
+        assert_eq!(names(&s, ZoneType::Exile), ["Forest", "Island"]);
+        assert_eq!(zone_len(&s, ZoneType::Hand), hand + 1);
+        assert!(names(&s, ZoneType::Hand).contains(&"Mountain".to_string()));
+        assert_eq!(s.game().state[library_top(&s, 0)].name, "Swamp");
+    }
+
+    /// A second card with an exiled name ends the process without an offer.
+    #[test]
+    fn a_duplicate_name_ends_the_process_without_an_offer() {
+        let (mut s, hand) = start(
+            five_color_setup(&[PACT]),
+            &["Forest", "Island", "Forest", "Mountain"],
+        );
+        answer(&mut s, false);
+        answer(&mut s, false);
+        assert!(!prompted(&s));
+        assert_eq!(names(&s, ZoneType::Exile), ["Forest", "Island", "Forest"]);
+        assert_eq!(zone_len(&s, ZoneType::Hand), hand);
+        assert_eq!(s.game().state[library_top(&s, 0)].name, "Mountain");
+    }
+
+    /// Exiling is not drawing: running out of cards ends the process.
+    #[test]
+    fn an_empty_library_ends_the_process_without_losing() {
+        let mut s = five_color_setup(&[PACT]);
+        let pact = move_to_hand(&mut s, PACT);
+        shorten_library(&mut s, 0, 2);
+        let before = zone_len(&s, ZoneType::Exile);
+        cast_card(&mut s, pact);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        answer(&mut s, false);
+        answer(&mut s, false);
+        assert!(!prompted(&s));
+        assert_eq!(library(&s, 0).len(), 0);
+        assert_eq!(zone_len(&s, ZoneType::Exile), before + 2);
+        assert!(!s.game().is_game_over());
+    }
+
+    #[test]
+    fn a_fork_between_exiles_keeps_the_exiled_names() {
+        use managym::agent::observation::Observation;
+
+        let (mut s, hand) = start(
+            five_color_setup(&[PACT]),
+            &["Forest", "Island", "Swamp", "Forest", "Mountain"],
+        );
+        answer(&mut s, false);
+        answer(&mut s, false);
+        let snapshot = s.snapshot();
+        let mut take = s.clone();
+        let views = |s: &Scenario| {
+            [PlayerId(0), PlayerId(1)].map(|player| Observation::for_player(s.game(), player))
+        };
+        let before = views(&s);
+        let passes: Vec<_> = before[0]
+            .continuation
+            .iter()
+            .map(|frame| frame.remembered.as_slice())
+            .filter(|bindings| !bindings.is_empty())
+            .collect();
+        assert!(passes
+            .windows(2)
+            .any(|pair| pair[0].len() == 1 && pair[1].len() == 2 && pair[1].starts_with(pair[0])));
+        assert!(before[1]
+            .continuation
+            .iter()
+            .all(|frame| frame.remembered.is_empty()));
+        answer(&mut take, true);
+        assert!(!prompted(&take));
+        assert_eq!(names(&take, ZoneType::Exile), ["Forest", "Island"]);
+        assert_eq!(zone_len(&take, ZoneType::Hand), hand + 1);
+        assert!(names(&take, ZoneType::Hand).contains(&"Swamp".to_string()));
+
+        let decline = |s: &mut Scenario| {
+            assert_eq!(s.snapshot().state_digest(), snapshot.state_digest());
+            assert_eq!(views(s), before);
+            answer(s, false);
+            assert!(!prompted(s));
+            assert_eq!(
+                names(s, ZoneType::Exile),
+                ["Forest", "Island", "Swamp", "Forest"]
+            );
+            assert_eq!(zone_len(s, ZoneType::Hand), hand);
+        };
+        decline(&mut s);
+        s.restore(&snapshot);
+        decline(&mut s);
+    }
+
+    /// CR 709.4a: both halves of a split card are its names, and the whole
+    /// card's name is shared by a second copy.
+    #[test]
+    fn a_second_copy_of_a_split_card_is_a_duplicate() {
+        let s = five_color_setup_counts(&[(PACT, 1), ("Life // Death", 2)]);
+        let (mut s, hand) = start(s, &["Life // Death", "Life // Death", "Forest"]);
+        answer(&mut s, false);
+        assert!(!prompted(&s));
+        assert_eq!(
+            names(&s, ZoneType::Exile),
+            ["Life // Death", "Life // Death"]
+        );
+        assert_eq!(zone_len(&s, ZoneType::Hand), hand);
+    }
+}
+
+/// Reckless Charge: +3/+0 and haste; flashback exiles it afterward.
+mod reckless_charge {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand, plant_in_graveyard},
+        inspect::{card_of, keywords, pt_modifications, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn grants_power_and_haste() {
+        let mut s = five_color_setup(&["Reckless Charge", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Reckless Charge");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (3, 0));
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
+
+    #[test]
+    fn flashback_exiles_it_on_resolution() {
+        let mut s = five_color_setup(&["Reckless Charge", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let charge = plant_in_graveyard(&mut s, 0, "Reckless Charge");
+        cast_card(&mut s, charge);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (3, 0));
+        assert_eq!(zone_of(&s, charge), Some(ZoneType::Exile));
+        let _ = card_of(&s, ogre);
+    }
+}

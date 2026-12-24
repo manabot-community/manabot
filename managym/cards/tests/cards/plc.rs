@@ -284,3 +284,231 @@ fn mana_tithe_counters_unless_one_is_paid() {
         ActionType::DeclineChoice
     );
 }
+
+#[test]
+fn damnation_destroys_every_creature_without_regeneration() {
+    let mut s = five_color_setup(&["Damnation", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let victims = [card_of(&s, mine), card_of(&s, theirs)];
+    cast(&mut s, "Damnation");
+    settle(&mut s);
+    for victim in victims {
+        assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+    }
+}
+
+/// A regeneration shield does not save a creature from Damnation (CR 701.19c).
+#[test]
+fn damnation_destroys_a_creature_with_a_regeneration_shield() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::{card::ReplacementEffect, effect::Modification};
+
+    let mut s = five_color_setup(&["Damnation", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let victim = card_of(&s, ogre);
+    until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::Replacement(Box::new(ReplacementEffect::Regenerate)),
+    );
+    cast(&mut s, "Damnation");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, victim), Some(ZoneType::Graveyard));
+}
+
+/// Dead deals 2 damage to a creature; Gone returns only a creature you don't
+/// control.
+#[test]
+fn dead_gone_halves_damage_or_bounce_an_opposing_creature() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::hand,
+        play::{cast_profile, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+    let mut s = five_color_setup(&["Dead // Gone", "Hill Giant", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Dead // Gone");
+    assert_eq!(s.game().state[card].mana_value_with_x(0), 4);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+
+    let mut s = five_color_setup(&["Dead // Gone", "Hill Giant", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Dead // Gone");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let before = hand(&s, 1).len();
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    assert!(!s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert!(s.game().state.permanents[giant].is_none());
+    assert_eq!(hand(&s, 1).len(), before + 1);
+}
+
+/// Urborg makes every land a Swamp in addition to its other types (both
+/// players', and itself), keeping names; Yavimaya does the same for Forest,
+/// and with both a land gets both types.
+#[test]
+fn urborg_and_yavimaya_add_a_land_type_to_every_land_on_the_battlefield() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&[
+        "Urborg, Tomb of Yawgmoth",
+        "Yavimaya, Cradle of Growth",
+        "Island",
+        "Plains",
+    ]);
+    let island = s.force_permanent_on_battlefield(0, "Island");
+    let theirs = s.force_permanent_on_battlefield(1, "Plains");
+    let urborg = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
+    for land in [island, theirs, urborg] {
+        assert!(s.game().characteristics(land).has_subtype("Swamp"));
+        assert!(!s.game().characteristics(land).has_subtype("Forest"));
+    }
+    assert_eq!(s.game().characteristics(island).name, "Island");
+    assert!(s.game().characteristics(island).has_subtype("Island"));
+    let yavimaya = s.force_permanent_on_battlefield(1, "Yavimaya, Cradle of Growth");
+    for land in [island, theirs, urborg, yavimaya] {
+        let c = s.game().characteristics(land);
+        assert!(c.has_subtype("Swamp") && c.has_subtype("Forest"));
+    }
+}
+
+/// Rulings 2021-03-19 / 2021-06-18: Urborg and Yavimaya type only lands on
+/// the battlefield; land cards elsewhere, and the two cards themselves off
+/// the battlefield, keep their printed types.
+#[test]
+fn urborg_and_yavimaya_type_only_lands_on_the_battlefield() {
+    use crate::support::{game::five_color_setup, inspect::card_of};
+    let mut s = five_color_setup(&[
+        "Urborg, Tomb of Yawgmoth",
+        "Yavimaya, Cradle of Growth",
+        "Island",
+    ]);
+    let hand_island = crate::support::game::move_to_hand(&mut s, "Island");
+    let urborg = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
+    let yavimaya = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+    for card in [hand_island, card_of(&s, urborg), card_of(&s, yavimaya)] {
+        let printed = &s.game().state[card];
+        assert!(printed
+            .subtypes
+            .iter()
+            .all(|t| t != "Swamp" && t != "Forest"));
+    }
+}
+
+/// Ruling 2021-03-19: Magus of the Moon sets Urborg to a Mountain without
+/// its abilities, so no land becomes a Swamp, whichever came first.
+#[test]
+fn urborg_loses_its_ability_under_magus_of_the_moon_in_either_order() {
+    let land = "Urborg, Tomb of Yawgmoth";
+    let magus = "Magus of the Moon";
+    for order in [[magus, land], [land, magus]] {
+        let mut s = five_color_setup(&[land, magus, "Island"]);
+        let island = s.force_permanent_on_battlefield(1, "Island");
+        for name in order {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        let urborg = crate::support::inspect::permanent_named(&s, land);
+        assert!(
+            !s.game().characteristics(island).has_subtype("Swamp"),
+            "{order:?}"
+        );
+        assert_eq!(
+            s.game().characteristics(urborg).subtypes.as_slice(),
+            ["Mountain"],
+            "{order:?}"
+        );
+    }
+}
+
+/// Cranial Insertion 3686#q6: Urborg does not make library lands Swamps, so
+/// Farseek still finds only cards whose printed types include a listed type.
+#[test]
+fn farseek_ignores_urborg_when_searching_the_library() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library_card, offered_cards_with_aliases},
+        play::cast_owned,
+    };
+    let mut s = five_color_setup(&[
+        "Farseek",
+        "Urborg, Tomb of Yawgmoth",
+        "Forest",
+        "Overgrown Tomb",
+    ]);
+    s.force_permanent_on_battlefield(1, "Urborg, Tomb of Yawgmoth");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_owned(&mut s, "Farseek");
+    for _ in 0..30 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, managym::agent::action::Action::SelectCard { .. }))
+        {
+            break;
+        }
+        let index = s
+            .action_space()
+            .actions
+            .iter()
+            .position(|a| matches!(a, managym::agent::action::Action::PassPriority { .. }))
+            .unwrap_or(0);
+        s.step_action(index);
+    }
+    let offered = offered_cards_with_aliases(&s);
+    assert!(offered.contains(&library_card(&s, 0, "Overgrown Tomb")));
+    assert!(!offered.contains(&library_card(&s, 0, "Forest")));
+    assert!(!offered.contains(&library_card(&s, 0, "Urborg, Tomb of Yawgmoth")));
+}
+
+/// Rulings 2021-03-19 / 2021-06-18: Urborg and Yavimaya give every land
+/// "{T}: Add {B}" / "{T}: Add {G}" as separate choices, never an additive
+/// {B}{G}. An Island that also kept its own {U} ability pays one color only.
+#[test]
+fn urborg_and_yavimaya_grant_separate_mana_choices_not_additive_mana() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    for (yavimaya, two_lands, castable_decay) in [
+        (true, false, false),
+        (true, true, true),
+        (false, true, false),
+    ] {
+        let mut s = five_color_unfunded_setup(&[
+            "Urborg, Tomb of Yawgmoth",
+            "Yavimaya, Cradle of Growth",
+            "Island",
+            "Plains",
+            "Abrupt Decay",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let urborg = s.force_permanent_on_battlefield(0, "Urborg, Tomb of Yawgmoth");
+        s.game_mut().state.permanents[urborg]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        if yavimaya {
+            let y = s.force_permanent_on_battlefield(0, "Yavimaya, Cradle of Growth");
+            s.game_mut().state.permanents[y].as_mut().unwrap().tapped = true;
+        }
+        s.force_permanent_on_battlefield(0, "Island");
+        if two_lands {
+            s.force_permanent_on_battlefield(0, "Plains");
+        }
+        let decay = move_to_hand(&mut s, "Abrupt Decay");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+        assert_eq!(
+            castable(&mut s, decay),
+            castable_decay,
+            "yavimaya {yavimaya}, two lands {two_lands}"
+        );
+    }
+}

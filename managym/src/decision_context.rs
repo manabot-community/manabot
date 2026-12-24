@@ -12,8 +12,8 @@ use crate::state::permission::PlayCost;
 use crate::{
     agent::{
         ability_description::{
-            cost_description, effects_description, flash_surcharge_description,
-            payment_description, predicate_description,
+            conditional_spell_modes, cost_description, effects_description,
+            flash_surcharge_description, payment_description, predicate_description,
         },
         action::AgentError,
         continuation::hybrid_codes,
@@ -29,7 +29,7 @@ use crate::{
     flow::{
         decision::{Decision, DecisionKind},
         game::{Game, PendingChoice},
-        payment::{CostComponent, Help},
+        payment::CostComponent,
         retarget::Retargeted,
     },
     state::{
@@ -295,6 +295,7 @@ impl Game {
                     | Action::ActivateAbility { .. }
                     | Action::ActivateCardAbility { .. }
                     | Action::TurnFaceUp { .. }
+                    | Action::UnlockDoor { .. }
                     | Action::TakeCompanion { .. }
                     | Action::Foretell { .. }
                     | Action::Plot { .. }
@@ -421,7 +422,7 @@ impl Game {
                 .zones
                 .zone_of(source)
                 .is_some_and(|zone| zone.is_public())
-                || self.miracle_source(stacked).is_some();
+                || matches!(stacked, StackObject::TriggeredAbility(trigger) if self.miracle_source(trigger).is_some());
             let Some(identity) = public.then(|| self.observed_identity(source)).flatten() else {
                 continue;
             };
@@ -460,6 +461,11 @@ impl Game {
             .filter_map(|event| {
                 use crate::flow::event::GameEvent;
                 match event {
+                    GameEvent::Voted { player, object } => Some(format!(
+                        "Seat {} voted for {}.",
+                        player.0 + 1,
+                        self.observed_object_name(*object)
+                    )),
                     GameEvent::PermanentSacrificed {
                         object_id: object,
                         controller,
@@ -669,8 +675,13 @@ impl Game {
                             .and_then(PendingChoice::activation_program)
                             .map(|body| body.selected(&program.chosen_modes).into_owned())
                     } else {
-                        live(program.source).map(|(spell, _)| {
-                            self.state[spell].spell_effects_for_modes(&program.chosen_modes)
+                        self.pending_spell_cast().map(|(spell, cast)| {
+                            crate::flow::spell_program::SpellProgram::new(
+                                cast.spell(&self.state[spell]),
+                                &program.chosen_modes,
+                                &cast.announced_costs,
+                            )
+                            .effects()
                         })
                     };
                     if let Some(effects) = effects.filter(|e| !e.is_empty()) {
@@ -728,7 +739,13 @@ impl Game {
             .map(|(paid, pending)| match paid {
                 PaidWith::Object(paid) => PaidView {
                     phrase: contribution_phrase(&visible, paid, pending),
-                    object: self.paid_object(paid.object, viewer),
+                    object: if paid.how == crate::state::payment::How::Discarded {
+                        self.state
+                            .paid_discard(paid.object)
+                            .and_then(|id| self.paid_object(id, viewer))
+                    } else {
+                        self.paid_object(paid.object, viewer)
+                    },
                 },
                 PaidWith::Mana(unit) => PaidView {
                     phrase: spent_mana_phrase(&visible, unit),
@@ -763,14 +780,29 @@ impl Game {
         }
         // The optional cost choice is named for what the card
         // offers: `CastCostChoice` asks bargain and alternative costs too.
-        let cast_option = match &self.pending_choice {
-            Some(PendingChoice::CastCostChoice { player, object, cast, step }) => match self.cast_cost_prompt(*player, *object, cast, *step).as_ref() {
+        let cast_option = if let Some(PendingChoice::CastCostChoice {
+            player,
+            object,
+            cast,
+            step,
+        }) = &self.pending_choice
+        {
+            let prompt = self.cast_cost_prompt(*player, *object, cast, *step);
+            let spell = cast.spell(&self.state[*object]);
+            if let Some(CastCostPrompt::Additional(_, _, cost)) = &prompt {
+                if let Some(text) = conditional_spell_modes(spell, cost) {
+                    view.pending.push(text);
+                }
+            }
+            match prompt.as_ref() {
                 Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) if cost.exile_from_hand().is_some() => match cost.life() {
                     0 => "Choose whether to exile a card from hand rather than pay the mana cost: paying the cost uses the alternative.".into(),
                     life => format!("Choose whether to pay {life} life and exile a card from hand rather than pay the mana cost."),
                 },
-                Some(CastCostPrompt::Alternative(_, AlternativeCost::Pay { cost: crate::state::ability::PaymentCost::OpponentGainsLife(life), .. })) => format!("Choose whether to have an opponent gain {life} life instead of paying the mana cost."),
-                Some(CastCostPrompt::Alternative(_, cost @ AlternativeCost::Pay { .. })) => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&cost.mana())),
+                Some(CastCostPrompt::Alternative(_, route @ AlternativeCost::Pay { cost, .. })) => match cost.as_ref() {
+                    crate::state::ability::PaymentCost::OpponentGainsLife(life) => format!("Choose whether to have an opponent gain {life} life instead of paying the mana cost."),
+                    _ => format!("Choose whether to pay {} rather than the mana cost.", cost_description(&route.mana())),
+                },
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Surge(cost))) => format!("Choose whether to pay the surge cost {}.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::WebSlinging(cost))) => format!("Choose whether to web-sling: pay {} and return a tapped creature you control to its owner's hand rather than pay the mana cost.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Evoke(crate::state::ability::PaymentCost::Mana(cost)))) => format!("Choose whether to evoke: pay {} rather than the mana cost; the permanent is sacrificed when it enters.", cost_description(cost)),
@@ -778,6 +810,7 @@ impl Game {
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Emerge { cost, from })) => format!("Choose whether to emerge: pay {} and sacrifice {} rather than pay the mana cost; its mana value reduces the generic cost.", cost_description(cost), crate::agent::ability_description::with_indefinite_article(
                     &crate::agent::ability_description::predicate_description(from, "permanent"),
                 )),
+                Some(CastCostPrompt::Alternative(_, AlternativeCost::Blitz(cost))) => format!("Choose whether to blitz. Blitz cost: {}. If blitzed, the creature has haste and \"When this creature dies, draw a card,\" and is sacrificed at the beginning of the next end step.", payment_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Dash(cost))) => format!("Choose whether to dash: pay {} rather than the mana cost; the creature has haste and returns to its owner's hand at the next end step.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_, AlternativeCost::Sneak(cost))) => format!("Choose whether to cast with sneak, paying {} and returning an unblocked attacker you control to its owner's hand.", cost_description(cost)),
                 Some(CastCostPrompt::Alternative(_,
@@ -788,13 +821,16 @@ impl Game {
                 Some(CastCostPrompt::Conspire(_, grant)) => format!("Choose whether to conspire with {} #{} by tapping two untapped creatures you control that share a color with this spell. The copy triggers if the grant still applies when cast.", self.observed_object_name(grant.source), self.observed_object_id(grant.source).0),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::FlashSurcharge(cost))) => format!("Choose whether to {} to cast as though it had flash.", flash_surcharge_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Bargain)) => "Choose whether to bargain: sacrifice an artifact, enchantment or token as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. They get it before the spell's other effects.", gift.name()),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::CollectEvidence(value))) => format!("Choose whether to collect evidence {value}: exile cards with total mana value {value} or greater from your graveyard as you cast this spell."),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Gift(gift))) => format!("Choose whether to promise an opponent a gift ({}) as you cast this spell. An instant or sorcery gives it before its other effects; a permanent gives it when it enters.", gift.name()),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::TapPower { power, toward: Toward::Teamwork }))) => format!("Choose whether to cast using teamwork: tap any number of untapped creatures you control with total power {power} or more."),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(crate::state::ability::PaymentCost::BeholdChosenType { count, .. }))) => format!("Choose whether to choose a creature type and behold {count} creatures of that type as you cast this spell."),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Buyback(cost))) => format!("Pay the buyback cost {} to return this spell to its owner's hand as it resolves?", payment_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Offspring(cost))) => format!("Choose whether to pay the offspring cost {}: if you do, a 1/1 token copy of this creature is created when it enters.", payment_description(cost)),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Casualty { cost, .. })) => format!("Choose whether to pay casualty ({}): if you do, copy this spell as you cast it.", payment_description(cost)),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Entwine(_))) => "Choose whether to entwine: pay the entwine cost to choose every mode of this spell.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(cost)))
-                    if cast.spell(&self.state[*object]).additional_costs.iter()
+                    if spell.additional_costs.iter()
                         .filter(|cost| matches!(cost, AdditionalCost::Kicker(_)))
                         .nth(1).is_some() =>
                 {
@@ -802,18 +838,25 @@ impl Game {
                 }
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Kicker(_))) => "Choose whether to pay the kicker cost.".into(),
                 Some(CastCostPrompt::Additional(_, _, AdditionalCost::Optional(_))) => "Choose whether to pay the optional additional cost as you cast this spell.".into(),
-                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::Replicate(_))) => String::new(),
-            },
-            _ => String::new(),
+                Some(CastCostPrompt::Additional(_, _, AdditionalCost::Pay(_) | AdditionalCost::AnyNumber(_) | AdditionalCost::Multikicker(_) | AdditionalCost::Squad(_) | AdditionalCost::Replicate(_))) => String::new(),
+            }
+        } else {
+            String::new()
         };
+        let help_instruction;
         let discard_instruction;
         let reservation_instruction;
         let (stage, instruction) = match &self.pending_choice {
-            Some(PendingChoice::Pay { payment, .. }) => match &payment.owed[0] {
-                CostComponent::Mana { help, .. } if *help != Help::default() => (
-                    "payment",
-                    "Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {1} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {1}. Each such payment commits immediately. The payment ends once no mana is owed.",
-                ),
+            Some(PendingChoice::Pay { player, payment }) => match &payment.owed[0] {
+                CostComponent::Mana { .. } if !self.payment_help(*player, payment).is_empty() => {
+                    let timing = if self.payment_help(*player, payment).delve.is_some() {
+                        "Taps commit immediately. Cards chosen for delve are exiled together when payment completes."
+                    } else {
+                        "Each such payment commits immediately."
+                    };
+                    help_instruction = format!("Produce mana, pay part of the cost another way, or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. A creature tapped for convoke pays {{1}} or one mana of its color; an artifact tapped for improvise, a creature or artifact tapped for waterbend, or a graveyard card exiled for delve pays {{1}}. {} The payment ends once no mana is owed.", timing);
+                    ("payment", help_instruction.as_str())
+                }
                 CostComponent::Mana { .. } => (
                     "payment",
                     "Produce mana or finish the announced payment. Produced mana stays in the pool until spending. Unusable and surplus mana remain floating. A chosen sacrifice leaves when the payment completes; activated mana abilities commit their own costs immediately. The payment ends once no mana is owed.",
@@ -855,9 +898,14 @@ impl Game {
                     "Choose a creature type to behold. Many types are offered in groups first.",
                 ),
                 CostComponent::AnyOf(_) => ("additional_cost", "Choose how to pay the cost."),
-                CostComponent::ExileFromHand(_) => (
+                CostComponent::ExileFromHand { predicate, remaining, toward: Toward::Printed } => {
+                    let card = predicate_description(predicate, "card");
+                    reservation_instruction = format!("Choose a {card} to exile from your hand. {remaining} remaining.");
+                    ("additional_cost", reservation_instruction.as_str())
+                }
+                CostComponent::ExileFromHand { .. } => (
                     "additional_cost",
-                    "Choose a card in hand to exile instead of paying the spell's mana cost.",
+                    "Choose a card in hand to exile to pay this cost.",
                 ),
                 CostComponent::Discard if payment.operation.spell().is_some() => (
                     "additional_cost",
@@ -914,6 +962,10 @@ impl Game {
                     "additional_cost",
                     "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required mana symbols you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
                 ),
+                CostComponent::CollectEvidence { .. } => (
+                    "additional_cost",
+                    "Choose cards from your graveyard one at a time. Once their total mana value reaches the required amount, finish or choose more. The chosen cards are exiled together when payment completes.",
+                ),
                 CostComponent::ExileFromGraveyardCardTypes { .. } => (
                     "additional_cost",
                     "Choose cards in your graveyard to exile as a cost, one at a time. Once the chosen cards hold the required number of card types you may finish paying or choose more. Chosen cards are reserved and exiled together, in one event, as the payment completes.",
@@ -938,6 +990,7 @@ impl Game {
                 | CostComponent::OpponentGainsLife(_)
                 | CostComponent::RemoveSourceCounters(..)
                 | CostComponent::AddCounters(..)
+                | CostComponent::RemovePlayerCounters(..)
                 | CostComponent::GetCounters(..)
                 | CostComponent::Loyalty(_)
                 | CostComponent::Source(_)
@@ -994,12 +1047,23 @@ impl Game {
                 "Choose whether to cast this spell without paying its mana cost. Decline to continue with the other available costs.",
             ),
             Some(PendingChoice::CastCostChoice { .. }) => ("additional_cost", cast_option.as_str()),
+            Some(PendingChoice::AnnounceAdditionalCount { object, cast, slot, .. }) => ("additional_cost", match cast.spell(&self.state[*object]).additional_costs[*slot] {
+                AdditionalCost::Multikicker(_) => "Choose how many times to kick this spell.",
+                AdditionalCost::AnyNumber(crate::state::ability::PaymentCost::Sacrifice(_)) => "Choose how many permanents to sacrifice to reduce the cost.",
+                AdditionalCost::AnyNumber(_) => "Choose how many cards to exile from your hand to reduce the cost.",
+                AdditionalCost::Squad(_) => "Choose how many times to pay the squad cost.",
+                _ => "Choose how many times to pay the additional cost.",
+            }),
             Some(PendingChoice::AdditionalCost { .. }) => {
                 ("additional_cost", "Choose how to pay the additional cost.")
             }
             Some(PendingChoice::EmergeSacrifice { .. }) => (
                 "additional_cost",
                 "Choose a permanent to sacrifice to emerge. The cost is reduced by generic mana equal to its mana value.",
+            ),
+            Some(PendingChoice::Splice { .. }) => (
+                "additional_cost",
+                "Choose the next card to splice in resolution order, or finish to reveal all chosen cards together.",
             ),
             Some(PendingChoice::HarmonizeTap { .. }) => (
                 "additional_cost",
@@ -1063,6 +1127,10 @@ impl Game {
                     "attach_on_entry",
                     "Choose what the Aura enters attached to.",
                 ),
+                Decision::Vote { .. } => (
+                    "vote",
+                    "Vote publicly for one permanent. All permanents tied for the most votes are selected.",
+                ),
                 Decision::EachPlayerMay { .. } => (
                     "each_player_may",
                     "Choose whether to take the optional effect.",
@@ -1071,6 +1139,7 @@ impl Game {
                     "resolution_choice",
                     "Choose a permanent or graveyard card to copy, or decline this copy replacement.",
                 ),
+                Decision::ManaUpfront {activation,..} if activation.needs_x() => ("announcement","Choose the value of X for this mana ability before paying its costs."),
                 Decision::ManaUpfront {
                     departure_remaining,
                     tap_remaining: 0,
@@ -1130,6 +1199,7 @@ impl Game {
                         "Choose which remaining card to draw next. Earlier choices stay above later choices; the last card is placed automatically.",
                     ),
                 },
+                Decision::OrderGraveyard {..} => ("order_graveyard","Order the cards in your graveyard, top card first."),
                 Decision::OrderSpellCopies {
                     recipients, next, ..
                 } => {
@@ -1179,6 +1249,10 @@ impl Game {
                     "order_replacement",
                     "Choose the next replacement to apply to the proposed event.",
                 ),
+                Decision::ChoosePaymentX { unit: Some(_), .. } => (
+                    "resolution_payment",
+                    "Choose how many times to pay the displayed cost, or decline.",
+                ),
                 Decision::ChoosePaymentX { .. } => (
                     "resolution_payment",
                     "Choose X for the optional payment, or decline. Targets are chosen only after payment.",
@@ -1225,6 +1299,22 @@ impl Game {
                         "Get the stated counters for the resolving effect, or decline. The counters are put on you at once.",
                     )
                 }
+                Decision::Payment(progress)
+                    if matches!(progress.owed.first(), Some(CostComponent::RemovePlayerCounters(..))) =>
+                {
+                    (
+                        "resolution_payment",
+                        "Pay the stated counters from your own supply, or decline when offered.",
+                    )
+                }
+                Decision::Payment(progress)
+                    if matches!(progress.owed.first(), Some(CostComponent::CollectEvidence { .. })) =>
+                {
+                    (
+                        "resolution_payment",
+                        "Choose cards from your graveyard one at a time; once their total mana value reaches the required amount, finish or choose more. Chosen cards are reserved and exiled together when payment completes, or decline when offered.",
+                    )
+                }
                 Decision::Payment(_) => (
                     "resolution_payment",
                     "Choose a legal payment for the resolving effect, or decline when offered. Submitted costs remain committed.",
@@ -1257,6 +1347,14 @@ impl Game {
                     "discard",
                     "Choose a card to discard, or decline when offered.",
                 ),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::OutsideGame,
+                    look: Some(crate::flow::decision::LibraryLook::Revealed),
+                    ..
+                } => (
+                    "sealed_pack",
+                    "Choose a card from the opened booster pack to put into your hand.",
+                ),
                 Decision::SelectObjects { .. }
                     if suspended.decision.library_look()
                         == Some(crate::flow::decision::LibraryLook::Private) =>
@@ -1281,10 +1379,14 @@ impl Game {
                 ),
                 Decision::SelectObjects {
                     origin: crate::flow::decision::SelectionOrigin::Library,
-                    selected, ..
+                    selected,
+                    from,
+                    ..
                 } => (
                     "private_search",
-                    if selected.is_empty() {
+                    if selected.is_empty() && from.as_ref().is_some_and(|d| d.whole_zones().len() > 1) {
+                        "Choose an eligible card from the searched zones or find nothing when offered."
+                    } else if selected.is_empty() {
                         "Choose an eligible card from the library or find nothing when offered."
                     } else {
                         "Choose another eligible card or finish searching when offered."
@@ -1314,6 +1416,13 @@ impl Game {
                     "as_enters_exile",
                     "Choose cards to exile as this enters, then finish selection.",
                 ),
+                Decision::SelectObjects {
+                    origin: crate::flow::decision::SelectionOrigin::UntapLimit,
+                    ..
+                } => (
+                    "untap_limit",
+                    "Choose which permanents untap during your untap step, then finish selection.",
+                ),
                 Decision::SelectObjects { .. } => (
                     "select_cards",
                     "Choose from the eligible cards, then finish selection when offered.",
@@ -1334,6 +1443,10 @@ impl Game {
                 (
                     "free_cast",
                     "Choose a spell to cast without paying its mana cost, or decline.",
+                ),
+                Decision::CastDuringResolution { offer, .. } if matches!(offer.cost, PlayCost::PayCountersManaValue(_)) => (
+                    "resolution_cast",
+                    "Choose a spell and pay counters equal to its mana value plus any additional costs, or decline.",
                 ),
                 Decision::CastDuringResolution { .. } => (
                     "resolution_cast",
@@ -1374,6 +1487,20 @@ impl Game {
                     "linked_exile",
                     "Choose a card to exile; the resolving ability's controller may later cast it as that ability allows.",
                 ),
+                Decision::PartitionPiles {
+                    outcome: crate::flow::decision::PileOutcome::SacrificeChosen,
+                    ..
+                } => (
+                    "partition_piles",
+                    "Put the indicated permanent into pile 1 or pile 2. The chosen player then sacrifices every permanent in the pile of their choice.",
+                ),
+                Decision::ChoosePile {
+                    outcome: crate::flow::decision::PileOutcome::SacrificeChosen,
+                    ..
+                } => (
+                    "choose_pile",
+                    "Choose which pile to sacrifice. Every permanent in it is sacrificed; the other pile stays.",
+                ),
                 Decision::PartitionPiles { public: true, .. } => (
                     "partition_piles",
                     "Put the indicated card into one of the two revealed piles. The library's owner chooses which pile to put into their hand.",
@@ -1394,12 +1521,29 @@ impl Game {
             view.stage = stage.into();
             view.instruction = instruction.into();
             if let Decision::SelectObjects {
-                walk: Some(walk), ..
+                walk: Some(walk),
+                origin,
+                ..
             } = &suspended.decision
             {
                 if let Some(card_type) = walk.card_type {
                     let kind = crate::agent::ability_description::card_type(card_type);
                     view.instruction = format!("Choose a permanent of type {kind}.");
+                }
+                if let Some(subtype) = &walk.subtype {
+                    view.instruction = format!("Choose a permanent of subtype {subtype}.");
+                }
+                // CR 101.4: choices from public zones are known to later choosers.
+                if *origin != crate::flow::decision::SelectionOrigin::Hand
+                    && !walk.chosen.is_empty()
+                {
+                    let names: Vec<String> = walk
+                        .chosen
+                        .iter()
+                        .map(|&object| self.observed_object_name(object))
+                        .collect();
+                    view.instruction
+                        .push_str(&format!(" Already chosen: {}.", names.join(", ")));
                 }
             }
             // The reveal is not a payment: it has no cost to show, and the

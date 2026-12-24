@@ -745,7 +745,13 @@ cards down face-up over their back row without shifting the battlefield. A
 plate at the left of each half shows the player, life, any publicly declared
 companion, zone counts (**Hand** is
 a count only, or **Show hand / Tuck hand** on the opponent's plate while Open
-hands is on), active player-level effects (flag statuses such as `Next creature
+hands is on), player designations (`Monarch`, `City’s blessing`, `Speed N`,
+`Ring tempted N`,
+and dungeon progress), scheduled or active player control and queued extra turns
+(for example, after **Emrakul, the Promised End**'s cast trigger resolves, the
+target's plate shows the scheduled control with its compensating extra turn,
+then hands off at untap to the active control line beside the queued extra turn),
+active player-level effects (flag statuses such as `Next creature
 has flash`, `Can't power up`, or `Can't gain life`; counts for stacked spell-cost
 reductions, damage modifiers, and extra land plays; and described player rules such as `Protection from each opponent`
 from Absolute Virtue, `Protection from everything`, or granted permissions from
@@ -753,8 +759,9 @@ Gwenom, Remorseless, all also read in the plate's accessible label), and floatin
 mana as mana symbols, with any restriction or expiry written under them and
 wrapped within
 the plate ("Floating {R}{R} normally expires at step end" shows its pips, not
-braces, and is never cut off); open a graveyard or
-exile count to list its cards. Graveyard rows distinguish same-named copies
+braces, and is never cut off); open a graveyard, command, or exile count to list its cards (inspecting **The
+Ring** in the command zone shows temptation progress and only the abilities the
+emblem has gained so far). Graveyard rows distinguish same-named copies
 with captions such as `Spider-Islanders · discarded this turn`. A player who can be targeted has an
 outlined plate. Identical permanents with the same effective abilities, status
 and choices share a pile, its count after the top copy's name ("Forest ×4"; the
@@ -784,7 +791,7 @@ sick, active restrictions, statuses, and designations (`Can't be blocked`,
 `Can't be blocked except by N or more creatures` — shortened to `N+ blockers` on
 narrow cards — `Can't block`, `Can't attack or block`, `Doesn't untap`,
 `Must attack`, `Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`,
-`Powered up` / `Powered up ×N`, `Struck first`, or
+`Monstrous`, `Ring-bearer`, `Left door unlocked`, `Right door unlocked`, `Powered up` / `Powered up ×N`, `Struck first`, or
 `No abilities` / `Lost base abilities`), counters (`+1/+1`, `Charge ×2`), and
 the effective battlefield abilities it has now (evergreen keywords, `Prowess`,
 `Ward`, active `Firebending N`, and — on a permanent that has lost its base
@@ -848,7 +855,9 @@ rail's moves and legal choices are set in Spectral; everything else is in Work
 Sans. The top bar shows the connection only when it has a problem.
 
 Rest the pointer on a card for a moment, or focus it with the keyboard, to
-inspect it: its rules text, type line and cost, effective keywords, keyword
+inspect it: its rules text, type line and cost, starting loyalty for
+planeswalkers (`Starting loyalty N`) and starting defense for Battles
+(`Starting defense N`, on the battlefield and in visible zones), effective keywords, keyword
 abilities (including `Flash`, and `Defender · can attack anyway` when Defender
 is overridden), surviving activated abilities after ability loss, and granted
 mana abilities while base abilities are intact (such as `{T}: Add one mana of
@@ -864,7 +873,8 @@ explain as "other effects"), and its full battlefield state (summoning sickness
 in words, attacking or blocking, active restrictions from static abilities or
 effects with their provenance — deduplicating static and continuous `MinBlockers`
 rules with the same threshold — permanent status and designations such as
-`Phased out`, `Level N`, `Harnessed`, `Suspected`, and `Prepared`, changes to
+`Phased out`, `Level N`, `Harnessed`, `Suspected`, `Prepared`, `Monstrous`,
+`Ring-bearer`, `Left door unlocked`, and `Right door unlocked`, changes to
 effective colours, power-up activations, ability loss, and permanent history
 such as `has dealt damage`, `has dealt damage this turn`, `tapped this turn`,
 and counters put on it this turn by its controller or an opponent). For example,
@@ -933,20 +943,26 @@ The rail flows from the past into the present:
 - **On the stack**: when spells or abilities are on the stack, they appear
   inline at the live tip of History (top first, pushing older history upward so
   the latest moves stay visible), each entry with its card, who controls it, and
-  any cast-provenance badge when a spell was cast via a keyword alternative or
-  special permission (such as `flashback`, `foretold`, `escape`, `warp`,
-  `evoke`, `harmonize`, `beam me up`, `disturb`, `adventure`, `mayhem`, `dash`,
-  `suspend`, `sneak`, or `prepare spell`);
-  an ability quotes its whole recorded text ("“Dragon Token — Whenever this
+  any cast-provenance badge for a keyword alternative (`evoke`), a marked
+  printed alternative (`alternative cost`), or a permission (`flashback`),
+  a `buyback paid` badge when the buyback cost was paid, and any spliced card names in
+  resolution order (for example, `spliced Through the Breach → Goryo's Vengeance`),
+  and, for a Compleated spell with printed Phyrexian symbols paid with life, the
+  life-paid count (for example, `1 Phyrexian paid with life` or `2 Phyrexian paid with life`).
+  An ability quotes its whole recorded text ("“Dragon Token — Whenever this
   attacks: add one {R}”", in its controller's words, with that controller
   beneath it; hover a cut-off row for all of it) and shows its source while
   that exact object is still visible: on the battlefield, a spell still on the
   stack (a cast trigger or cascade), a card in a graveyard, exile or the
   command zone, or a card publicly revealed in a hand to put the trigger on the
   stack (such as a miracle trigger), which stays there with its own choices. For
-  a revealed miracle, both seats see the same card’s thumbnail and printed
-  face until the card leaves hand or the trigger leaves the stack. An open
-  or declined reveal creates no trigger and reveals nothing to the opponent.
+  a revealed miracle or a card revealed in hand to splice onto a spell on the
+  stack, both seats see the same card’s thumbnail and printed face until the
+  card leaves hand or the original spell or trigger leaves the stack. A spell
+  copy keeps the names without extending the hand reveal. Splice picks stay
+  private until the caster finishes choosing. Declining after a pick reveals
+  the cards already chosen. An open or declined miracle reveal creates no
+  trigger and reveals nothing to the opponent.
   An ability whose source is gone inspects as its kind and text. The recorded
   stack entries alone set the rows and their order. A stack entry an action applies to
   is outlined. A line joins every spell or
@@ -1191,7 +1207,7 @@ items in the group.
 | Multi-card subset picks (SelectCards max > 1, Discard 2+, OpponentSplitsRevealed, KeepCreatures) | subset within engine limits | selection finishes | Planned follow-up |
 | Amount distributions (DistributeCounters, DivideAmount, AssignCombatDamage) | amount per recipient | amounts exhausted | Planned follow-up |
 | OrderTriggers | trigger order | only while no trigger asks a mode or target between picks | Planned follow-up |
-| Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement | — | — | Stays sequential (later options depend on earlier picks) |
+| Retarget, ManaUpfront, ManaSpend, OrderEntryChoices, OrderReplacement, OrderGraveyard | — | — | Stays sequential (later options depend on earlier picks, or raw single-step card order) |
 | ManifestDread, ChooseToExile, DiscardFromRevealedHand, OrderMeldedCards, ExileLinked, LegendRule, ChoosePile | — | — | Single step |
 
 ### Swapping sides mid-game
@@ -1525,7 +1541,10 @@ scheduled to be skipped and skipped turns executed at turn boundaries, cards
 drawn, discarded, milled ("You milled Grizzly Bears and Forest"), revealed or
 sacrificed, a library searched, a scry or surveil, an optional mill skipped for
 a short library ("You couldn't mill 2 cards · not enough cards in library"),
-life gained or lost other than by damage, a player losing. For example,
+life gained or lost other than by damage, becoming the monarch (`You became the
+monarch` / `Heuristic became the monarch`), voting for a permanent (`You voted
+for True-Name Nemesis` / `Heuristic voted for Grizzly Bears`, appearing as each
+vote commits before the next player votes), a player losing. For example,
 activating **Ral Zarek, Guest Lecturer**'s −7 and winning three of five flips
 records:
 
@@ -1536,8 +1555,17 @@ Activate Ral Zarek, Guest Lecturer, targeting Heuristic
 ```
 
 When your turn ends, the rail notes `Heuristic skipped a turn` before your next
-turn starts. An
-ability names its targets as a spell does. A fact about a card you may not
+turn starts. Resolving **Council's Judgment** on a split vote records each vote
+as it happens and the simultaneous exile once voting finishes:
+
+```
+Cast Council's Judgment
+  You voted for True-Name Nemesis
+  Heuristic voted for Grizzly Bears
+  True-Name Nemesis and Grizzly Bears were exiled
+```
+
+An ability names its targets as a spell does. A fact about a card you may not
 see names it by role ("a card", "a permanent"). Tapping for mana is never a line.
 
 **In what order.** The list is strictly the order things happened and is never
@@ -2616,7 +2644,7 @@ omitted when empty.)
 | Field | Meaning |
 |---|---|
 | `seq` | Position on this viewer's track. |
-| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`. State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
+| `kind` | `cast`, `targeted`, `resolved`, `activated`, `triggered`, `ability_resolved`, `countered`, `passed`, `damage`, `destroyed`, `died`, `exiled`, `token_created`, `pt_changed`, `control_changed`, `counters`, `coin_flipped` (`player`, `results: bool[]`; coalesced across multi-flip effects), `turns_skipped` (`player`, `count`, `scheduled`: `true` when scheduled by a replacement, coalesced across repeat loops, and `false` when executed at a turn boundary), `searched`, `looked` (scry, surveil), `sacrificed`, `drew`, `discarded`, `milled` (cards that reached the graveyard during a keyword mill, grouped by player; reveal-and-put effects narrate as `revealed` with no `milled` line), `revealed`, `mill_skipped` (optional mill dropped under CR 701.17b when the library has fewer cards than the mill count; carries no `rule`), `land_played`, `attack_group`, `blocked`, `turn_started`, `lost`, `life` (gained or lost other than by damage; damage to a player is told only as `damage`), `day_night`, `monarch` (`player`), `voted` (`player`, `object`). State-based deaths are told as `died` (with `rule`); spell/ability destruction is told as `destroyed`. |
 | `cause` | Optional; omitted when root. The `seq` of the earlier event this one follows from. A move is one of the player-choice kinds (`cast`, `activated`, `land_played`, `attack_group`, `blocked`, `passed`) with no `cause` and no `rule`. |
 | `rule` | Optional; omitted when chosen by a player. The state-based, turn-based, or resolution rule (`illegal_targets`) that did it. |
 | `labels` | Viewer-safe names and definition keys for the exact objects and stack entries cited by this event. Older recordings may omit them. See **Names and definition keys** below. |

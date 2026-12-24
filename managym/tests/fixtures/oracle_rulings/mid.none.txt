@@ -1,5 +1,7 @@
+mid.briarbridge_tracker
 mid.cathar_commando
 mid.eaten_alive
-mid.search_party_captain
-mid.infernal_grasp
 mid.ecstatic_awakener
+mid.fading_hope
+mid.infernal_grasp
+mid.search_party_captain

@@ -8,6 +8,7 @@ use std::{collections::BTreeMap, sync::Arc};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CharacteristicsData {
     pub printed_loyalty: Option<i32>,
+    pub printed_defense: Option<i32>,
     pub name: String,
     /// Printed rules text, not a rendering of effective abilities.
     pub text_box: Arc<str>,
@@ -84,6 +85,9 @@ pub struct PermanentData {
     /// Designations it holds (CR 701.60 suspected, 701.64 harnessed, 723.3
     /// prepared), by lowercase name; an open vocabulary.
     pub designations: Vec<String>,
+    /// Types of mana last noted by this permanent's linked ability (CR 607.2,
+    /// 106.1b), by lowercase name; empty until one is noted.
+    pub noted_mana_types: crate::state::mana::ManaTypeSet,
     /// Class level (CR 717.2d); `0` means level 1 or not a Class.
     pub class_level: u8,
     /// Indices of the modes a modal trigger already chose on this permanent
@@ -94,8 +98,12 @@ pub struct PermanentData {
     /// each turn" options taken.
     pub once_each_turn_used: i32,
     pub loyalty_activated_this_turn: bool,
+    /// Loyalty activations after the first this turn (CR 606.3).
+    pub further_loyalty_activations_this_turn: u8,
     /// Firebending granted until end of turn, summed over grants.
     pub granted_firebending: i32,
+    /// Total toxic value (CR 702.164b), effective after layers; zero without Toxic.
+    pub toxic: u32,
     pub temp_subtypes: Vec<String>,
     /// Counters other than +1/+1 by kind (CR 122.1; `CounterKind` names in
     /// snake case), only the kinds present.
@@ -105,6 +113,12 @@ pub struct PermanentData {
     pub counters_put_this_turn: Vec<String>,
     /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
     pub opponent_counters_put_this_turn: Vec<String>,
+    /// A spell or ability its controller controlled targeted it this turn
+    /// (CR 115.1, 400.7).
+    pub targeted_this_turn: bool,
+    /// A spell or ability its controller's opponent controlled targeted it
+    /// this turn (CR 115.1).
+    pub opponent_targeted_this_turn: bool,
     /// The permanent or player this Aura or Equipment is attached to (CR 301.5,
     /// 303.4); a player is named by its player id.
     pub attached_to: Option<i32>,
@@ -170,7 +184,7 @@ pub struct PermanentData {
     /// It was cast with an optional additional cost paid (kicker; CR 400.7d
     /// keeps the choice on the permanent). Hidden while face down.
     pub kicked: bool,
-    /// The keyword whose alternative cost paid for the cast (`Sneak`).
+    /// The cast keyword or `AlternativeCost` for a marked printed alternative.
     /// Hidden while face down.
     pub cast_with: Option<String>,
     /// Continuous effects on this permanent, in timestamp order; the

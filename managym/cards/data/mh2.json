@@ -18,6 +18,280 @@
     "text_box": "If you would create a Clue, Food, or Treasure token, instead create one of each."
   },
   {
+    "key": "mh2.archon_of_cruelty",
+    "scryfall_id": "1be9d9a4-d7ee-4854-abc2-85cabf993ec9",
+    "name": "Archon of Cruelty",
+    "mana_cost": "{6}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Archon"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [
+                    {
+                      "effect": "Sacrifice",
+                      "what": {
+                        "select": "Chosen",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "card_types_any": ["Creature", "Planeswalker"]
+                        }
+                      }
+                    },
+                    {"effect": "Discard"},
+                    {"effect": "LoseLife", "player": "You", "amount": 3}
+                  ]
+                }
+              ]
+            },
+            {"effect": "DrawCards", "count": 1},
+            {"effect": "GainLife", "amount": 3}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever this creature enters or attacks, target opponent sacrifices a creature or planeswalker of their choice, discards a card, and loses 3 life. You draw a card and gain 3 life."
+  },
+  {
+    "key": "mh2.asmoranomardicadaistinaculdacar",
+    "scryfall_id": "d99a9a7d-d9ca-4c11-80ab-e39d5943a315",
+    "name": "Asmoranomardicadaistinaculdacar",
+    "color_override": ["Black", "Red"],
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"Mana": "{B/R}"},
+          "condition": {
+            "if": "Compare",
+            "left": {"value": "TurnHistory", "who": "You", "count": "CardsDiscarded"},
+            "op": "Ge",
+            "right": 1
+          }
+        }
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"named": "The Underworld Cookbook"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "count": 2, "predicate": {"subtype": "Food"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "DealDamage", "amount": 6, "what": "Target", "by": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "As long as you've discarded a card this turn, you may pay {B/R} to cast this spell.\nWhen Asmoranomardicadaistinaculdacar enters, you may search your library for a card named The Underworld Cookbook, reveal it, put it into your hand, then shuffle.\nSacrifice two Foods: Target creature deals 6 damage to itself."
+  },
+  {
+    "key": "mh2.barbed_spike",
+    "scryfall_id": "c75c8631-e630-402b-a559-f1b1aa49763c",
+    "name": "Barbed Spike",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1},
+            {"effect": "Attach", "attachment": "This", "what": "CreatedThisWay"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 0}}]
+      }
+    ],
+    "text_box": "When this Equipment enters, create a 1/1 colorless Thopter artifact creature token with flying, then attach this Equipment to it.\nEquipped creature gets +1/+0.\nEquip {2}"
+  },
+  {
+    "key": "mh2.blazing_rootwalla",
+    "scryfall_id": "4404fc9c-ef02-479c-9638-0cc163f0b48f",
+    "name": "Blazing Rootwalla",
+    "mana_cost": "{R}",
+    "types": ["Creature"],
+    "subtypes": ["Lizard"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{R}",
+        "restrictions": {"once_each_turn": true},
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [{"Madness": "{0}"}],
+    "text_box": "{R}: This creature gets +2/+0 until end of turn. Activate only once each turn.\nMadness {0} (If you discard this card, discard it into exile. When you do, cast it for its madness cost or put it into your graveyard.)"
+  },
+  {
+    "key": "mh2.bone_shards",
+    "scryfall_id": "1ee98955-4c47-4d45-9377-608dfa755337",
+    "name": "Bone Shards",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}, "Discard"]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature or discard a card.\nDestroy target creature or planeswalker."
+  },
+  {
+    "key": "mh2.breyas_apprentice",
+    "scryfall_id": "62a7da2c-3156-403b-8722-d1fa5eb5192e",
+    "name": "Breya's Apprentice",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.thopter_1_1_c_flying", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThroughYourNextTurn",
+                  "terms": {"play_lands": true}
+                }
+              ],
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a 1/1 colorless Thopter artifact creature token with flying.\n{T}, Sacrifice an artifact: Choose one —\n• Exile the top card of your library. Until the end of your next turn, you may play that card.\n• Target creature gets +2/+0 until end of turn."
+  },
+  {
     "key": "mh2.carth_the_lion",
     "scryfall_id": "e09e9b65-ff0e-4efe-b96a-ede69c96e2ea",
     "name": "Carth the Lion",
@@ -105,6 +379,57 @@
       }
     ],
     "text_box": "Whenever Carth enters or a planeswalker you control dies, look at the top seven cards of your library. You may reveal a planeswalker card from among them and put it into your hand. Put the rest on the bottom of your library in a random order.\nPlaneswalkers' loyalty abilities you activate cost an additional [+1] to activate."
+  },
+  {
+    "key": "mh2.chatterfang_squirrel_general",
+    "scryfall_id": "1785cf85-1ac0-4246-9b89-1a8221a8e1b2",
+    "name": "Chatterfang, Squirrel General",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "SacrificeX", "predicate": {"subtype": "Squirrel"}}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {
+                  "ModifyPt": {
+                    "power": "X",
+                    "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "Landwalk", "card_type": "Land", "subtype": "Forest"}],
+    "replacement_effects": [
+      {
+        "replace": "AddTokens",
+        "predicate": {"token": true},
+        "token": "token.squirrel_1_1_g",
+        "count": 1,
+        "per_token": true
+      }
+    ],
+    "text_box": "Forestwalk\nIf one or more tokens would be created under your control, those tokens plus that many 1/1 green Squirrel creature tokens are created instead.\n{B}, Sacrifice X Squirrels: Target creature gets +X/-X until end of turn."
   },
   {
     "key": "mh2.damn",
@@ -242,6 +567,36 @@
     "text_box": "Whenever you cast a noncreature spell, surveil 1. (Look at the top card of your library. You may put that card into your graveyard.)\nDelirium — As long as there are four or more card types among cards in your graveyard, this creature gets +2/+2, has flying, and attacks each combat if able."
   },
   {
+    "key": "mh2.dress_down",
+    "scryfall_id": "04f9f061-67b8-4427-9fcb-b3ccfee8fc5d",
+    "name": "Dress Down",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End"},
+          "program": [{"effect": "Sacrifice", "what": "This"}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"predicate": {"card_type": "Creature"}}},
+        "modifications": ["LoseAllAbilities"]
+      }
+    ],
+    "text_box": "Flash\nWhen this enchantment enters, draw a card.\nCreatures lose all abilities.\nAt the beginning of the end step, sacrifice this enchantment."
+  },
+  {
     "key": "mh2.endurance",
     "scryfall_id": "eb0e0404-4846-4891-acfa-bd0951ecf9c6",
     "name": "Endurance",
@@ -281,6 +636,54 @@
       }
     ],
     "text_box": "Flash\nReach\nWhen this creature enters, up to one target player puts all the cards from their graveyard on the bottom of their library in a random order.\nEvoke—Exile a green card from your hand."
+  },
+  {
+    "key": "mh2.esper_sentinel",
+    "scryfall_id": "f3537373-ef54-4578-9d05-6216420ee349",
+    "name": "Esper Sentinel",
+    "mana_cost": "{W}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {"none_of": [{"card_type": "Creature"}]},
+            "nth": 1
+          },
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "TriggeringPlayer",
+              "effects": [
+                {
+                  "effect": "OptionalPayment",
+                  "cost": {"GenericMana": {"value": "Property", "of": "This", "property": "Power"}},
+                  "if_declined": [
+                    {"effect": "DrawCards", "who": "ResolvingController", "count": 1}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever an opponent casts their first noncreature spell each turn, draw a card unless that player pays {X}, where X is this creature's power."
+  },
+  {
+    "key": "mh2.faithless_salvaging",
+    "scryfall_id": "c6ed4077-4ed5-48fb-91c9-a9195d652978",
+    "name": "Faithless Salvaging",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "keywords": ["rebound"],
+    "spell_effects": [{"effect": "Discard"}, {"effect": "DrawCards", "count": 1}],
+    "text_box": "Discard a card, then draw a card.\nRebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)"
   },
   {
     "key": "mh2.fury",
@@ -374,6 +777,109 @@
       }
     ],
     "text_box": "Menace\nWhen this creature enters, target opponent reveals their hand. You choose a nonland card from it. That player discards that card.\nEvoke—Exile a black card from your hand."
+  },
+  {
+    "key": "mh2.grist_the_hunger_tide",
+    "scryfall_id": "69af2825-18c2-4463-b6ba-42eaa070ccc1",
+    "name": "Grist, the Hunger Tide",
+    "mana_cost": "{1}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Grist"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "RepeatWhile",
+            "effects": [
+              {"effect": "CreateToken", "token": "token.insect_1_1_bg", "count": 1},
+              {"effect": "MillCards", "count": 1},
+              {
+                "effect": "If",
+                "condition": {"if": "CardsThisWayMatch", "subtype": "Insect"},
+                "then": [{"effect": "PutCounters", "on": "This", "kind": "loyalty", "amount": 1}]
+              }
+            ],
+            "condition": {"if": "CardsThisWayMatch", "subtype": "Insect"}
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "OptionalPayment",
+            "cost": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}},
+            "if_paid": [
+              {
+                "effect": "WhenYouDo",
+                "program": [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "card_types_any": ["Creature", "Planeswalker"]
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "Destroy", "what": "Target"}]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -5}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "LoseLife",
+            "player": "EachOpponent",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "OffBattlefieldCharacteristics",
+        "types": ["Creature"],
+        "subtypes": ["Insect"],
+        "power": 1,
+        "toughness": 1
+      }
+    ],
+    "text_box": "As long as Grist isn't on the battlefield, it's a 1/1 Insect creature in addition to its other types.\n+1: Create a 1/1 black and green Insect creature token, then mill a card. If an Insect card was milled this way, put a loyalty counter on Grist and repeat this process.\n−2: You may sacrifice a creature. When you do, destroy target creature or planeswalker.\n−5: Each opponent loses life equal to the number of creature cards in your graveyard."
+  },
+  {
+    "key": "mh2.hard_evidence",
+    "scryfall_id": "501599d6-1072-4124-b05d-01f96de153f3",
+    "name": "Hard Evidence",
+    "mana_cost": "{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.crab_0_3_u", "count": 1},
+      {"effect": "Investigate", "token": "token.clue"}
+    ],
+    "text_box": "Create a 0/3 blue Crab creature token.\nInvestigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "mh2.harmonic_prodigy",
@@ -471,6 +977,70 @@
     "text_box": "Exalted (Whenever a creature you control attacks alone, that creature gets +1/+1 until end of turn.)\n{T}: Add {B}, {R}, or {G}."
   },
   {
+    "key": "mh2.kaldra_compleat",
+    "scryfall_id": "87cc2855-6b14-44dd-a398-7dc2bbae081f",
+    "name": "Kaldra Compleat",
+    "mana_cost": "{7}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["indestructible"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.phyrexian_germ_0_0_b", "count": 1},
+            {"effect": "Attach", "attachment": "This", "what": "CreatedThisWay"}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{7}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 5, "toughness": 5}},
+          {"AddKeywords": ["haste", "trample", "first_strike", "indestructible"]},
+          {
+            "GrantTriggered": {
+              "Triggered": {
+                "condition": {
+                  "when": "DealsDamage",
+                  "kind": "Combat",
+                  "source": "This",
+                  "to": {"Permanent": {"Matching": {"predicate": {"card_type": "Creature"}}}}
+                },
+                "program": [{"effect": "Move", "what": "TriggeringDamageRecipient", "to": "Exile"}]
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Living weapon\nIndestructible\nEquipped creature gets +5/+5 and has first strike, trample, indestructible, haste, and \"Whenever this creature deals combat damage to a creature, exile that creature.\"\nEquip {7}"
+  },
+  {
     "key": "mh2.lose_focus",
     "scryfall_id": "985bdb0c-ce6c-4506-8163-76f3b2fdf5fb",
     "name": "Lose Focus",
@@ -485,6 +1055,40 @@
       }
     ],
     "text_box": "Replicate {U} (When you cast this spell, copy it for each time you paid its replicate cost. You may choose new targets for the copies.)\nCounter target spell unless its controller pays {2}."
+  },
+  {
+    "key": "mh2.master_of_death",
+    "scryfall_id": "b9775175-6763-4826-afc8-dc520a235c36",
+    "name": "Master of Death",
+    "mana_cost": "{1}{U}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie", "Wizard"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Surveil", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"}
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Life": 1},
+              "if_paid": [{"effect": "Move", "what": "This", "to": "Hand"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, surveil 2. (Look at the top two cards of your library, then put any number of them into your graveyard and the rest on top of your library in any order.)\nAt the beginning of your upkeep, if this card is in your graveyard, you may pay 1 life. If you do, return it to your hand."
   },
   {
     "key": "mh2.mine_collapse",
@@ -512,6 +1116,83 @@
       }
     ],
     "text_box": "If it's your turn, you may sacrifice a Mountain rather than pay this spell's mana cost.\nMine Collapse deals 5 damage to target creature or planeswalker."
+  },
+  {
+    "key": "mh2.monoskelion",
+    "scryfall_id": "4736aae2-5136-4f8f-9283-baf6b542a6a8",
+    "name": "Monoskelion",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "RemoveCounters", "from": "This", "kind": "plus_one_plus_one", "count": 1}
+        ],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": 1}
+    ],
+    "text_box": "This creature enters with a +1/+1 counter on it.\n{1}, Remove a +1/+1 counter from this creature: It deals 1 damage to any target."
+  },
+  {
+    "key": "mh2.murktide_regent",
+    "scryfall_id": "20c4aae1-7665-4df7-bd51-a1d95bf8a17d",
+    "name": "Murktide Regent",
+    "mana_cost": "{5}{U}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "mana_assists": ["Delve"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "LeavesGraveyard",
+            "whose": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersWithCounters",
+        "on": "This",
+        "kind": "plus_one_plus_one",
+        "count": {
+          "value": "Objects",
+          "of": {
+            "select": "Matching",
+            "of": {"PaidToward": "Delve"},
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          }
+        }
+      }
+    ],
+    "text_box": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nFlying\nThis creature enters with a +1/+1 counter on it for each instant and sorcery card exiled with it.\nWhenever an instant or sorcery card leaves your graveyard, put a +1/+1 counter on this creature."
   },
   {
     "key": "mh2.nettlecyst",
@@ -585,6 +1266,28 @@
       }
     ],
     "text_box": "Living weapon (When this Equipment enters, create a 0/0 black Phyrexian Germ creature token, then attach this to it.)\nEquipped creature gets +1/+1 for each artifact and/or enchantment you control.\nEquip {2}"
+  },
+  {
+    "key": "mh2.persist",
+    "scryfall_id": "90f390c3-af1c-424f-9721-e26e9321e5a3",
+    "name": "Persist",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "none_of": [{"supertype": "legendary"}],
+          "card_type": "Creature"
+        },
+        "to": "Battlefield",
+        "with_counters": [{"kind": "minus_one_minus_one"}]
+      }
+    ],
+    "text_box": "Return target nonlegendary creature card from your graveyard to the battlefield with a -1/-1 counter on it."
   },
   {
     "key": "mh2.power_depot",
@@ -784,6 +1487,71 @@
     "text_box": "This land enters tapped.\n{T}: Add {C}.\n{T}: Add one mana of any color. Spend this mana only to cast artifact spells or activate abilities of artifacts.\nModular 1 (This land enters with a +1/+1 counter on it. When it's put into a graveyard from the battlefield, you may put its +1/+1 counters on target artifact creature.)"
   },
   {
+    "key": "mh2.priest_of_fell_rites",
+    "scryfall_id": "d116329d-6de7-402c-821d-e9aeba9ad2b1",
+    "name": "Priest of Fell Rites",
+    "mana_cost": "{W}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 2,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"Life": 3},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+          }
+        ]
+      },
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{3}{W}{B}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Battlefield"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"Replacement": "ExileInstead"},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Pay 3 life, Sacrifice this creature: Return target creature card from your graveyard to the battlefield. Activate only as a sorcery.\nUnearth {3}{W}{B} ({3}{W}{B}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)"
+  },
+  {
     "key": "mh2.prismatic_ending",
     "scryfall_id": "825969b9-3c70-4fca-8cab-696e9ca7cdb2",
     "name": "Prismatic Ending",
@@ -846,6 +1614,115 @@
       }
     ],
     "text_box": "Whenever Ragavan deals combat damage to a player, create a Treasure token and exile the top card of that player's library. Until end of turn, you may cast that card.\nDash {1}{R} (You may cast this spell for its dash cost. If you do, it gains haste and returns to its owner's hand at the beginning of the next end step.)"
+  },
+  {
+    "key": "mh2.sanctum_weaver",
+    "scryfall_id": "4d42e22d-f60e-40c5-b069-5e1708f3bebc",
+    "name": "Sanctum Weaver",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Dryad"],
+    "power": 0,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{W}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{U}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{B}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{R}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ],
+              [
+                {
+                  "effect": "AddMana",
+                  "mana": "{G}",
+                  "amount": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Enchantment"
+                      }
+                    }
+                  }
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add X mana of any one color, where X is the number of enchantments you control."
   },
   {
     "key": "mh2.scion_of_draco",
@@ -938,6 +1815,30 @@
       }
     ],
     "text_box": "Domain — This spell costs {2} less to cast for each basic land type among lands you control.\nFlying\nEach creature you control has vigilance if it's white, hexproof if it's blue, lifelink if it's black, first strike if it's red, and trample if it's green."
+  },
+  {
+    "key": "mh2.silverbluff_bridge",
+    "scryfall_id": "d80dc025-c2c4-48c2-8354-7d9ddb430eb9",
+    "name": "Silverbluff Bridge",
+    "types": ["Land", "Artifact"],
+    "keywords": ["indestructible"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\nIndestructible\n{T}: Add {U} or {R}."
   },
   {
     "key": "mh2.solitude",
@@ -1151,6 +2052,132 @@
     "text_box": "Domain — Territorial Kavu's power and toughness are each equal to the number of basic land types among lands you control.\nWhenever this creature attacks, choose one —\n• Discard a card. If you do, draw a card.\n• Exile up to one target card from a graveyard."
   },
   {
+    "key": "mh2.the_underworld_cookbook",
+    "scryfall_id": "039d62b0-3309-4424-a2ea-5a0d88d4bd72",
+    "name": "The Underworld Cookbook",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Book"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"cost": "DiscardMatching"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{4}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Discard a card: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{4}, {T}, Sacrifice this artifact: Return target creature card from your graveyard to your hand."
+  },
+  {
+    "key": "mh2.thought_monitor",
+    "scryfall_id": "55c98ef7-be05-4bcf-be4b-62a437297330",
+    "name": "Thought Monitor",
+    "mana_cost": "{6}{U}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "DrawCards", "count": 2}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nFlying\nWhen this creature enters, draw two cards."
+  },
+  {
+    "key": "mh2.timeless_dragon",
+    "scryfall_id": "96fe8889-0ec8-421a-83a4-5d00ab4804db",
+    "name": "Timeless Dragon",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "cycling": true,
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtype": "Plains"},
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}, "ShuffleLibrary"],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{W}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": {"Paid": "Exiled"},
+            "exceptions": [
+              {"SetColors": ["Black"]},
+              {"SetCreatureTypes": ["Zombie", "Dragon"]},
+              {"SetBasePt": {"power": 4, "toughness": 4}},
+              "NoManaCost"
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nPlainscycling {2} ({2}, Discard this card: Search your library for a Plains card, reveal it, put it into your hand, then shuffle.)\nEternalize {2}{W}{W} ({2}{W}{W}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Dragon with no mana cost. Eternalize only as a sorcery.)"
+  },
+  {
     "key": "mh2.tireless_provisioner",
     "scryfall_id": "5c5be54d-660e-42ab-b5ea-5e1cf3bad0bc",
     "name": "Tireless Provisioner",
@@ -1220,6 +2247,95 @@
       }
     ],
     "text_box": "Unholy Heat deals 2 damage to target creature or planeswalker.\nDelirium — Unholy Heat deals 6 damage instead if there are four or more card types among cards in your graveyard."
+  },
+  {
+    "key": "mh2.unmarked_grave",
+    "scryfall_id": "492b368b-de32-45c1-8459-238aae54f9fc",
+    "name": "Unmarked Grave",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"none_of": [{"supertype": "legendary"}]},
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Graveyard"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a nonlegendary card, put that card into your graveyard, then shuffle."
+  },
+  {
+    "key": "mh2.urzas_saga",
+    "scryfall_id": "c1e0f201-42cb-46a1-901a-65bb4fc18f6c",
+    "name": "Urza's Saga",
+    "types": ["Land", "Enchantment"],
+    "subtypes": ["Urza's", "Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "GrantActivated": {
+                  "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+                  "mana_cost": "{0}",
+                  "effects": [{"effect": "AddMana", "mana": "{C}"}]
+                }
+              },
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "GrantActivated": {
+                  "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+                  "mana_cost": "{2}",
+                  "effects": [
+                    {"effect": "CreateToken", "token": "token.construct_0_0_artifacts", "count": 1}
+                  ]
+                }
+              },
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {
+                "any_of": [{"mana_cost": "{0}"}, {"mana_cost": "{1}"}],
+                "card_type": "Artifact"
+              },
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga gains \"{T}: Add {C}.\"\nII — This Saga gains \"{2}, {T}: Create a 0/0 colorless Construct artifact creature token with 'This token gets +1/+1 for each artifact you control.'\"\nIII — Search your library for an artifact card with mana cost {0} or {1}, put it onto the battlefield, then shuffle."
   },
   {
     "key": "mh2.verdant_command",
@@ -1319,5 +2435,20 @@
       }
     ],
     "text_box": "Deathtouch (Any amount of damage this deals to a creature is enough to destroy it.)\nWhen this creature enters, search your library for a card, put that card into your graveyard, then shuffle."
+  },
+  {
+    "key": "mh2.yavimaya_cradle_of_growth",
+    "scryfall_id": "4e4b6e22-93b2-4896-bba5-0ceaa5d8ea3c",
+    "name": "Yavimaya, Cradle of Growth",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"predicate": {"card_type": "Land"}}},
+        "modifications": [{"AddSubtypes": ["Forest"]}]
+      }
+    ],
+    "text_box": "Each land is a Forest in addition to its other land types."
   }
 ]

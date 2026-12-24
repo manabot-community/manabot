@@ -85,11 +85,17 @@ struct CanonicalCard<'a> {
     /// A token with identical faces can still transform (CR 707.8a).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     copy_overrides_faces: bool,
+    /// A cloaked card (CR 701.58a) shows ward {2} that a manifested card
+    /// (CR 701.40a) over the same backing printing does not. Omitted otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    cloaked: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     masked_copy_definition_id: Option<CardDefId>,
     /// A transformed object's front face (CR 712.6d). Omitted on its front.
     #[serde(skip_serializing_if = "Option::is_none")]
     front_definition_id: Option<CardDefId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    back_definition_id: Option<CardDefId>,
     owner: PlayerId,
 }
 
@@ -121,6 +127,11 @@ struct CanonicalTurn<'a> {
         serialize_with = "crate::state::game_object::exact"
     )]
     counters_put_this_turn: &'a [(ObjectId, PlayerId, crate::state::permanent::CounterKind)],
+    #[serde(
+        skip_serializing_if = "<[_]>::is_empty",
+        serialize_with = "crate::state::game_object::exact"
+    )]
+    targeted_this_turn: &'a [(ObjectId, PlayerId)],
 
     history: [crate::flow::turn::PlayerTurnHistory; 2],
     #[serde(
@@ -151,6 +162,8 @@ struct CanonicalTurn<'a> {
     extra_turns: &'a [crate::flow::turn::ExtraTurn],
     #[serde(skip_serializing_if = "Option::is_none")]
     beginning: Option<&'a crate::flow::turn::ExtraTurn>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    skipped_turn_actions: Option<&'a Vec<crate::flow::turn::SkippedTurnAction>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resume_with: Option<PlayerId>,
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
@@ -208,6 +221,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             attacks_this_turn: &turn.attacks_this_turn,
             crewed_this_turn: &turn.crewed_this_turn,
             counters_put_this_turn: &turn.counters_put_this_turn,
+            targeted_this_turn: &turn.targeted_this_turn,
 
             history: turn.history,
             graveyard_arrivals: &turn.graveyard_arrivals,
@@ -219,6 +233,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             acquired_ability_resolutions,
             extra_turns: &turn.extra_turns,
             beginning: turn.beginning.as_deref(),
+            skipped_turn_actions: turn.skipped_turn_actions.as_deref(),
             resume_with: turn.resume_with,
             additional_combats: &turn.additional_combats,
             additional_end_steps: turn.additional_end_steps,
@@ -307,6 +322,10 @@ fn is_constructed_minimum(size: &u16) -> bool {
 #[derive(Serialize)]
 struct CanonicalMatchState<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
+    sealed_packs: Option<&'a crate::flow::game::SealedPackState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conjured_cards: Option<&'a [Vec<crate::state::card::CardDefId>; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<&'a crate::state::player::FormatRules>,
     procedure: &'a crate::flow::game::GameProcedure,
     #[serde(skip_serializing_if = "crate::state::player::DecklistDisclosure::is_open")]
@@ -337,6 +356,8 @@ struct CanonicalMatchState<'a> {
     // case. Only the seats whose new top must stay hidden add state.
     #[serde(skip_serializing_if = "Option::is_none")]
     library_top_announcement: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    monarch: Option<PlayerId>,
     turn: CanonicalTurn<'a>,
     priority: &'a crate::flow::priority::PriorityState,
     stack_objects: &'a [crate::state::stack_object::StackObject],
@@ -348,6 +369,13 @@ struct CanonicalMatchState<'a> {
     trigger_placement: Option<&'a crate::flow::trigger::TriggerPlacement>,
     delayed_triggers: &'a [crate::flow::trigger::DelayedTrigger],
     exile_links: &'a [crate::flow::trigger::ExileLink],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    madness_fallbacks: &'a Option<Box<BTreeSet<ObjectId>>>,
+    #[serde(
+        serialize_with = "crate::state::game_object::exact",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    graveyard_static_entries: Vec<(ObjectId, &'a crate::state::game_object::Timestamp)>,
     /// Omitted when empty, keeping hashes of states without them unchanged.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[serde(serialize_with = "crate::state::game_object::exact")]
@@ -370,6 +398,7 @@ impl<'a> CanonicalMatchState<'a> {
         // build until its canonical representation is deliberately chosen.
         let GameState {
             procedure,
+            created_cards,
             format,
             disclosure,
             minimum_deck_size,
@@ -386,6 +415,7 @@ impl<'a> CanonicalMatchState<'a> {
             spell_lki,
             players,
             zones,
+            monarch,
             turn,
             priority,
             stack_objects,
@@ -397,6 +427,8 @@ impl<'a> CanonicalMatchState<'a> {
             trigger_placement,
             delayed_triggers,
             exile_links,
+            madness_fallbacks,
+            graveyard_static_entries,
             object_counters,
             effects,
             cast_permissions,
@@ -425,7 +457,15 @@ impl<'a> CanonicalMatchState<'a> {
                 definition_id: object.definition_id,
                 backing_definition_id: object.backing().map(|(id, _)| *id),
                 copy_overrides_faces: object.copy_overrides_faces(),
+                cloaked: object.is_cloaked(),
                 masked_copy_definition_id: object.masked_copy().map(|(id, _)| id),
+                back_definition_id: if object.is_card() {
+                    None
+                } else {
+                    content
+                        .transforming_faces(object)
+                        .and_then(|faces| faces.exposed_back(object.copy_overrides_faces()))
+                },
                 front_definition_id: object
                     .form_faces()
                     .filter(|faces| faces.back_up)
@@ -449,6 +489,12 @@ impl<'a> CanonicalMatchState<'a> {
 
         Self {
             procedure,
+            sealed_packs: created_cards
+                .as_deref()
+                .and_then(|created| created.sealed_packs.as_ref()),
+            conjured_cards: created_cards
+                .as_deref()
+                .and_then(|created| created.conjured.as_ref()),
             format: format.as_deref(),
             disclosure: *disclosure,
             minimum_deck_size: *minimum_deck_size,
@@ -466,6 +512,7 @@ impl<'a> CanonicalMatchState<'a> {
             library_top_announcement: library_top_announcement
                 .as_ref()
                 .and_then(|announcement| announcement.changed()),
+            monarch: *monarch,
             turn: CanonicalTurn::from(turn),
             priority,
             stack_objects,
@@ -477,6 +524,12 @@ impl<'a> CanonicalMatchState<'a> {
             trigger_placement: trigger_placement.as_deref(),
             delayed_triggers,
             exile_links,
+            madness_fallbacks,
+            graveyard_static_entries: graveyard_static_entries
+                .iter()
+                .flat_map(|entries| entries.iter())
+                .map(|(&id, stamp)| (id, stamp))
+                .collect(),
             object_counters: object_counters
                 .iter()
                 .map(|(&id, counters)| (id, counters))

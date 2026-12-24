@@ -1217,3 +1217,124 @@ fn treasure_cruise_delves_seven_cards_and_draws_three() {
     assert_eq!(hand(&s, 0).len(), 3);
     s.assert_zone_size(0, ZoneType::Exile, 7);
 }
+
+#[allow(unused_imports)]
+mod murderous_cut_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn murderous_cut_delves_the_graveyard_to_destroy_a_creature() {
+        let mut s = five_color_unfunded_setup(&["Murderous Cut", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Murderous Cut");
+        // Delve (CR 702.66) pays costs, it never lowers the mana value.
+        assert_eq!(s.game().state[card].mana_value_with_x(0), 5);
+        for _ in 0..3 {
+            plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        }
+        s.set_player_mana_pool(0, "1B");
+        cast_card(&mut s, card);
+        let _ = ogre;
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+}
+
+mod become_immense {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::pt_modifications,
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    #[test]
+    fn gives_plus_six_plus_six_and_keeps_its_mana_value() {
+        let mut s = five_color_setup(&["Become Immense", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Become Immense");
+        assert_eq!(s.game().state[spell].mana_value_with_x(0), 6);
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (6, 6));
+    }
+}
+
+/// Raid — Bloodsoaked Champion returns from the graveyard only after its
+/// controller attacked this turn.
+#[test]
+fn bloodsoaked_champion_returns_only_after_attacking() {
+    use crate::support::game::{clear_summoning_sickness, plant_in_graveyard};
+    use crate::support::inspect::{can_activate_card, zone_of};
+    use crate::support::play::{activate_card, pay_rest, resolve_top};
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Bloodsoaked Champion", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let card = plant_in_graveyard(&mut s, 0, "Bloodsoaked Champion");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_activate_card(&s, card), "no attack yet");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_activate_card(&s, card), "attacked this turn");
+    activate_card(&mut s, card, 0);
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        zone_of(&s, card).map(|z| z == ZoneType::Battlefield),
+        Some(true)
+    );
+}
+
+#[test]
+fn defiant_strike_gives_plus_one_power_and_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::pt_modifications,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Defiant Strike", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Defiant Strike");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(pt_modifications(&s, ogre), (1, 0));
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+}
+
+/// [2020-06-23] If the target is illegal on resolution, nothing happens and no card is drawn.
+#[test]
+fn defiant_strike_with_an_illegal_target_does_not_draw() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::card_of,
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Defiant Strike", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let card = card_of(&s, ogre);
+    cast(&mut s, "Defiant Strike");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.game_mut().move_object(card, ZoneType::Graveyard);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library);
+}

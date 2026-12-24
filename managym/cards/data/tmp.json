@@ -1,5 +1,32 @@
 [
   {
+    "key": "tmp.altar_of_dementia",
+    "scryfall_id": "4f2da99f-3c53-4980-97d6-2158c765aac0",
+    "name": "Altar of Dementia",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "MillCards",
+                "player": "Target",
+                "count": {"value": "Property", "of": {"Paid": "Sacrificed"}, "property": "Power"}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Sacrifice a creature: Target player mills cards equal to the sacrificed creature's power."
+  },
+  {
     "key": "tmp.ancient_tomb",
     "scryfall_id": "30e401e3-282b-4524-87e1-c6cd50cd6d00",
     "name": "Ancient Tomb",
@@ -15,6 +42,58 @@
       }
     ],
     "text_box": "{T}: Add {C}{C}. This land deals 2 damage to you."
+  },
+  {
+    "key": "tmp.corpse_dance",
+    "scryfall_id": "76ae81ea-13e3-4ab8-b956-4c7b139a5e9c",
+    "name": "Corpse Dance",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "additional_costs": [{"Buyback": {"Mana": "{2}"}}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "GraveyardTopMatching",
+          "owner": "You",
+          "predicate": {"card_type": "Creature"}
+        },
+        "to": "Battlefield"
+      },
+      {
+        "effect": "If",
+        "condition": "Moved",
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Moved",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+            "frequency": "Once",
+            "expiry": "Never",
+            "remember": "Moved",
+            "program": [{"effect": "Move", "what": "Remembered", "to": "Exile"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Buyback {2} (You may pay an additional {2} as you cast this spell. If you do, put this card into your hand as it resolves.)\nReturn the top creature card of your graveyard to the battlefield. That creature gains haste until end of turn. Exile it at the beginning of the next end step."
+  },
+  {
+    "key": "tmp.dismiss",
+    "scryfall_id": "1e55d6be-7682-4786-9872-e847afd710b0",
+    "name": "Dismiss",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}},
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Counter target spell.\nDraw a card."
   },
   {
     "key": "tmp.goblin_bombardment",
@@ -41,6 +120,32 @@
       }
     ],
     "text_box": "Sacrifice a creature: This enchantment deals 1 damage to any target."
+  },
+  {
+    "key": "tmp.grindstone",
+    "scryfall_id": "f4459187-de64-456f-bb66-56dea40d5c3e",
+    "name": "Grindstone",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "RepeatWhile",
+            "effects": [
+              {"effect": "MillCards", "player": {"Target": {"players": "AnyPlayer"}}, "count": 2}
+            ],
+            "condition": {
+              "if": "ObjectsShareColor",
+              "of": {"select": "Matching", "of": "CardsThisWay"}
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{3}, {T}: Target player mills two cards. If two cards that share a color were milled this way, repeat this process."
   },
   {
     "key": "tmp.lobotomy",
@@ -70,6 +175,35 @@
       }
     ],
     "text_box": "Target player reveals their hand, then you choose a card other than a basic land card from it. Search that player's graveyard, hand, and library for all cards with the same name as the chosen card and exile them. Then that player shuffles."
+  },
+  {
+    "key": "tmp.lotus_petal",
+    "scryfall_id": "6c877da3-68fa-41d0-8a24-8c79fcd8ecc1",
+    "name": "Lotus Petal",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice this artifact: Add one mana of any color."
   },
   {
     "key": "tmp.overrun",
@@ -210,5 +344,33 @@
       }
     ],
     "text_box": "Whenever another creature enters, this creature becomes a copy of that creature, except it has this ability."
+  },
+  {
+    "key": "tmp.wasteland",
+    "scryfall_id": "99ff731b-8399-40c8-b539-ba6ba5783771",
+    "name": "Wasteland",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "none_of": [{"supertype": "basic"}],
+              "card_type": "Land"
+            }
+          }
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Destroy target nonbasic land."
   }
 ]

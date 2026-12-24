@@ -171,7 +171,7 @@ checksum = "68ab91017fe16c622486840e4c83c9a37afeff978bd239b5293d61ece587de66"
 
 [[package]]
 name = "managym"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "managym-cards",
  "managym-engine",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "managym-cards"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "managym-state",
  "serde",
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "managym-engine"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "base64",
  "blake3",
@@ -219,7 +219,7 @@ dependencies = [
 
 [[package]]
 name = "managym-state"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "managym-state-derive",
  "rand",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "managym-state-derive"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "proc-macro2",
  "quote",

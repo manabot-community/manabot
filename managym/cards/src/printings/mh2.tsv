@@ -1,4 +1,5 @@
 mh2.carth_the_lion	e0709843-0a91-4a21-9512-d7481707f3c9	pmh2 prm	mh2
+mh2.dress_down	c1cbbda0-e02b-4b9c-8669-ea87ca629520	h2r plst pmh2	mh2
 mh2.fury	fbf9f8c5-849f-45d5-8129-5fc683c21a04	ecc h2r pmh2 prm sld spg	mh2
 mh2.tireless_provisioner	ab8d5f5c-1976-4f77-8ed2-8d28ee666741	blc h2r j21 j25 ltc moc plst sld	j21 mh2
 mh2.vile_entomber	556dd333-4066-41f7-98f6-41794754de71	fdn	mh2
@@ -23,5 +24,30 @@ mh2.academy_manufactor	f36d1d8b-8303-44a9-ab56-531931641ea2	blc mkc moc otc plst
 mh2.dragon_s_rage_channeler	0c016ccc-a341-4b76-87ba-69c639d2746d	h2r j21 mb2 pewk plst sld	j21 mh2
 mh2.ignoble_hierarch	c8de43a3-ebd3-4000-b343-a6ffed11d34d	aa2 ecc m3c plst pmh2 sld	mh2
 mh2.unholy_heat	b23cba46-6ed2-442d-bc39-7c4933f6b083	h2r j21 mb2 otc slc slp spg	j21 mh2
+mh2.grist_the_hunger_tide	0efb0d7e-dea0-4817-a243-15066e9ef333	aa2 dsc m3c plst pmh2 prm sld	mh2
+mh2.bone_shards	6e760cfe-45b9-4a3f-b2e2-4ca6ec2bd13a	j21 plst	j21 mh2
 mh2.nettlecyst	04c7f4fe-2098-4311-866d-6733c08d5178	fdc j21 mkc moc pmh2 prm	j21 mh2
 mh2.territorial_kavu	5f0be4ce-898e-4849-ab8f-a85fb05c3017	j21 pmh2 prm	j21 mh2
+mh2.blazing_rootwalla	d43f5977-0532-4653-bc57-ce29f9a531c9	j21 mb2 sch	j21 mh2
+mh2.archon_of_cruelty	aa1a6646-c1e6-4bff-9092-43ee3e137914	dsc frc m3c pmh2	mh2
+mh2.kaldra_compleat	7359e82b-db79-488d-a1d4-75a00f12a4cf	aa3 cmm plst pmh2 pspl	mh2
+mh2.esper_sentinel	5def9f38-0a0b-4e8d-9f9d-29dcb46520b4	h2r j21 plst pmh2 sld	j21 mh2
+mh2.urzas_saga	4c6a0c30-b547-4eff-8ff4-0ca25803c076	mb2 plst pmh2 sch slc	mh2
+mh2.breyas_apprentice	8fb9ff2d-1e90-4a26-8397-bb981fda2f7b	j21 pmh2 prm	j21 mh2
+mh2.hard_evidence	0728b195-2dfe-4d73-91ae-e658a97b0b9a	h2r j21 plst	j21 mh2
+mh2.persist	367d4cf2-270f-4236-af10-7d5e8ea8c9fe	ecc pmh2 sld spg	mh2
+mh2.barbed_spike	28b22709-3e69-4eb7-8a3d-b75b6e65f30e	j21 plst	j21 mh2
+mh2.silverbluff_bridge	081bfd50-a436-463b-9d2c-5bc8a32b387c	brc eoc ha6 pip	mh2
+mh2.yavimaya_cradle_of_growth	8dd5f5af-d2d8-4356-8617-8381081b930c	aa3 ltc m3c plst pmh2 prm sld	mh2
+mh2.master_of_death	3a16bdda-8499-47e4-b870-b9576f4c1a83	mkc pmh2 prm	mh2
+mh2.murktide_regent	7f993ac7-c2cd-413c-a106-2c051a77ebf6	plst pmh2 sld slp	mh2
+mh2.priest_of_fell_rites	ec6ccd8f-cc75-4a50-8639-f4ec31a280aa	fic j21 pmh2	j21 mh2
+mh2.timeless_dragon	a5ae93e9-0385-47fd-9d8f-306e9a6b7fe6	drc plst pmh2 prm	mh2
+mh2.the_underworld_cookbook	37d5c720-d090-44bc-91df-0a7bab79a03e	-	mh2
+mh2.thought_monitor	9deded8b-cec4-4ede-a50b-131404d456d4	brc eoc fdc j21 j25 mkc pmh2	j21 mh2
+mh2.asmoranomardicadaistinaculdacar	1f74e26f-5cf3-4b0e-bcc6-f858599474fc	plst pmh2 prm	mh2
+mh2.unmarked_grave	134dfb35-0c32-4143-aa63-7701f406b59e	pmh2 prm	mh2
+mh2.sanctum_weaver	acfe7ec0-0606-4d5e-b1fa-25f0c7aeec47	cmm j21 plst pmh2 prm woc	j21 mh2
+mh2.chatterfang_squirrel_general	f15b3b76-d38a-48db-bb44-3296183c8641	blc j21 pmh2 prm	j21 mh2
+mh2.monoskelion	c16d79d9-c159-421f-90a2-13313a1de5f6	j21	j21 mh2
+mh2.faithless_salvaging	0366ccfd-c717-4ea2-8176-86e184f920f4	j21 plst	j21 mh2

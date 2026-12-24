@@ -64,6 +64,7 @@ const tsPresentationKinds = [
     target: { kind: 'player', id: 1 },
   },
   { kind: 'resolved', stack: 4001 },
+  { kind: 'voted', player: 1, object: { entity: 31, incarnation: 2 } },
   {
     kind: 'damage',
     source: null,
@@ -251,6 +252,7 @@ describe('experience protocol v1 conformance', () => {
       DeckNames: 'DeckNames',
       ExperienceFrame: 'ExperienceFrame',
       ScheduleView: 'ScheduleView',
+      SkippedTurnActionView: 'SkippedTurnActionView',
       CombatView: 'CombatView',
       InteractionOffer: 'InteractionOffer',
       DecisionContextView: 'DecisionContextView',

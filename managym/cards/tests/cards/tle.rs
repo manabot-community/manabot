@@ -1146,12 +1146,30 @@ fn fang_pumps_another_legendary_on_attack_and_returns_once_as_a_spirit() {
     bolt(&mut s, fang);
     settle(&mut s);
     let back = permanent_of(&s, now(&s, card)).expect("returned to the battlefield");
+    assert!(!tapped(&s, back));
     assert!(s.game().characteristics(back).has_subtype("Spirit"));
     assert!(s.game().characteristics(back).has_subtype("Dragon"));
     bolt(&mut s, back);
     bolt(&mut s, back);
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn fang_stays_exiled_when_crypt_responds_to_its_return_trigger() {
+    use crate::support::play::bolt;
+    let mut s = five_color_setup(&["Fang, Roku's Companion", "Lightning Bolt", "Tormod's Crypt"]);
+    let crypt = s.force_permanent_on_battlefield(0, "Tormod's Crypt");
+    let fang = s.force_permanent_on_battlefield(0, "Fang, Roku's Companion");
+    let card = card_of(&s, fang);
+    bolt(&mut s, fang);
+    bolt(&mut s, fang);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    activate(&mut s, crypt, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
 }
 
 /// Mentor (CR 702.134a) puts a counter only on an attacking creature with
@@ -1585,4 +1603,442 @@ fn tle_wan_shi_tong_ignores_scry() {
         }
     }
     assert_eq!(spirit_tokens(&s), 0);
+}
+
+mod smellerbee {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::keywords,
+    };
+    use managym::state::card::Keyword;
+
+    #[test]
+    fn other_creatures_have_haste_but_smellerbee_does_not() {
+        let mut s = combat_priority_setup(&["Smellerbee, Rebel Fighter", "Gray Ogre"]);
+        let bee = s.force_permanent_on_battlefield(0, "Smellerbee, Rebel Fighter");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert!(keywords(&s, ogre).has(Keyword::Haste));
+        assert!(!keywords(&s, bee).has(Keyword::Haste));
+    }
+
+    fn attacking_with_ogre(hand_cards: usize) -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{clear_hand, force_new_card_in_hand},
+            play::{attack_with_group, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s =
+            combat_priority_setup(&["Smellerbee, Rebel Fighter", "Gray Ogre", "Hill Giant"]);
+        let bee = s.force_permanent_on_battlefield(0, "Smellerbee, Rebel Fighter");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, bee);
+        clear_hand(&mut s, 0);
+        for _ in 0..hand_cards {
+            force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        }
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[bee, ogre]);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        s
+    }
+
+    /// Discarding the hand draws one card per attacking creature (Smellerbee
+    /// and Gray Ogre), whatever the hand held.
+    #[test]
+    fn attacking_may_discard_the_hand_to_draw_per_attacker() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose_mode, settle},
+        };
+        use managym::state::zone::ZoneType;
+        let mut s = attacking_with_ogre(3);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    }
+
+    /// With an empty hand the discard still happens (as nothing), so the
+    /// attackers still draw.
+    #[test]
+    fn an_empty_hand_can_still_be_discarded_to_draw() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose_mode, settle},
+        };
+        let mut s = attacking_with_ogre(0);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2);
+    }
+
+    #[test]
+    fn declining_keeps_the_hand() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose_mode, settle},
+        };
+        let mut s = attacking_with_ogre(3);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3);
+    }
+}
+
+mod cracked_earth_technique {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{cast, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{permanent::CounterKind, target::Target},
+    };
+
+    fn cast_on(
+        first: usize,
+        second: usize,
+    ) -> (
+        crate::support::game::Scenario,
+        Vec<managym::state::game_object::PermanentId>,
+        i32,
+    ) {
+        let mut s = five_color_setup(&["Cracked Earth Technique"]);
+        let lands = vec![
+            s.force_permanent_on_battlefield(0, "Forest"),
+            s.force_permanent_on_battlefield(0, "Mountain"),
+        ];
+        let life = s.game().state.players[0].life;
+        cast(&mut s, "Cracked Earth Technique");
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(lands[first])));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(lands[second])));
+        settle(&mut s);
+        (s, lands, life)
+    }
+
+    #[test]
+    fn two_different_lands_each_get_three_counters() {
+        let (s, lands, life) = cast_on(0, 1);
+        assert_eq!(counters_of(&s, lands[0], CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(counters_of(&s, lands[1], CounterKind::PlusOnePlusOne), 3);
+        assert_eq!(s.game().state.players[0].life, life + 3);
+    }
+
+    #[test]
+    fn the_same_land_can_be_earthbent_twice() {
+        let (s, lands, _) = cast_on(0, 0);
+        assert_eq!(counters_of(&s, lands[0], CounterKind::PlusOnePlusOne), 6);
+        assert_eq!(counters_of(&s, lands[1], CounterKind::PlusOnePlusOne), 0);
+    }
+}
+
+mod water_whip_and_whirlwind_technique {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup},
+        inspect::{card_of, hand, library, zone_of},
+        play::{cast, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    #[test]
+    fn water_whip_waterbends_five_then_bounces_and_draws() {
+        let mut s = five_color_setup(&["Water Whip", "Gray Ogre", "Hill Giant"]);
+        for _ in 0..5 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        let victim = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let victim_card = card_of(&s, victim);
+        let cards = hand(&s, 0).len();
+        cast(&mut s, "Water Whip");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(victim)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Hand));
+        assert_eq!(hand(&s, 0).len(), cards + 2);
+    }
+
+    #[test]
+    fn whirlwind_technique_draws_two_and_discards_one() {
+        let mut s = five_color_setup(&["Whirlwind Technique"]);
+        cast(&mut s, "Whirlwind Technique");
+        let library_size = library(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), library_size - 2);
+    }
+
+    /// Airbend exiles up to two target creatures; their owner may then cast
+    /// each from exile for {2} (and no less).
+    #[test]
+    fn whirlwind_technique_airbends_two_creatures_castable_for_two() {
+        use crate::support::play::castable_with_pool;
+        let mut s = five_color_setup(&["Whirlwind Technique", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let ogre_card = card_of(&s, ogre);
+        let giant_card = card_of(&s, giant);
+        cast(&mut s, "Whirlwind Technique");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        loop {
+            if s.action_space().kind == ActionSpaceKind::Priority
+                && s.game().state.stack_objects.is_empty()
+            {
+                break;
+            }
+            let i = s
+                .action_space()
+                .actions
+                .iter()
+                .position(|a| {
+                    matches!(
+                        a,
+                        Action::SelectCard { .. }
+                            | Action::ChooseTarget { .. }
+                            | Action::PassPriority { .. }
+                            | Action::Decline { .. }
+                    )
+                })
+                .unwrap_or(0);
+            s.step_action(i);
+        }
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "");
+        assert!(!castable_with_pool(&mut s, "1", ogre_card));
+        assert!(castable_with_pool(&mut s, "2", ogre_card));
+        // The Giant's owner is the opponent, so the caster cannot cast it.
+        assert!(!castable_with_pool(&mut s, "2", giant_card));
+    }
+
+    #[test]
+    fn water_whip_needs_five_untapped_helpers_when_unfunded() {
+        let mut s = five_color_unfunded_setup(&["Water Whip", "Gray Ogre", "Hill Giant"]);
+        let mut ogres: Vec<_> = (0..4)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        ogres.push(s.force_permanent_on_battlefield(0, "Hill Giant"));
+        let distinct: std::collections::BTreeSet<_> = ogres.iter().collect();
+        assert_eq!(distinct.len(), 5);
+        for ogre in &ogres {
+            crate::support::game::clear_summoning_sickness(&mut s, *ogre);
+        }
+        s.set_player_mana_pool(0, "UU");
+        cast(&mut s, "Water Whip");
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        pass_until(&mut s, ActionSpaceKind::Waterbend);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Waterbend);
+        let mut taps = 0;
+        while s.action_space().kind == ActionSpaceKind::Waterbend {
+            assert!(!s
+                .action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::PayCost { .. })));
+            choose(&mut s, |a| matches!(a, Action::WaterbendTap { .. }));
+            taps += 1;
+        }
+        assert_eq!(taps, 5);
+        assert!(ogres
+            .iter()
+            .all(|o| crate::support::inspect::tapped(&s, *o)));
+    }
+}
+
+mod katara_waterbending_master {
+    use super::*;
+    use managym::state::permanent::CounterKind;
+
+    const KATARA: &str = "Katara, Waterbending Master";
+
+    fn experience(s: &Scenario) -> i32 {
+        s.game().state.players[0]
+            .counters
+            .get(CounterKind::Experience)
+    }
+
+    fn cast_bolt_at_opponent(s: &mut Scenario) {
+        crate::support::play::cast(s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(s);
+    }
+
+    #[test]
+    fn experience_comes_only_from_spells_cast_on_an_opponents_turn() {
+        let mut s = five_color_setup(&[KATARA, "Lightning Bolt", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, KATARA);
+        cast_bolt_at_opponent(&mut s);
+        assert_eq!(experience(&s), 0);
+
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        while s.action_space().player != Some(PlayerId(0))
+            || s.action_space().kind != ActionSpaceKind::Priority
+        {
+            s.advance_default_action();
+        }
+        s.set_player_mana_pool(0, "R");
+        cast_bolt_at_opponent(&mut s);
+        assert_eq!(experience(&s), 1);
+    }
+
+    #[test]
+    fn experience_stays_on_the_player_after_katara_dies() {
+        let mut s = five_color_setup(&[KATARA, "Lightning Bolt"]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        while s.action_space().player != Some(PlayerId(0))
+            || s.action_space().kind != ActionSpaceKind::Priority
+        {
+            s.advance_default_action();
+        }
+        s.set_player_mana_pool(0, "R");
+        cast_bolt_at_opponent(&mut s);
+        assert_eq!(experience(&s), 1);
+        let katara_object = s.game().state.permanents[katara].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, katara_object, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, KATARA).is_empty());
+        assert_eq!(experience(&s), 1, "the counter belongs to the player");
+    }
+
+    fn attack_and_answer(s: &mut Scenario, katara: PermanentId, accept: bool) {
+        clear_summoning_sickness(s, katara);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(s, katara);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                s.pass_priority();
+            }
+        }
+        choose_mode(s, if accept { 0 } else { 1 });
+        settle(s);
+    }
+
+    fn hand_len(s: &Scenario) -> usize {
+        crate::support::inspect::hand(s, 0).len()
+    }
+
+    #[test]
+    fn attacking_draws_per_experience_counter_then_discards_one() {
+        let mut s = five_color_setup(&[KATARA]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Experience, 2);
+        let before = hand_len(&s);
+        attack_and_answer(&mut s, katara, true);
+        if s.action_space().kind == ActionSpaceKind::Discard {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            settle(&mut s);
+        }
+        assert_eq!(hand_len(&s), before + 1);
+        assert_eq!(experience(&s), 2);
+    }
+
+    #[test]
+    fn accepting_with_no_experience_draws_nothing_but_still_discards() {
+        let mut s = five_color_setup(&[KATARA]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        let before = hand_len(&s);
+        attack_and_answer(&mut s, katara, true);
+        if s.action_space().kind == ActionSpaceKind::Discard {
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            settle(&mut s);
+        }
+        assert_eq!(hand_len(&s), before.saturating_sub(1));
+    }
+
+    #[test]
+    fn declining_draws_and_discards_nothing() {
+        let mut s = five_color_setup(&[KATARA]);
+        let katara = s.force_permanent_on_battlefield(0, KATARA);
+        s.game_mut().state.players[0]
+            .counters
+            .change(CounterKind::Experience, 2);
+        let before = hand_len(&s);
+        attack_and_answer(&mut s, katara, false);
+        assert_eq!(hand_len(&s), before);
+    }
+}
+
+mod appa_and_kyoshi {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{counters, keywords},
+        play::{attack_with_group, settle},
+    };
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+
+    #[test]
+    fn appa_gives_another_attacker_without_flying_flying() {
+        let mut s = five_color_setup(&["Appa, Aang's Companion", "Gray Ogre"]);
+        let appa = s.force_permanent_on_battlefield(0, "Appa, Aang's Companion");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, appa);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &[appa, ogre]);
+        settle(&mut s);
+        assert!(keywords(&s, ogre).has(Keyword::Flying));
+    }
+
+    #[test]
+    fn kyoshi_earthbends_eight_and_untaps_the_land_at_beginning_of_combat() {
+        let mut s = five_color_setup(&["Avatar Kyoshi, Earthbender", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Avatar Kyoshi, Earthbender");
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        assert_eq!(counters(&s, forest), 8);
+        assert!(!crate::support::inspect::tapped(&s, forest));
+    }
+
+    #[test]
+    fn kyoshi_has_hexproof_only_during_its_controllers_turn() {
+        let mut s = five_color_setup(&["Avatar Kyoshi, Earthbender"]);
+        let kyoshi = s.force_permanent_on_battlefield(0, "Avatar Kyoshi, Earthbender");
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(keywords(&s, kyoshi).has(Keyword::Hexproof));
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(!keywords(&s, kyoshi).has(Keyword::Hexproof));
+    }
+}
+
+/// Experience counters are public player state (CR 122.1): both viewers see
+/// them in `Observation` under the counter's name.
+#[test]
+fn experience_counters_project_to_both_viewers() {
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, permanent::CounterKind},
+    };
+    let mut s = five_color_setup(&["Gray Ogre"]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(CounterKind::Experience, 2);
+    for (viewer, seen_agent, seen_opponent) in
+        [(PlayerId(0), Some(2), None), (PlayerId(1), None, Some(2))]
+    {
+        let o = Observation::for_player(s.game(), viewer);
+        assert_eq!(o.agent.counters.get("experience").copied(), seen_agent);
+        assert_eq!(
+            o.opponent.counters.get("experience").copied(),
+            seen_opponent
+        );
+    }
 }

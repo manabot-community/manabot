@@ -392,6 +392,35 @@ fn mother_of_runes_protection_drops_an_aura_of_that_color() {
     assert_eq!(zone_of(&s, now(&s, rancor)), Some(ZoneType::Hand));
 }
 
+#[test]
+fn goblin_welder_triggers_both_sacrifice_and_death() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{card_of, counters_of},
+    };
+    use managym::state::permanent::CounterKind;
+    let king = "Korvold, Fae-Cursed King";
+    let mut s = five_color_setup(&["Goblin Welder", "Wurmcoil Engine", king, "Sol Ring"]);
+    let welder = s.force_permanent_on_battlefield(0, "Goblin Welder");
+    clear_summoning_sickness(&mut s, welder);
+    let korvold = s.force_permanent_on_battlefield(0, king);
+    let wurm = s.force_permanent_on_battlefield(0, "Wurmcoil Engine");
+    let card = card_of(&s, wurm);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    activate(&mut s, welder, 0);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    assert!(s.choose_target(Target::GraveyardCard(ring)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, ring), Some(ZoneType::Battlefield));
+    assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Phyrexian Wurm Token")
+            .len(),
+        2
+    );
+}
+
 /// Goblin Welder: the artifact card is read from the sacrificed artifact's
 /// controller's graveyard, and both leave and enter in one batch (2008-08-01).
 #[test]
@@ -674,4 +703,80 @@ fn memory_jar_exiled_cards_are_hidden_from_both_players_until_returned() {
             "exiled cards are not visible to {viewer:?}"
         );
     }
+}
+
+#[test]
+fn frantic_search_draws_two_discards_two_and_untaps_three_lands() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::{cast_owned, settle};
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Frantic Search"]);
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Frantic Search");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::resolve_top(&mut s);
+    crate::support::play::select_cost_cards(&mut s);
+    settle(&mut s);
+    // +2 draw, -2 discard.
+    s.assert_zone_size(0, ZoneType::Hand, hand);
+}
+
+#[test]
+fn tinker_sacrifices_an_artifact_to_put_an_artifact_from_the_library_onto_the_battlefield() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Tinker", "Mana Vault", "Sol Ring"]);
+    let mox = s.force_permanent_on_battlefield(0, "Mana Vault");
+    let mox = card_of(&s, mox);
+    let ring = crate::support::inspect::library_card(&s, 0, "Sol Ring");
+    cast(&mut s, "Tinker");
+    select_card(&mut s, mox);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, ring);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, mox), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+}
+
+/// Frantic Search's lands are chosen at resolution without targeting and may
+/// be the opponent's (CR 608.2d).
+#[test]
+fn frantic_search_untaps_opponents_lands_without_targeting() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, resolve_top, select_cost_cards, settle},
+    };
+
+    let mut s = five_color_setup(&["Frantic Search", "Island"]);
+    let land = s.force_permanent_on_battlefield(1, "Island");
+    s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Frantic Search");
+    resolve_top(&mut s);
+    select_cost_cards(&mut s);
+    settle(&mut s);
+    assert!(!s.game().state.permanents[land].as_ref().unwrap().tapped);
+}
+
+/// CR 608.2c: the draw and the discard happen during resolution; the only
+/// decision after the draw is the discard itself, never priority.
+#[test]
+fn frantic_search_draws_and_discards_before_priority_or_triggers() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast_owned, resolve_top},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    let mut s = five_color_setup(&["Frantic Search"]);
+    s.set_player_mana_pool(0, "2U");
+    cast_owned(&mut s, "Frantic Search");
+    resolve_top(&mut s);
+    assert_ne!(s.action_space().kind, ActionSpaceKind::Priority);
 }

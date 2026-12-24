@@ -210,6 +210,8 @@ pub struct LegacyCardTypesView {
 pub struct LegacyCardView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub printed_loyalty: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printed_defense: Option<i32>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text_box: String,
     pub id: u32,
@@ -233,6 +235,8 @@ pub struct LegacyCardView {
     /// This card entered the graveyard this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub put_into_graveyard_this_turn: bool,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub graveyard_rank: u32,
     /// This card entered the graveyard from the battlefield this turn.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_battlefield_this_turn: bool,
@@ -431,6 +435,8 @@ pub enum PermanentRestriction {
     CantHaveCountersPutOnIt,
     CantBeSacrificed,
     CantBeBeamedUp,
+    CantBlockAlone,
+    CantTurnFaceUp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, JsonSchema, Serialize)]
@@ -467,6 +473,8 @@ pub struct PermanentDetails {
 pub struct LegacyPermanentView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub printed_loyalty: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub printed_defense: Option<i32>,
     #[serde(flatten)]
     pub details: PermanentDetails,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
@@ -499,6 +507,9 @@ pub struct LegacyPermanentView {
     /// Designations held (CR 701.60, 701.64, 723.3), by lowercase name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub designations: Vec<String>,
+    /// Types of mana last noted by this permanent's linked ability (CR 607.2).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub noted_mana_types: Vec<String>,
     /// Class level (CR 717.2d); `0` is level 1 or not a Class.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub class_level: u8,
@@ -510,15 +521,20 @@ pub struct LegacyPermanentView {
     pub once_each_turn_used: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub loyalty_activated_this_turn: bool,
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub further_loyalty_activations_this_turn: u8,
     /// Cast with an optional additional cost such as kicker (CR 118.8).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub kicked: bool,
-    /// The keyword whose alternative cost paid for the cast, such as `Sneak`.
+    /// The cast keyword or `AlternativeCost` for a marked printed alternative.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cast_with: Option<String>,
     /// Firebending granted until end of turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub granted_firebending: u32,
+    /// Total toxic value (CR 702.164b).
+    #[serde(default, skip_serializing_if = "crate::state::is_zero")]
+    pub toxic: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub temp_subtypes: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -553,6 +569,12 @@ pub struct LegacyPermanentView {
     /// Counter kinds its controller's opponent put on it this turn (CR 122.6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub opponent_counters_put_this_turn: Vec<String>,
+    /// A spell or ability its controller controlled targeted it this turn (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub targeted_this_turn: bool,
+    /// A spell or ability its controller's opponent controlled targeted it this turn (CR 115.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub opponent_targeted_this_turn: bool,
     /// The permanent or player this Aura or Equipment is attached to (CR 303.4).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attached_to: Option<u32>,
@@ -708,9 +730,14 @@ pub struct LegacyPlayerView {
     /// The city's blessing designation (CR 702.131b).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub citys_blessing: bool,
+    /// The monarch designation (CR 726.1).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub monarch: bool,
     /// Speed (CR 702.179); `0` is no speed.
     #[serde(default, skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    #[serde(default, skip_serializing_if = "managym_state::is_zero")]
+    pub ring_temptations: u32,
     /// CR 309.7: (dungeon ordinal, room index) of the venture marker.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub venture_marker: Option<(u8, u8)>,
@@ -776,6 +803,9 @@ pub struct LegacyPlayerView {
     /// Whether this player has cast a spell in an earlier turn of the game.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cast_in_earlier_turn: bool,
+    /// Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names_cast: Vec<String>,
     /// Additional combat phases still to come this turn.
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub additional_combats: u32,
@@ -916,16 +946,27 @@ pub struct StackEntryView {
     /// The announced value of X, when one was announced above zero.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<u32>,
+    /// Whether the spell's kicker cost was paid.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub kicked: bool,
+    /// Announced payment count for Multikicker or Squad on the spell or its trigger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub additional_cost_count: Option<u32>,
     /// A prepare spell, including copies of a prepare spell.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub from_prepared: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub buyback: bool,
+    /// Evidence was collected as an additional cost (CR 701.59a).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub evidence_collected: bool,
     /// The spell used its own flash permission with a cleanup sacrifice.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,
     /// A spell cast with flashback, exiled as it leaves the stack.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flashback: bool,
-    /// The keyword whose alternative cost paid for the spell, such as `Harmonize`.
+    /// The cast keyword or `AlternativeCost` for a marked printed alternative.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cast_with: Option<String>,
     /// The creature type chosen as the spell was cast.
@@ -936,6 +977,11 @@ pub struct StackEntryView {
     pub colors: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub color_sources: Vec<String>,
+    /// Printed Phyrexian symbols paid with life for Compleated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phyrexian_paid_with_life: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spliced_cards: Vec<String>,
     /// The defender a sneaked creature spell will enter attacking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sneak_defender: Option<SubjectRef>,
@@ -1061,6 +1107,17 @@ pub struct PlayerControlView {
     pub whole_turn: bool,
     pub active: bool,
     pub effective: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extra_turn_after: bool,
+}
+
+/// Public action due at the start of the next turn that occurs (CR 614.10b).
+#[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkippedTurnActionView {
+    pub player_index: u32,
+    pub source_id: u32,
+    pub description: String,
 }
 
 /// Public committed scheduling only; absent on historical projections that
@@ -1068,6 +1125,8 @@ pub struct PlayerControlView {
 #[derive(Clone, Debug, Deserialize, JsonSchema, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScheduleView {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped_turn_actions: Vec<SkippedTurnActionView>,
     pub extra_turns: Vec<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume_with: Option<u32>,
@@ -1258,6 +1317,10 @@ pub enum PresentationKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         object: Option<ObjectRenderId>,
     },
+    Voted {
+        player: PlayerId,
+        object: ObjectRenderId,
+    },
     CoinFlipped {
         player: PlayerId,
         results: Vec<bool>,
@@ -1352,6 +1415,10 @@ pub enum PresentationKind {
     /// Permanents or cards exiled face up (CR 406.1).
     Exiled {
         objects: Vec<ObjectRenderId>,
+    },
+    /// A player became the monarch (CR 726.3).
+    Monarch {
+        player: PlayerId,
     },
     /// It became day or night (CR 732.2).
     DayNight {

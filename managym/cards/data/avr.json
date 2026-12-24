@@ -1,5 +1,38 @@
 [
   {
+    "key": "avr.blood_artist",
+    "scryfall_id": "2e1fb442-68ff-4249-8e44-87edf6fae211",
+    "name": "Blood Artist",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Vampire"],
+    "power": 0,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "ThisOr": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "LoseLife", "player": "Target", "amount": 1},
+                {"effect": "GainLife", "amount": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever this creature or another creature dies, target player loses 1 life and you gain 1 life."
+  },
+  {
     "key": "avr.cavern_of_souls",
     "scryfall_id": "1381c8f1-a292-4bdf-b20c-a5c2a169ee84",
     "name": "Cavern of Souls",
@@ -128,6 +161,26 @@
     "text_box": "When this creature dies, return target creature card with mana value 2 or less from your graveyard to the battlefield."
   },
   {
+    "key": "avr.griselbrand",
+    "scryfall_id": "b51666ae-2aef-4cb1-9cd4-44aec81530f8",
+    "name": "Griselbrand",
+    "mana_cost": "{4}{B}{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "power": 7,
+    "toughness": 7,
+    "keywords": ["flying", "lifelink"],
+    "activated_abilities": [
+      {
+        "costs": [{"Life": 7}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 7}]
+      }
+    ],
+    "text_box": "Flying, lifelink\nPay 7 life: Draw seven cards."
+  },
+  {
     "key": "avr.maalfeld_twins",
     "scryfall_id": "c63dd203-bce9-4ab7-8a0c-059d19d384e9",
     "name": "Maalfeld Twins",
@@ -208,5 +261,45 @@
       }
     ],
     "text_box": "Flash\nFlying\nWhen this creature enters, you may exile target non-Angel creature you control, then return that card to the battlefield under your control."
+  },
+  {
+    "key": "avr.zealous_conscripts",
+    "scryfall_id": "fc027b11-1ecc-430d-a862-586a14bb23c3",
+    "name": "Zealous Conscripts",
+    "mana_cost": "{4}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Battlefield"]}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "Untap", "what": "Target"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Haste\nWhen this creature enters, gain control of target permanent until end of turn. Untap that permanent. It gains haste until end of turn."
   }
 ]

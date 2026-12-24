@@ -501,7 +501,7 @@ fn web_slinging_can_force_a_granted_cost_and_kicker_for_legal_targets() {
         .push(AdditionalCost::kicker(ManaCost::parse("{1}")));
     card.spell_effects.effects_mut().unwrap().push(
         managym::state::ability::Effect::declare_target(TargetRequirement {
-            up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER),
+            up_to_if_kicked: Some(TargetRequirement::ANY_NUMBER as u32),
             ..TargetRequirement::one(TargetSpec::creature_opponent_controls())
         }),
     );
@@ -659,7 +659,8 @@ fn web_slinging_leaves_other_payable_alternatives_on_decline() {
         let spell = force_new_card_in_hand(&mut s, 0, teval);
         let alternative = if exile {
             AlternativeCost::Pay {
-                cost: PaymentCost::ExileFromHand(Box::new(CardPredicate::creature())),
+                cast_with: None,
+                cost: PaymentCost::ExileFromHand(Box::new(CardPredicate::creature())).into(),
                 condition: None,
             }
         } else {
@@ -719,12 +720,16 @@ fn web_slinging_can_replace_a_printed_x_cost_only_at_zero() {
         let spell = force_new_card_in_hand(&mut s, 0, hydra);
         s.set_player_mana_pool(0, "1W");
         cast_card(&mut s, spell);
-        command(
-            &mut s,
-            |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
-        );
+        // The alternative is settled before X is announced (CR 601.2b):
+        // paying it fixes X at zero (CR 107.3b); declining announces X.
         if x == 0 {
             command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+            command(
+                &mut s,
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == x),
+            );
         }
         pay_rest(&mut s);
         assert_eq!(usize::from(top_spell(&s).x), x);
@@ -3901,9 +3906,9 @@ fn electro_leaving_pays_x_for_x_damage_to_a_player() {
         move_card(&mut s, object, ZoneType::Graveyard);
         s.game_mut().scenario_refresh_priority().unwrap();
         pass_until(&mut s, ActionSpaceKind::Modal);
-        choose_mode(&mut s, 2);
         if pay {
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            choose_mode(&mut s, 2);
+            crate::support::play::pay_committed(&mut s);
             pass_until(&mut s, ActionSpaceKind::ChooseTarget);
             assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
         } else {
@@ -5942,11 +5947,11 @@ fn peter_parkers_camera_copy_keeps_the_source_and_pays_separately() {
     // The copy resolves first and is paid for; the original is declined.
     pass_until(&mut s, ActionSpaceKind::Modal);
     choose_mode(&mut s, 1);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pay_committed(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert!(s.choose_target(Target::Player(PlayerId(1))));
     pass_until(&mut s, ActionSpaceKind::Modal);
-    choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
     settle(&mut s);
     assert_eq!(s.life(1), before - 1);
 }
@@ -7597,7 +7602,8 @@ fn maximum_carnage_forces_attacks_at_players_until_your_next_turn() {
     set_counters(&mut s, saga, CounterKind::Lore, 0);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, mine);
-    s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    let ajani = s.force_permanent_on_battlefield(1, "Ajani Resolute");
+    set_counters(&mut s, ajani, CounterKind::Loyalty, 3);
     s.advance_to_active_step(1, StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::Main);
     resolve_top(&mut s);
@@ -7605,6 +7611,15 @@ fn maximum_carnage_forces_attacks_at_players_until_your_next_turn() {
     // Mine must attack, and only the player is offered, not the planeswalker.
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
+    use managym::flow::decision_group::DecisionSpec;
+    assert!(s.game().permanent_object(ajani).is_some());
+    let decision = s.game().decision(Some(PlayerId(0))).unwrap();
+    let DecisionSpec::DeclareAttackers { declarable, .. } = decision.spec else {
+        panic!("expected a grouped attack declaration");
+    };
+    assert_eq!(declarable.len(), 1);
+    assert!(declarable[0].must_attack);
+    assert!(declarable[0].can_attack.is_empty());
     let offers: Vec<_> = s.action_space().actions.clone();
     assert!(!offers
         .iter()
@@ -7725,12 +7740,12 @@ fn maximum_carnage_allows_a_planeswalker_attack_when_the_player_is_taxed() {
     s.advance_to_active_step(0, StepKind::Main);
     resolve_top(&mut s);
     settle(&mut s);
-    let jace = s.force_permanent_on_battlefield(0, walker);
+    let jace = s.force_permanent_on_battlefield(1, walker);
     set_counters(&mut s, jace, CounterKind::Loyalty, 3);
-    let taxed = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let taxed = s.force_permanent_on_battlefield(0, "Gray Ogre");
     clear_summoning_sickness(&mut s, taxed);
-    s.advance_to_active_step(1, StepKind::BeginningOfCombat);
-    let source = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    let source = s.force_permanent_on_battlefield(1, "Gray Ogre");
     until_end_of_turn(
         &mut s,
         source,
@@ -7739,7 +7754,7 @@ fn maximum_carnage_allows_a_planeswalker_attack_when_the_player_is_taxed() {
             condition: None,
         })),
     );
-    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
     let attacks: Vec<_> = s
         .action_space()
@@ -7757,9 +7772,24 @@ fn maximum_carnage_allows_a_planeswalker_attack_when_the_player_is_taxed() {
         "the planeswalker can be attacked: {attacks:?}"
     );
     assert!(
-        !attacks.contains(&Some(AttackTarget::Player(PlayerId(0)))),
+        !attacks.contains(&Some(AttackTarget::Player(PlayerId(1)))),
         "the taxed player can't be afforded: {attacks:?}"
     );
+    assert!(!attacks.contains(&None));
+    let before = s.snapshot();
+    let (_, attack) = command(&mut s, |a| {
+        matches!(
+            a,
+            Action::DeclareAttacker {
+                attack: Some(AttackTarget::Permanent(_)),
+                ..
+            }
+        )
+    });
+    let after = s.snapshot();
+    s.restore(&before);
+    s.game_mut().execute_semantic_command(&attack).unwrap();
+    assert_eq!(after.state_digest(), s.snapshot().state_digest());
 }
 
 #[test]
@@ -10279,7 +10309,7 @@ fn electro_spends_stored_ritual_mana_unless_showdown_strips_its_abilities() {
             assert!(s.choose_target(Target::Permanent(electro)));
             pass_until(&mut s, ActionSpaceKind::Modal);
             choose_mode(&mut s, 4);
-            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+            crate::support::play::pay_committed(&mut s);
             pass_until(&mut s, ActionSpaceKind::ChooseTarget);
             target_opponent(&mut s);
             settle(&mut s);

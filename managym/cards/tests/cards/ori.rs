@@ -1,5 +1,5 @@
 //! Tests for cards filed in `src/ori.rs`, in card order.
-use crate::support::inspect::card_of;
+use crate::support::inspect::{card_of, zone_of};
 use crate::support::play::settle;
 use managym::flow::turn::StepKind;
 use managym::state::card::Restriction;
@@ -9,7 +9,7 @@ use crate::support::{
     play::enter_and_settle,
 };
 use managym::state::{
-    game_object::{ObjectId, PlayerId},
+    game_object::{ObjectId, PermanentId, PlayerId},
     zone::ZoneType,
 };
 
@@ -1259,4 +1259,882 @@ fn chandras_ignition_damage_is_dealt_by_the_chosen_creature_with_its_lifelink() 
     settle(&mut s);
     s.assert_life(1, 20 - 2);
     s.assert_life(0, 20 + 4);
+}
+
+const JACE_PRODIGY: &str = "Jace, Vryn's Prodigy";
+const JACE_TELEPATH: &str = "Jace, Telepath Unbound";
+
+fn jace_with_graveyard(cards: usize) -> Scenario {
+    jace_with_spells(cards, &["Lightning Bolt"])
+}
+
+fn jace_with_spells(cards: usize, spells: &[&str]) -> Scenario {
+    use crate::support::game::{force_new_card_in_hand, move_card};
+    let mut deck = vec![JACE_PRODIGY, "Forest", "Gray Ogre"];
+    deck.extend_from_slice(spells);
+    let mut s = five_color_setup(&deck);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    for _ in 0..cards {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    s
+}
+
+/// The graveyard is counted after the discard, so four cards plus the
+/// looted one transform Jace (CR 712.14); three plus the discard do not.
+#[test]
+fn jace_vryns_prodigy_transforms_only_with_five_cards_after_the_discard() {
+    use crate::support::{
+        inspect::permanent_named,
+        play::{activate, resolve_top},
+    };
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, JACE_PRODIGY).is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, JACE_TELEPATH).len(), 1);
+
+    let mut s = jace_with_graveyard(3);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_PRODIGY).len(), 1);
+}
+
+/// CR 712.14 / 306.5b / 712.8: a Jace transformed by his own ability enters
+/// with his printed loyalty, uses only the back face's characteristics (mana
+/// value of the front face), and may activate in the main phase it arrives.
+#[test]
+fn jace_telepath_unbound_enters_with_loyalty_and_activates_the_turn_it_transforms() {
+    use crate::support::{
+        inspect::{counters_of, observed, permanent_named},
+        play::{activate, resolve_top},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 5);
+    assert_eq!(observed(&s, walker).mana_value(), 2);
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, walker, CounterKind::Loyalty), 6);
+}
+
+/// CR 712.8a: off the battlefield the card has only its front face, so the
+/// graveyard Jace has mana value 2 and the planeswalker face is never offered
+/// as a cast.
+#[test]
+fn jace_vryns_prodigy_off_the_battlefield_is_only_its_front_face() {
+    use crate::support::game::{five_color_setup, plant_in_graveyard};
+    use crate::support::inspect::now;
+    let mut s = five_color_setup(&[JACE_PRODIGY]);
+    let card = plant_in_graveyard(&mut s, 0, JACE_PRODIGY);
+    let object = now(&s, card);
+    assert_eq!(s.game().state[object].name, JACE_PRODIGY);
+    assert_eq!(s.game().state[object].mana_value_with_x(0), 2);
+}
+
+/// CR 712.2 / 704.5j: the front face and the transformed back face have
+/// different names, so one of each stays under the legend rule.
+#[test]
+fn jace_front_and_back_faces_coexist_under_the_legend_rule() {
+    use crate::support::play::{activate, resolve_top};
+    let mut s = jace_with_graveyard(4);
+    let jace = crate::support::inspect::permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_PRODIGY).len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, JACE_TELEPATH).len(), 1);
+}
+
+/// −3 lets you cast the card at sorcery timing, pays full costs, exiles it
+/// when it would be put into the graveyard, and leaves it alone if it is not
+/// cast (CR 601.2, 117.1a).
+#[test]
+fn jace_telepath_unbound_minus_three_casts_from_the_graveyard_and_exiles() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{can_cast, now, permanent_named, zone_of},
+        play::{activate, cast_card, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    assert!(!s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, bolt));
+    cast_card(&mut s, bolt);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// Ruling 2015-06-22: the −3 permission follows the card's timing rules and
+/// full costs: a sorcery is castable in your main phase with an empty stack,
+/// not in combat, and only with its whole cost.
+#[test]
+fn jace_telepath_unbound_minus_three_keeps_sorcery_timing_and_full_cost() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card, plant_in_graveyard},
+        inspect::{can_cast, now, permanent_named},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[JACE_PRODIGY, "Forest", "Divination"]);
+    s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    for _ in 0..4 {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let divination = plant_in_graveyard(&mut s, 0, "Divination");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, divination))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, divination), "{{2}}{{U}} is the full cost");
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, divination));
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, divination), "sorcery timing");
+}
+
+/// "If you don't cast the card that turn, nothing happens": it stays in the
+/// graveyard, and the permission ends with the turn.
+#[test]
+fn jace_telepath_unbound_minus_three_uncast_card_stays_in_the_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{can_cast, now, permanent_named, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    crate::support::play::next_precombat_main_of(&mut s, 1);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+    assert!(!can_cast(&s, bolt));
+}
+
+/// The exile applies only to a spell cast from the graveyard under the
+/// permission: a card that goes to hand and is later put into the graveyard
+/// is not exiled, though it was targeted.
+#[test]
+fn jace_telepath_unbound_minus_three_loses_track_of_a_card_in_a_hidden_zone() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        inspect::{now, permanent_named, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = jace_with_graveyard(4);
+    let jace = permanent_named(&s, JACE_PRODIGY);
+    activate(&mut s, jace, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let walker = permanent_named(&s, JACE_TELEPATH);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::GraveyardCard(now(&s, bolt))));
+    resolve_top(&mut s);
+    settle(&mut s);
+    let in_hand = move_card(&mut s, bolt, ZoneType::Hand);
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let again = move_card(&mut s, in_hand, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, again), Some(ZoneType::Graveyard));
+}
+
+/// Ruling [2015-06-22]: a transform effect on the front-face creature Jace
+/// makes a planeswalker with no loyalty counters, which goes to the graveyard.
+#[test]
+fn jace_vryns_prodigy_transformed_by_a_spell_dies_without_loyalty() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{cast_card, resolve_top},
+    };
+    use managym::state::ability::{Effect, ObjectSelector, TargetSpec};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Jace, Vryn's Prodigy", "Unsummon"]);
+    let jace = s.force_permanent_on_battlefield(0, "Jace, Vryn's Prodigy");
+    let card = card_of(&s, jace);
+    let spell = crate::support::game::move_to_hand(&mut s, "Unsummon");
+    s.game_mut().state[spell].spell_effects = vec![Effect::Transform {
+        what: ObjectSelector::target(TargetSpec::creature()),
+        may: false,
+    }]
+    .into();
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(jace)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Jace, Telepath Unbound")
+        .is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Day's Undoing shuffles every hand and graveyard into its library, deals
+/// both players seven, then ends the caster's turn: the spell leaves the
+/// stack for exile instead of its graveyard (CR 725.1a) and the opponent's
+/// turn begins.
+#[test]
+fn days_undoing_wheels_both_players_then_ends_the_turn() {
+    use crate::support::{
+        game::{force_new_card_in_hand, plant_in_graveyard},
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Gray Ogre", "Shivan Dragon"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    force_new_card_in_hand(&mut s, 1, "Shivan Dragon");
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, undoing), Some(ZoneType::Exile));
+    assert_ne!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(s.active_player(), 1);
+}
+
+/// With an empty hand and graveyard Day's Undoing still shuffles the library
+/// before the draw, so the seven cards dealt are not the seven that were on
+/// top (Oracle ruling 2015-06-22).
+#[test]
+fn days_undoing_shuffles_even_with_empty_hand_and_graveyard() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Gray Ogre"]);
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    assert!(crate::support::inspect::hand(&s, 0).is_empty());
+    let top_seven: Vec<_> = crate::support::inspect::library(&s, 0)
+        .into_iter()
+        .rev()
+        .take(7)
+        .collect();
+    assert_eq!(
+        top_seven.len(),
+        7,
+        "fixture library too small to witness a shuffle"
+    );
+    spend_colorless(&mut s);
+    settle(&mut s);
+    let mut drawn = crate::support::inspect::hand(&s, 0);
+    drawn.sort();
+    let mut before = top_seven.clone();
+    before.sort();
+    assert_ne!(
+        drawn, before,
+        "the library was not shuffled before the draw"
+    );
+}
+
+/// Abilities that trigger while Day's Undoing wheels the table cease to
+/// exist when the turn ends: the opponent's Orcish Bowmasters never gets to
+/// put its seven "draws a card" triggers on the stack (Oracle ruling
+/// 2017-04-18).
+#[test]
+fn days_undoing_draw_triggers_cease_when_the_turn_ends() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Day's Undoing", "Orcish Bowmasters"]);
+    s.force_permanent_on_battlefield(1, "Orcish Bowmasters");
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(
+        s.life(0),
+        20,
+        "a draw trigger resolved after the turn ended"
+    );
+    assert!(s.battlefield_permanents_named(1, "Orc Army").is_empty());
+}
+
+/// Cast on the opponent's turn through High Fae Trickster, Day's Undoing
+/// wheels both players but leaves that turn running (Cranial Insertion
+/// 4328 Q9).
+#[test]
+fn days_undoing_cast_on_an_opponents_turn_does_not_end_it() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_setup(&["Day's Undoing", "High Fae Trickster"]);
+    s.force_permanent_on_battlefield(0, "High Fae Trickster");
+    s.advance_until(
+        |s| {
+            s.active_player() == 1
+                && s.current_step() == StepKind::Main
+                && s.action_space().kind == ActionSpaceKind::Priority
+                && s.action_space().player == Some(PlayerId(0))
+        },
+        "player 0 never got priority in the opponent's main phase".into(),
+    );
+    let undoing = force_new_card_in_hand(&mut s, 0, "Day's Undoing");
+    s.set_player_mana_pool(0, "2U");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, undoing);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, undoing), Some(ZoneType::Graveyard));
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 7);
+    assert_eq!(s.active_player(), 1);
+    assert_eq!(s.current_step(), StepKind::Main);
+}
+
+const KYTHEON: &str = "Kytheon, Hero of Akros";
+const GIDEON: &str = "Gideon, Battle-Forged";
+
+fn kytheon_attacks_with(others: usize, extras: &[&str]) -> Scenario {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let mut deck = vec![KYTHEON, "Gray Ogre"];
+    deck.extend_from_slice(extras);
+    let mut s = five_color_setup(&deck);
+    s.game_mut().skip_trivial = false;
+    let kytheon = s.force_permanent_on_battlefield(0, KYTHEON);
+    clear_summoning_sickness(&mut s, kytheon);
+    let mut attackers = vec![kytheon];
+    for _ in 0..others {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        attackers.push(ogre);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    s
+}
+
+fn finish_combat(s: &mut Scenario) {
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(s);
+}
+
+/// CR 508.1a: Kytheon and two other declared attackers transform it at end of
+/// combat, returning under its owner's control with Gideon's printed loyalty.
+#[test]
+fn kytheon_transforms_at_end_of_combat_after_two_other_attackers() {
+    use crate::support::inspect::{counters_of, permanent_named};
+    use managym::state::permanent::CounterKind;
+    let mut s = kytheon_attacks_with(2, &[]);
+    finish_combat(&mut s);
+    assert!(s.battlefield_permanents_named(0, KYTHEON).is_empty());
+    let gideon = permanent_named(&s, GIDEON);
+    assert_eq!(counters_of(&s, gideon, CounterKind::Loyalty), 3);
+}
+
+/// Only one other attacker: the intervening "if" is false, so nothing happens.
+#[test]
+fn kytheon_stays_a_creature_with_only_one_other_attacker() {
+    let mut s = kytheon_attacks_with(1, &[]);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.battlefield_permanents_named(0, KYTHEON).len(), 1);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+}
+
+fn gideon_targets_opposing_ogre() -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::permanent_named,
+        play::{activate, resolve_top},
+    };
+    use managym::state::game_object::Target;
+    let mut s = kytheon_attacks_with(2, &[]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    finish_combat(&mut s);
+    let gideon = permanent_named(&s, GIDEON);
+    activate(&mut s, gideon, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    (s, gideon, ogre)
+}
+
+/// Gideon's +2 (ruling 2015-07-13): the opponent's creature must attack Gideon
+/// on its controller's next turn, and the requirement does not bind before then.
+#[test]
+fn gideon_battle_forged_makes_a_creature_attack_him_next_turn() {
+    use crate::support::play::attack_requirements;
+    let (mut s, _, ogre) = gideon_targets_opposing_ogre();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut s);
+    assert_eq!((forced, optional), (vec![ogre], vec![]));
+}
+
+fn gideon_in_postcombat_main(extras: &[&str]) -> (Scenario, PermanentId) {
+    let mut s = kytheon_attacks_with(2, extras);
+    finish_combat(&mut s);
+    let gideon = crate::support::inspect::permanent_named(&s, GIDEON);
+    (s, gideon)
+}
+
+/// Gideon's +1 gives a creature indestructible and untaps it.
+#[test]
+fn gideon_battle_forged_plus_one_untaps_and_grants_indestructible() {
+    use crate::support::{
+        inspect::{keywords, tapped},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let (mut s, gideon) = gideon_in_postcombat_main(&[]);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    activate(&mut s, gideon, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(!tapped(&s, ogre));
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// Gideon's +1 lasts "until your next turn": indestructible survives the
+/// opponent's turn and ends when your next turn begins.
+#[test]
+fn gideon_battle_forged_plus_one_lasts_until_your_next_turn() {
+    use crate::support::{
+        inspect::keywords,
+        play::{activate, resolve_top},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+    let (mut s, gideon) = gideon_in_postcombat_main(&[]);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    activate(&mut s, gideon, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(keywords(&s, ogre).has(Keyword::Indestructible));
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(!keywords(&s, ogre).has(Keyword::Indestructible));
+}
+
+/// CR 201.5: "Kytheon and at least two other creatures" needs Kytheon himself
+/// among the attackers; three other attackers alone do not transform him.
+#[test]
+fn kytheon_needs_to_attack_himself() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let mut s = five_color_setup(&[KYTHEON, "Gray Ogre"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, KYTHEON);
+    let mut attackers = vec![];
+    for _ in 0..3 {
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        attackers.push(ogre);
+    }
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &attackers);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.battlefield_permanents_named(0, KYTHEON).len(), 1);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+}
+
+/// Gideon's 0 makes him a 4/4 indestructible creature that's still a planeswalker.
+#[test]
+fn gideon_battle_forged_zero_becomes_a_creature_planeswalker() {
+    use crate::support::{
+        inspect::keywords,
+        play::{activate, resolve_top},
+    };
+    use managym::state::card::{CardType, Keyword};
+    let (mut s, gideon) = gideon_in_postcombat_main(&[]);
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let c = s.game().characteristics(gideon);
+    assert!(c.types.types.contains(&CardType::Creature));
+    assert!(c.types.types.contains(&CardType::Planeswalker));
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert!(keywords(&s, gideon).has(Keyword::Indestructible));
+}
+
+/// Ruling 2015-07-13: if Gideon is gone before the creature's controller's next
+/// combat, the creature is no longer required to attack.
+#[test]
+fn gideon_battle_forged_plus_two_binds_nothing_once_gideon_is_gone() {
+    use crate::support::{game::set_counters, play::attack_requirements};
+    use managym::state::permanent::CounterKind;
+    let (mut s, gideon, _) = gideon_targets_opposing_ogre();
+    set_counters(&mut s, gideon, CounterKind::Loyalty, 0);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let (forced, _) = attack_requirements(&mut s);
+    assert!(forced.is_empty());
+}
+
+/// Ruling 2015-06-22: Gideon's +2 requirement is skipped for a creature that
+/// is tapped when attackers are declared (CR 508.1c).
+#[test]
+fn gideon_forced_attack_skips_a_tapped_creature() {
+    use crate::support::play::attack_requirements;
+    let (mut s, _, ogre) = gideon_targets_opposing_ogre();
+    s.advance_to_active_step(1, StepKind::Main);
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    let (forced, _) = attack_requirements(&mut s);
+    assert!(forced.is_empty());
+}
+
+/// Ruling 2015-06-22 (7ad40f): Gideon becoming a creature is not entering the
+/// battlefield, so Impact Tremors does not trigger.
+#[test]
+fn gideon_becoming_a_creature_does_not_trigger_enter_abilities() {
+    use crate::support::play::{activate, resolve_top};
+    let (mut s, gideon) = gideon_in_postcombat_main(&["Impact Tremors"]);
+    s.force_permanent_on_battlefield(0, "Impact Tremors");
+    let before = s.life(1);
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.game().characteristics(gideon).is_creature());
+    s.assert_life(1, before);
+    // The trigger is live: an actual creature entering pings the opponent.
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, before - 1);
+}
+
+/// Ruling 2015-06-22 (10f4ff): damage to an animated Gideon is marked as damage
+/// to a creature and also removes that many loyalty counters. His prevention
+/// shield is switched off by Stomp (damage can't be prevented this turn).
+#[test]
+fn damage_to_an_animated_planeswalker_is_marked_and_removes_loyalty() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{activate, cast_profile, resolve_top},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, permanent::CounterKind};
+    let (mut s, gideon) = gideon_in_postcombat_main(&["Bonecrusher Giant"]);
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let giant = crate::support::game::force_new_card_in_hand(&mut s, 0, "Bonecrusher Giant");
+    s.set_player_mana_pool(0, "2R");
+    cast_profile(&mut s, giant, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(gideon)));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, gideon, CounterKind::Loyalty), 1);
+    assert_eq!(
+        s.game().state.permanents[gideon].as_ref().unwrap().damage,
+        2
+    );
+}
+
+/// Ruling 2015-06-22 (7c3164): Kytheon counts creatures declared as attackers,
+/// not creatures put onto the battlefield attacking. Kari Zev's Ragavan makes a
+/// third attacker, but only Kari Zev was declared besides Kytheon.
+#[test]
+fn kytheon_does_not_count_a_token_put_onto_the_battlefield_attacking() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    let mut s = five_color_setup(&[KYTHEON, "Kari Zev, Skyship Raider"]);
+    s.game_mut().skip_trivial = false;
+    let kytheon = s.force_permanent_on_battlefield(0, KYTHEON);
+    let kari = s.force_permanent_on_battlefield(0, "Kari Zev, Skyship Raider");
+    clear_summoning_sickness(&mut s, kytheon);
+    clear_summoning_sickness(&mut s, kari);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[kytheon, kari]);
+    finish_combat(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, KYTHEON).len(), 1);
+    assert!(s.battlefield_permanents_named(0, GIDEON).is_empty());
+}
+
+/// Ruling 2015-06-22 (7c3164): a declared attacker that has since left the
+/// battlefield still counts.
+#[test]
+fn kytheon_counts_a_declared_attacker_that_left_the_battlefield() {
+    use crate::support::{inspect::permanent_named, play::cast};
+    use managym::state::game_object::Target;
+    let mut s = kytheon_attacks_with(2, &["Lightning Bolt"]);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    s.set_player_mana_pool(0, "R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    finish_combat(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(0, KYTHEON).is_empty());
+    permanent_named(&s, GIDEON);
+}
+
+/// Ruling 2015-06-22 (d7f7c3): an animated Gideon controlled by an opponent can
+/// be attacked and can block in the same combat.
+#[test]
+fn an_animated_gideon_you_gave_away_is_attacked_and_blocks_at_once() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        play::{activate, cast_card, choose, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::game_object::{AttackTarget, PlayerId, Target},
+    };
+    let (mut s, gideon) = gideon_in_postcombat_main(&["Harmless Offering"]);
+    s.advance_to_active_step(0, StepKind::Main);
+    let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+    for ogre in &ogres {
+        clear_summoning_sickness(&mut s, *ogre);
+    }
+    activate(&mut s, gideon, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let offering = force_new_card_in_hand(&mut s, 0, "Harmless Offering");
+    s.set_player_mana_pool(0, "2R");
+    cast_card(&mut s, offering);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(gideon)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[gideon]
+            .as_ref()
+            .unwrap()
+            .controller,
+        PlayerId(1)
+    );
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let target = s.game().permanent_object(gideon).unwrap();
+    let (index, attacker) = s
+        .action_space()
+        .actions
+        .iter()
+        .enumerate()
+        .find_map(|(index, a)| match a {
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(AttackTarget::Permanent(o)),
+                ..
+            } if *o == target => Some((index, *permanent)),
+            _ => None,
+        })
+        .expect("the opponent's animated Gideon can be attacked");
+    s.step_action(index);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::DeclareBlocker { blocker, attacker: Some(t), .. } if *blocker == gideon && *t == attacker),
+    );
+}
+
+/// Hangarback Walker's dies trigger counts the +1/+1 counters it had on the
+/// battlefield (CR 603.10a), and its tap ability grows it.
+#[test]
+fn hangarback_walker_grows_then_dies_into_a_thopter_per_counter() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand, set_counters},
+        inspect::{counters_of, permanent_named},
+        play::{activate, cast_card},
+    };
+    use managym::state::{permanent::CounterKind, target::Target};
+    let mut s = five_color_setup(&["Hangarback Walker", "Lightning Bolt"]);
+    let walker = s.force_permanent_on_battlefield(0, "Hangarback Walker");
+    clear_summoning_sickness(&mut s, walker);
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, walker, 0);
+    settle(&mut s);
+    let walker = permanent_named(&s, "Hangarback Walker");
+    assert_eq!(counters_of(&s, walker, CounterKind::PlusOnePlusOne), 2);
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(walker)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 2);
+}
+
+/// Hangarback Walker rulings 2015-06-22: both X values are equal, and a
+/// simultaneous lethal -1/-1 batch still counts its +1/+1 counters.
+#[test]
+fn hangarback_walker_pays_both_x_and_counts_counters_before_a_lethal_batch() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, set_counters},
+        inspect::{counters_of, permanent_named},
+        play::{cast_card, choose_mode},
+    };
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_unfunded_setup(&["Hangarback Walker"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Hangarback Walker");
+    s.set_player_mana_pool(0, "4");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    let walker = permanent_named(&s, "Hangarback Walker");
+    assert_eq!(counters_of(&s, walker, CounterKind::PlusOnePlusOne), 2);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "X paid twice"
+    );
+
+    set_counters(&mut s, walker, CounterKind::PlusOnePlusOne, 3);
+    set_counters(&mut s, walker, CounterKind::MinusOneMinusOne, 4);
+    s.pass_priority();
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 3);
+}
+
+#[test]
+fn impersonator_looting_as_jace_stays_exiled_when_it_cannot_return_transformed() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{activate, cast, resolve_top, select_card},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment};
+    let mut s = five_color_setup(&[JACE_PRODIGY, "Clever Impersonator", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    for _ in 0..4 {
+        plant_in_graveyard(&mut s, 0, "Forest");
+    }
+    let jace = s.force_permanent_on_battlefield(0, JACE_PRODIGY);
+    let original = card_of(&s, jace);
+    let card = cast(&mut s, "Clever Impersonator");
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(jace)));
+    let copy = permanent_of(&s, card).unwrap();
+    let keep = card_of(&s, copy);
+    select_card(&mut s, keep);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, original), Some(ZoneType::Graveyard));
+    clear_summoning_sickness(&mut s, copy);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, copy, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(s.battlefield_permanents_named(0, JACE_TELEPATH).is_empty());
+}
+
+#[test]
+fn jace_casts_ice_or_a_modal_front_from_the_graveyard_and_exiles_the_card() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::{card_of, now, permanent_named, tapped, zone_of},
+        play::{activate, cast_card, cast_profile},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target};
+
+    for (name, mana) in [("Fire // Ice", "1U"), ("Sink into Stupor", "1UU")] {
+        let mut s = jace_with_spells(4, &[name]);
+        let jace = permanent_named(&s, JACE_PRODIGY);
+        activate(&mut s, jace, 0);
+        settle(&mut s);
+        let walker = permanent_named(&s, JACE_TELEPATH);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let creature = card_of(&s, ogre);
+        let spell = plant_in_graveyard(&mut s, 0, name);
+        activate(&mut s, walker, 1);
+        assert!(s.choose_target(Target::GraveyardCard(now(&s, spell))));
+        settle(&mut s);
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        if name == "Fire // Ice" {
+            cast_profile(&mut s, spell, SpellProfile::SplitRight);
+        } else {
+            cast_card(&mut s, spell);
+        }
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        if name == "Fire // Ice" {
+            assert!(tapped(&s, ogre));
+            s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+        } else {
+            assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
+        }
+    }
+}
+
+/// Spell mastery counts instant and sorcery cards in the graveyard; Dark
+/// Petition itself is still on the stack and does not count.
+#[test]
+fn dark_petition_adds_bbb_only_with_two_instants_or_sorceries_in_the_graveyard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, plant_in_graveyard},
+        inspect::hand,
+        play::{cast, resolve_top, search_select},
+    };
+    for (spells, mana) in [(0, 0), (1, 0), (2, 3)] {
+        let mut s = five_color_unfunded_setup(&["Dark Petition", "Serra Angel", "Lightning Bolt"]);
+        for _ in 0..spells {
+            plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        }
+        s.set_player_mana_pool(0, "3BB");
+        cast(&mut s, "Dark Petition");
+        resolve_top(&mut s);
+        let offered = search_select(&mut s, |name| name == "Serra Angel");
+        assert!(offered.iter().any(|n| n == "Serra Angel"));
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|id| s.game().state[*id].name == "Serra Angel"));
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            mana,
+            "{spells}"
+        );
+    }
 }

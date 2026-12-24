@@ -181,6 +181,60 @@
     "text_box": "Add two mana in any combination of colors.\nDraw a card."
   },
   {
+    "key": "shm.murderous_redcap",
+    "scryfall_id": "5f7171f0-7d42-47c9-ab46-93c2bb42c914",
+    "name": "Murderous Redcap",
+    "mana_cost": "{2}{B/R}{B/R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Assassin"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "This", "property": "Power"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "minus_one_minus_one"}
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "with_counters": [{"kind": "minus_one_minus_one"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, it deals damage equal to its power to any target.\nPersist (When this creature dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)"
+  },
+  {
     "key": "shm.painters_servant",
     "scryfall_id": "be407a81-b25a-4e5d-845e-be0cc0d18db8",
     "name": "Painter's Servant",
@@ -242,6 +296,21 @@
     "text_box": "{2}{G/W}, {T}: Create a 1/1 green and white Elf Warrior creature token.\n{4}{G/W}{G/W}, {T}: For each creature token you control, create a token that's a copy of that creature."
   },
   {
+    "key": "shm.sunken_ruins",
+    "scryfall_id": "9d91a31c-b70a-45bd-a8dd-48d49b277f24",
+    "name": "Sunken Ruins",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{U/B}",
+        "effects": [{"effect": "AddManaCombination", "amount": 2, "colors": ["Blue", "Black"]}]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{U/B}, {T}: Add {U}{U}, {U}{B}, or {B}{B}."
+  },
+  {
     "key": "shm.wilt_leaf_liege",
     "scryfall_id": "e6a2881f-e771-47d7-a39e-692054ee727f",
     "name": "Wilt-Leaf Liege",
@@ -276,5 +345,59 @@
     ],
     "replacement_effects": [{"replace": "DiscardedInstead", "by": "Opponent", "to": "Battlefield"}],
     "text_box": "({G/W} can be paid with either {G} or {W}.)\nOther green creatures you control get +1/+1.\nOther white creatures you control get +1/+1.\nIf a spell or ability an opponent controls causes you to discard this card, put it onto the battlefield instead of putting it into your graveyard."
+  },
+  {
+    "key": "shm.woodfall_primus",
+    "scryfall_id": "43aa7e35-55ee-4e02-a8aa-ea2b267055d1",
+    "name": "Woodfall Primus",
+    "mana_cost": "{5}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Treefolk", "Shaman"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Creature"}]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Property",
+              "of": "This",
+              "property": {"Counters": "minus_one_minus_one"}
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "with_counters": [{"kind": "minus_one_minus_one"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, destroy target noncreature permanent.\nPersist (When this creature dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)"
   }
 ]

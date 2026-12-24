@@ -19,5 +19,49 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, sacrifice a Goblin.\nGoblin Grenade deals 5 damage to any target."
+  },
+  {
+    "key": "fem.high_tide",
+    "scryfall_id": "4686bbb9-517f-4cce-aa7a-5db41e22c02b",
+    "name": "High Tide",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {
+          "Whenever": {
+            "when": "TappedForMana",
+            "subject": {"Matching": {"predicate": {"card_type": "Land", "subtype": "Island"}}}
+          }
+        },
+        "frequency": "EachMatch",
+        "expiry": "ThisTurn",
+        "program": [{"effect": "AddMana", "mana": "{U}"}]
+      }
+    ],
+    "text_box": "Until end of turn, whenever a player taps an Island for mana, that player adds an additional {U}."
+  },
+  {
+    "key": "fem.hymn_to_tourach",
+    "scryfall_id": "eb9273ea-9a41-42e3-8c9c-0d50b127a818",
+    "name": "Hymn to Tourach",
+    "mana_cost": "{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {
+          "select": "ZoneOf",
+          "player": {"Target": {"players": "AnyPlayer"}},
+          "zone": "Hand"
+        },
+        "min": 2,
+        "max": 2,
+        "random": true,
+        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Target player discards two cards at random."
   }
 ]

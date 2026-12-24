@@ -104,7 +104,7 @@ def build_entries(
 ) -> list[CatalogEntry]:
     backs = {}
     for row in rows:
-        if row["kind"] == "back_face":
+        if row["kind"] in ("back_face", "token_back_face"):
             index = row["card_def_id"]
             back = definitions[index]
             backs[index, back["name"]] = back
@@ -171,7 +171,12 @@ def normalize(field: str, value: object) -> object:
         return sorted(PIPS.findall(value or ""))
     if field == "colors":
         return frozenset(value or ())
-    return None if value is None else str(value)
+    if value is None:
+        return None
+    if field in ("power", "toughness"):
+        # Addition commutes: Scryfall prints "*+1" or "1+*" per card.
+        return "+".join(sorted(str(value).split("+")))
+    return str(value)
 
 
 def compare_faces(
@@ -261,7 +266,7 @@ def problems(entry: CatalogEntry, card: dict) -> list[str]:
         return [*out, f"layout {layout!r} needs two Scryfall faces, found {len(faces)}"]
 
     back_name = definition.get("back_face")
-    if layout not in BACK_FACE_LAYOUTS and back_name:
+    if layout not in BACK_FACE_LAYOUTS | {"double_faced_token"} and back_name:
         out.append(f"unexpected engine back face for layout {layout!r}")
     expected_modal = layout == "modal_dfc"
     if bool(definition.get("modal_back")) != expected_modal:

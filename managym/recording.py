@@ -71,6 +71,9 @@ class PlayerSetup(BaseModel):
     world: str | None = Field(
         default=None, validation_alias=AliasChoices("world", "content_pack")
     )
+    closed_graveyard_order: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
     disclosure: DecklistDisclosure = Field(
         default="open", exclude_if=lambda value: value == "open"
     )
@@ -82,6 +85,8 @@ class PlayerSetup(BaseModel):
         decklists: DecklistDisclosure,
         mana_floats: managym.ManaFloats = "off",
         mana_payment: managym.ManaPayment = "manual",
+        *,
+        closed_graveyard_order: bool = False,
     ) -> "PlayerSetup":
         return cls(
             name=player.name,
@@ -89,6 +94,7 @@ class PlayerSetup(BaseModel):
             sideboard=player.sideboard,
             world=player.world,
             disclosure=decklists,
+            closed_graveyard_order=decklists == "closed" and closed_graveyard_order,
             mana_floats=mana_floats,
             mana_payment=mana_payment,
         )
@@ -96,6 +102,8 @@ class PlayerSetup(BaseModel):
 
 def _game_disclosure(players: list[PlayerSetup]) -> DecklistDisclosure | None:
     """The one game value retained in per-seat spelling; None without seats."""
+    if len({player.closed_graveyard_order for player in players}) > 1:
+        raise ValueError("retained per-seat graveyard ordering values disagree")
     values = {player.disclosure for player in players}
     if len(values) > 1:
         raise ValueError("retained per-seat disclosure values disagree")
@@ -106,7 +114,13 @@ def _retain_players(players: managym.GameSetup, seed: int) -> list[PlayerSetup]:
     disclosure = managym.resolve_decklists(players, seed)
     setup = managym.GameSetup(players)
     return [
-        PlayerSetup.retain(player, disclosure, taps, payment)
+        PlayerSetup.retain(
+            player,
+            disclosure,
+            taps,
+            payment,
+            closed_graveyard_order=setup._closed_graveyard_order,
+        )
         for player, taps, payment in zip(setup, setup.mana_floats, setup.mana_payment)
     ]
 
@@ -315,11 +329,16 @@ class GameInputs(BaseModel):
         decklists = _game_disclosure(self.players)
         if decklists is None:
             raise ValueError("retained game has no player setups")
-        return managym.GameSetup(
+        return managym.GameSetup._from_recording(
             [
                 managym.PlayerConfig(
                     **player.model_dump(
-                        exclude={"disclosure", "mana_floats", "mana_payment"}
+                        exclude={
+                            "disclosure",
+                            "mana_floats",
+                            "mana_payment",
+                            "closed_graveyard_order",
+                        }
                     )
                 )
                 for player in self.players
@@ -330,6 +349,8 @@ class GameInputs(BaseModel):
                 self.players[0].mana_floats,
                 self.players[1].mana_floats,
             ),
+            closed_graveyard_order=decklists == "closed"
+            and self.players[0].closed_graveyard_order,
         )
 
     def restart(self, seed: int) -> None:

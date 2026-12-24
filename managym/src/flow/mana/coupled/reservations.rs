@@ -61,13 +61,13 @@ fn model(game: &Game, tapped_return: Option<TappedReturn>) -> PaymentModel<'_> {
     game.payment_model_with_help(
         PLAYER,
         None,
-        Help::default(),
-        Some(GraveyardExile {
-            predicate: Box::default(),
-            count: 0,
-            source: None,
-            excluded: None,
-        }),
+        HelpSource::Fixed(Help::default()),
+        Some(GraveyardExile::count(
+            CardPredicate::default(),
+            0,
+            None,
+            None,
+        )),
         tapped_return,
         false,
     )
@@ -79,6 +79,7 @@ fn search<'a, 'game>(payment: &'a CoupledPayment<'game>) -> CoupledSearch<'a, 'g
         payment,
         policy: SourcePolicy::All,
         prefix_taps: None,
+        reserved_graveyard: payment.game.reserved_graveyard_exiles(),
         failed: CoupledMemoTable::default(),
     }
 }
@@ -108,6 +109,16 @@ fn pooled_mana_only_finishes_the_last_payable_cost() {
             assert_eq!(path.is_some(), payable, "{costs:?}");
         }
     }
+}
+
+fn available_on_fork(
+    payment: &CoupledPayment<'_>,
+    fork: &Game,
+    source: PermanentId,
+) -> Option<i32> {
+    let help = payment.help.live(fork, payment.player);
+    let (model, _) = search(payment).reserved_model(fork, &[], help);
+    available(&model, source)
 }
 
 fn available(model: &PaymentModel<'_>, source: PermanentId) -> Option<i32> {
@@ -217,17 +228,11 @@ fn caller_counters_are_reserved_once_before_and_after_upfront() {
             1,
         );
         assert_eq!(available(&root, source), Some(1));
-        let search = search(coupled);
+
         let mut fork = game.fork_unobserved();
-        assert_eq!(
-            available(&search.reserved_model(&fork, &[]).0, source),
-            Some(1)
-        );
+        assert_eq!(available_on_fork(coupled, &fork, source), Some(1));
         finish_upfront(&mut fork);
-        assert_eq!(
-            available(&search.reserved_model(&fork, &[]).0, source),
-            Some(1)
-        );
+        assert_eq!(available_on_fork(coupled, &fork, source), Some(1));
     }
 }
 
@@ -242,19 +247,13 @@ fn closed_announced_spend_stays_closed_after_fork_pops_it() {
     );
     let root = model(&game, None);
     let coupled = root.coupled.as_deref().unwrap();
-    let search = search(coupled);
+
     let mut fork = game.fork_unobserved();
     assert!(coupled.tapped_return.is_none());
     assert!(coupled.tapped_return_holds(&fork, |_| true));
-    assert_eq!(
-        available(&search.reserved_model(&fork, &[]).0, source),
-        None
-    );
+    assert_eq!(available_on_fork(coupled, &fork, source), None);
     *fork.state.suspended_decision_mut() = None;
-    assert_eq!(
-        available(&search.reserved_model(&fork, &[]).0, source),
-        None
-    );
+    assert_eq!(available_on_fork(coupled, &fork, source), None);
 }
 
 #[test]
@@ -270,18 +269,12 @@ fn upfront_reservations_follow_the_board_through_commit() {
     let coupled = root.coupled.as_deref().unwrap();
     assert!(coupled.reservations.is_empty());
     assert_eq!(available(&root, source), Some(1));
-    let search = search(coupled);
+
     let mut fork = game.fork_unobserved();
-    assert_eq!(
-        available(&search.reserved_model(&fork, &[]).0, source),
-        Some(1)
-    );
+    assert_eq!(available_on_fork(coupled, &fork, source), Some(1));
     finish_upfront(&mut fork);
     assert!(fork.state.permanent_of(sacrifice).is_none());
-    assert_eq!(
-        available(&search.reserved_model(&fork, &[]).0, source),
-        Some(1)
-    );
+    assert_eq!(available_on_fork(coupled, &fork, source), Some(1));
 }
 
 #[test]
@@ -435,9 +428,8 @@ fn root_and_fork_close_mana_abilities_only_for_the_closed_caller_owner() {
             let expected = (!closed).then_some(2);
             assert_eq!(available(&root, source), expected, "{caller}, {player:?}");
             let fork = game.fork_unobserved();
-            let (fork_model, _) = search(coupled).reserved_model(&fork, &[]);
             assert_eq!(
-                available(&fork_model, source),
+                available_on_fork(coupled, &fork, source),
                 expected,
                 "{caller}, {player:?}"
             );
@@ -574,6 +566,43 @@ fn memo_normalizes_order_and_preserves_resource_identity() {
 }
 
 #[test]
+fn memo_hash_separates_nested_sources_x_and_split_progress() {
+    use crate::flow::resolution::ManaSplit;
+
+    let (game, first, second) = board();
+    let mut table = CoupledMemoTable::default();
+    let mut hashes = std::collections::HashSet::new();
+    for (source, x, color) in [(first, 2, 0), (second, 2, 0), (first, 3, 0), (first, 2, 1)] {
+        let mut fork = game.fork_unobserved();
+        let mut fee = ManaUpfrontActivation::new(ManaCost::parse("1"), &counter_ability());
+        fee.announced_x = Some(x);
+        let colors = [Color::Blue, Color::Red].into_iter().collect();
+        let mut split = ManaSplit::new(2, &colors, &None);
+        split.pick(color).unwrap();
+        suspend(
+            &mut fork,
+            Decision::ManaChoice {
+                player: PLAYER,
+                choices: vec![],
+                production: ManaProduction::Split {
+                    source: None,
+                    tapped: None,
+                    then: vec![],
+                    split: Box::new(split),
+                },
+                resume: Some(Box::new(upfront(source, fee, None))),
+            },
+        );
+        let hash = table.miss(&fork, PLAYER, &[], None).unwrap();
+        assert!(hashes.insert(hash));
+        table.record(hash, &fork, PLAYER, &[], None);
+        assert!(table
+            .miss(&fork.fork_unobserved(), PLAYER, &[], None)
+            .is_none());
+    }
+}
+
+#[test]
 fn memo_distinguishes_colliding_callers() {
     let (first, _) = memo_board();
     let mut second = first.clone();
@@ -592,7 +621,7 @@ fn memo_distinguishes_colliding_callers() {
     table.record(hash, &first, PLAYER, &[], None);
     assert_eq!(table.miss(&second, PLAYER, &[], None), Some(hash));
     table.record(hash, &second, PLAYER, &[], None);
-    assert_eq!(table.miss(&third, PLAYER, &[], None), Some(hash));
+    assert!(table.miss(&third, PLAYER, &[], None).is_some());
     assert_eq!(table.miss(&first, PLAYER, &[], None), None);
     assert_eq!(table.miss(&second, PLAYER, &[], None), None);
 }
@@ -741,4 +770,34 @@ fn failed_life_payment_remembers_each_unchanged_obligation_tail() {
     let mut paid = game.fork_unobserved();
     paid.change_life(PLAYER, -1);
     assert_cached_failure(&mut search, &paid, &owed[3..], None);
+}
+
+#[test]
+fn non_delve_coupled_plan_respects_forage_graveyard_reservations() {
+    let (mut game, source, _) = board();
+    let card = game.state.zones.zone_objects(ZoneType::Hand, PLAYER)[0];
+    let graveyard_card = game.move_object(card, ZoneType::Graveyard);
+    let mut payment = announced(&game, source, CostStage::ManaAbilities);
+    payment
+        .receipt
+        .contribute(graveyard_card, How::Exiled, Toward::Forage);
+    game.pending_choice = Some(PendingChoice::Pay {
+        player: PLAYER,
+        payment: Box::new(payment),
+    });
+    let need = GraveyardExile::count(CardPredicate::default(), 1, None, None);
+    let root = game.payment_model_with_help(
+        PLAYER,
+        None,
+        HelpSource::Fixed(Help::default()),
+        Some(need),
+        None,
+        false,
+    );
+    let coupled = root.coupled.as_deref().unwrap();
+    // Only one card is in the graveyard and it is already reserved for forage,
+    // so the printed graveyard-exile cost cannot be met without another arrival.
+    assert!(coupled
+        .plan(Mana::default(), Vec::new(), SourcePolicy::All, None)
+        .is_none());
 }

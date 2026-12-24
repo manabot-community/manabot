@@ -10,13 +10,13 @@ use crate::{
     cards::{
         content_pack::default_content_pack,
         names::{NameOption, NameScope, NameVocabulary},
-        tokens::{definition_tokens_unchecked, name_value, TokenKind},
+        tokens::{copiable_definition_tokens_unchecked, name_value, TokenKind},
     },
     flow::{
         decision::{AfterNaming, Decision, EffectFrame, FrameCompletion},
         proposed_event::{
-            DiscardCause, EventBatch, EventBinding, MemberQuestion, ProposedDamageTarget,
-            ProposedEvent, ReplacementCandidate, TokenSource, ZoneEntry,
+            CandidateEffect, DiscardCause, EventBatch, EventBinding, MemberQuestion,
+            ProposedDamageTarget, ProposedEvent, ReplacementCandidate, TokenSource, ZoneEntry,
         },
     },
     state::{
@@ -81,7 +81,7 @@ fn token_program(source: &TokenSource) -> Result<Program, PolicyInputError> {
             let printed = values.definition_id.and_then(|d| pack.definition(d));
             if printed.is_none_or(|node| node.printed != values.definition.printed) {
                 text.extend(
-                    definition_tokens_unchecked(&values.definition, pack)
+                    copiable_definition_tokens_unchecked(values, pack)
                         .map_err(|e| PolicyInputError::projection(e.to_string()))?
                         .into_iter()
                         .map(|(k, v)| (k as u16, v)),
@@ -226,7 +226,7 @@ impl Projection<'_> {
             EntryFace::Melded { result, .. } => {
                 terms.push((TokenKind::DefinitionRef as u16, result.0 as i32))
             }
-            EntryFace::Front | EntryFace::FaceDown => {}
+            EntryFace::Front | EntryFace::FaceDown | EntryFace::Cloaked => {}
         }
         for counter in entry.counters.iter() {
             terms.extend(program(&counter)?);
@@ -416,10 +416,14 @@ impl Projection<'_> {
                 Some(self.target(Target::Player(*player))),
                 frame.source(),
             ),
-            ProposedEvent::BeginExtraTurn { player } => (
-                EventWord::BeginExtraTurn,
+            ProposedEvent::BeginTurn(next) => (
+                if next.extra {
+                    EventWord::BeginExtraTurn
+                } else {
+                    EventWord::BeginTurn
+                },
                 Vec::new(),
-                Some(self.target(Target::Player(*player))),
+                Some(self.target(Target::Player(next.player))),
                 None,
             ),
             ProposedEvent::Mill { player, count } => (
@@ -428,9 +432,15 @@ impl Projection<'_> {
                 Some(self.target(Target::Player(*player))),
                 frame.source(),
             ),
-            ProposedEvent::Connive { conniver, .. } => (
+            ProposedEvent::Connive {
+                conniver, count, ..
+            } => (
                 EventWord::Connive,
-                program(&())?,
+                if *count == 1 {
+                    program(&())?
+                } else {
+                    program(count)?
+                },
                 self.replacement_object(*conniver),
                 frame.source(),
             ),
@@ -713,7 +723,12 @@ impl Projection<'_> {
                 _ => return Err(unsupported(action)),
             };
             let candidate = candidates.get(*mode).ok_or_else(|| unsupported(action))?;
-            let mut text = program(&candidate.effect)?;
+            let mut text = match &candidate.effect {
+                CandidateEffect::Declared(effect) => {
+                    program(crate::cards::tokens::public_replacement(effect).as_ref())?
+                }
+                other => program(other)?,
+            };
             // A resolved shield is on its recipient. Its creator may have left.
             if let Some(definition) = candidate.source_definition.and_then(|d| d.catalog_id()) {
                 super::append_term(
@@ -724,7 +739,7 @@ impl Projection<'_> {
                     ),
                 );
             }
-            let focus = view.replacement_object(candidate.source());
+            let focus = view.replacement_object(candidate.focus());
             Ok((text, focus))
         })
     }

@@ -27,9 +27,15 @@ and rerun. The report should match and `forge-game` should be present.
 - Edit the scratch ledger: drop a whole-file row (exit 1 naming the method),
   duplicate a row, append a broken or blank line (exit 1 with
   `external_scenarios.jsonl:<line>:`), or add a stale row (an absent upstream
-  method or a `needs` slug matching a catalog card; exit 1 under `stale ledger
-  rows:`). Set an existing catalog card as a CR example's `needs` slug and
-  check for a diagnostic naming the rule and example number.
+  method, a `needs` slug matching a catalog card, or a `needs` slug matching a
+  definition identifier used in `cards/data/*.json`; exit 1 under `stale ledger
+  rows:`). Set an existing catalog card and a used definition identifier (such
+  as `madness`) as CR example `needs` slugs and check for diagnostics naming
+  the rule and example number.
+- Check that `cr_examples_ledger_is_valid` and
+  `external_scenarios_ledger_is_valid` reject an `out-of-scope` `reason`
+  outside `multiplayer`, `table procedure`, `unmodeled casual variant`, and
+  `upstream engine internals`.
 - Append a line to an upstream test file, or make an empty commit in the
   cached checkout: each exits 1 naming the cache path and saying to delete it.
 - Move `.cache/external` aside and run with

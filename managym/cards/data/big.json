@@ -1,5 +1,194 @@
 [
   {
+    "key": "big.ancient_cornucopia",
+    "scryfall_id": "2f23dffc-c76b-4f01-98c2-67dae3b3114b",
+    "name": "Ancient Cornucopia",
+    "mana_cost": "{2}{G}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"colors_any": ["White", "Blue", "Black", "Red", "Green"]}
+          },
+          "program": [
+            {
+              "effect": "MayOnceEachTurn",
+              "effects": [
+                {
+                  "effect": "GainLife",
+                  "amount": {"value": "Property", "of": "Triggering", "property": "Colors"}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever you cast a spell that's one or more colors, you may gain 1 life for each of that spell's colors. Do this only once each turn.\n{T}: Add one mana of any color."
+  },
+  {
+    "key": "big.bristlebud_farmer",
+    "scryfall_id": "d498c4de-5e80-4baa-9fcb-70f164880c84",
+    "name": "Bristlebud Farmer",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Plant", "Druid"],
+    "power": 5,
+    "toughness": 5,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "Sacrifice", "predicate": {"subtype": "Food"}},
+              "if_paid": [
+                {"effect": "MillCards", "count": 3},
+                {
+                  "effect": "SelectCards",
+                  "from": "CardsThisWay",
+                  "predicate": {
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  },
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature enters, create two Food tokens. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever this creature attacks, you may sacrifice a Food. If you do, mill three cards. You may put a permanent card from among them into your hand."
+  },
+  {
+    "key": "big.collectors_cage",
+    "scryfall_id": "1f40f6a3-5f38-498e-99fe-e60e93d7a05c",
+    "name": "Collector's Cage",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {
+                  "effect": "Move",
+                  "face_down": true,
+                  "what": "Selected",
+                  "to": "Exile",
+                  "linked": "WithSource"
+                },
+                {"effect": "MayLookAtWhileExiled", "what": "Moved", "viewer": "SourceController"},
+                {
+                  "effect": "Move",
+                  "library_end": "BottomRandom",
+                  "what": "Unselected",
+                  "to": "Library"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {"effect": "PutCounters", "on": "Target", "kind": "plus_one_plus_one", "amount": 1},
+              {
+                "effect": "If",
+                "condition": {
+                  "if": "Compare",
+                  "left": {
+                    "value": "Property",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Creature"
+                      }
+                    },
+                    "property": "Power",
+                    "aggregate": "Distinct"
+                  },
+                  "op": "Ge",
+                  "right": 3
+                },
+                "then": [
+                  {
+                    "effect": "MayCast",
+                    "from": {"ExiledWithSource": {}},
+                    "cost": "WithoutPayingManaCost",
+                    "play_lands": true
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Hideaway 5 (When this artifact enters, look at the top five cards of your library, exile one face down, then put the rest on the bottom in a random order.)\n{1}, {T}: Put a +1/+1 counter on target creature you control. Then if you control three or more creatures with different powers, you may play the exiled card without paying its mana cost."
+  },
+  {
     "key": "big.generous_plunderer",
     "scryfall_id": "4c6cf93a-d073-48ac-88db-c46bf3e10beb",
     "name": "Generous Plunderer",
@@ -70,6 +259,98 @@
       }
     ],
     "text_box": "Menace\nAt the beginning of your upkeep, you may create a Treasure token. When you do, target opponent creates a tapped Treasure token.\nWhenever this creature attacks, it deals damage to defending player equal to the number of artifacts they control."
+  },
+  {
+    "key": "big.harvester_of_misery",
+    "scryfall_id": "a3012af9-621d-4fae-b00d-079a89ae35fe",
+    "name": "Harvester of Misery",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "except": "This"
+              },
+              "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Discarded"}],
+        "zone": "Hand",
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Menace\nWhen this creature enters, other creatures get -2/-2 until end of turn.\n{1}{B}, Discard this card: Target creature gets -2/-2 until end of turn."
+  },
+  {
+    "key": "big.hostile_investigator",
+    "scryfall_id": "158c000e-7960-4518-b034-a529622b7bf1",
+    "name": "Hostile Investigator",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Ogre", "Rogue", "Detective"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {"effect": "ForPlayer", "player": "Target", "effects": [{"effect": "Discard"}]}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "OnceEachTurn",
+            "condition": {"when": "Discards", "per": "Batch", "card": {"Matching": {}}}
+          },
+          "program": [{"effect": "Investigate", "token": "token.clue"}]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, target opponent discards a card.\nWhenever one or more players discard one or more cards, investigate. This ability triggers only once each turn. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")"
   },
   {
     "key": "big.legion_extruder",
@@ -143,6 +424,102 @@
       }
     ],
     "text_box": "At the beginning of combat on your turn, draw a card. Then you may exile an artifact or creature card from your hand. If you do, create a token that's a copy of the exiled card, except it's a 3/3 Golem artifact creature in addition to its other types."
+  },
+  {
+    "key": "big.oltec_matterweaver",
+    "scryfall_id": "1617d39d-4989-4ac4-8cd0-ac1b4e7312df",
+    "name": "Oltec Matterweaver",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}},
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "CreateToken", "token": "token.gnome_1_1_c_artifact", "count": 1}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "token": true,
+                        "card_type": "Artifact"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell, choose one —\n• Create a 1/1 colorless Gnome artifact creature token.\n• Create a token that's a copy of target artifact token you control."
+  },
+  {
+    "key": "big.sandstorm_salvager",
+    "scryfall_id": "13b0f27c-a359-4702-833a-82fec161eeec",
+    "name": "Sandstorm Salvager",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Artificer"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.golem_3_3", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true,
+                "card_type": "Creature"
+              }
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "token": true,
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, create a 3/3 colorless Golem artifact creature token.\n{2}, {T}: Put a +1/+1 counter on each creature token you control. They gain trample until end of turn."
   },
   {
     "key": "big.simulacrum_synthesizer",

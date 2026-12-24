@@ -11,6 +11,7 @@ use crate::decision_view::{
 
 use crate::flow::decision::DecisionKind;
 use crate::flow::decision_group::LibraryEnd as OrderedEnd;
+use crate::state::ability::Actor;
 #[cfg(test)]
 use crate::state::ability::LibraryEnd;
 use serde::{Deserialize, Serialize};
@@ -23,8 +24,9 @@ use crate::{
     flow::{
         decision::{Decision, ResolutionRef, SuspendedResolution},
         game::{DivisionParent, Game, PendingChoice},
-        payment::{CostComponent, Operation},
+        payment::CostComponent,
         selection_sampling::VisibleObjects,
+        spell_program::SpellProgram,
         trigger::{DelayedTrigger, DelayedTriggerEvent, PendingTrigger},
     },
     state::{
@@ -58,6 +60,7 @@ pub(crate) mod kind {
     pub(crate) const PLAYER_CONTROL: u8 = 13;
     pub(crate) const DELEGATED_DECISION: u8 = 14;
     pub(crate) const OPENING: u8 = 15;
+    pub(crate) const SKIPPED_TURN_ACTION: u8 = 16;
 }
 
 pub(crate) mod obligation {
@@ -84,6 +87,8 @@ pub(crate) mod obligation {
     pub(crate) const EACH_PLAYER_CHOOSES: u8 = 45;
     pub const BEHOLD: u8 = 46;
     pub const CHOOSE_CONNIVER: u8 = 47;
+    pub const VOTE: u8 = 48;
+    pub const ORDER_GRAVEYARD: u8 = 49;
 }
 
 pub(crate) mod opening {
@@ -95,6 +100,9 @@ pub(crate) mod opening {
     pub(crate) const EXILE: u8 = 6;
     pub(crate) const COMPANION: u8 = 7;
 }
+
+/// Highest continuation kind a capture may carry.
+pub const MAX_FRAME_KIND: u8 = kind::SKIPPED_TURN_ACTION;
 
 /// Highest opening-hands code a capture may carry.
 pub const MAX_OPENING_CODE: u8 = opening::COMPANION;
@@ -172,7 +180,7 @@ pub struct ContinuationFrame {
     /// 8 trigger being placed, 9 two-pass placement cursor, 10 waiting
     /// delayed trigger (CR 603.7; `decision` names its event, see
     /// [`delayed_event_code`]), 11 scheduled turn, 12 additional combat (decision: 1 when an extra main follows, 2 for consecutive combats after a main),
-    /// 13 player control (context: controlled player, decision: 1 combat/2 turn,
+    /// 13 player control (context: controlled player, decision: 1 combat/2 turn, +4 when a pending control promises an extra turn after it,
     /// mode: 0 pending/1 active; creation order), 14 delegated decision
     /// (controller: chooser, context: player whose decision it is), 15 opening hands.
     pub kind: u8,
@@ -251,14 +259,15 @@ pub struct UnfundedMana {
     pub any_mana: u8,
 }
 
-pub const MAX_DELAYED_EVENT_CODE: u8 = 10;
+pub const MAX_DELAYED_EVENT_CODE: u8 = 11;
 
 /// A waiting delayed trigger's event as its frame's `decision`: 1 the watched
 /// object dies, 2 it dies or is exiled, 3 any creature dies, 4 the end
 /// step, 5 its controller casts a matching spell, 6 upkeep,
 /// 7 its controller's end step, 8 a `TriggerCondition` watcher, 9 its controller
 /// taps a matching permanent for mana, 10 its controller's end step on their
-/// next turn. Frequency is projected separately.
+/// next turn, 11 any player taps a matching permanent for mana. Frequency is
+/// projected separately.
 pub fn delayed_event_code(event: &DelayedTriggerEvent) -> u8 {
     waiting_event_code(WaitingEvent::of(event))
 }
@@ -275,6 +284,7 @@ fn waiting_event_code(event: WaitingEvent) -> u8 {
         WaitingEvent::Condition => 8,
         WaitingEvent::TapForMana => 9,
         WaitingEvent::YourNextEndStep => 10,
+        WaitingEvent::AnyPlayerTapForMana => 11,
     }
 }
 
@@ -417,6 +427,29 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
 }
 
 impl<'a> VisibleObjects<'a> {
+    pub(crate) fn frame_references(
+        &self,
+        effect: &crate::flow::decision::EffectFrame,
+        parent: Option<&[VisibleReference]>,
+    ) -> Vec<VisibleReference> {
+        let mut remembered = Vec::with_capacity(effect.remembered.len());
+        let suffix = effect.new_captures();
+        if suffix.len() < effect.remembered.len() {
+            remembered.extend_from_slice(parent.unwrap_or_default());
+        }
+        debug_assert_eq!(remembered.len() + suffix.len(), effect.remembered.len());
+        remembered.extend(suffix.iter().map(|b| self.reference(b.object)));
+        remembered
+    }
+
+    pub(crate) fn sees_printing(&self, object: ObjectId) -> bool {
+        let reference = self.reference(object);
+        // A face-up copy of a nameless permanent still has a physical printing.
+        // A face-down permanent's public identity alone reveals no printing.
+        reference.definition.is_some()
+            || (reference.object.is_some() && !self.game.state[object].is_face_down())
+    }
+
     pub(crate) fn reference(&self, object: ObjectId) -> VisibleReference {
         let (game, viewer) = (self.game, self.viewer);
         if game.state.live(object).is_none() {
@@ -449,7 +482,7 @@ impl<'a> VisibleObjects<'a> {
             Some(ZoneType::Battlefield | ZoneType::Graveyard | ZoneType::Stack)
         ) || match zone {
             Some(ZoneType::Command) => game.command_visible(object, viewer),
-            Some(ZoneType::Exile) => !game.hides_face_down_exile(object, viewer),
+            Some(ZoneType::Exile) => !self.hides_exiled_card(object),
             Some(ZoneType::Hand) => {
                 game.shares_information(viewer, record.owner)
                     || self.opponent_hand().contains(&object)
@@ -515,8 +548,8 @@ impl<'a> VisibleObjects<'a> {
     pub(crate) fn object_reference(&self, object_id: ObjectId) -> VisibleReference {
         self.game
             .state
-            .live(object_id)
-            .map(|object| self.reference(object))
+            .object(object_id)
+            .map(|_| self.reference(object_id))
             .unwrap_or_default()
     }
 
@@ -556,7 +589,12 @@ impl<'a> VisibleObjects<'a> {
                     _ => None,
                 }),
             },
-            Target::GraveyardCard(object) | Target::ExiledCard(object) => self.reference(object),
+            Target::GraveyardCard(object) => self.reference(object),
+            Target::ExiledCard(object) => game
+                .state
+                .discarded_card_now(object)
+                .map(|current| self.reference(current))
+                .unwrap_or_default(),
         };
         VisibleTarget { reference, stack }
     }
@@ -626,11 +664,7 @@ impl Game {
     }
 
     pub(crate) fn sees_printing(&self, object: ObjectId, viewer: PlayerId) -> bool {
-        let reference = self.visible_reference(object, viewer);
-        // A face-up copy of a nameless permanent still has a physical printing.
-        // A face-down permanent's public identity alone reveals no printing.
-        reference.definition.is_some()
-            || (reference.object.is_some() && !self.state[object].is_face_down())
+        self.visible_objects(viewer).sees_printing(object)
     }
 
     pub(crate) fn target_reference(&self, target: Target, viewer: PlayerId) -> VisibleReference {
@@ -645,6 +679,24 @@ impl Game {
     /// public stack facts, never another player's announced private choices.
     pub fn continuation_frames(&self, viewer: PlayerId) -> Vec<ContinuationFrame> {
         self.build_continuation_frames(viewer, false)
+    }
+
+    pub fn public_schedule(&self) -> crate::experience::ScheduleView {
+        let turn = &self.state.turn;
+        let actions = turn
+            .skipped_turn_actions()
+            .iter()
+            .filter_map(|action| {
+                let id = self.state.permanent_of(action.source)?;
+                let permanent = self.state.permanents[id].as_ref()?;
+                Some(crate::experience::SkippedTurnActionView {
+                    player_index: action.controller.0 as u32,
+                    source_id: permanent.id.0,
+                    description: super::ability_description::effects_description(&action.effects),
+                })
+            })
+            .collect();
+        turn.schedule_with_actions(actions)
     }
 
     pub(crate) fn build_continuation_frames(
@@ -662,8 +714,10 @@ impl Game {
         text: bool,
         pending: &PendingPrograms,
     ) -> Result<Vec<ContinuationFrame>, AgentError> {
+        let skipped_actions = self.state.turn.skipped_turn_actions();
         let mut frames = Vec::with_capacity(
-            pending.stack.len()
+            skipped_actions.len()
+                + pending.stack.len()
                 + pending.delayed.len()
                 + pending.offered_triggers.len()
                 + usize::from(!pending.offered_triggers.is_empty()),
@@ -695,6 +749,18 @@ impl Game {
                 .zip(pending.delayed.iter().cloned())
                 .map(|(trigger, waiting)| self.delayed_trigger_frame(trigger, waiting)),
         );
+        frames.extend(skipped_actions.iter().enumerate().map(|(index, action)| {
+            let program = ProgramProjection::of(&action.effects);
+            ContinuationFrame {
+                kind: kind::SKIPPED_TURN_ACTION,
+                controller: action.controller.0,
+                source: self.object_reference(action.source, viewer),
+                mode: Some(index),
+                program: program.tokens,
+                program_description: program.description,
+                ..Default::default()
+            }
+        }));
         // Mode is the ordinal, not a raw object identity. An extra turn's
         // program is what its creator arranged for that turn.
         frames.extend(pending.turns.iter().enumerate().map(|(index, turn)| {
@@ -725,7 +791,7 @@ impl Game {
             decision: match control.duration {
                 PlayerControlDuration::NextCombat => 1,
                 PlayerControlDuration::NextTurn => 2,
-            },
+            } | u8::from(control.extra_turn_after) << 2,
             mode: Some(usize::from(control.active)),
             ..Default::default()
         }));
@@ -766,7 +832,7 @@ impl Game {
                 *body = format!("{event}, {body}");
             }
         }
-        if let Some((_, predicate)) = trigger.is_mana_trigger() {
+        if let Some((who, predicate)) = trigger.is_mana_trigger() {
             let mut predicate_program = crate::cards::tokens::rules_tokens(
                 predicate,
                 crate::cards::content_pack::default_content_pack(),
@@ -778,7 +844,12 @@ impl Game {
                 let permanent = super::ability_description::with_indefinite_article(
                     &super::ability_description::predicate_description(predicate, "permanent"),
                 );
-                *description = format!("Whenever you tap {permanent} for mana, {description}");
+                let who = match who {
+                    Actor::You => "you tap",
+                    Actor::Opponent => "an opponent taps",
+                    Actor::AnyPlayer => "a player taps",
+                };
+                *description = format!("Whenever {who} {permanent} for mana, {description}");
             }
         }
         frame
@@ -789,9 +860,10 @@ impl Game {
         objects: &[crate::state::binding::ObjectBinding],
         viewer: PlayerId,
     ) -> Vec<VisibleReference> {
+        let visible = self.visible_objects(viewer);
         objects
             .iter()
-            .map(|binding| self.visible_reference(binding.object, viewer))
+            .map(|binding| visible.reference(binding.object))
             .collect()
     }
 
@@ -802,8 +874,18 @@ impl Game {
         self.state
             .trigger_placement
             .iter()
-            .flat_map(|placement| placement.remaining.iter().chain(placement.placing.iter()))
-            .filter(move |trigger| self.decision_controller(trigger.controller) == viewer)
+            .flat_map(move |placement| {
+                // CR 115.4: the chooser can be someone other than the trigger's
+                // controller. Only the trigger being placed follows that choice.
+                let waiting = placement
+                    .remaining
+                    .iter()
+                    .filter(move |trigger| self.decision_controller(trigger.controller) == viewer);
+                let placing = placement.placing.iter().filter(move |_| {
+                    self.action_space().and_then(|space| space.player) == Some(viewer)
+                });
+                waiting.chain(placing)
+            })
     }
 
     /// The acting viewer's announcement, resolution and placement frames.
@@ -908,8 +990,15 @@ impl Game {
         match object {
             StackObject::Spell(spell) => {
                 frame.kind = kind::SPELL;
-                if !chosen_modes.is_empty() {
-                    frame.program(&self.state[spell.object].spell_effects_for_modes(&chosen_modes));
+                if !chosen_modes.is_empty() || spell.announced_costs.spliced().next().is_some() {
+                    frame.program(
+                        &SpellProgram::new(
+                            &self.state[spell.object],
+                            &chosen_modes,
+                            &spell.announced_costs,
+                        )
+                        .effects(),
+                    );
                 }
             }
             StackObject::ActivatedAbility(ability) => {
@@ -974,21 +1063,14 @@ impl Game {
         let mut frame = self.program_frame(program);
         frame.kind = kind::ANNOUNCEMENT;
         // Several modes need the selected instructions, just as on the stack.
-        let mut spell = None;
         match pending {
-            PendingChoice::Pay { payment, .. } => {
-                if let Operation::Spell { object, .. } = &payment.operation {
-                    spell = Some(*object);
+            PendingChoice::Pay { payment, .. } => match payment.owed.first() {
+                Some(CostComponent::Mana { .. } | CostComponent::TapPays { .. }) => {
+                    frame.waterbend = payment.waterbends();
                 }
-                match payment.owed.first() {
-                    Some(CostComponent::Mana { .. } | CostComponent::TapPays { .. }) => {
-                        frame.waterbend = payment.waterbends();
-                    }
-                    Some(CostComponent::Behold { .. }) => frame.decision = obligation::BEHOLD,
-                    _ => {}
-                }
-            }
-            PendingChoice::ChooseTargets { targeting, .. } => spell = Some(targeting.object),
+                Some(CostComponent::Behold { .. }) => frame.decision = obligation::BEHOLD,
+                _ => {}
+            },
             PendingChoice::DivideAmount {
                 slots,
                 next,
@@ -1001,20 +1083,25 @@ impl Game {
                     .chosen()
                     .get(slots[*next])
                     .map(|t| self.target_reference(*t, viewer));
-                if let DivisionParent::Spell(targeting) = parent.as_ref() {
-                    spell = Some(targeting.object);
-                }
             }
-            PendingChoice::SpellMode { object, .. } => spell = Some(*object),
             PendingChoice::AnnounceHybrid { .. } | PendingChoice::ActivationHybrid { .. } => {
                 frame.decision = obligation::ANNOUNCE_HYBRID;
             }
             _ => {}
         }
-        if !chosen_modes.is_empty() {
-            if let Some(object) = spell {
-                frame.program(&self.state[object].spell_effects_for_modes(&chosen_modes));
-            } else if let Some(activation) = pending.activation_program() {
+        if let Some((object, cast)) = self.pending_spell_cast() {
+            if !chosen_modes.is_empty() || cast.announced_costs.spliced().next().is_some() {
+                frame.program(
+                    &SpellProgram::new(
+                        cast.spell(&self.state[object]),
+                        &chosen_modes,
+                        &cast.announced_costs,
+                    )
+                    .effects(),
+                );
+            }
+        } else if !chosen_modes.is_empty() {
+            if let Some(activation) = pending.activation_program() {
                 frame.program(&activation.selected(&chosen_modes));
             }
         }
@@ -1029,16 +1116,27 @@ impl Game {
         programs: &mut FramePrograms<'a>,
         mut parent: Option<usize>,
     ) {
+        let visible = self.visible_objects(viewer);
         for part in suspended.continuation() {
             let mut frame = match part {
                 ResolutionRef::Frame(effect) => {
-                    let mut frame = self.program_frame(self.effect_program(effect, viewer));
+                    let remembered = visible
+                        .frame_references(effect, parent.map(|i| frames[i].remembered.as_slice()));
+                    let mut frame =
+                        self.program_frame(self.effect_program(effect, viewer, remembered));
                     frame.kind = kind::RESOLUTION;
                     programs.write(&effect.program, frames, &mut frame);
                     frame
                 }
                 ResolutionRef::Decision(decision) => {
-                    self.resolution_decision_frame(decision, viewer)
+                    let mut frame = self.resolution_decision_frame(decision, viewer);
+                    // A vote has no source of its own; it is the resolving spell's.
+                    if matches!(decision, Decision::Vote { .. }) {
+                        if let Some(parent) = parent {
+                            frame.source = frames[parent].source.clone();
+                        }
+                    }
+                    frame
                 }
             };
             frame.parent = parent;
@@ -1075,7 +1173,7 @@ impl Game {
 
 /// Highest obligation code `decision_code` assigns. Captured continuation
 /// frames are validated against it; raise it with each new code.
-pub const MAX_DECISION_CODE: u8 = obligation::CHOOSE_CONNIVER;
+pub const MAX_DECISION_CODE: u8 = obligation::ORDER_GRAVEYARD;
 
 /// A suspended obligation's stable code in `ContinuationFrame::decision`
 /// (1..=`MAX_DECISION_CODE`). Codes are part of retained captures: append
@@ -1102,6 +1200,7 @@ fn obligation_code(kind: DecisionKind, each_player: bool, ordered_end: Option<Or
         Kind::EnterAttacking => 39,
         Kind::Behold => obligation::BEHOLD,
         Kind::Proliferate => obligation::PROLIFERATE,
+        Kind::Vote => obligation::VOTE,
         Kind::EachPlayerMay => obligation::EACH_PLAYER_MAY,
         Kind::AttachOnEntry => obligation::ATTACH_ON_ENTRY,
         Kind::EnterAsCopy => 30,
@@ -1131,6 +1230,7 @@ fn obligation_code(kind: DecisionKind, each_player: bool, ordered_end: Option<Or
             Some(OrderedEnd::Top) => obligation::ORDER_LIBRARY_TOP,
             _ => obligation::ORDER_LIBRARY_BOTTOM,
         },
+        Kind::OrderGraveyard => obligation::ORDER_GRAVEYARD,
         Kind::OrderSpellCopies => obligation::ORDER_SPELL_COPIES,
     }
 }
@@ -1167,6 +1267,8 @@ mod tests {
             frame,
             Some(Decision::ChoosePaymentX {
                 player: actor,
+                unit: None,
+                if_declined: Vec::new(),
                 min: 0,
                 max: None,
                 if_paid: vec![],
@@ -1343,6 +1445,13 @@ mod tests {
                 candidates: vec![],
                 chosen: vec![],
             },
+            Decision::Vote {
+                player,
+                candidates: vec![],
+                votes: vec![],
+                waiting: vec![],
+                effects: vec![],
+            },
             Decision::EachPlayerMay {
                 player,
                 accepting: vec![],
@@ -1368,6 +1477,7 @@ mod tests {
                 bid: None,
             },
             Decision::ChooseConniver {
+                count: 1,
                 player,
                 candidates: Vec::new(),
                 others: Vec::new(),
@@ -1398,6 +1508,8 @@ mod tests {
             },
             Decision::ChoosePaymentX {
                 player,
+                unit: None,
+                if_declined: Vec::new(),
                 min: 0,
                 max: None,
                 if_paid: Vec::new(),
@@ -1503,9 +1615,11 @@ mod tests {
                     min: 0.into(),
                     max: None,
                     max_total_power: None,
-                    greatest_power: false,
+                    greatest: None,
                     card_types: Vec::new(),
                     card_type: None,
+                    subtypes: Vec::new(),
+                    subtype: None,
                     next_type: 0,
                     waiting: vec![],
                     chosen: vec![],
@@ -1541,6 +1655,12 @@ mod tests {
                 next: 0,
                 end: LibraryEnd::Top,
             },
+            Decision::OrderGraveyard {
+                player,
+                object_ids: vec![],
+                next: 0,
+                rest: None,
+            },
             Decision::OrderSpellCopies {
                 player,
                 spell: Target::StackSpell(game.state.zones.latest().next().unwrap()),
@@ -1556,10 +1676,12 @@ mod tests {
             },
             Decision::PartitionPiles {
                 player,
+                chooser: player,
                 looked: vec![],
                 next: 0,
                 face_up: vec![],
                 public: false,
+                outcome: Default::default(),
             },
             Decision::ChoosePile {
                 player,
@@ -1567,6 +1689,7 @@ mod tests {
                 looked: vec![],
                 face_up: vec![],
                 public: false,
+                outcome: Default::default(),
             },
             Decision::OpponentSplitsRevealed {
                 player,

@@ -77,7 +77,7 @@
       },
       {
         "effect": "If",
-        "condition": "Kicked",
+        "condition": {"AdditionalCostPaid": "Bargain"},
         "then": [
           {
             "effect": "ApplyContinuous",
@@ -144,6 +144,45 @@
       }
     },
     "text_box": "Trample\nPermanent spells you cast that have an Adventure cost {1} less to cast."
+  },
+  {
+    "key": "woe.beseech_the_mirror",
+    "scryfall_id": "18c59776-e1f1-4197-a128-db1d603f56b7",
+    "name": "Beseech the Mirror",
+    "mana_cost": "{1}{B}{B}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "face_down": true, "what": "Selected", "to": "Exile"},
+          {"effect": "MayLookAtWhileExiled", "what": "Moved"},
+          "ShuffleLibrary",
+          {
+            "effect": "If",
+            "condition": {"AdditionalCostPaid": "Bargain"},
+            "then": [
+              {
+                "effect": "MayCast",
+                "from": {"Objects": "Moved"},
+                "mana_value": {"Below": 5},
+                "cost": "WithoutPayingManaCost",
+                "if_none_cast": [
+                  {"effect": "Move", "unrevealed": true, "what": "Moved", "to": "Hand"}
+                ]
+              }
+            ],
+            "otherwise": [{"effect": "Move", "unrevealed": true, "what": "Moved", "to": "Hand"}]
+          }
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way."
   },
   {
     "key": "woe.bramble_familiar",
@@ -386,6 +425,74 @@
       }
     },
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
+  },
+  {
+    "key": "woe.feral_encounter",
+    "scryfall_id": "de21251f-40bf-4f7e-9e85-9033207a788f",
+    "name": "Feral Encounter",
+    "mana_cost": "{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"LibraryTop": 5},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "library_end": "BottomRandom", "what": "Unselected", "to": "Library"},
+          {"effect": "Move", "what": "Selected", "to": "Exile"},
+          {"effect": "GrantPlay", "what": "Moved", "until": "ThisTurn"}
+        ],
+        "if_declined": [
+          {
+            "effect": "Move",
+            "library_end": "BottomRandom",
+            "what": {"LibraryTop": 5},
+            "to": "Library"
+          }
+        ]
+      },
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {"Whenever": {"when": "BeginningOf", "step": "Combat"}},
+        "frequency": "Once",
+        "expiry": "ThisTurn",
+        "program": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "DealDamage",
+                "amount": {"value": "Property", "of": {"ClauseTarget": 0}, "property": "Power"},
+                "what": {"ClauseTarget": 1},
+                "by": {"ClauseTarget": 0}
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Look at the top five cards of your library. You may exile a creature card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card this turn. At the beginning of the next combat phase this turn, target creature you control deals damage equal to its power to up to one target creature you don't control."
   },
   {
     "key": "woe.frolicking_familiar",
@@ -745,6 +852,50 @@
       }
     },
     "text_box": "When this creature enters, creatures you control get +1/+0 and gain haste until end of turn."
+  },
+  {
+    "key": "woe.lord_skitter_sewer_king",
+    "scryfall_id": "729877be-4894-4ef5-9e60-de8a8fb2bdc0",
+    "name": "Lord Skitter, Sewer King",
+    "mana_cost": "{2}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Rat", "Noble"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"subtype": "Rat"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "Opponent"}},
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "program": [{"effect": "CreateToken", "token": "token.rat", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever another Rat you control enters, exile up to one target card from an opponent's graveyard.\nAt the beginning of combat on your turn, create a 1/1 black Rat creature token with \"This token can't block.\""
   },
   {
     "key": "woe.mocking_sprite",
@@ -1266,6 +1417,294 @@
     "text_box": "This land enters tapped.\n{T}: Add {R} or {W}.\n{1}{R}{W}: This land becomes a 2/2 red and white Ox creature until end of turn. It's still a land.\nWhenever this land attacks, put a +1/+1 counter on target creature you control."
   },
   {
+    "key": "woe.restless_cottage",
+    "scryfall_id": "787eadf3-5005-4ae5-820f-4012a4d4e1a5",
+    "name": "Restless Cottage",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [
+                {"effect": "CreateToken", "token": "token.food", "count": 1},
+                {"effect": "Move", "what": "Target", "to": "Exile"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{B}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Horror"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Black", "Green"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {B} or {G}.\n{2}{B}{G}: This land becomes a 4/4 black and green Horror creature until end of turn. It's still a land.\nWhenever this land attacks, create a Food token and exile up to one target card from a graveyard."
+  },
+  {
+    "key": "woe.restless_fortress",
+    "scryfall_id": "675213bb-28d7-460c-a4f3-950f5b9090af",
+    "name": "Restless Fortress",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "LoseLife", "player": "EachOpponent", "amount": 2},
+            {"effect": "GainLife", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{W}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Nightmare"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["White", "Black"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 1, "toughness": 4}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {W} or {B}.\n{2}{W}{B}: This land becomes a 1/4 white and black Nightmare creature until end of turn. It's still a land.\nWhenever this land attacks, defending player loses 2 life and you gain 2 life."
+  },
+  {
+    "key": "woe.restless_spire",
+    "scryfall_id": "66386fe8-9d3c-47f7-9cd3-4cd30051535f",
+    "name": "Restless Spire",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [{"effect": "Scry", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{U}{R}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Blue", "Red"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 1}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "GrantStatic": {
+                "static": "Continuous",
+                "scope": "This",
+                "condition": "YourTurn",
+                "modifications": [{"AddKeywords": ["first_strike"]}]
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {U} or {R}.\n{U}{R}: Until end of turn, this land becomes a 2/1 blue and red Elemental creature with \"During your turn, this creature has first strike.\" It's still a land.\nWhenever this land attacks, scry 1."
+  },
+  {
+    "key": "woe.restless_vinestalk",
+    "scryfall_id": "e5f3161d-3f69-4b06-ab73-c31fc0c1520c",
+    "name": "Restless Vinestalk",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{U}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": "BecomeCreature",
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddSubtypes": ["Plant"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetColors": ["Blue", "Green"]},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 5, "toughness": 5}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {G} or {U}.\n{3}{G}{U}: Until end of turn, this land becomes a 5/5 green and blue Plant creature with trample. It's still a land.\nWhenever this land attacks, up to one other target creature has base power and toughness 3/3 until end of turn."
+  },
+  {
     "key": "woe.royal_treatment",
     "scryfall_id": "b6516b8f-ecfb-401e-ba8e-bf561aa2be64",
     "name": "Royal Treatment",
@@ -1514,6 +1953,249 @@
       }
     ],
     "text_box": "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token."
+  },
+  {
+    "key": "woe.syr_ginger_the_meal_ender",
+    "scryfall_id": "522e43f3-4f9a-4f40-a5f5-d84277172040",
+    "name": "Syr Ginger, the Meal Ender",
+    "mana_cost": "{2}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Food", "Knight"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "Scry", "count": 1}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "GainLife",
+            "amount": {"value": "Property", "of": "This", "property": "Power"}
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Planeswalker"
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 1
+        },
+        "modifications": [{"AddKeywords": ["haste", "trample", "hexproof"]}]
+      }
+    ],
+    "text_box": "Syr Ginger has trample, hexproof, and haste as long as an opponent controls a planeswalker.\nWhenever another artifact you control is put into a graveyard from the battlefield, put a +1/+1 counter on Syr Ginger and scry 1.\n{2}, {T}, Sacrifice Syr Ginger: You gain life equal to its power."
+  },
+  {
+    "key": "woe.the_goose_mother",
+    "scryfall_id": "1a55c370-d396-4c73-8ee2-83dc4c124005",
+    "name": "The Goose Mother",
+    "mana_cost": "{X}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Bird", "Hydra"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.food",
+              "count": {"value": "Arithmetic", "op": "DivUp", "left": "X", "right": 2}
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "Sacrifice", "predicate": {"subtype": "Food"}},
+              "if_paid": [{"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Flying\nThe Goose Mother enters with X +1/+1 counters on it.\nWhen The Goose Mother enters, create half X Food tokens, rounded up.\nWhenever The Goose Mother attacks, you may sacrifice a Food. If you do, draw a card."
+  },
+  {
+    "key": "woe.the_huntsmans_redemption",
+    "scryfall_id": "27003577-e276-4ad5-b3e9-8523b166ad49",
+    "name": "The Huntsman's Redemption",
+    "mana_cost": "{2}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "CreateToken", "token": "token.beast_3_3_g", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "min": 1,
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Sacrifice", "what": "Selected"},
+                    {
+                      "effect": "If",
+                      "condition": "Moved",
+                      "then": [
+                        {
+                          "effect": "SelectCards",
+                          "from": {"Zone": "Library"},
+                          "predicate": {
+                            "any_of": [
+                              {"card_type": "Creature"},
+                              {"supertype": "basic", "card_type": "Land"}
+                            ]
+                          },
+                          "max": 1,
+                          "effects": [
+                            {"effect": "Move", "what": "Selected", "to": "Hand"},
+                            "ShuffleLibrary"
+                          ],
+                          "if_declined": ["ShuffleLibrary"]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 2
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"AddKeywords": ["trample"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 3/3 green Beast creature token.\nII — You may sacrifice a creature. If you do, search your library for a creature or basic land card, reveal it, put it into your hand, then shuffle.\nIII — Up to two target creatures each get +2/+2 and gain trample until end of turn."
+  },
+  {
+    "key": "woe.torch_the_tower",
+    "scryfall_id": "b3d6027c-813f-46df-95b4-e2e305a67620",
+    "name": "Torch the Tower",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "then": [
+          {
+            "effect": "DealDamage",
+            "amount": 3,
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker"]
+            }
+          },
+          {"effect": "Scry", "count": 1}
+        ],
+        "otherwise": [{"effect": "DealDamage", "amount": 2, "what": "Target"}]
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "DamagedThisWay",
+        "modification": {
+          "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTorch the Tower deals 2 damage to target creature or planeswalker. If this spell was bargained, instead it deals 3 damage to that permanent and you scry 1.\nIf a permanent dealt damage by Torch the Tower would die this turn, exile it instead."
   },
   {
     "key": "woe.tough_cookie",

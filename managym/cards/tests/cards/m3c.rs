@@ -1,13 +1,16 @@
 //! Tests for cards filed in `src/m3c.rs`, in card order.
 
 use crate::support::{
-    game::{clear_summoning_sickness, five_color_setup, move_card, move_from_library},
+    game::{clear_summoning_sickness, five_color_setup, move_card, move_from_library, Scenario},
     inspect::{card_of, permanent_named, zone_of},
     play::{attack_with_group, settle},
 };
 use managym::{
     flow::turn::StepKind,
-    state::{game_object::ObjectKind, zone::ZoneType},
+    state::{
+        game_object::{ObjectKind, PermanentId, PlayerId},
+        zone::ZoneType,
+    },
 };
 
 #[test]
@@ -208,7 +211,7 @@ fn final_act_performs_chosen_modes_in_written_order() {
 mod goyfs {
     use crate::support::{
         game::{clear_summoning_sickness, five_color_setup, move_from_library, pin_library_top},
-        inspect::{library, now, permanent_named, zone_of},
+        inspect::{library, permanent_named, zone_of},
         play::{
             attack_with, choose_mode, enter_until_target, pass_until, select_card, settle,
             settle_targeting_opponent,
@@ -335,36 +338,464 @@ mod goyfs {
 
     #[test]
     fn barrowgoyf_mills_that_many_and_takes_a_milled_creature() {
-        let mut s = five_color_setup(&["Barrowgoyf", "Forest", "Gray Ogre", "Hill Giant"]);
+        use crate::support::play::choose;
+        use managym::agent::action::Action;
+        for (mill, take, pt) in [
+            (false, false, (2, 3)),
+            (true, false, (4, 5)),
+            (true, true, (3, 4)),
+        ] {
+            let mut s = five_color_setup(&["Barrowgoyf", "Bitterblossom", "Forest", "Gray Ogre"]);
+            let goyf = s.force_permanent_on_battlefield(0, "Barrowgoyf");
+            clear_summoning_sickness(&mut s, goyf);
+            move_from_library(&mut s, 1, "Bitterblossom", ZoneType::Graveyard);
+            let before = library(&s, 0).len();
+            let milled = pin_library_top(&mut s, 0, &["Gray Ogre", "Forest"]);
+            pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+            attack_with(&mut s, goyf);
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            choose_mode(&mut s, usize::from(!mill));
+            if mill {
+                pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+                if take {
+                    select_card(&mut s, milled[0]);
+                } else {
+                    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+                }
+            }
+            settle(&mut s);
+            s.assert_life(1, 18);
+            assert_eq!(library(&s, 0).len(), before - if mill { 2 } else { 0 });
+            if mill {
+                let zone = if take {
+                    ZoneType::Hand
+                } else {
+                    ZoneType::Graveyard
+                };
+                assert_eq!(zone_of(&s, milled[0]), Some(zone));
+                assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Graveyard));
+            }
+            assert_eq!(s.game().characteristics(goyf).pt(), pt);
+        }
+    }
+
+    #[test]
+    fn barrowgoyf_cannot_take_an_older_creature_after_milling_only_noncreatures() {
+        let top = ["Lightning Bolt", "Forest", "Invasion of Gobakhan"];
+        let mut s = five_color_setup(&[
+            "Barrowgoyf",
+            "Bitterblossom",
+            "Gray Ogre",
+            top[0],
+            top[1],
+            top[2],
+        ]);
         let goyf = s.force_permanent_on_battlefield(0, "Barrowgoyf");
         clear_summoning_sickness(&mut s, goyf);
-        move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
-        // Power 1 (land); the mill puts Gray Ogre into the graveyard.
-        let before = library(&s, 0).len();
-        let milled = pin_library_top(&mut s, 0, &["Gray Ogre"]);
+        move_from_library(&mut s, 1, "Bitterblossom", ZoneType::Graveyard);
+        let older = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        let milled = pin_library_top(&mut s, 0, &top);
         pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
         attack_with(&mut s, goyf);
         pass_until(&mut s, ActionSpaceKind::Modal);
         choose_mode(&mut s, 0);
-        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
-        select_card(&mut s, milled[0]);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
         settle(&mut s);
-        s.assert_life(1, 19);
-        assert_eq!(zone_of(&s, now(&s, milled[0])), Some(ZoneType::Hand));
-        assert_eq!(library(&s, 0).len(), before - 1);
+        s.assert_life(1, 17);
+        for card in milled.into_iter().chain([older]) {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(s.game().characteristics(goyf).pt(), (6, 7));
+    }
+
+    #[test]
+    fn pyrogoyf_reads_power_at_resolution_and_remembers_before_blink_or_death() {
+        use crate::support::play::{activate, cast, pay_rest, target_opponent};
+        use managym::state::game_object::Target;
+        for response in ["Evolving Wilds", "Infernal Grasp", "Ephemerate"] {
+            let mut s = five_color_setup(&[
+                "Pyrogoyf",
+                "Bitterblossom",
+                "Evolving Wilds",
+                "Infernal Grasp",
+                "Ephemerate",
+            ]);
+            move_from_library(&mut s, 1, "Bitterblossom", ZoneType::Graveyard);
+            let wilds = s.force_permanent_on_battlefield(0, "Evolving Wilds");
+            cast(&mut s, "Pyrogoyf");
+            pay_rest(&mut s);
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            target_opponent(&mut s);
+            let goyf = permanent_named(&s, "Pyrogoyf");
+            assert_eq!(s.game().characteristics(goyf).pt(), (2, 3));
+            if response != "Evolving Wilds" {
+                cast(&mut s, response);
+                assert!(s.choose_target(Target::Permanent(goyf)));
+                pay_rest(&mut s);
+                if response == "Infernal Grasp" {
+                    settle(&mut s);
+                    s.assert_life(1, 18);
+                    assert!(s.battlefield_permanents_named(0, "Pyrogoyf").is_empty());
+                    continue;
+                }
+                pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+                target_opponent(&mut s);
+                assert_ne!(permanent_named(&s, "Pyrogoyf"), goyf);
+            }
+            // Fetch after the blink. Only the new object sees the extra land type.
+            activate(&mut s, wilds, 0);
+            settle(&mut s);
+            s.assert_life(1, if response == "Ephemerate" { 15 } else { 17 });
+        }
     }
 
     #[test]
     fn pyrogoyf_and_another_lhurgoyf_deal_damage_equal_to_their_power() {
-        let mut s = five_color_setup(&["Pyrogoyf", "Tarmogoyf", "Forest", "Lightning Bolt"]);
+        use crate::support::{inspect::permanent, play::enter_and_settle};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[
+            "Pyrogoyf",
+            "Tarmogoyf",
+            "Forest",
+            "Bitterblossom",
+            "Juggernaut",
+        ]);
         move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
-        move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Graveyard);
+        move_from_library(&mut s, 1, "Bitterblossom", ZoneType::Graveyard);
         enter_until_target(&mut s, "Pyrogoyf");
         settle_targeting_opponent(&mut s);
-        s.assert_life(1, 18);
+        s.assert_life(1, 17);
+        let pyro = permanent_named(&s, "Pyrogoyf");
         enter_until_target(&mut s, "Tarmogoyf");
-        settle_targeting_opponent(&mut s);
-        s.assert_life(1, 16);
-        let _ = permanent_named(&s, "Pyrogoyf");
+        assert!(s.choose_target(Target::Permanent(pyro)));
+        settle(&mut s);
+        enter_and_settle(&mut s, "Juggernaut");
+        assert_eq!(permanent(&s, pyro).damage, 3);
+        s.assert_life(1, 17);
     }
+}
+
+/// Cast Bloodbraid Challenger (already castable) and pass until cascade's
+/// reveal offers its hit above the Challenger on the stack.
+fn cast_challenger_into_cascade(
+    s: &mut crate::support::game::Scenario,
+    challenger: managym::state::game_object::ObjectId,
+    top: &[&str],
+) -> Vec<managym::state::game_object::ObjectId> {
+    use crate::support::{
+        game::pin_top,
+        play::{cast_card, pay_rest},
+    };
+    use managym::agent::action::ActionSpaceKind;
+    let pinned = pin_top(s, top);
+    cast_card(s, challenger);
+    pay_rest(s);
+    while s.action_space().kind == ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+    pinned
+}
+
+/// Cascade (CR 702.85a): the hit is cast free above the Challenger and
+/// resolves first; the Challenger then enters with haste.
+fn resolve_cascade_hit_then_challenger(
+    s: &mut crate::support::game::Scenario,
+    hit: managym::state::game_object::ObjectId,
+) {
+    use crate::support::{inspect::now, play::select_card};
+    select_card(s, hit);
+    assert_eq!(zone_of(s, now(s, hit)), Some(ZoneType::Stack));
+    settle(s);
+    assert_eq!(zone_of(s, now(s, hit)), Some(ZoneType::Battlefield));
+    let on_battlefield = permanent_named(s, "Bloodbraid Challenger");
+    assert!(s
+        .game()
+        .characteristics(on_battlefield)
+        .keywords
+        .has(managym::state::card::Keyword::Haste));
+}
+
+/// Cast from hand, Bloodbraid Challenger cascades past a land and a
+/// mana-value-5 card to the first cheaper nonland card.
+#[test]
+fn bloodbraid_challenger_cascades_when_cast_from_hand() {
+    use crate::support::game::move_to_hand;
+    let mut s = five_color_setup(&["Bloodbraid Challenger", "Gray Ogre", "Forest"]);
+    let challenger = move_to_hand(&mut s, "Bloodbraid Challenger");
+    let pinned = cast_challenger_into_cascade(
+        &mut s,
+        challenger,
+        &["Forest", "Bloodbraid Challenger", "Gray Ogre"],
+    );
+    for object in &pinned {
+        assert_eq!(zone_of(&s, *object), Some(ZoneType::Exile));
+    }
+    resolve_cascade_hit_then_challenger(&mut s, pinned[2]);
+}
+
+/// Escape casts the Challenger from the graveyard, and it still cascades
+/// (CR 702.85a: "when you cast this spell").
+#[test]
+fn bloodbraid_challenger_cascades_when_cast_with_escape() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{castable, select_cost_cards},
+    };
+    let mut s = five_color_setup(&[
+        "Bloodbraid Challenger",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+        "Forest",
+    ]);
+    let challenger = plant_in_graveyard(&mut s, 0, "Bloodbraid Challenger");
+    for name in ["Gray Ogre", "Hill Giant", "Llanowar Elves"] {
+        plant_in_graveyard(&mut s, 0, name);
+    }
+    assert!(castable(&mut s, challenger));
+    let pinned = crate::support::game::pin_top(&mut s, &["Forest", "Gray Ogre"]);
+    crate::support::play::cast_card(&mut s, challenger);
+    select_cost_cards(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    while s.action_space().kind == managym::agent::action::ActionSpaceKind::Priority
+        && s.game().state.stack_objects.len() > 1
+    {
+        s.pass_priority();
+    }
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LookAndSelect
+    );
+    resolve_cascade_hit_then_challenger(&mut s, pinned[1]);
+}
+
+/// Bloodbraid Challenger has haste and escape: it needs three other cards to
+/// exile from the graveyard, and casting it that way exiles them.
+#[test]
+fn bloodbraid_challenger_escapes_by_exiling_three_other_cards() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{cast_card, castable, pay_rest, select_cost_cards},
+    };
+    let mut s = five_color_setup(&[
+        "Bloodbraid Challenger",
+        "Gray Ogre",
+        "Hill Giant",
+        "Llanowar Elves",
+    ]);
+    let challenger = plant_in_graveyard(&mut s, 0, "Bloodbraid Challenger");
+    let fodder = ["Gray Ogre", "Hill Giant"].map(|name| plant_in_graveyard(&mut s, 0, name));
+    assert!(
+        !castable(&mut s, challenger),
+        "two other cards are not enough"
+    );
+    let third = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    assert!(castable(&mut s, challenger));
+    cast_card(&mut s, challenger);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    for card in fodder.into_iter().chain([third]) {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+}
+
+const SATYA: &str = "Satya, Aetherflux Genius";
+
+fn energy_of(s: &Scenario, player: usize) -> i32 {
+    s.game().state.players[player]
+        .counters
+        .get(managym::state::permanent::CounterKind::Energy)
+}
+
+fn satya_attacks(copied: &str, energy: i32) -> (Scenario, PermanentId) {
+    use crate::support::play::attack_with;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[SATYA, copied]);
+    s.game_mut().state.players[0]
+        .counters
+        .change(managym::state::permanent::CounterKind::Energy, energy);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    let other = s.force_permanent_on_battlefield(0, copied);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, satya);
+    assert!(s.choose_target(Target::Permanent(other)));
+    settle(&mut s);
+    let creatures = s.battlefield_permanents_named(0, copied);
+    assert_eq!(creatures.len(), 2);
+    let token = *creatures.iter().find(|&&id| id != other).unwrap();
+    (s, token)
+}
+
+/// CR 118.5, 608.2h. Even a zero-energy payment can be declined.
+#[test]
+fn satya_keeps_the_copy_only_when_its_mana_value_in_energy_is_paid() {
+    for (name, starting_energy, pay, remaining) in [
+        ("Gray Ogre", 1, true, 0),
+        ("Gray Ogre", 1, false, 3),
+        ("Dryad Arbor", 0, true, 2),
+        ("Dryad Arbor", 0, false, 2),
+    ] {
+        let (mut s, token) = satya_attacks(name, starting_energy);
+        assert_eq!(energy_of(&s, 0), starting_energy + 2);
+        s.advance_to_active_step(0, StepKind::End);
+        s.pass_priority();
+        s.pass_priority();
+        let context = s.game().decision_context(PlayerId(0)).unwrap();
+        assert_eq!(context.life_cost, None, "an energy payment is not life");
+        let labels = crate::support::inspect::offer_labels(&s);
+        assert!(labels.len() >= 2, "pay or decline: {labels:?}");
+        s.step_action(if pay { 0 } else { labels.len() - 1 });
+        settle(&mut s);
+        let creatures = s.battlefield_permanents_named(0, name);
+        assert_eq!(creatures.contains(&token), pay, "{name} labels={labels:?}");
+        assert_eq!(creatures.len(), if pay { 2 } else { 1 });
+        assert_eq!(energy_of(&s, 0), remaining);
+    }
+}
+
+#[test]
+fn satya_without_a_target_still_gets_energy() {
+    use crate::support::play::attack_with;
+    let mut s = five_color_setup(&[SATYA]);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, satya);
+    settle(&mut s);
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
+}
+
+/// The token copies only what was printed: its enters-the-battlefield ability triggers, and
+/// the original's counters are not copied (CR 707.2).
+#[test]
+fn satya_token_triggers_enters_abilities_and_copies_no_counters() {
+    use crate::support::{game::set_counters, play::attack_with};
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+    let mut s = five_color_setup(&[SATYA, "Wall of Omens"]);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    set_counters(&mut s, wall, CounterKind::PlusOnePlusOne, 3);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    attack_with(&mut s, satya);
+    assert!(s.choose_target(Target::Permanent(wall)));
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand + 1,
+        "the token's ETB drew a card"
+    );
+    let walls = s.battlefield_permanents_named(0, "Wall of Omens");
+    assert_eq!(walls.len(), 2);
+    let token = *walls.iter().find(|&&w| w != wall).unwrap();
+    assert_eq!(s.game().characteristics(token).pt(), (0, 4));
+    assert_eq!(s.game().characteristics(wall).pt(), (3, 7));
+}
+
+/// The controller chooses what the token attacks as it is created; it need not be what
+/// Satya attacks.
+#[test]
+fn satya_token_may_attack_a_planeswalker_while_satya_attacks_the_player() {
+    use crate::support::{game::set_counters, inspect::counters_of, play::attack_with};
+    use managym::state::{game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[SATYA, "Gray Ogre", "Nissa, Who Shakes the World"]);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let walker = s.force_permanent_on_battlefield(1, "Nissa, Who Shakes the World");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 5);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, satya);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    crate::support::play::resolve_top(&mut s);
+    assert!(crate::support::inspect::offer_labels(&s)
+        .iter()
+        .any(|label| label.starts_with("Attack Seat 2")));
+    s.step_action(1);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(
+        counters_of(&s, walker, CounterKind::Loyalty),
+        3,
+        "the token hit the planeswalker"
+    );
+    assert!(s.life(1) < 20, "Satya hit the player");
+}
+
+/// Chatterfang ruling: the added Squirrel is affected by what applies to the original token,
+/// so Satya's delayed sacrifice takes it too when the energy payment is declined.
+#[test]
+fn satya_with_chatterfang_sacrifices_the_added_squirrel_with_the_copy() {
+    use crate::support::play::attack_with;
+    use managym::state::game_object::Target;
+    const CHATTERFANG: &str = "Chatterfang, Squirrel General";
+    let mut s = five_color_setup(&[SATYA, CHATTERFANG, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, CHATTERFANG);
+    let satya = s.force_permanent_on_battlefield(0, SATYA);
+    clear_summoning_sickness(&mut s, satya);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, satya);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 2);
+    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
+    let labels = crate::support::inspect::offer_labels(&s);
+    s.step_action(labels.len() - 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s
+        .battlefield_permanents_named(0, "Squirrel Token")
+        .is_empty());
+}
+
+/// CR 608.2h: if the copy left the battlefield before the end step, the delayed
+/// trigger still reads its last-known mana value and offers the energy payment
+/// when affordable; either choice leaves nothing to sacrifice.
+#[test]
+fn satya_departed_copy_still_offers_last_known_energy_payment_at_end_step() {
+    use crate::support::play::{move_and_settle, resolve_everything};
+    use managym::state::zone::ZoneType;
+    // With 3 energy available (1 starting + 2 from attack) against Gray Ogre's
+    // last-known mana value of 3, both paying and declining are offered.
+    for (pay, remaining) in [(true, 0), (false, 3)] {
+        let (mut s, token) = satya_attacks("Gray Ogre", 1);
+        let object = card_of(&s, token);
+        move_and_settle(&mut s, object, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        s.pass_priority();
+        s.pass_priority();
+        let labels = crate::support::inspect::offer_labels(&s);
+        assert!(labels.len() >= 2, "pay or decline: {labels:?}");
+        s.step_action(if pay { 0 } else { labels.len() - 1 });
+        settle(&mut s);
+        assert_eq!(energy_of(&s, 0), remaining, "pay={pay} labels={labels:?}");
+        assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
+    }
+
+    // With only 2 energy against last-known mana value 3, payment cannot be
+    // made and the trigger resolves without spending energy.
+    let (mut s, token) = satya_attacks("Gray Ogre", 0);
+    let object = card_of(&s, token);
+    move_and_settle(&mut s, object, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    s.pass_priority();
+    s.pass_priority();
+    resolve_everything(&mut s);
+    assert_eq!(energy_of(&s, 0), 2);
+    assert_eq!(s.battlefield_permanents_named(0, SATYA).len(), 1);
 }

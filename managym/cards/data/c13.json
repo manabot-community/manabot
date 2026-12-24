@@ -30,6 +30,43 @@
     "text_box": "Flying\nWhen this creature enters, exile target player's graveyard."
   },
   {
+    "key": "c13.ophiomancer",
+    "scryfall_id": "66d80dd1-b944-4cb2-8578-b4dbcabbbc1e",
+    "name": "Ophiomancer",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Shaman"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "subtype": "Snake"
+                }
+              }
+            },
+            "op": "Eq",
+            "right": 0
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.snake_1_1_b_deathtouch", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of each upkeep, if you control no Snakes, create a 1/1 black Snake creature token with deathtouch."
+  },
+  {
     "key": "c13.primal_vigor",
     "scryfall_id": "dafea0d1-6986-46b3-affc-1337ef564947",
     "name": "Primal Vigor",
@@ -46,6 +83,31 @@
       }
     ],
     "text_box": "If one or more tokens would be created, twice that many of those tokens are created instead.\nIf one or more +1/+1 counters would be put on a creature, twice that many +1/+1 counters are put on that creature instead."
+  },
+  {
+    "key": "c13.toxic_deluge",
+    "scryfall_id": "564caf57-4ba5-4993-a35e-945699c94eb7",
+    "name": "Toxic Deluge",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"LifeValue": "X"}}],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+        },
+        "modification": {
+          "ModifyPt": {
+            "power": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"},
+            "toughness": {"value": "Arithmetic", "op": "Sub", "left": 0, "right": "X"}
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, pay X life.\nAll creatures get -X/-X until end of turn."
   },
   {
     "key": "c13.true_name_nemesis",

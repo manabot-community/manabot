@@ -172,7 +172,7 @@ impl DeckEvidence {
             let visible = match zone {
                 ZoneType::Library => exposed_library.binary_search(&object).is_ok(),
                 ZoneType::Hand => exposed_hand.contains(&object),
-                _ => game.sees_printing(object, viewer),
+                _ => visible_objects.sees_printing(object),
             };
             if !visible && !captures.contains(&object) && !revealed.contains(&object) {
                 continue;
@@ -402,7 +402,30 @@ impl KnownDecklist {
     }
 
     fn admit(&self, source: &Game, deck: &Deck) -> Result<(), HypothesisError> {
-        if let Some(issue) = admit_deck(deck).into_iter().next() {
+        // Setup limits and companion conditions apply to the starting deck.
+        let content = default_content_pack();
+        let mut starting = std::borrow::Cow::Borrowed(deck);
+        let state = &source.state;
+        let seat = self.opponent.0;
+        let picks = state.sealed_packs().map(|packs| &packs.picks[seat]);
+        let conjured = state.conjured_cards().map(|cards| &cards[seat]);
+        for (kind, additions) in [("booster pick", picks), ("conjured card", conjured)] {
+            for &id in additions.into_iter().flatten() {
+                let name = &content
+                    .definition(id)
+                    .ok_or_else(|| AgentError(format!("unknown {kind} definition")))?
+                    .name;
+                let main = &mut starting.to_mut().main;
+                let count = main.get_mut(name).filter(|n| **n > 0).ok_or_else(|| {
+                    HypothesisError::InvalidDeck(format!("main missing {kind} {name}"))
+                })?;
+                *count -= 1;
+                if *count == 0 {
+                    main.remove(name);
+                }
+            }
+        }
+        if let Some(issue) = admit_deck(&starting).into_iter().next() {
             return Err(HypothesisError::InvalidDeck(issue.message));
         }
         for (section, counts, minimums, size) in [
@@ -429,7 +452,6 @@ impl KnownDecklist {
                 )));
             }
         }
-        let content = default_content_pack();
         let card = |name: &str| {
             content
                 .definition(content.definition_id(name).expect("admitted name"))
@@ -437,7 +459,7 @@ impl KnownDecklist {
         };
         let accepts = |condition: &crate::state::card::CompanionCondition| {
             condition.accepts(
-                deck.main.iter().flat_map(|(name, &count)| {
+                starting.main.iter().flat_map(|(name, &count)| {
                     std::iter::repeat_n(card(name).printed.as_ref(), count)
                 }),
                 usize::from(source.state.minimum_deck_size),
@@ -546,6 +568,21 @@ impl Game {
             .or_default() += 1;
     }
 
+    /// CR 108.2: conjuring is public, so the opponent learns each conjured
+    /// card exists before it surfaces. Snapshot the starting evidence first so
+    /// the bump is added on top of it.
+    pub(crate) fn remember_conjured_card(&mut self, owner: PlayerId, definition: CardDefId) {
+        if !self.record_viewer_history {
+            return;
+        }
+        let viewer = PlayerId(1 - owner.0);
+        let seen = self.seen.get_or_insert_with(Default::default);
+        *Arc::make_mut(seen)[viewer.0]
+            .main
+            .entry(definition)
+            .or_default() += 1;
+    }
+
     pub fn known_decklist(&self, viewer: PlayerId) -> Result<KnownDecklist, AgentError> {
         if viewer.0 > 1 {
             return Err(AgentError(format!(
@@ -627,7 +664,7 @@ impl Game {
         if *known != KnownDecklist::from_evidence(self, known.viewer, &evidence)? {
             return Err(HypothesisError::StaleSource);
         }
-        self.require_visible_command_zone(known.viewer)?;
+        self.require_visible_non_deck_inputs(known.viewer)?;
         self.require_sampleable_prompt(known.viewer)?;
         known.admit(self, deck)?;
         let visible = VisibleDeck::new(self, opponent, evidence);

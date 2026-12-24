@@ -3,6 +3,7 @@ use super::{
     answer, fact, field, number, program, variant, AnswerLabel, PolicyInputError, Program,
     Projection, TextTerm, TokenKind,
 };
+use crate::state::stack_object::AdditionalCostKind;
 use crate::{
     agent::effect_execution::ManaSpent,
     cards::tokens::public_activation,
@@ -14,8 +15,8 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, AbilitySlot, Aggregate, EffectValue, HistoryTurn, ObjectProperty,
-            ObjectSelector, TurnCount,
+            AbilitySet, AbilitySlot, Aggregate, ContextRead, EffectValue, HistoryTurn,
+            ObjectProperty, ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
         game_object::{ObjectId, PermanentId, PlayerId, PublicId, Target},
@@ -74,6 +75,13 @@ pub(super) fn stack_object_programs(
             if let Some(keyword) = spent.cast_keyword() {
                 programs.push(fact(TextTerm::CastWith, program(&keyword)?));
             }
+            let paid = game.stack_compleated_payment(item);
+            if paid > 0 {
+                programs.push(fact(
+                    TextTerm::PhyrexianPaidWithLife,
+                    number(i32::from(paid)),
+                ));
+            }
             let units = spent.mana();
             if !units.is_empty()
                 && (reads.reads(HistoryReads::MANA_SPENT)
@@ -86,17 +94,23 @@ pub(super) fn stack_object_programs(
             if let Some(paid) = game.stack_paid_amount(item) {
                 programs.push(program(&paid)?);
             }
-            if game.state.permanent_of(ability.source_object()).is_none() {
-                push_resolved(game, ability.ability_key(), programs);
-            }
+            departed_source_programs(
+                game,
+                item,
+                ability.source_object(),
+                ability.ability_key(),
+                programs,
+            )?;
         }
         StackObject::TriggeredAbility(trigger) => {
-            if trigger
-                .source_object()
-                .is_some_and(|source| game.state.permanent_of(source).is_none())
-            {
-                push_resolved(game, trigger.ability_key(), programs);
+            if let Some(source) = trigger.source_object() {
+                departed_source_programs(game, item, source, trigger.ability_key(), programs)?;
             }
+        }
+    }
+    if let Some((value, count)) = game.stack_additional_count(item) {
+        if count > 1 || value == EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad) {
+            programs.push(program(&(value, count))?);
         }
     }
     if let Some(power) = game.stack_source_power(item) {
@@ -127,6 +141,17 @@ pub(super) fn player_programs(
     }
     flag(programs, player.enduring_story, TextTerm::EnduringStory);
     flag(programs, player.citys_blessing, TextTerm::CitysBlessing);
+    flag(
+        programs,
+        game.state.monarch == Some(seat),
+        TextTerm::Monarch,
+    );
+    if player.ring_temptations > 0 {
+        programs.push(fact(
+            TextTerm::RingTemptations,
+            number(player.ring_temptations as i32),
+        ));
+    }
     if player.speed > 0 {
         programs.push(fact(TextTerm::Speed, number(i32::from(player.speed))));
     }
@@ -186,6 +211,21 @@ pub(super) fn player_programs(
         turn.casts.cast_in_earlier_turn[seat.0],
         TextTerm::CastInEarlierTurn,
     );
+    // CR 601.2i: "another spell named X" asks the whole game's casts. A name
+    // with no catalog row (an inset Adventure half) has no token to show.
+    let pack = crate::cards::content_pack::default_content_pack();
+    // A name cast twice appears twice (as in `Observation`), so a second
+    // cast of the same name differs from the first.
+    for (name, times) in &turn.casts.names_cast[seat.0] {
+        if let Some(definition) = pack.definition_id(name) {
+            for _ in 0..*times {
+                programs.push(vec![
+                    TextTerm::CastNamed.word(),
+                    (TokenKind::DefinitionRef as u16, definition.0 as i32),
+                ]);
+            }
+        }
+    }
     let extra_turns = turn
         .extra_turns
         .iter()
@@ -381,6 +421,13 @@ pub(super) fn permanent_programs(
 ) -> Result<(), PolicyInputError> {
     let turn = &game.state.turn;
     let permanent = game.state.permanents[id].as_ref().unwrap();
+    for (index, action) in turn.skipped_turn_actions().iter().enumerate() {
+        if action.source == permanent.object {
+            let mut entry = fact(TextTerm::SkippedTurnAction, number(index as i32));
+            entry.extend(program(&action.effects)?);
+            programs.push(entry);
+        }
+    }
     if permanent.transforms > 0 {
         programs.push(fact(
             TextTerm::Transforms,
@@ -400,6 +447,12 @@ pub(super) fn permanent_programs(
         permanent.loyalty_activated_this_turn,
         TextTerm::LoyaltyActivatedThisTurn,
     );
+    if permanent.further_loyalty_activations_this_turn > 0 {
+        programs.push(fact(
+            TextTerm::FurtherLoyaltyActivations,
+            number(permanent.further_loyalty_activations_this_turn.into()),
+        ));
+    }
     let damage_history = permanent.history;
     if damage_history != Default::default() {
         for history in damage_history.differences(Default::default()) {
@@ -510,17 +563,32 @@ pub(super) fn permanent_programs(
     Ok(())
 }
 
-fn push_resolved(
+fn departed_source_programs(
     game: &Game,
+    item: &StackObject,
+    source: ObjectId,
     key: Option<crate::state::ability::AbilityKey>,
     programs: &mut Vec<Program>,
-) {
+) -> Result<(), PolicyInputError> {
+    if game.state.permanent_of(source).is_some() {
+        return Ok(());
+    }
     let count = key
         .and_then(|key| game.state.turn.ability_resolutions_this_turn.get(&key))
         .unwrap_or(0);
     if count > 0 {
         programs.push(fact(TextTerm::AbilityResolved, number(count as i32)));
     }
+    // CR 608.2h. Without a live source edge, the effect carries the
+    // counters from the appearance it will consult on resolution.
+    if let Some(lki) = game.object_lki(source) {
+        if !lki.counters.is_empty() && game.stack_object_reads(item, ContextRead::SourceLki) {
+            for counter in lki.counters.iter() {
+                programs.push(program(&counter)?);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn ability_use(

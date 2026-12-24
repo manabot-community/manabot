@@ -42,6 +42,25 @@ fn triumph_of_the_hordes_pumps_and_grants_trample_and_infect_to_your_creatures()
     assert_eq!(s.game().characteristics(wurm).pt(), (6, 4));
 }
 
+fn check_life_receipt(s: &crate::support::game::Scenario, symbols: u8, expected: &str) {
+    let spent = &crate::support::inspect::top_spell(s).spent;
+    assert_eq!(spent.phyrexian_paid_with_life(), symbols);
+    assert_eq!(serde_json::to_string(spent).unwrap(), expected);
+}
+
+#[test]
+fn dismember_paid_with_life() {
+    let mut s = five_color_setup(&["Dismember", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    cast_owned(&mut s, "Dismember");
+    s.choose_target_named("Gray Ogre");
+    spend_colorless(&mut s);
+    crate::support::play::pay_rest(&mut s);
+    assert_eq!(s.life(0), 16);
+    check_life_receipt(&s, 0, r#"{"mana":[{"color":5}],"life":4}"#);
+}
+
 /// A Phyrexian symbol counts 1 toward mana value even when life pays for it.
 #[test]
 fn dismember_mana_value_is_three_when_life_pays_the_phyrexian_symbols() {
@@ -639,5 +658,380 @@ fn phyrexian_metamorph_pays_its_phyrexian_blue_with_two_life() {
     spend_colorless(&mut s);
     crate::support::play::pay_rest(&mut s);
     assert_eq!(s.life(0), 18);
-    assert_eq!(s.game().state.stack_objects.len(), 1);
+    check_life_receipt(
+        &s,
+        1,
+        r#"{"mana":[{"color":5},{"color":5},{"color":5}],"life":2,"phyrexian_paid_with_life":1}"#,
+    );
+
+    // Same mana and total life as the old receipt. Exact state must
+    // distinguish the symbol before the entry copy choice is made.
+    let paid = s.snapshot();
+    let Some(managym::state::stack_object::StackObject::Spell(spell)) =
+        s.game_mut().state.stack_objects.last_mut()
+    else {
+        panic!("expected Metamorph on the stack");
+    };
+    let mut legacy = spell.spent.without_mana();
+    legacy.record_mana(spell.spent.mana().iter().cloned());
+    spell.spent = legacy;
+    assert_ne!(paid.state_digest(), s.snapshot().state_digest());
+}
+
+/// Cranial Insertion 4324#q5 (CR 712.14): a Phyrexian Metamorph copying
+/// Jace, Vryn's Prodigy is exiled by the copied ability but cannot return
+/// transformed, so it stays in exile.
+#[test]
+fn phyrexian_metamorph_copying_jace_vryns_prodigy_stays_exiled_when_it_flips() {
+    use crate::support::{
+        game::{force_new_card_in_hand, move_card},
+        inspect::{permanent_of, zone_of},
+        play::{activate, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Phyrexian Metamorph", "Jace, Vryn's Prodigy"]);
+    let jace = s.force_permanent_on_battlefield(1, "Jace, Vryn's Prodigy");
+    let card = metamorph_copying(&mut s, Some(Target::Permanent(jace)));
+    for _ in 0..4 {
+        let id = force_new_card_in_hand(&mut s, 0, "Forest");
+        move_card(&mut s, id, ZoneType::Graveyard);
+    }
+    force_new_card_in_hand(&mut s, 0, "Forest");
+    let copy = permanent_of(&s, card).expect("entered as a copy of Jace");
+    clear_summoning_sickness(&mut s, copy);
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    activate(&mut s, copy, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+
+    assert!(permanent_of(&s, card).is_none());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// Blade Splicer's Golem token has first strike only while Splicer is out, and
+/// an opponent's Golem never gains it.
+#[test]
+fn blade_splicer_gives_golems_first_strike() {
+    use crate::support::game::enter_battlefield;
+
+    let mut s = five_color_setup(&["Blade Splicer"]);
+    let splicer = enter_battlefield(&mut s, "Blade Splicer");
+    crate::support::play::resolve_everything(&mut s);
+    let golems = s.battlefield_permanents_named(0, "Phyrexian Golem Token");
+    assert_eq!(golems.len(), 1);
+    let golem = golems[0];
+    assert_eq!(s.game().characteristics(golem).pt(), (3, 3));
+    assert!(s
+        .game()
+        .characteristics(golem)
+        .keywords
+        .has(Keyword::FirstStrike));
+    assert!(!s
+        .game()
+        .characteristics(splicer)
+        .keywords
+        .has(Keyword::FirstStrike));
+}
+
+#[allow(unused_imports)]
+mod gitaxian_probe_tests {
+    use crate::support::{
+        game::{
+            five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, plant_in_graveyard,
+        },
+        inspect::{counters_of, offered_targets, permanent_named, zone_of},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    #[test]
+    fn gitaxian_probe_is_blue_with_mana_value_one_and_needs_two_life_to_skip_the_mana() {
+        use crate::support::play::castable_with_pool;
+        use managym::state::mana::Color;
+        let mut s = five_color_unfunded_setup(&["Gitaxian Probe"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Gitaxian Probe");
+        let probe = &s.game().state[card];
+        assert_eq!(probe.mana_value_with_x(0), 1);
+        assert_eq!(probe.colors(), [Color::Blue].into());
+        assert!(castable_with_pool(&mut s, "", card));
+        s.game_mut().state.players[0].life = 1;
+        assert!(!castable_with_pool(&mut s, "", card));
+        assert!(castable_with_pool(&mut s, "U", card));
+    }
+
+    #[test]
+    fn gitaxian_probe_pays_life_looks_and_draws() {
+        let mut s = five_color_unfunded_setup(&["Gitaxian Probe"]);
+        // The target may have no cards in hand; the caster still draws.
+        crate::support::game::clear_hand(&mut s, 1);
+        let card = force_new_card_in_hand(&mut s, 0, "Gitaxian Probe");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        crate::support::play::pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.life(0), 18);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    #[test]
+    fn gitaxian_probe_learns_the_targets_hand_without_revealing_it() {
+        use managym::{
+            agent::observation::Observation, flow::event::GameEvent, state::game_object::PlayerId,
+        };
+        let mut s = five_color_unfunded_setup(&["Gitaxian Probe", "Lightning Bolt"]);
+        crate::support::game::clear_hand(&mut s, 1);
+        let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+        let bolt_def = s.game().state[bolt].definition_id.catalog_id().unwrap().0;
+        let card = force_new_card_in_hand(&mut s, 0, "Gitaxian Probe");
+        s.drain_events();
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        crate::support::play::pay_rest(&mut s);
+        resolve_everything(&mut s);
+        let obs = Observation::for_player(s.game(), PlayerId(0));
+        assert_eq!(obs.opponent.known_hand.get(&bolt_def).copied(), Some(1));
+        assert!(!s
+            .drain_events()
+            .iter()
+            .any(|event| matches!(event, GameEvent::CardRevealed { .. })));
+    }
+}
+
+/// Mutagenic Growth: a {G/P} instant that gives +2/+2 (CR 107.4f).
+mod mutagenic_growth {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::pt_modifications,
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    #[test]
+    fn gives_plus_two_plus_two() {
+        let mut s = five_color_setup(&["Mutagenic Growth", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Mutagenic Growth");
+        assert_eq!(s.game().state[spell].mana_value_with_x(0), 1);
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (2, 2));
+    }
+}
+
+/// Batterskull's living weapon: the Germ is 4/4 with vigilance and lifelink,
+/// and the Equipment's {3} ability returns it to hand, killing the 0/0 Germ.
+#[test]
+fn batterskull_germ_is_four_four_and_bounces_for_three() {
+    use crate::support::{
+        inspect::{keywords, observed},
+        play::enter_and_settle,
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Batterskull"]);
+    enter_and_settle(&mut s, "Batterskull");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ");
+    };
+    let row = observed(&s, germ);
+    assert_eq!((row.power, row.toughness), (4, 4));
+    assert!(keywords(&s, germ).has(Keyword::Vigilance));
+    assert!(keywords(&s, germ).has(Keyword::Lifelink));
+    let skull = s.battlefield_permanents_named(0, "Batterskull")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let hand = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::activate(&mut s, skull, 0);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Batterskull").is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Germ Token")
+        .is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Doubling Season makes two Germs, but living weapon attaches Batterskull
+/// once (CR 701.3a): the equipped Germ is 4/4 and the other, a 0/0, dies.
+#[test]
+fn batterskull_with_doubling_season_equips_one_germ_and_the_other_dies() {
+    use crate::support::{inspect::observed, play::enter_and_settle};
+    let mut s = five_color_setup(&["Batterskull", "Doubling Season"]);
+    s.force_permanent_on_battlefield(0, "Doubling Season");
+    enter_and_settle(&mut s, "Batterskull");
+    let [germ] = s.battlefield_permanents_named(0, "Phyrexian Germ Token")[..] else {
+        panic!("one Germ survives");
+    };
+    assert_eq!(observed(&s, germ).power, 4);
+}
+
+/// Batterskull rulings: killing the Germ leaves the Equipment on the
+/// battlefield, and moving the Equipment off the Germ (equip {5} onto another
+/// creature) leaves the 0/0 Germ to die while the new creature gets +4/+4.
+#[test]
+fn batterskull_survives_its_germ_and_equipping_elsewhere_kills_the_germ() {
+    use crate::support::{
+        inspect::observed,
+        play::{activate, enter_and_settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Batterskull", "Dismember", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Batterskull");
+    cast_owned(&mut s, "Dismember");
+    s.choose_target_named("Phyrexian Germ Token");
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Germ Token")
+        .is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Batterskull").len(), 1);
+
+    let mut s = five_color_setup(&["Batterskull", "Gray Ogre"]);
+    enter_and_settle(&mut s, "Batterskull");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let skull = s.battlefield_permanents_named(0, "Batterskull")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.set_player_mana_pool(0, "5");
+    activate(&mut s, skull, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Phyrexian Germ Token")
+        .is_empty());
+    assert_eq!(observed(&s, ogre).power, 6);
+}
+
+/// Birthing Pod sacrifices a creature and fetches a creature with mana value
+/// one greater, paying life for the Phyrexian mana when no green is available.
+#[test]
+fn birthing_pod_fetches_a_creature_one_mana_value_higher() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, pay_rest, search_select, select_cost_cards},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Pod", "Gray Ogre", "Hill Giant", "Shivan Dragon"]);
+    let pod = s.force_permanent_on_battlefield(0, "Birthing Pod");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().state.players[0].life = 20;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, pod, 0);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    let offered = search_select(&mut s, |name| name == "Hill Giant");
+    assert!(
+        !offered.is_empty() && offered.iter().all(|name| name == "Hill Giant"),
+        "only mana value 4 creatures: {offered:?}"
+    );
+    assert_eq!(s.life(0), 18);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse(""));
+}
+
+/// Birthing Pod reads a sacrificed creature's mana value as it last existed:
+/// a token is 0, `{X}` counts as 0, and a copy has its copied card's value.
+#[test]
+fn birthing_pod_reads_token_x_and_copy_mana_values() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, cast_clone_as, pay_rest, search_select, select_cost_cards},
+    };
+
+    fn pod_offers(s: &mut crate::support::game::Scenario) -> Vec<String> {
+        let pod = s.battlefield_permanents_named(0, "Birthing Pod")[0];
+        s.set_player_mana_pool(0, "1G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(s, pod, 0);
+        select_cost_cards(s);
+        pay_rest(s);
+        search_select(s, |_| false)
+    }
+
+    let cards = [
+        "Birthing Pod",
+        "Hangarback Walker",
+        "Gray Ogre",
+        "Hill Giant",
+        "Elvish Mystic",
+        "Clone",
+    ];
+    for (fodder, expected) in [
+        ("Hangarback Walker", "Elvish Mystic"),
+        ("Gray Ogre", "Hill Giant"),
+    ] {
+        let mut s = five_color_setup(&cards);
+        s.force_permanent_on_battlefield(0, "Birthing Pod");
+        s.force_permanent_on_battlefield(0, fodder);
+        let offered = pod_offers(&mut s);
+        assert!(
+            offered.iter().all(|n| n == expected || n == "Clone")
+                && offered.contains(&expected.to_string()),
+            "{fodder}: {offered:?}"
+        );
+    }
+
+    let mut s = five_color_setup(&cards);
+    s.force_permanent_on_battlefield(0, "Birthing Pod");
+    s.game_mut()
+        .create_token(
+            "token.construct_1_1_c",
+            managym::state::game_object::PlayerId(0),
+        )
+        .unwrap();
+    let offered = pod_offers(&mut s);
+    assert!(
+        offered.iter().any(|n| n == "Elvish Mystic")
+            && offered.iter().all(|n| n == "Elvish Mystic" || n == "Clone"),
+        "a token has mana value 0, so it fetches mana value 1: {offered:?}"
+    );
+
+    let mut s = five_color_setup(&cards);
+    s.force_permanent_on_battlefield(0, "Birthing Pod");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_clone_as(&mut s, ogre);
+    let offered = pod_offers(&mut s);
+    assert!(
+        offered.iter().any(|n| n == "Hill Giant"),
+        "a Clone of Gray Ogre has mana value 3, not 4: {offered:?}"
+    );
+}
+
+#[test]
+fn metamorph_copying_thragtusk_needs_the_leave_ability_as_it_dies() {
+    use crate::support::{
+        inspect::{permanent_of, zone_of},
+        play::{bolt, enchant_with},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for stripped in [false, true] {
+        let mut s = five_color_setup(&[
+            "Phyrexian Metamorph",
+            "Thragtusk",
+            "Witness Protection",
+            "Lightning Bolt",
+        ]);
+        let original = s.force_permanent_on_battlefield(1, "Thragtusk");
+        s.set_player_mana_pool(0, "3");
+        let card = metamorph_copying(&mut s, Some(Target::Permanent(original)));
+        s.assert_life(0, 23);
+        let copy = permanent_of(&s, card).unwrap();
+        if stripped {
+            enchant_with(&mut s, "Witness Protection", "U", copy);
+        }
+        bolt(&mut s, copy);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(1, "Thragtusk"), [original]);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Beast Token").len(),
+            usize::from(!stripped)
+        );
+    }
 }

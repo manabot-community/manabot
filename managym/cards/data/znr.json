@@ -1,5 +1,92 @@
 [
   {
+    "key": "znr.archon_of_emeria",
+    "scryfall_id": "228c1650-da3c-4099-91b6-18e3873c9cdb",
+    "name": "Archon of Emeria",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Archon"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "PlayerHas",
+        "who": "AnyPlayer",
+        "modification": {"CantCastMoreThan": {"each_turn": 1}}
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EntersTapped",
+        "on": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"none_of": [{"supertype": "basic"}], "card_type": "Land"}
+          }
+        }
+      }
+    ],
+    "text_box": "Flying\nEach player can't cast more than one spell each turn.\nNonbasic lands your opponents control enter tapped."
+  },
+  {
+    "key": "znr.bloodchiefs_thirst",
+    "scryfall_id": "059e8447-6b1c-4651-a734-a8fea2cbf7b2",
+    "name": "Bloodchief's Thirst",
+    "mana_cost": "{B}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Kicker": {"Mana": "{2}{B}"}}],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "card_types_any": ["Creature", "Planeswalker"],
+                  "max_mana_value": 2
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Targets"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Targets"}]
+            }
+          ]
+        ],
+        "when_kicked": "Instead"
+      }
+    },
+    "text_box": "Kicker {2}{B} (You may pay an additional {2}{B} as you cast this spell.)\nDestroy target creature or planeswalker with mana value 2 or less. If this spell was kicked, instead destroy target creature or planeswalker."
+  },
+  {
+    "key": "znr.brightclimb_pathway",
+    "scryfall_id": "d24c3d51-795d-4c01-a34a-3280fccd2d78",
+    "name": "Brightclimb Pathway",
+    "types": ["Land"],
+    "mana_abilities": [{"mana": "{W}"}],
+    "text_box": "{T}: Add {W}.",
+    "modal_back": true,
+    "back_face": {
+      "name": "Grimclimb Pathway",
+      "types": ["Land"],
+      "mana_abilities": [{"mana": "{B}"}],
+      "text_box": "{T}: Add {B}."
+    }
+  },
+  {
     "key": "znr.broken_wings",
     "scryfall_id": "c0fc2dfd-85b0-4add-be18-b39549235921",
     "name": "Broken Wings",
@@ -265,6 +352,66 @@
     "text_box": "Whenever you gain life, each opponent loses 1 life."
   },
   {
+    "key": "znr.maul_of_the_skyclaves",
+    "scryfall_id": "f18f2608-0d44-442c-97a1-12ac94b7abac",
+    "name": "Maul of the Skyclaves",
+    "mana_cost": "{2}{W}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}{W}{W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"AddKeywords": ["flying", "first_strike"]}
+        ]
+      }
+    ],
+    "text_box": "When this Equipment enters, attach it to target creature you control.\nEquipped creature gets +2/+2 and has flying and first strike.\nEquip {2}{W}{W}"
+  },
+  {
     "key": "znr.nullpriest_of_oblivion",
     "scryfall_id": "086fc7fb-efcf-4676-8455-39b63edaec6a",
     "name": "Nullpriest of Oblivion",
@@ -361,6 +508,77 @@
     "text_box": "When Omnath enters, draw a card.\nLandfall — Whenever a land you control enters, you gain 4 life if this is the first time this ability has resolved this turn. If it's the second time, add {R}{G}{W}{U}. If it's the third time, Omnath deals 4 damage to each opponent and each planeswalker you don't control."
   },
   {
+    "key": "znr.scourge_of_the_skyclaves",
+    "scryfall_id": "43fec4b5-2a9c-4448-9fef-045d0e6725c2",
+    "name": "Scourge of the Skyclaves",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Demon"],
+    "additional_costs": [{"Kicker": {"Mana": "{4}{B}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": "EachPlayer",
+              "effects": [
+                {
+                  "effect": "LoseLife",
+                  "player": "You",
+                  "amount": {
+                    "value": "Arithmetic",
+                    "op": "DivUp",
+                    "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+                    "right": 2
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 20,
+                "right": {
+                  "value": "Player",
+                  "who": "EachPlayer",
+                  "quantity": "LifeTotal",
+                  "aggregate": "Max"
+                }
+              },
+              "toughness": {
+                "value": "Arithmetic",
+                "op": "Sub",
+                "left": 20,
+                "right": {
+                  "value": "Player",
+                  "who": "EachPlayer",
+                  "quantity": "LifeTotal",
+                  "aggregate": "Max"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Kicker {4}{B}\nWhen you cast this spell, if it was kicked, each player loses half their life, rounded up.\nScourge of the Skyclaves's power and toughness are each equal to 20 minus the highest life total among players."
+  },
+  {
     "key": "znr.sea_gate_stormcaller",
     "scryfall_id": "17b79895-30ac-4bb4-bbe3-033a0dfcf1d6",
     "name": "Sea Gate Stormcaller",
@@ -421,6 +639,63 @@
     "text_box": "Kicker {4}{U}\nWhen this creature enters, copy the next instant or sorcery spell with mana value 2 or less you cast this turn when you cast it. If this creature was kicked, copy that spell twice instead. You may choose new targets for the copies."
   },
   {
+    "key": "znr.skyclave_apparition",
+    "scryfall_id": "b83cfbaa-7890-4f6f-878b-4edb45677371",
+    "name": "Skyclave Apparition",
+    "mana_cost": "{1}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Spirit"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}, {"token": true}],
+                  "max_mana_value": 4
+                },
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "LeavesTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ForPlayer",
+              "player": {"OwnerOf": "ExiledWithSource"},
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.illusion_x_x_u",
+                  "count": 1,
+                  "base_pt": [
+                    {"value": "Property", "of": "ExiledWithSource", "property": "ManaValue"},
+                    {"value": "Property", "of": "ExiledWithSource", "property": "ManaValue"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, exile up to one target nonland, nontoken permanent you don't control with mana value 4 or less.\nWhen this creature leaves the battlefield, the exiled card's owner creates an X/X blue Illusion creature token, where X is the mana value of the exiled card."
+  },
+  {
     "key": "znr.spitfire_lagac",
     "scryfall_id": "47f26493-812f-4c14-91c4-d2ab549a7b8a",
     "name": "Spitfire Lagac",
@@ -443,5 +718,51 @@
       }
     ],
     "text_box": "Landfall — Whenever a land you control enters, this creature deals 1 damage to each opponent."
+  },
+  {
+    "key": "znr.thieving_skydiver",
+    "scryfall_id": "ff84ea71-e477-44f7-a3f8-77fef708efeb",
+    "name": "Thieving Skydiver",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "additional_costs": [{"Kicker": {"Mana": "{X}"}}],
+    "x_min": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "Kicked",
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                "min": 1,
+                "max": 1,
+                "max_mana_value": "X"
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "Indefinite"
+                },
+                {
+                  "effect": "If",
+                  "condition": {"if": "TargetMatches", "predicate": {"subtype": "Equipment"}},
+                  "then": [{"effect": "Attach", "attachment": "Target"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Kicker {X}. X can't be 0. (You may pay an additional {X} as you cast this spell.)\nFlying\nWhen this creature enters, if it was kicked, gain control of target artifact with mana value X or less. If that artifact is an Equipment, attach it to this creature."
   }
 ]

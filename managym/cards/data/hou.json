@@ -31,6 +31,75 @@
     "text_box": "Choose one —\n• Abrade deals 3 damage to target creature.\n• Destroy target artifact."
   },
   {
+    "key": "hou.claim_fame",
+    "scryfall_id": "15b0f214-8668-4921-88ba-7ccf38c9f770",
+    "name": "Claim // Fame",
+    "types": ["Sorcery"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Claim",
+          "mana_cost": "{B}",
+          "types": ["Sorcery"],
+          "spell_effects": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Creature",
+                "max_mana_value": 2
+              },
+              "to": "Battlefield"
+            }
+          ],
+          "text_box": "Return target creature card with mana value 2 or less from your graveyard to the battlefield."
+        },
+        "right": {
+          "name": "Fame",
+          "mana_cost": "{1}{R}",
+          "types": ["Sorcery"],
+          "keywords": ["aftermath"],
+          "spell_effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ],
+          "statics": [
+            {
+              "static": "PlayPermission",
+              "from": {"ThisCard": "Graveyard"},
+              "who": "You",
+              "keyword": "Aftermath",
+              "terms": {"predicate": {"keyword": "aftermath"}, "leave_stack": "Exile"}
+            }
+          ],
+          "text_box": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\nTarget creature gets +2/+0 and gains haste until end of turn."
+        }
+      }
+    }
+  },
+  {
     "key": "hou.consign_oblivion",
     "scryfall_id": "1c1ead90-10d8-4217-80e4-6f40320c5569",
     "name": "Consign // Oblivion",
@@ -105,6 +174,58 @@
     "text_box": "Creatures you control gain trample until end of turn. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nDraw a card."
   },
   {
+    "key": "hou.earthshaker_khenra",
+    "scryfall_id": "0d60eabe-b281-4eba-9c26-287364ed2067",
+    "name": "Earthshaker Khenra",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Jackal", "Warrior"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "source_relation": "PowerAtMostSource",
+                "card_type": "Creature"
+              },
+              "modification": {"Restriction": "CantBlock"},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Exiled"}],
+        "zone": "Graveyard",
+        "mana_cost": "{4}{R}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "CreateTokenCopy",
+            "of": {"Paid": "Exiled"},
+            "exceptions": [
+              {"SetColors": ["Black"]},
+              {"AddSubtypes": ["Zombie"]},
+              {"SetBasePt": {"power": 4, "toughness": 4}},
+              "NoManaCost"
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\nWhen this creature enters, target creature with power less than or equal to this creature's power can't block this turn.\nEternalize {4}{R}{R} ({4}{R}{R}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Jackal Warrior with no mana cost. Eternalize only as a sorcery.)"
+  },
+  {
     "key": "hou.endless_sands",
     "scryfall_id": "9ebd3e0a-30cc-4bc1-b9fa-6d65db9a6f5b",
     "name": "Endless Sands",
@@ -173,6 +294,25 @@
       }
     ],
     "text_box": "Whenever you cast a noncreature spell, this creature deals 1 damage to each opponent."
+  },
+  {
+    "key": "hou.ramunap_excavator",
+    "scryfall_id": "90a54d18-8403-441d-a115-ee462fabdabb",
+    "name": "Ramunap Excavator",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake", "Cleric"],
+    "power": 2,
+    "toughness": 3,
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+      }
+    ],
+    "text_box": "You may play lands from your graveyard."
   },
   {
     "key": "hou.scavenger_grounds",

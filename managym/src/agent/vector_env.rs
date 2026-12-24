@@ -1,6 +1,5 @@
 //! Batched games with native reset-seed ownership and admitted per-game roster sampling.
 
-use crate::state::player::{ManaFloats, ManaPayment};
 use rand::{Rng, SeedableRng};
 use rand_chacha::ChaCha8Rng;
 mod slots;
@@ -822,17 +821,10 @@ impl VectorEnv {
         Ok(())
     }
 
-    /// Each current game's resolved disclosure, never mixed.
-    pub fn current_decklists(&self) -> Vec<crate::state::player::DecklistDisclosure> {
-        self.envs.iter().map(Env::decklists).collect()
-    }
-
-    pub fn current_mana_payment(&self) -> Vec<[ManaPayment; 2]> {
-        self.envs.iter().map(Env::mana_payment).collect()
-    }
-
-    pub fn current_mana_floats(&self) -> Vec<[ManaFloats; 2]> {
-        self.envs.iter().map(Env::mana_floats).collect()
+    /// Keep resolved seats and live game rules together when recapturing a vector root.
+    #[cfg(feature = "python")]
+    pub fn current_setups(&self) -> impl Iterator<Item = GameSetup> + '_ {
+        self.envs.iter().map(Env::current_setup)
     }
 
     /// The setups each game was actually reset with, in seat order.
@@ -1578,10 +1570,12 @@ impl VectorEnv {
             let (a, b) = roster.pair_for_slot(seed, slot);
             GameSetup {
                 players: vec![roster.players[a].clone(), roster.players[b].clone()],
+                sealed_packs: player_configs.sealed_packs.clone(),
                 format: player_configs.format.clone(),
                 decklists: player_configs.decklists,
                 mana_floats: player_configs.mana_floats,
                 mana_payment: player_configs.mana_payment,
+                closed_graveyard_order: player_configs.closed_graveyard_order,
                 minimum_deck_size: player_configs.minimum_deck_size,
             }
         };
@@ -2202,7 +2196,7 @@ mod tests {
     fn first_legal_policy_prefix_keeps_vector_execution_identity() {
         use super::{ActionOverflow, PolicyReadError};
         let land_names: Vec<String> = format::eligible_cards()
-            .filter(|card| card.types.is_land())
+            .filter(|card| card.types.is_land() && card.back_face.is_none())
             .take(70)
             .map(|card| card.name.clone())
             .collect();
@@ -2272,7 +2266,7 @@ mod tests {
             .set_training_decks(vec![decks[0].clone(); 2], true)
             .is_err());
         let mut bad = decks.clone();
-        bad[0].deck.main = BTreeMap::from([("Black Lotus".into(), 12)]);
+        bad[0].deck.main = BTreeMap::from([("Nonexistent Test Card".into(), 12)]);
         assert!(vector.set_training_decks(bad, true).is_err());
         vector.set_training_decks(decks.clone(), true).unwrap();
         vector.reset_all(decks[..2].to_vec()).unwrap();

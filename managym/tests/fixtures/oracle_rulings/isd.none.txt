@@ -2,3 +2,5 @@ isd.diregraf_ghoul
 isd.stromkirk_noble
 isd.typhoid_rats
 isd.vampire_interloper
+isd.avacyns_pilgrim
+isd.dead_weight

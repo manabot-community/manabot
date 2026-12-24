@@ -67,6 +67,7 @@ fn suspended(kind: DecisionKind) -> SuspendedDecision {
         kind,
         chosen_object_action: None,
         kept_on_top: Vec::new(),
+        voted_for: Vec::new(),
         pending_counters: Vec::new(),
         each_player: false,
         ordered_end: None,
@@ -894,6 +895,19 @@ fn spell_prompt(space: Space, name: &str) -> Observation {
     let mut obs = board(space);
     announce(&mut obs, defined(name));
     obs
+}
+
+#[test]
+fn heuristic_maximizes_multikicker_and_squad_but_preserves_cards_for_march() {
+    for (name, expected) in [
+        ("Everflowing Chalice", 2),
+        ("Securitron Squadron", 2),
+        ("March of Otherworldly Light", 0),
+    ] {
+        let mut obs = spell_prompt(Space::Modal, name);
+        obs.action_space.actions = modes(2, &[], false);
+        assert_eq!(choose(&obs), expected, "{name}");
+    }
 }
 
 #[test]

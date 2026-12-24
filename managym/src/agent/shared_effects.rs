@@ -5,7 +5,10 @@
 //! storage; every original entry retains an ordered membership, including
 //! duplicates. No timestamps are coalesced.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
+use smallvec::SmallVec;
 
 use crate::{
     agent::observation::ContinuousEffectData,
@@ -110,14 +113,20 @@ pub(crate) fn pending_exile_cast(game: &Game, source: ObjectId) -> Option<Object
 /// Both viewers may see every effect on a public permanent/player.
 /// Source-dependent expiry is derived from the native ObjectId, never a name.
 pub fn project(game: &Game) -> Vec<SharedEffectData> {
-    let mut shared: Vec<SharedEffectData> = Vec::new();
     let statics: Vec<_> = [PlayerId(0), PlayerId(1)]
         .into_iter()
         .flat_map(|player| game.static_player_protections(player))
         .collect();
+    let count = game.state.effects.iter().len() + statics.len();
+    let mut shared: Vec<SharedEffectData> = Vec::with_capacity(count);
+    // Timestamp is part of equality, but one entry can grant multiple effects.
+    // Keep only indices here so both payloads and memberships stay in record order.
+    // Small batches cost less to scan than to index.
+    let mut by_timestamp =
+        (count > 16).then(|| HashMap::<i32, SmallVec<[usize; 2]>>::with_capacity(count));
     for (order, record) in game.state.effects.iter().chain(&statics).enumerate() {
         let mut effect = ContinuousEffectData::new(record);
-        effect.name_chosen_source(game, record);
+        effect.name_public_choice(game, record);
         let controller_id = game.state.players[record.controller.0].id.0 as i32;
         let source = record
             .source_object
@@ -129,12 +138,24 @@ pub fn project(game: &Game) -> Vec<SharedEffectData> {
             Affected::Object(object) => EffectObject::object(game, object),
         };
         let membership = EffectMembership { target, order };
-        if let Some(payload) = shared.iter_mut().find(|payload| {
-            payload.effect == effect
+        let matches = |payload: &SharedEffectData| {
+            payload.effect.timestamp == effect.timestamp
+                && payload.effect == effect
                 && payload.controller_id == controller_id
                 && payload.source == source
-        }) {
-            payload.members.push(membership);
+        };
+        let existing = if let Some(index) = &mut by_timestamp {
+            let candidates = index.entry(effect.timestamp).or_default();
+            let found = candidates.iter().copied().find(|&i| matches(&shared[i]));
+            if found.is_none() {
+                candidates.push(shared.len());
+            }
+            found
+        } else {
+            shared.iter().position(matches)
+        };
+        if let Some(index) = existing {
+            shared[index].members.push(membership);
         } else {
             shared.push(SharedEffectData {
                 effect,

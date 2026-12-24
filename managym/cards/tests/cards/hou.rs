@@ -1,5 +1,18 @@
 //! Hour of Devastation card behavior.
 
+use crate::support::game::{
+    clear_summoning_sickness, five_color_setup, move_card, plant_in_graveyard, set_counters,
+    Scenario,
+};
+use crate::support::inspect::{card_of, visible_permanent, zone_of};
+use crate::support::play::{activate_card, attack_with, cast, pay_rest, resolve_top, settle};
+use managym::flow::turn::StepKind;
+use managym::state::{
+    game_object::{PermanentId, Target},
+    permanent::CounterKind,
+    zone::ZoneType,
+};
+
 #[test]
 fn foundations_spell_abrade() {
     use crate::support::game::five_color_setup;
@@ -382,4 +395,231 @@ fn consign_copy_in_exile_keeps_both_halves_and_cannot_cast_oblivion() {
     choose(&mut s, |action| matches!(action, Action::CastSpell { .. }));
     assert!(s.choose_target(Target::Permanent(ring)));
     assert_eq!(s.game().state[top_spell(&s).object].name, "Consign");
+}
+
+/// Ramunap Excavator lets its controller play lands from their own graveyard
+/// and nothing else from there.
+#[test]
+fn ramunap_excavator_plays_your_graveyard_lands_only() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::can_play_land,
+    };
+
+    let mut s = five_color_setup(&["Ramunap Excavator", "Gray Ogre"]);
+    let mine = plant_in_graveyard(&mut s, 0, "Forest");
+    let theirs = plant_in_graveyard(&mut s, 1, "Forest");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_play_land(&s, mine));
+    s.force_permanent_on_battlefield(0, "Ramunap Excavator");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_play_land(&s, mine));
+    assert!(!can_play_land(&s, theirs));
+    assert!(!can_play_land(&s, ogre));
+}
+
+/// Ramunap Excavator's graveyard lands follow the ordinary land drop and gain
+/// no activated abilities from the graveyard.
+#[test]
+fn ramunap_excavator_graveyard_land_uses_the_land_drop_without_activations() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{can_play_land, find_object_action_index, has_action},
+    };
+    use managym::agent::action::Action;
+
+    let mut s = five_color_setup(&["Ramunap Excavator", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Ramunap Excavator");
+    let first = plant_in_graveyard(&mut s, 0, "Forest");
+    let second = plant_in_graveyard(&mut s, 0, "Forest");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!has_action(
+        &s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == first)
+    ));
+    assert!(can_play_land(&s, first) && can_play_land(&s, second));
+    let before = s.battlefield_permanents_named(0, "Forest").len();
+    let i = find_object_action_index(
+        &s,
+        first,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == first),
+        |a| matches!(a, Action::PlayLand { .. }),
+    )
+    .unwrap();
+    s.step_action(i);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Forest").len(),
+        before + 1
+    );
+    assert!(!can_play_land(&s, second));
+}
+
+/// Claim reanimates a creature card with mana value 2 or less; Fame is
+/// aftermath, castable only from the graveyard and exiled afterward.
+#[test]
+fn claim_fame_reanimates_small_creatures_and_fame_is_aftermath() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand, plant_in_graveyard},
+        inspect::zone_of,
+        play::{cast_profile, cast_profiles, resolve_top, spend_colorless},
+    };
+    use managym::state::{card::SpellProfile, game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Claim // Fame", "Llanowar Elves", "Gray Ogre"]);
+    let card = move_to_hand(&mut s, "Claim // Fame");
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let bears = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    assert_eq!(cast_profiles(&mut s, card), [SpellProfile::SplitLeft]);
+    cast_profile(&mut s, card, SpellProfile::SplitLeft);
+    assert!(!s.choose_target(Target::GraveyardCard(ogre)));
+    assert!(s.choose_target(Target::GraveyardCard(bears)));
+    crate::support::play::pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 1);
+
+    let mut s = five_color_setup(&["Claim // Fame", "Gray Ogre"]);
+    let card = plant_in_graveyard(&mut s, 0, "Claim // Fame");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(cast_profiles(&mut s, card), [SpellProfile::SplitRight]);
+    cast_profile(&mut s, card, SpellProfile::SplitRight);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// Earthshaker Khenra's enter trigger targets only creatures whose power is at
+/// most its own (CR 608.2b); the chosen creature can't block, others can.
+#[test]
+fn earthshaker_khenra_targets_power_at_most_its_own_and_stops_that_block() {
+    let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre", "Hill Giant"]);
+    let stopped = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+    cast(&mut s, "Earthshaker Khenra");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(!s.choose_target(Target::Permanent(big)), "power 3 > 2");
+    assert!(s.choose_target(Target::Permanent(stopped)), "power 2 <= 2");
+    settle(&mut s);
+    let khenra = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, khenra);
+    let blocks = crate::walk_block_declaration(&mut s);
+    assert_eq!(blocks, [(big, vec![khenra])]);
+}
+
+fn ogre_can_block_after(respond: impl FnOnce(&mut Scenario, PermanentId, PermanentId)) -> bool {
+    let mut s = five_color_setup(&["Earthshaker Khenra", "Gray Ogre", "Hill Giant"]);
+    let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let attacker = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, attacker);
+    cast(&mut s, "Earthshaker Khenra");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(target)));
+    let khenra = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
+    respond(&mut s, khenra, target);
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    !crate::walk_block_declaration(&mut s).is_empty()
+}
+
+/// CR 608.2b: raising the target's power above the source's in response makes
+/// it illegal on resolution, so it can still block.
+#[test]
+fn earthshaker_khenra_trigger_fizzles_when_target_outgrows_it() {
+    let can_block = ogre_can_block_after(|s, _, target| {
+        set_counters(s, target, CounterKind::PlusOnePlusOne, 1);
+    });
+    assert!(can_block, "the 3/3 Ogre may block");
+}
+
+/// CR 608.2h: with the Khenra gone, a still-legal target is checked against
+/// the Khenra's last known power, so it can't block.
+#[test]
+fn earthshaker_khenra_uses_last_known_power_after_it_leaves() {
+    let can_block = ogre_can_block_after(|s, khenra, _| {
+        let card = card_of(s, khenra);
+        move_card(s, card, ZoneType::Graveyard);
+    });
+    assert!(!can_block, "power 2 <= last known power 2");
+}
+
+/// CR 608.2h: a target outgrowing the Khenra's last known power is illegal.
+#[test]
+fn earthshaker_khenra_last_known_power_still_rejects_larger_targets() {
+    let can_block = ogre_can_block_after(|s, khenra, target| {
+        set_counters(s, target, CounterKind::PlusOnePlusOne, 1);
+        let card = card_of(s, khenra);
+        move_card(s, card, ZoneType::Graveyard);
+    });
+    assert!(can_block);
+}
+
+/// Eternalize makes a 4/4 token whose own enter trigger compares against
+/// power 4, so a power-3 creature is now a legal target.
+#[test]
+fn earthshaker_khenra_eternalize_exiles_immediately_and_the_token_triggers() {
+    let mut s = five_color_setup(&["Earthshaker Khenra", "Hill Giant"]);
+    let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = plant_in_graveyard(&mut s, 0, "Earthshaker Khenra");
+    activate_card(&mut s, card, 0);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(big)), "power 3 <= 4");
+    settle(&mut s);
+    let token = s.battlefield_permanents_named(0, "Earthshaker Khenra")[0];
+    let c = s.game().characteristics(token);
+    assert_eq!(c.pt(), (4, 4));
+    let view = managym::agent::observation::Observation::for_player(
+        s.game(),
+        managym::state::game_object::PlayerId(0),
+    );
+    let row = visible_permanent(s.game(), &view, token);
+    assert_eq!(row.mana_value(), 0, "no mana cost");
+    for t in ["Zombie", "Jackal", "Warrior"] {
+        assert!(c.has_subtype(t), "{t}");
+    }
+}
+
+/// 2017-07-14: a creature card with eternalize put into the graveyard in a
+/// main phase leaves its owner priority to eternalize before anything can
+/// exile it.
+#[test]
+fn earthshaker_khenra_can_eternalize_with_priority_right_after_dying() {
+    let mut s = five_color_setup(&["Earthshaker Khenra"]);
+    let khenra = s.force_permanent_on_battlefield(0, "Earthshaker Khenra");
+    let card = card_of(&s, khenra);
+    let grave = move_card(&mut s, card, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate_card(&mut s, grave, 0);
+    pay_rest(&mut s);
+    assert_eq!(zone_of(&s, grave), Some(ZoneType::Exile));
+}
+
+/// 2017-07-14: static abilities raise the Khenra's power in time to target a
+/// larger creature.
+#[test]
+fn earthshaker_khenra_counts_static_power_boosts_when_targeting() {
+    let mut s = five_color_setup(&["Earthshaker Khenra", "Hill Giant", "Wedding Festivity"]);
+    let big = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Wedding Festivity");
+    cast(&mut s, "Earthshaker Khenra");
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::Permanent(big)), "power 3 <= 3");
+}
+
+/// 2017-07-14: power is checked when targeting and on resolution; growth
+/// after resolution doesn't let the creature block.
+#[test]
+fn earthshaker_khenra_target_still_cannot_block_after_it_grows() {
+    let can_block = ogre_can_block_after(|s, _, target| {
+        settle(s);
+        set_counters(s, target, CounterKind::PlusOnePlusOne, 2);
+    });
+    assert!(!can_block);
 }

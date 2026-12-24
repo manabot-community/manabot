@@ -1,7 +1,7 @@
 //! Wilds of Eldraine card tests.
 use crate::support::{
     game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
-    inspect::{card_of, has_action, now, offered_cards, top_spell},
+    inspect::{card_of, has_action, now, offered_cards, top_spell, zone_of},
     play::{
         activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
         select_card, settle,
@@ -301,6 +301,7 @@ fn archons_glory_bargain_uses_delve_from_teval() {
             assert_eq!(
                 spent
                     .contributed(How::Exiled, Toward::Delve)
+                    .map(|paid| s.game().state.zones.successor(paid).unwrap())
                     .collect::<Vec<_>>(),
                 [now(&s, delved)]
             );
@@ -378,6 +379,7 @@ fn archons_glory_can_delve_the_bargained_card_after_floating_white() {
         top_spell(&s)
             .spent
             .contributed(How::Exiled, Toward::Delve)
+            .map(|paid| s.game().state.zones.successor(paid).unwrap())
             .collect::<Vec<_>>(),
         [now(&s, bond)]
     );
@@ -2225,6 +2227,23 @@ fn heartflame_duelist_gives_instants_and_sorceries_lifelink_and_slash_hits_any_t
     }
 }
 
+#[test]
+fn heartflame_slash_has_lifelink_when_it_kills_the_duelist() {
+    use crate::support::{game::five_color_setup, play::cast_profile};
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Heartflame Duelist"]);
+    let duelist = s.force_permanent_on_battlefield(0, "Heartflame Duelist");
+    let card = card_of(&s, duelist);
+    let slash = force_new_card_in_hand(&mut s, 0, "Heartflame Duelist");
+    cast_profile(&mut s, slash, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(duelist)));
+    settle(&mut s);
+    s.assert_life(0, 23);
+    s.assert_life(1, 20);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, slash), Some(ZoneType::Exile));
+}
+
 /// The second spell each turn costs {1} less (generic only); the Mouse itself
 /// is not on the battlefield when cast, so it never discounts itself.
 #[test]
@@ -2554,4 +2573,888 @@ mod agathas_soul_cauldron {
             .activated_abilities
             .is_empty());
     }
+}
+
+/// Restless Vinestalk becomes a 5/5 green and blue Plant creature with trample
+/// until end of turn, and remains a land (CR 205.1b).
+#[test]
+fn restless_vinestalk_animates_into_a_five_five_trampling_plant() {
+    use crate::support::{game::five_color_setup, play::animate_land};
+    use managym::{flow::turn::StepKind, state::mana::Color};
+
+    let mut s = five_color_setup(&["Restless Vinestalk"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Vinestalk");
+    animate_land(&mut s, land, 0, "CCCUG");
+    let view = s.game().characteristics(land);
+    assert!(view.is_land() && view.is_creature());
+    assert_eq!(view.pt(), (5, 5));
+    assert!(view.has_subtype("Plant"));
+    assert_eq!(
+        view.colors,
+        [Color::Green, Color::Blue].into_iter().collect()
+    );
+    assert!(view.keywords.has(Keyword::Trample));
+    drop(view);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    assert!(!s.game().characteristics(land).is_creature());
+}
+
+/// CR 302.6: animated on the turn it entered, it cannot attack.
+#[test]
+fn restless_vinestalk_animated_same_turn_has_summoning_sickness() {
+    crate::support::play::manland_summoning_sickness("Restless Vinestalk", 0, "CCCUG");
+}
+
+/// Whenever it attacks, up to one other target creature has base power and
+/// toughness 3/3 until end of turn; the land itself is not a legal target.
+#[test]
+fn restless_vinestalk_attack_sets_another_creatures_base_pt() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Restless Vinestalk", "Craw Wurm"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Vinestalk");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "CCCUG");
+    assert_eq!(s.game().characteristics(wurm).pt(), (6, 4));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(
+        !s.choose_target(Target::Permanent(land)),
+        "another creature"
+    );
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (3, 3));
+}
+
+/// Restless Vinestalk ruling 2023-09-01: if another effect (earthbend) makes it
+/// a creature, its attack trigger still fires.
+#[test]
+fn restless_vinestalk_attack_trigger_fires_when_another_effect_animates_it() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, cast, pass_until, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Restless Vinestalk", "Badgermole Cub", "Craw Wurm"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Vinestalk");
+    let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+    clear_summoning_sickness(&mut s, land);
+    cast(&mut s, "Badgermole Cub");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(land)));
+    settle(&mut s);
+    assert!(s.game().characteristics(land).is_creature());
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(wurm).pt(), (3, 3));
+}
+
+mod lord_skitter {
+    use crate::support::game::combat_priority_setup;
+    use crate::support::play::settle;
+    use managym::flow::turn::StepKind;
+
+    #[test]
+    fn beginning_of_combat_creates_a_rat_that_cannot_block() {
+        let mut s = combat_priority_setup(&["Lord Skitter, Sewer King"]);
+        s.force_permanent_on_battlefield(0, "Lord Skitter, Sewer King");
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        for _ in 0..4 {
+            settle(&mut s);
+        }
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    }
+
+    fn rat_entering_with_graveyards() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+        managym::state::game_object::ObjectId,
+    ) {
+        use crate::support::{
+            game::{combat_priority_setup, plant_in_graveyard},
+            play::pass_until,
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s =
+            combat_priority_setup(&["Lord Skitter, Sewer King", "Gray Ogre", "Giant Growth"]);
+        s.force_permanent_on_battlefield(0, "Lord Skitter, Sewer King");
+        let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        let mine = plant_in_graveyard(&mut s, 0, "Giant Growth");
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        (s, theirs, mine)
+    }
+
+    /// Another Rat entering under your control exiles up to one card from an
+    /// opponent's graveyard; your own graveyard is not a legal target.
+    #[test]
+    fn another_rat_entering_exiles_an_opponent_graveyard_card() {
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let (mut s, theirs, mine) = rat_entering_with_graveyards();
+        assert!(!s.choose_target(Target::GraveyardCard(mine)));
+        assert!(s.choose_target(Target::GraveyardCard(theirs)));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    }
+
+    /// "Up to one": declining the target exiles nothing.
+    #[test]
+    fn another_rat_entering_may_choose_no_target() {
+        use crate::support::play::choose;
+        use managym::{agent::action::Action, state::zone::ZoneType};
+        let (mut s, _, _) = rat_entering_with_graveyards();
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 1);
+        assert_eq!(s.zone_size(1, ZoneType::Exile), 0);
+    }
+}
+
+mod the_goose_mother {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::permanent::CounterKind;
+
+    #[test]
+    fn x_counters_and_half_x_rounded_up_foods() {
+        for (x, foods) in [(0, 0), (1, 1), (2, 1), (3, 2), (4, 2)] {
+            let mut s = five_color_unfunded_setup(&["The Goose Mother"]);
+            let card = force_new_card_in_hand(&mut s, 0, "The Goose Mother");
+            s.set_player_mana_pool(0, &format!("{x}UG"));
+            cast_card(&mut s, card);
+            choose_mode(&mut s, x as usize);
+            settle(&mut s);
+            let mother = s.battlefield_permanents_named(0, "The Goose Mother")[0];
+            assert_eq!(
+                counters_of(&s, mother, CounterKind::PlusOnePlusOne),
+                x,
+                "X={x}"
+            );
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Food Token").len(),
+                foods as usize,
+                "X={x}"
+            );
+        }
+    }
+
+    fn goose_attack_setup(foods: usize) -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{clear_summoning_sickness, force_new_card_in_hand},
+            play::attack_with,
+        };
+        let mut s = five_color_unfunded_setup(&["The Goose Mother"]);
+        let goose = if foods == 0 {
+            s.force_permanent_on_battlefield(0, "The Goose Mother")
+        } else {
+            let card = force_new_card_in_hand(&mut s, 0, "The Goose Mother");
+            s.set_player_mana_pool(0, &format!("{}UG", 2 * foods));
+            cast_card(&mut s, card);
+            choose_mode(&mut s, 2 * foods);
+            settle(&mut s);
+            s.battlefield_permanents_named(0, "The Goose Mother")[0]
+        };
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), foods);
+        clear_summoning_sickness(&mut s, goose);
+        // A lone Decline is folded away, so an unpayable sacrifice asks nothing.
+        s.game_mut().skip_trivial = true;
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, goose);
+        s
+    }
+
+    /// Attacking and sacrificing a Food draws a card.
+    #[test]
+    fn attacking_may_sacrifice_a_food_to_draw() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose, pass_until},
+        };
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = goose_attack_setup(2);
+        let cards = hand(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+
+    /// Declining the sacrifice keeps the Food and draws nothing.
+    #[test]
+    fn declining_the_sacrifice_draws_nothing() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose, pass_until},
+        };
+        use managym::agent::action::{Action, ActionSpaceKind};
+        let mut s = goose_attack_setup(2);
+        let cards = hand(&s, 0).len();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        assert_eq!(hand(&s, 0).len(), cards);
+    }
+
+    /// With no Food there is no sacrifice to offer and nothing is drawn.
+    #[test]
+    fn attacking_without_a_food_draws_nothing_and_asks_nothing() {
+        use crate::support::inspect::hand;
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = goose_attack_setup(0);
+        let cards = hand(&s, 0).len();
+        for _ in 0..4 {
+            assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+            if s.current_step() > managym::flow::turn::StepKind::DeclareAttackers {
+                break;
+            }
+            s.pass_priority();
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards);
+    }
+}
+
+/// Torch the Tower deals 2 damage, or 3 and a scry 1 when bargained, and a
+/// permanent it damaged is exiled instead of dying this turn (CR 702.166).
+#[test]
+fn torch_the_tower_deals_three_and_scries_only_when_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Sol Ring"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Mountain");
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let giant_card = card_of(&s, giant);
+        crate::support::game::pin_library_top(&mut s, 0, &["Hill Giant", "Sol Ring"]);
+        let torch = force_new_card_in_hand(&mut s, 0, "Torch the Tower");
+        cast_card(&mut s, torch);
+        choose(&mut s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        if bargain {
+            let ring_card = card_of(&s, ring);
+            select_card(&mut s, ring_card);
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        }
+        if bargain {
+            pass_until(&mut s, ActionSpaceKind::Scry);
+            choose(&mut s, |a| matches!(a, Action::ScryCard { .. }));
+            settle(&mut s);
+            // 3 damage kills the 3/3, and it is exiled instead of dying.
+            assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+        } else {
+            settle(&mut s);
+            assert!(!has_action(&s, |a| matches!(a, Action::ScryCard { .. })));
+            // 2 damage leaves the 3/3 on the battlefield.
+            assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+        }
+    }
+}
+
+fn destroy_with_slice(
+    s: &mut crate::support::game::Scenario,
+    target: managym::state::game_object::PermanentId,
+) {
+    s.set_player_mana_pool(0, "3BBRRWU");
+    cast_at(s, 0, "Bilbo's Deadly Slice", target);
+    settle(s);
+}
+
+/// Torch the Tower's replacement exiles the target when it would die this
+/// turn for any reason, not only from lethal damage.
+#[test]
+fn torch_the_tower_exiles_a_target_destroyed_later_this_turn() {
+    let mut s =
+        five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Bilbo's Deadly Slice"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "R");
+    cast_at(&mut s, 0, "Torch the Tower", giant);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
+    destroy_with_slice(&mut s, giant);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+}
+
+/// CR 614.6 + 514.2: Torch the Tower's exile replacement ends with the turn;
+/// the damaged creature that survives dies normally on a later turn.
+#[test]
+fn torch_the_tower_replacement_expires_at_cleanup() {
+    let mut s =
+        five_color_unfunded_setup(&["Torch the Tower", "Hill Giant", "Bilbo's Deadly Slice"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "R");
+    cast_at(&mut s, 0, "Torch the Tower", giant);
+    settle(&mut s);
+    crate::support::play::next_precombat_main_of(&mut s, 0);
+    destroy_with_slice(&mut s, giant);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Graveyard));
+}
+
+/// Torch the Tower exiles only creatures it damaged this way: damage that
+/// Anti-Venom prevents leaves it a plain creature that dies to the graveyard.
+#[test]
+fn torch_the_tower_does_not_exile_a_target_whose_damage_was_prevented() {
+    let mut s = five_color_unfunded_setup(&[
+        "Torch the Tower",
+        "Anti-Venom, Horrifying Healer",
+        "Bilbo's Deadly Slice",
+    ]);
+    let venom = s.force_permanent_on_battlefield(1, "Anti-Venom, Horrifying Healer");
+    let venom_card = card_of(&s, venom);
+    s.set_player_mana_pool(0, "R");
+    cast_at(&mut s, 0, "Torch the Tower", venom);
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[venom].as_ref().unwrap().damage, 0);
+    destroy_with_slice(&mut s, venom);
+    assert_eq!(zone_of(&s, venom_card), Some(ZoneType::Graveyard));
+}
+
+/// CR 400.7: a creature Torch the Tower damaged and that was then bounced is a
+/// new object; its later death this turn is not replaced by exile.
+#[test]
+fn torch_the_tower_does_not_follow_a_bounced_target() {
+    let mut s = five_color_unfunded_setup(&[
+        "Torch the Tower",
+        "Hill Giant",
+        "Unsummon",
+        "Bilbo's Deadly Slice",
+    ]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let giant_card = card_of(&s, giant);
+    s.set_player_mana_pool(0, "R");
+    cast_at(&mut s, 0, "Torch the Tower", giant);
+    settle(&mut s);
+    s.set_player_mana_pool(0, "U");
+    cast_at(&mut s, 0, "Unsummon", giant);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Hand));
+    let again = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let again_card = card_of(&s, again);
+    destroy_with_slice(&mut s, again);
+    assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 0);
+    assert_eq!(zone_of(&s, again_card), Some(ZoneType::Graveyard));
+}
+
+/// Syr Ginger gains trample, hexproof and haste while an opponent controls a
+/// planeswalker, grows when another artifact of yours dies, and sacrificing
+/// it gains life equal to its (last-known) power.
+#[test]
+fn syr_ginger_conditional_keywords_growth_and_lifegain() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::keywords,
+        play::{activate, cast, resolve_top, settle},
+    };
+    use managym::state::{card::Keyword, game_object::Target, permanent::CounterKind};
+    let mut s = five_color_setup(&[
+        "Syr Ginger, the Meal Ender",
+        "Sol Ring",
+        "Disenchant",
+        "Liliana of the Veil",
+    ]);
+    let ginger = s.force_permanent_on_battlefield(0, "Syr Ginger, the Meal Ender");
+    clear_summoning_sickness(&mut s, ginger);
+    assert!(!keywords(&s, ginger).has(Keyword::Hexproof));
+    let walker = s.force_permanent_on_battlefield(1, "Liliana of the Veil");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for kw in [Keyword::Trample, Keyword::Hexproof, Keyword::Haste] {
+        assert!(keywords(&s, ginger).has(kw));
+    }
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(ring)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ginger).pt(), (4, 2));
+    let before = s.life(0);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ginger, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), before + 4);
+}
+
+/// Ruling 2023-09-01 (CR 608.2h): Syr Ginger's sacrifice gains life equal to
+/// its last-known power, and a power of 0 or less gains none.
+#[test]
+fn syr_ginger_sacrifice_gains_no_life_at_nonpositive_power() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{activate, cast, resolve_top, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Syr Ginger, the Meal Ender", "Cryoshatter"]);
+    let ginger = s.force_permanent_on_battlefield(0, "Syr Ginger, the Meal Ender");
+    clear_summoning_sickness(&mut s, ginger);
+    cast(&mut s, "Cryoshatter");
+    assert!(s.choose_target(Target::Permanent(ginger)));
+    settle(&mut s);
+    assert!(s.game().characteristics(ginger).pt().0 <= 0);
+    let before = s.life(0);
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, ginger, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(0), before);
+    assert!(s
+        .battlefield_permanents_named(0, "Syr Ginger, the Meal Ender")
+        .is_empty());
+}
+
+/// Only an opponent's planeswalker grants Syr Ginger its keywords, and the
+/// grant ends when that planeswalker leaves.
+#[test]
+fn syr_ginger_keywords_need_an_opposing_planeswalker_on_the_battlefield() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters},
+        inspect::keywords,
+        play::settle,
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let mut s = five_color_setup(&["Syr Ginger, the Meal Ender", "Liliana of the Veil"]);
+    let ginger = s.force_permanent_on_battlefield(0, "Syr Ginger, the Meal Ender");
+    clear_summoning_sickness(&mut s, ginger);
+    let own = s.force_permanent_on_battlefield(0, "Liliana of the Veil");
+    set_counters(&mut s, own, CounterKind::Loyalty, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for kw in [Keyword::Trample, Keyword::Hexproof, Keyword::Haste] {
+        assert!(
+            !keywords(&s, ginger).has(kw),
+            "own planeswalker grants {kw:?}"
+        );
+    }
+    let theirs = s.force_permanent_on_battlefield(1, "Liliana of the Veil");
+    set_counters(&mut s, theirs, CounterKind::Loyalty, 3);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    for kw in [Keyword::Trample, Keyword::Hexproof, Keyword::Haste] {
+        assert!(keywords(&s, ginger).has(kw));
+    }
+    let theirs = crate::support::inspect::permanent(&s, theirs).object;
+    s.game_mut().move_object(theirs, ZoneType::Graveyard);
+    settle(&mut s);
+    for kw in [Keyword::Trample, Keyword::Hexproof, Keyword::Haste] {
+        assert!(
+            !keywords(&s, ginger).has(kw),
+            "{kw:?} outlives the planeswalker"
+        );
+    }
+}
+
+/// Beseech the Mirror exiles the searched card face down, then puts it into
+/// the hand unrevealed; only when bargained does it first offer a free cast of
+/// a card with mana value 4 or less (a bigger card still goes to the hand).
+#[test]
+fn beseech_the_mirror_casts_the_found_card_only_when_bargained_and_small() {
+    for (bargain, found, expected) in [
+        (false, "Lightning Bolt", ZoneType::Hand),
+        (true, "Lightning Bolt", ZoneType::Graveyard),
+        (true, "Shivan Dragon", ZoneType::Hand),
+    ] {
+        let mut s =
+            five_color_unfunded_setup(&["Beseech the Mirror", "Lightning Bolt", "Shivan Dragon"]);
+        if bargain {
+            s.game_mut()
+                .create_token("token.treasure", PlayerId(0))
+                .unwrap();
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Beseech the Mirror");
+        let wanted = crate::support::inspect::library_card(&s, 0, found);
+        s.set_player_mana_pool(0, "1BBB");
+        cast_card(&mut s, card);
+        for _ in 0..40 {
+            let kind = s.action_space().kind;
+            match kind {
+                ActionSpaceKind::PayOrNot if bargain => {
+                    choose(&mut s, |a| matches!(a, Action::PayCost { .. }))
+                }
+                ActionSpaceKind::PayOrNot => {
+                    choose(&mut s, |a| matches!(a, Action::Decline { .. }))
+                }
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Player(PlayerId(1))))
+                }
+                ActionSpaceKind::Modal => {
+                    s.step_action(0);
+                }
+                ActionSpaceKind::LookAndSelect if offered_cards(&s).contains(&wanted) => {
+                    select_card(&mut s, wanted)
+                }
+                ActionSpaceKind::LookAndSelect => {
+                    let first = offered_cards(&s)[0];
+                    select_card(&mut s, first)
+                }
+                _ if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        assert_eq!(zone_of(&s, wanted), Some(expected), "{bargain} {found}");
+    }
+}
+
+mod the_huntsmans_redemption {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, keywords, zone_of},
+        play::{reach_chapter, resolve_everything, resolve_top, search_select},
+    };
+    use managym::state::{card::Keyword, game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn chapter_one_makes_a_beast() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Huntsman's Redemption"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Huntsman's Redemption");
+        reach_chapter(&mut s, saga, 1);
+        resolve_top(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Beast Token").len(), 1);
+    }
+
+    /// Chapter II: sacrificing a creature fetches a creature or basic land.
+    #[test]
+    fn chapter_two_sacrifices_to_search_for_a_creature_or_basic_land() {
+        let mut s = five_color_setup(&[
+            "Lightning Bolt",
+            "The Huntsman's Redemption",
+            "Gray Ogre",
+            "Forest",
+        ]);
+        let saga = s.force_permanent_on_battlefield(0, "The Huntsman's Redemption");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        reach_chapter(&mut s, saga, 2);
+        resolve_top(&mut s);
+        crate::support::play::choose_mode(&mut s, 0);
+        let names = search_select(&mut s, |_| true);
+        resolve_everything(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert!(
+            names.iter().all(|n| n == "Gray Ogre" || n == "Forest"),
+            "{names:?}"
+        );
+    }
+
+    /// Chapter III: up to two creatures get +2/+2 and trample.
+    #[test]
+    fn chapter_three_pumps_two_creatures() {
+        let mut s = five_color_setup(&["Lightning Bolt", "The Huntsman's Redemption", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "The Huntsman's Redemption");
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        reach_chapter(&mut s, saga, 3);
+        assert!(s.choose_target(Target::Permanent(a)));
+        assert!(s.choose_target(Target::Permanent(b)));
+        resolve_top(&mut s);
+        assert!(keywords(&s, a).has(Keyword::Trample));
+        assert_eq!(crate::support::inspect::pt_modifications(&s, b), (2, 2));
+        let _ = counters_of;
+    }
+}
+
+/// Every Restless land enters tapped and taps for either of its two colors;
+/// animated on the turn it entered it is summoning sick (ruling 2023-09-01).
+#[test]
+fn restless_cottage_fortress_and_spire_tap_for_either_color_and_catch_summoning_sickness() {
+    use crate::support::play::{manland_summoning_sickness, tapped_dual_land_pays_either_color};
+
+    tapped_dual_land_pays_either_color("Restless Cottage", "BG", |_, _| {});
+    tapped_dual_land_pays_either_color("Restless Fortress", "WB", |_, _| {});
+    tapped_dual_land_pays_either_color("Restless Spire", "UR", |_, _| {});
+    manland_summoning_sickness("Restless Cottage", 0, "2BG");
+    manland_summoning_sickness("Restless Fortress", 0, "2WB");
+    manland_summoning_sickness("Restless Spire", 0, "UR");
+}
+
+/// Cottage: Food, and exile of up to one graveyard card; the trigger does
+/// nothing at all when its only target has left the graveyard (CR 608.2b).
+#[test]
+fn restless_cottage_makes_food_and_exiles_up_to_one_graveyard_card() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, move_card, plant_in_graveyard},
+        inspect::{offered_targets, zone_of},
+        play::{animate_land, attack_with, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::game_object::Target,
+    };
+
+    let mut s = five_color_setup(&["Restless Cottage", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Cottage");
+    clear_summoning_sickness(&mut s, land);
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    animate_land(&mut s, land, 0, "2BG");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land() && view.has_subtype("Horror"));
+    assert_eq!(view.pt(), (4, 4));
+    drop(view);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(offered_targets(&s).contains(&Target::GraveyardCard(theirs)));
+
+    let mut none = s.clone();
+    let stop = none
+        .action_space()
+        .actions
+        .iter()
+        .position(|a| !matches!(a, Action::ChooseTarget { .. }))
+        .expect("up to one target may choose none");
+    none.step_action(stop);
+    settle(&mut none);
+    assert_eq!(none.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(zone_of(&none, theirs), Some(ZoneType::Graveyard));
+
+    let mut fizzled = s.clone();
+    assert!(fizzled.choose_target(Target::GraveyardCard(theirs)));
+    move_card(&mut fizzled, theirs, ZoneType::Library);
+    settle(&mut fizzled);
+    assert!(fizzled
+        .battlefield_permanents_named(0, "Food Token")
+        .is_empty());
+
+    assert!(s.choose_target(Target::GraveyardCard(theirs)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Exile));
+}
+
+/// Fortress: a 1/4 that drains the defending player for 2 when it attacks.
+#[test]
+fn restless_fortress_drains_two_when_it_attacks() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{animate_land, attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Fortress"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Fortress");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "2WB");
+    let view = s.game().characteristics(land);
+    assert!(view.has_subtype("Nightmare") && view.is_land());
+    assert_eq!(view.pt(), (1, 4));
+    drop(view);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (mine, theirs) = (s.life(0), s.life(1));
+    attack_with(&mut s, land);
+    settle(&mut s);
+    s.assert_life(0, mine + 2);
+    s.assert_life(1, theirs - 2);
+}
+
+/// Spire: first strike only during its controller's turn; scry 1 on attack.
+#[test]
+fn restless_spire_has_first_strike_only_on_its_controllers_turn_and_scries() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::keywords,
+        play::{animate_land, attack_with, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind, state::card::Keyword};
+
+    let mut s = five_color_setup(&["Restless Spire"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Spire");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "UR");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.has_subtype("Elemental"));
+    assert_eq!(view.pt(), (2, 1));
+    drop(view);
+    assert!(keywords(&s, land).has(Keyword::FirstStrike), "my turn");
+
+    let mut theirs = five_color_setup(&["Restless Spire"]);
+    let land2 = theirs.force_permanent_on_battlefield(0, "Restless Spire");
+    clear_summoning_sickness(&mut theirs, land2);
+    theirs.advance_to_active_step(1, StepKind::DeclareAttackers);
+    theirs.pass_priority();
+    animate_land(&mut theirs, land2, 0, "UR");
+    assert!(theirs.game().characteristics(land2).is_creature());
+    assert!(
+        !keywords(&theirs, land2).has(Keyword::FirstStrike),
+        "opponent's turn"
+    );
+
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    pass_until(&mut s, ActionSpaceKind::Scry);
+}
+
+#[test]
+fn expensive_taste_offers_both_modal_faces_and_only_the_affordable_split_half() {
+    use crate::support::{
+        game::{move_to_hand, pin_library_top},
+        inspect::can_play_land,
+        play::{cast_profile, cast_profiles},
+    };
+    use managym::state::{card::SpellProfile, zone::ZoneType};
+    let mut s = five_color_unfunded_setup(&[
+        "Decadent Dragon",
+        "Glasspool Mimic",
+        "Fire // Ice",
+        "Gray Ogre",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let top = pin_library_top(&mut s, 1, &["Glasspool Mimic", "Fire // Ice"]);
+    let dragon = move_to_hand(&mut s, "Decadent Dragon");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "2B");
+    cast_profile(&mut s, dragon, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "2U");
+    let mimic = now(&s, top[0]);
+    assert!(castable(&mut s, mimic));
+    assert!(can_play_land(&s, mimic));
+    assert_eq!(cast_profiles(&mut s, top[1]), [SpellProfile::SplitRight]);
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == mimic),
+    );
+    settle(&mut s);
+    let shore = s.battlefield_permanents_named(0, "Glasspool Shore")[0];
+    assert!(crate::support::inspect::permanent(&s, shore).tapped);
+    cast_profile(&mut s, top[1], SpellProfile::SplitRight);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent(&s, ogre).tapped);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Graveyard));
+}
+
+/// Exile a creature from the top five, rest to the bottom, cast it this turn
+/// (cast-only: Dryad Arbor cannot be played as a land from exile).
+#[test]
+fn feral_encounter_exiles_a_creature_and_lets_it_be_cast_this_turn() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{can_cast, has_action, now, zone_of},
+        play::{cast, resolve_top, select_card, settle},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+    for (creature, expected_castable) in [("Gray Ogre", true), ("Dryad Arbor", false)] {
+        let mut s = five_color_setup(&["Feral Encounter", creature, "Divination"]);
+        let top = pin_top(
+            &mut s,
+            &[
+                "Divination",
+                creature,
+                "Divination",
+                "Divination",
+                "Divination",
+            ],
+        );
+        cast(&mut s, "Feral Encounter");
+        resolve_top(&mut s);
+        select_card(&mut s, top[1]);
+        settle(&mut s);
+        let exiled = now(&s, top[1]);
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert_eq!(can_cast(&s, exiled), expected_castable, "{creature}");
+        assert!(!has_action(
+            &s,
+            |a| matches!(a, Action::PlayLand { object, .. } if *object == exiled)
+        ));
+        for other in [top[0], top[2], top[3], top[4]] {
+            assert_eq!(zone_of(&s, now(&s, other)), Some(ZoneType::Library));
+        }
+    }
+}
+
+/// [2023-09-01] With no combat phase after Feral Encounter resolves, the delayed
+/// trigger never happens and no damage is dealt.
+#[test]
+fn feral_encounter_does_nothing_if_no_combat_phase_follows() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose, resolve_top, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+    };
+    let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.set_player_mana_pool(0, "4GG");
+    cast(&mut s, "Feral Encounter");
+    resolve_top(&mut s);
+    if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(&mut s);
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 0);
+}
+
+/// [2023-09-01] Targets for the delayed trigger are chosen at beginning of
+/// combat, so Feral Encounter can be cast with no creatures on board and then
+/// target the creature it exiled and cast before combat.
+#[test]
+fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::now,
+        play::{cast, cast_card, resolve_top, select_card, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+    let mut s = five_color_setup(&["Feral Encounter", "Gray Ogre", "Hill Giant", "Divination"]);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let top = pin_top(
+        &mut s,
+        &[
+            "Gray Ogre",
+            "Divination",
+            "Divination",
+            "Divination",
+            "Divination",
+        ],
+    );
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    cast(&mut s, "Feral Encounter");
+    resolve_top(&mut s);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    let exiled = now(&s, top[0]);
+    cast_card(&mut s, exiled);
+    settle(&mut s);
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
 }

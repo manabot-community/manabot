@@ -555,14 +555,8 @@ impl PyVectorEnv {
 
     fn current_player_configs(&self, py: Python<'_>) -> PyResult<Vec<PyObject>> {
         self.inner
-            .current_player_configs()
-            .into_iter()
-            .zip(self.inner.current_decklists())
-            .zip(self.inner.current_mana_floats())
-            .zip(self.inner.current_mana_payment())
-            .map(|(((players, disclosure), taps), payment)| {
-                super::bindings::python_game_setup(py, players, disclosure, taps, payment)
-            })
+            .current_setups()
+            .map(|setup| super::bindings::python_game_setup(py, &setup))
             .collect()
     }
 

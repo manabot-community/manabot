@@ -54,6 +54,7 @@ struct HistoryFold {
     completed: [u32; 2],
     step: Option<StepKind>,
     active_drew: bool,
+    monarch: Option<PlayerId>,
     day_night: Option<DayNight>,
     life: [Option<i32>; 2],
     turn: TurnHistory,
@@ -64,6 +65,9 @@ struct HistoryFold {
     took_damage: HashSet<PermanentId>,
     attacks: BTreeMap<ObjectId, u32>,
     counters_put: BTreeSet<(ObjectId, PlayerId, CounterKind)>,
+    /// Every permanent targeting; the engine's list is a subset (written only
+    /// when a card reads it).
+    targeted: BTreeSet<(ObjectId, PlayerId)>,
     graveyard: Vec<(ObjectId, GraveyardArrival, Option<ObjectId>)>,
     entered: Vec<(ObjectId, PlayerId)>,
 }
@@ -103,6 +107,7 @@ impl HistoryFold {
                     self.took_damage.clear();
                     self.attacks.clear();
                     self.counters_put.clear();
+                    self.targeted.clear();
                     self.graveyard.clear();
                     self.entered.clear();
                 }
@@ -124,6 +129,13 @@ impl HistoryFold {
                     _ => {}
                 }
             }
+            GameEvent::MonarchChanged { from, to } => {
+                equal("MonarchChanged.from", &self.monarch, &from)?;
+                if from == Some(to) {
+                    return Err("no-op MonarchChanged".into());
+                }
+                self.monarch = Some(to);
+            }
             GameEvent::DayNightChanged { from, to } => {
                 equal("DayNightChanged.from", &self.day_night, &from)?;
                 if from == Some(to) {
@@ -132,12 +144,17 @@ impl HistoryFold {
                 self.day_night = Some(to);
             }
             GameEvent::CardDrawn {
+                first_in_draw_step,
                 player,
                 nth_this_turn,
             } => {
                 let draws = &mut history[player.0].cards_drawn;
                 *draws += 1;
                 equal("CardDrawn.nth_this_turn", draws, &nth_this_turn)?;
+                let first = Some(player) == self.active
+                    && self.step == Some(StepKind::Draw)
+                    && !self.active_drew;
+                equal("CardDrawn.first_in_draw_step", &first, &first_in_draw_step)?;
                 self.active_drew |= player == self.active.unwrap_or(PlayerId(0));
             }
             GameEvent::LifeChanged {
@@ -207,6 +224,7 @@ impl HistoryFold {
                 to,
                 controller,
                 discarded,
+                madness_fallback,
                 ..
             } => {
                 let left = from == Some(ZoneType::Battlefield);
@@ -259,7 +277,7 @@ impl HistoryFold {
                 if to == ZoneType::Graveyard {
                     self.graveyard.push((
                         object_id,
-                        GraveyardArrival::from_move(from, discarded),
+                        GraveyardArrival::from_move(from, discarded || madness_fallback),
                         partner,
                     ));
                     if from == Some(ZoneType::Library) {
@@ -337,6 +355,14 @@ impl HistoryFold {
                 self.counters_put
                     .insert((permanent_object(game, permanent)?, by, kind));
             }
+            GameEvent::PermanentTargeted {
+                permanent,
+                by_controller,
+                ..
+            } => {
+                self.targeted
+                    .insert((permanent_object(game, permanent)?, by_controller));
+            }
             GameEvent::PermanentSacrificed { controller, .. } => {
                 history[controller.0].permanents_sacrificed += 1
             }
@@ -365,6 +391,7 @@ impl HistoryFold {
             &self.completed,
             &turn.turns_completed,
         )?;
+        equal("monarch", &self.monarch, &game.state.monarch)?;
         equal("turn.day_night", &self.day_night, &turn.day_night)?;
         equal(
             "turn.active_drew_this_step",
@@ -402,6 +429,13 @@ impl HistoryFold {
             counters_put.as_slice(),
             turn.counters_put_this_turn.as_slice(),
         )?;
+        if let Some(entry) = turn
+            .targeted_this_turn
+            .iter()
+            .find(|entry| !self.targeted.contains(entry))
+        {
+            return Err(format!("turn.targeted_this_turn: unmatched {entry:?}"));
+        }
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
         self.compare_graveyard(&turn.graveyard_arrivals)?;
         equal(
@@ -772,6 +806,10 @@ mod tests {
                     .counters_put_this_turn
                     .push((object, PlayerId(0), CounterKind::Lore));
             }),
+            ("turn.targeted_this_turn", |g| {
+                let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
+                g.state.turn.targeted_this_turn.push((object, PlayerId(0)));
+            }),
             ("turn.entered_this_turn", |g| {
                 let object = g.state.permanents[PermanentId(0)].as_ref().unwrap().object;
                 g.state.turn.entered_this_turn.push((object, PlayerId(0)));
@@ -852,8 +890,17 @@ mod tests {
                 GameEvent::CardDrawn {
                     player,
                     nth_this_turn: 1,
+                    first_in_draw_step: false,
                 },
                 "CardDrawn.nth_this_turn",
+            ),
+            (
+                GameEvent::CardDrawn {
+                    player,
+                    nth_this_turn: 2,
+                    first_in_draw_step: true,
+                },
+                "CardDrawn.first_in_draw_step",
             ),
             (
                 GameEvent::DamageDealt {

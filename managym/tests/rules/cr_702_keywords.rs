@@ -1170,3 +1170,172 @@ fn petroglyphs_pumps_a_face_down_morph_only_without_granted_haste() {
     assert!(keywords(&s, morph).has(Keyword::Haste));
     assert_eq!(s.game().characteristics(morph).pt(), (2, 2));
 }
+
+#[test]
+fn cr_702_16_protection_from_instants_covers_abilities_of_instant_cards_in_hand() {
+    use crate::support::{
+        inspect::offered_targets,
+        play::{activate_card, settle},
+    };
+    use managym::state::{
+        ability::ObjectClause,
+        card::{
+            ActivatedAbilityDefinition, ActivationZone, CardType, SourceQuality, StaticAbility,
+        },
+    };
+    let mut s = five_color_setup(&["Lightning Bolt", "Gray Ogre"]);
+    let protected = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let exposed = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(
+        &mut s,
+        protected,
+        Modification::GrantStatic(Box::new(StaticAbility::Protection(
+            SourceQuality::CardType(CardType::Instant),
+        ))),
+    );
+    let bolt = move_to_hand(&mut s, "Lightning Bolt");
+    s.game_mut().state[bolt].activated_abilities = vec![ActivatedAbilityDefinition {
+        zone: ActivationZone::Hand,
+        effects: vec![
+            Effect::deal_damage(1, ObjectSelector::target(TargetSpec::creature())),
+            Effect::deal_damage(1, ObjectSelector::each(ObjectClause::creature())),
+        ]
+        .into(),
+        ..Default::default()
+    }];
+    activate_card(&mut s, bolt, 0);
+    assert_eq!(offered_targets(&s), [Target::Permanent(exposed)]);
+    assert!(s.choose_target(Target::Permanent(exposed)));
+    settle(&mut s);
+    assert_eq!(permanent(&s, protected).damage, 0);
+    assert!(s.game().state.permanents[exposed].is_none());
+}
+
+/// CR 702.94a–b. A printed and a granted miracle link to separate casts.
+#[test]
+fn printed_and_granted_miracle_are_independent() {
+    use crate::support::{
+        inspect::offered_cards,
+        play::{cast_owned, pay_or_decline, resolve_top},
+    };
+    use managym::state::{card::StaticAbility, mana::ManaCost};
+    for printed in [false, true] {
+        for granted in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                "Lorehold, the Historian",
+                "Divination",
+                "Lightning Bolt",
+                "Gray Ogre",
+                "Stifle",
+            ]);
+            s.force_permanent_on_battlefield(0, "Lorehold, the Historian");
+            let bolt = pin_top(&mut s, &["Lightning Bolt", "Gray Ogre"])[0];
+            s.game_mut().state[bolt]
+                .statics
+                .push(StaticAbility::Miracle(ManaCost::parse("{1}{B}")));
+            s.set_player_mana_pool(0, "UCCCC");
+            cast_owned(&mut s, "Divination");
+            resolve_top(&mut s);
+            pay_or_decline(&mut s, printed);
+            pay_or_decline(&mut s, granted);
+            while s.action_space().kind != ActionSpaceKind::Priority {
+                assert!(s.take_action_by_type(ActionType::ChooseTrigger));
+            }
+            assert_eq!(
+                s.game().state.stack_objects.len(),
+                usize::from(printed) + usize::from(granted)
+            );
+            if !printed && !granted {
+                assert!(s.game().state.players[0].known_hand.is_empty());
+                continue;
+            }
+            if printed && granted {
+                let top = s.game().state.stack_objects.last().unwrap().id();
+                s.set_player_mana_pool(0, "U");
+                cast_owned(&mut s, "Stifle");
+                assert!(s.choose_target(Target::StackAbility(top)));
+                resolve_top(&mut s);
+                assert_eq!(s.game().state.stack_objects.len(), 1);
+                s.set_player_mana_pool(0, "BC");
+            }
+            resolve_top(&mut s);
+            // Two colorless can pay the grant alone. After Stifle either cost is payable.
+            assert_eq!(!offered_cards(&s).is_empty(), granted);
+        }
+    }
+}
+
+/// CR 702.164b. Each instance contributes to the total toxic value.
+#[test]
+fn cr_702_164b_toxic_values_add_on_combat_damage() {
+    use crate::support::play::attack_with;
+    use managym::state::{card::StaticAbility, permanent::CounterKind};
+
+    for (lose_abilities, expected) in [(false, 3), (true, 0)] {
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        for value in [2, 1] {
+            until_end_of_turn(
+                &mut s,
+                ogre,
+                Modification::GrantStatic(Box::new(StaticAbility::Toxic(value))),
+            );
+        }
+        if lose_abilities {
+            until_end_of_turn(&mut s, ogre, Modification::LoseAllAbilities);
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.assert_life(1, 18);
+        assert_eq!(
+            s.game().state.players[1].counters.get(CounterKind::Poison),
+            expected
+        );
+    }
+}
+
+/// CR 702.47a. Splicing leaves the card in hand, and paying a discard
+/// cost with it does not remove the instructions from the host spell.
+#[test]
+fn cr_702_47a_splice_again_and_discard_the_spliced_card() {
+    use crate::support::play::{cast_card, castable, settle};
+    use managym::state::{ability::PaymentCost, card::AdditionalCost, player::ManaPayment};
+
+    let journey = "Otherworldly Journey";
+    let vengeance = "Goryo's Vengeance";
+    let legends = ["Azusa, Lost but Seeking", "Skrelv, Defector Mite"];
+    let mut s =
+        five_color_unfunded_setup(&[journey, vengeance, "Gray Ogre", legends[0], legends[1]]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let splice = force_new_card_in_hand(&mut s, 0, vengeance);
+    for (index, name) in legends.into_iter().enumerate() {
+        s.set_player_mana_pool(0, "3WB");
+        let legend = plant_in_graveyard(&mut s, 0, name);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if index == 1 {
+            assert!(castable(&mut s, splice));
+        }
+        let host = force_new_card_in_hand(&mut s, 0, journey);
+        if index == 1 {
+            s.game_mut().state[host].additional_costs =
+                vec![AdditionalCost::Pay(PaymentCost::Discard)];
+        }
+        cast_card(&mut s, host);
+        select_card(&mut s, splice);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(legend)));
+        if index == 1 {
+            select_card(&mut s, splice);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, legend), Some(ZoneType::Battlefield));
+        let expected = if index == 0 {
+            ZoneType::Hand
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, splice), Some(expected));
+    }
+}

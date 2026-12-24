@@ -84,6 +84,31 @@
     "text_box": "Target creature has base power and toughness 1/1 until end of turn."
   },
   {
+    "key": "m11.grave_titan",
+    "scryfall_id": "5fa6d385-6b8e-45ad-83dc-b477799c05a5",
+    "name": "Grave Titan",
+    "mana_cost": "{4}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Giant"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 2}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever this creature enters or attacks, create two 2/2 black Zombie creature tokens."
+  },
+  {
     "key": "m11.hoarding_dragon",
     "scryfall_id": "1f8b6932-e62d-4d38-bd0e-9ab8d4a56762",
     "name": "Hoarding Dragon",
@@ -324,5 +349,38 @@
       }
     ],
     "text_box": "You may choose new targets for target spell."
+  },
+  {
+    "key": "m11.steel_overseer",
+    "scryfall_id": "b9da673d-7cc0-4435-b5a5-5098630f7712",
+    "name": "Steel Overseer",
+    "mana_cost": "{2}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "PutCounters",
+            "on": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Artifact",
+                "card_types_any": ["Creature"]
+              }
+            },
+            "kind": "plus_one_plus_one",
+            "amount": 1
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Put a +1/+1 counter on each artifact creature you control."
   }
 ]

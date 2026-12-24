@@ -851,6 +851,21 @@ describe('the spell being cast', () => {
     expect(inspected(lessons[0], inspectBoard(learn))).toMatchObject({ name: 'Accumulate Wisdom', text: expect.stringMatching(/^Look at the top three/) });
   });
 
+  it('shows the ranked graveyard top first for either seat without changing the frame', () => {
+    const { agent, opponent } = navigation.LEARN.frame.projection;
+    const card = agent.graveyard[0];
+    for (const seat of [agent, opponent]) {
+      const graveyard = [
+        { ...card, name: 'Gray Ogre', graveyard_rank: 2 },
+        { ...card, name: 'Llanowar Elves', graveyard_rank: 1 },
+      ];
+      const open: ZoneSelection = { player: seat.player_index, zone: 'Graveyard', scope: 'game' };
+      const cards = openZoneCards(open, 'game', [{ ...seat, graveyard }]);
+      expect(cards?.[0]).toMatchObject({ name: 'Llanowar Elves', graveyard_rank: 1 });
+      expect(graveyard[0].name).toBe('Gray Ogre');
+    }
+  });
+
   it('reads an open graveyard list from each shown stop: empty on stepping back, its card again on stepping forward', () => {
     const learn = navigation.LEARN.frame;
     const scope = `${learn.match_id}:0`;
@@ -1149,6 +1164,8 @@ describe('stack provenance', () => {
   });
 
   it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
+    expect(stackProvenance({ ...spell, buyback: true, flashback: true })).toEqual(['buyback paid', 'flashback']);
+    expect(stackProvenance({ ...spell, evidence_collected: true })).toEqual(['evidence collected']);
     expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
     expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);
@@ -1160,11 +1177,30 @@ describe('stack provenance', () => {
 
   it.each([
     ['Warp', 'warp'], ['Evoke', 'evoke'], ['Escape', 'escape'], ['Foretold', 'foretold'],
+    ['AlternativeCost', 'alternative cost'],
     ['Harmonize', 'harmonize'], ['Surge', 'surge'], ['BeamMeUp', 'beam me up'], ['Disturb', 'disturb'],
-    ['Dash', 'dash'], ['Suspend', 'suspend'], ['Mayhem', 'mayhem'], ['Adventure', 'adventure'],
+    ['Dash', 'dash'], ['Suspend', 'suspend'], ['Mayhem', 'mayhem'], ['Madness', 'madness'], ['Adventure', 'adventure'],
     ['Sneak', 'sneak'], ['Prepared', 'prepare spell'], ['Flashback', 'flashback'],
   ])('names %s from cast provenance alone', (cast_with, label) => {
     expect(stackProvenance({ ...spell, cast_with })).toEqual([label]);
+  });
+
+  it('shows repeatable costs on spells and triggers', () => {
+    expect(stackProvenance({ ...spell, kicked: true, additional_cost_count: 3 })).toEqual(['kicked 3']);
+    expect(stackProvenance({ ...spell, additional_cost_count: 2 })).toEqual(['squad 2']);
+  });
+
+  it('shows the number of Phyrexian symbols paid with life for Compleated', () => {
+    expect(stackProvenance({ ...spell, phyrexian_paid_with_life: 2 })).toEqual([
+      '2 Phyrexian paid with life',
+    ]);
+  });
+
+  it('keeps splice order and repeated names on the original spell', () => {
+    const spliced_cards = ["Goryo's Vengeance", 'Through the Breach', 'Through the Breach'];
+    expect(stackProvenance({ ...spell, spliced_cards })).toEqual([
+      "spliced Goryo's Vengeance → Through the Breach → Through the Breach",
+    ]);
   });
 
   it('names the defender a sneaked creature will attack', () => {

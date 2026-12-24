@@ -24,6 +24,8 @@ fn token(key: &str) -> Effect {
         tapped: false,
         base_pt: None,
         attach_to: None,
+        attacking: false,
+        blocking: None,
     }
 }
 
@@ -84,6 +86,7 @@ fn room_program(dungeon: DungeonId, room: u8) -> Vec<Effect> {
         })]),
         (DungeonOfTheMadMage, 3) => target_creature(vec![on_target(Modification::GrantStatic(
             Box::new(StaticAbility::Restriction(StaticRestriction {
+                any_zone: false,
                 scope: StaticScope::This,
                 kind: Restriction::CantAttack,
                 unless: None,

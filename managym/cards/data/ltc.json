@@ -1,5 +1,90 @@
 [
   {
+    "key": "ltc.aragorn_king_of_gondor",
+    "scryfall_id": "1c7ac04c-8510-468b-aa6f-f249bde9ff87",
+    "name": "Aragorn, King of Gondor",
+    "mana_cost": "{1}{W}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["vigilance", "lifelink"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "BecomeMonarch"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Targets",
+                  "modification": {"Restriction": "CantBlock"},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "If",
+                  "condition": {"if": "Monarch", "who": "You"},
+                  "then": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": {"Players": "EachPlayer"},
+                      "modification": {"Restriction": "CantBlock"},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Vigilance, lifelink\nWhen Aragorn enters, you become the monarch.\nWhenever Aragorn attacks, up to one target creature can't block this turn. If you're the monarch, creatures can't block this turn."
+  },
+  {
+    "key": "ltc.forth_eorlingas",
+    "scryfall_id": "06c053d3-028e-4961-93a5-5b7bb5a8601c",
+    "name": "Forth Eorlingas!",
+    "mana_cost": "{X}{W}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "CreateToken", "token": "token.human_knight_2_2_r_trample_haste", "count": "X"},
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {
+          "Whenever": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Batch"
+          }
+        },
+        "frequency": "EachMatch",
+        "expiry": "ThisTurn",
+        "program": [{"effect": "BecomeMonarch"}]
+      }
+    ],
+    "text_box": "Create X 2/2 red Human Knight creature tokens with trample and haste.\nWhenever one or more creatures you control deal combat damage to one or more players this turn, you become the monarch."
+  },
+  {
     "key": "ltc.galadriels_dismissal",
     "scryfall_id": "2d1c66a7-a39e-4869-80c7-1cec89777e0d",
     "name": "Galadriel's Dismissal",
@@ -90,5 +175,27 @@
       }
     ],
     "text_box": "Split second (As long as this spell is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)\nUntap target creature. Until end of turn, it gains reach, hexproof, and \"Whenever this creature becomes tapped, it deals damage equal to its power to up to one target creature.\""
+  },
+  {
+    "key": "ltc.relic_of_sauron",
+    "scryfall_id": "175b3d28-5c74-4972-9b5c-5e39762c78f4",
+    "name": "Relic of Sauron",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "AddManaCombination", "amount": 2, "colors": ["Blue", "Black", "Red"]}
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "effects": [{"effect": "DrawCards", "count": 2}, {"effect": "Discard"}]
+      }
+    ],
+    "text_box": "{T}: Add two mana in any combination of {U}, {B}, and/or {R}.\n{3}, {T}: Draw two cards, then discard a card."
   }
 ]

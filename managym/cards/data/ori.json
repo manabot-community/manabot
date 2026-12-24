@@ -50,6 +50,64 @@
     "text_box": "Target creature you control deals damage equal to its power to each other creature and each opponent."
   },
   {
+    "key": "ori.dark_petition",
+    "scryfall_id": "e9df9c5e-7087-42b2-9001-c89d40a66c68",
+    "name": "Dark Petition",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              }
+            }
+          },
+          "op": "Ge",
+          "right": 2
+        },
+        "then": [{"effect": "AddMana", "mana": "{B}{B}{B}"}]
+      }
+    ],
+    "text_box": "Search your library for a card, put that card into your hand, then shuffle.\nSpell mastery — If there are two or more instant and/or sorcery cards in your graveyard, add {B}{B}{B}."
+  },
+  {
+    "key": "ori.days_undoing",
+    "scryfall_id": "1a11287a-8002-4679-9f69-a7360e7f4d3c",
+    "name": "Day's Undoing",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ShuffleIntoLibrary",
+        "player": "EachPlayer",
+        "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+      },
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7},
+      {"effect": "If", "condition": "YourTurn", "then": ["EndTheTurn"]}
+    ],
+    "text_box": "Each player shuffles their hand and graveyard into their library, then draws seven cards. If it's your turn, end the turn. (Exile all spells and abilities from the stack, including this card. Discard down to your maximum hand size. Damage wears off, and \"this turn\" and \"until end of turn\" effects end.)"
+  },
+  {
     "key": "ori.demonic_pact",
     "scryfall_id": "82c04014-91f9-4197-b4b4-f62c4739a5c2",
     "name": "Demonic Pact",
@@ -199,6 +257,47 @@
     "text_box": "Whenever a creature you control with power 3 or greater enters, draw a card."
   },
   {
+    "key": "ori.hangarback_walker",
+    "scryfall_id": "791c21fb-fc78-4106-9a42-abc73f41ab8b",
+    "name": "Hangarback Walker",
+    "mana_cost": "{X}{X}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 0,
+    "toughness": 0,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.thopter_1_1_c_flying",
+              "count": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "This creature enters with X +1/+1 counters on it.\nWhen this creature dies, create a 1/1 colorless Thopter artifact creature token with flying for each +1/+1 counter on this creature.\n{1}, {T}: Put a +1/+1 counter on this creature."
+  },
+  {
     "key": "ori.harbinger_of_the_tides",
     "scryfall_id": "94ca53de-cffb-4740-b318-a4ebfb3a31af",
     "name": "Harbinger of the Tides",
@@ -241,6 +340,101 @@
     "text_box": "You may cast this spell as though it had flash if you pay {2} more to cast it. (You may cast it any time you could cast an instant.)\nWhen this creature enters, you may return target tapped creature an opponent controls to its owner's hand."
   },
   {
+    "key": "ori.jace_vryns_prodigy",
+    "scryfall_id": "02d6d693-f1f3-4317-bcc0-c21fa8490d38",
+    "name": "Jace, Vryn's Prodigy",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 0,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "Discard"},
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "CardsInGraveyard"},
+              "op": "Ge",
+              "right": 5
+            },
+            "then": [
+              {"effect": "Move", "what": "This", "to": "Exile"},
+              {
+                "effect": "Move",
+                "what": "Moved",
+                "to": "Battlefield",
+                "transformed": true,
+                "under": "Owner"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Draw a card, then discard a card. If there are five or more cards in your graveyard, exile Jace, then return him to the battlefield transformed under his owner's control.",
+    "back_face": {
+      "name": "Jace, Telepath Unbound",
+      "color_override": ["Blue"],
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Jace"],
+      "loyalty": 5,
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": 1}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": -2, "toughness": 0}},
+                  "duration": "UntilYourNextTurn"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -3}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "GrantPlay",
+              "what": {
+                "select": "Target",
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_types_any": ["Instant", "Sorcery"]
+              },
+              "until": "ThisTurn",
+              "terms": {"leave_stack": "Exile"}
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -9}}],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "CreateEmblem", "key": "emblem.jace_telepath_unbound"}]
+        }
+      ],
+      "text_box": "+1: Up to one target creature gets -2/-0 until your next turn.\n−3: You may cast target instant or sorcery card from your graveyard this turn. If that spell would be put into your graveyard, exile it instead.\n−9: You get an emblem with \"Whenever you cast a spell, target opponent mills five cards.\""
+    }
+  },
+  {
     "key": "ori.joraga_invocation",
     "scryfall_id": "65c89431-0881-4aa6-ac15-d4c13b075273",
     "name": "Joraga Invocation",
@@ -275,6 +469,163 @@
       }
     ],
     "text_box": "Each creature you control gets +3/+3 until end of turn and must be blocked this turn if able."
+  },
+  {
+    "key": "ori.kytheon_hero_of_akros",
+    "scryfall_id": "58c39df6-b237-40d1-bdcb-2fe5d05392a9",
+    "name": "Kytheon, Hero of Akros",
+    "mana_cost": "{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Soldier"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "EndOfCombat"},
+          "intervening_if": {
+            "AllOf": [
+              {
+                "if": "AttackedThisCombat",
+                "predicate": {"source_relation": "This", "card_type": "Creature"}
+              },
+              {
+                "if": "AttackedThisCombat",
+                "count": 2,
+                "predicate": {"source_relation": "Other", "card_type": "Creature"}
+              }
+            ]
+          },
+          "program": [
+            {"effect": "Move", "what": "This", "to": "Exile"},
+            {
+              "effect": "Move",
+              "what": "Moved",
+              "to": "Battlefield",
+              "transformed": true,
+              "under": "Owner"
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{W}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "At end of combat, if Kytheon and at least two other creatures attacked this combat, exile Kytheon, then return him to the battlefield transformed under his owner's control.\n{2}{W}: Kytheon gains indestructible until end of turn.",
+    "back_face": {
+      "name": "Gideon, Battle-Forged",
+      "color_override": ["White"],
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Gideon"],
+      "loyalty": 3,
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": 2}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AttackRequirement": {"Object": "This"}},
+                  "duration": "ControllersNextTurn"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": 1}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["indestructible"]},
+                  "duration": "UntilYourNextTurn"
+                },
+                {"effect": "Untap", "what": "Target"}
+              ]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": 0}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddTypes": ["Creature"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddSubtypes": ["Human", "Soldier"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"SetBasePt": {"power": 4, "toughness": 4}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {"AddKeywords": ["indestructible"]},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": "This",
+              "modification": {
+                "Replacement": {
+                  "replace": "ModifyDamage",
+                  "source": {"Matching": {}},
+                  "recipient": "This",
+                  "transform": "PreventAll"
+                }
+              },
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      ],
+      "text_box": "+2: Up to one target creature an opponent controls attacks Gideon during its controller's next turn if able.\n+1: Until your next turn, target creature gains indestructible. Untap that creature.\n0: Until end of turn, Gideon becomes a 4/4 Human Soldier creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn."
+    }
   },
   {
     "key": "ori.pyromancers_goggles",

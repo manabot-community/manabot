@@ -11,7 +11,7 @@ from managym._managym import _policy_input
 from managym.decision import SemanticContractError
 from managym.experience import LegacyHeroObservation
 from managym.experience_projection import decision_surface_view
-from tests.fixtures.input_nodes import offer_edges
+from tests.fixtures.input_nodes import offer_edges, relation, word
 
 
 def _choose(env: managym.Env, kind: managym.ActionEnum) -> None:
@@ -282,3 +282,58 @@ def test_controlled_flameshape_cards_keep_their_terms_for_the_controller() -> No
         assert grant.player_id == projection.opponent.id
         assert grant.face_down and grant.play_lands
         assert grant.condition == "you control a Wizard permanent"
+
+
+def test_emrakul_moves_the_promised_turn_out_of_the_control_frame() -> None:
+    env = priority_root(
+        ("Emrakul, the Promised End",), ("Island",) * 13, opponent=("Gray Ogre",)
+    )
+    env.scenario_clear_hand(1)
+    env.scenario_force_card_in_hand(1, "Gray Ogre")
+    env.scenario_refresh()
+    _choose(env, managym.ActionEnum.PRIORITY_CAST_SPELL)
+    _choose(env, managym.ActionEnum.CHOOSE_TARGET)
+    promise = "; after that turn, that player takes an extra turn"
+    seen_pending = False
+    for _ in range(100):
+        raw = env.observation_for_player(env.current_agent_index())
+        frame = next((f for f in raw.continuation if f.kind == 13), None)
+        if frame is not None and (not seen_pending or frame.mode == 1):
+            assert env.current_agent_index() == 0
+            view = LegacyHeroObservation.model_validate(decision_surface_view(env, 0))
+            assert view.player_controls
+            control = view.player_controls[0]
+            assert control.whole_turn
+            text = capture_text_decision(env).text
+            for frames in (False, True):
+                graph = _policy_input(env, viewer=0, card_frames=frames)
+                [program] = [
+                    program
+                    for edge in graph.edges
+                    if relation(edge, "Affects")
+                    for program in graph.nodes[edge.source].programs
+                    if word("variant", "Effect::ControlPlayer") in program
+                ]
+                assert (
+                    word("field", "player_control_active") in program
+                ) == control.active
+            if frame.mode == 0:
+                assert frame.decision == 6
+                assert control.extra_turn_after and not control.active
+                assert "during their next turn" + promise in text
+                seen_pending = True
+            else:
+                assert seen_pending and frame.decision == 2
+                assert control.effective and not control.extra_turn_after
+                assert "Will take 1 extra turn(s) after this one." in text
+                assert "during this turn" in text and promise not in text
+                assert any(c.name == "Gray Ogre" for c in view.agent.inspected or [])
+                assert view.opponent.hand == []
+                for frames in (False, True):
+                    actor = _policy_input(env, viewer=0, card_frames=frames)
+                    waiting = _policy_input(env, viewer=1, card_frames=frames)
+                    assert len(offer_edges(actor)) == len(raw.action_space.actions) > 0
+                    assert not offer_edges(waiting)
+                return
+        _choose(env, managym.ActionEnum.PRIORITY_PASS_PRIORITY)
+    raise AssertionError("Emrakul's controlled turn was not reached")

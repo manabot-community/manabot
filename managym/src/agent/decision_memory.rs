@@ -7,7 +7,7 @@ use std::{collections::BTreeMap, sync::Arc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::{
-    agent::action::{Action, ActionSpace, ActionSpaceKind},
+    agent::action::{Action, ActionSpace, ActionSpaceKind, ActionType},
     cards::tokens::{name_value, public_activation},
     flow::{
         game::Game,
@@ -497,12 +497,30 @@ fn step_index(step: StepKind) -> u8 {
     }
 }
 
+/// Special public choice kinds that override their `ActionType` spelling.
+#[derive(Clone, Copy, strum::VariantNames, strum::IntoStaticStr)]
+enum SpecialChoiceKind {
+    PassPriority,
+    TurnFaceUp,
+    UnlockDoor,
+    TakeCompanion,
+    Foretell,
+}
+
+fn public_choice_kind(action: &Action) -> &'static str {
+    match action {
+        Action::PassPriority { .. } => SpecialChoiceKind::PassPriority.into(),
+        Action::TurnFaceUp { .. } => SpecialChoiceKind::TurnFaceUp.into(),
+        Action::UnlockDoor { .. } => SpecialChoiceKind::UnlockDoor.into(),
+        Action::TakeCompanion { .. } => SpecialChoiceKind::TakeCompanion.into(),
+        Action::Foretell { .. } => SpecialChoiceKind::Foretell.into(),
+        _ => action.action_type().into(),
+    }
+}
+
 /// Names introduced by this projection, in the shared token namespace.
 const RECORD_NAMES: &[&str] = &[
     "Priority",
-    "DeclareAttacker",
-    "DeclareBlocker",
-    "ChooseTarget",
     "Scry",
     "LookAndSelect",
     "PayOrNot",
@@ -512,17 +530,6 @@ const RECORD_NAMES: &[&str] = &[
     "Discard",
     "LegendRule",
     "OrderTriggers",
-    "PassPriority",
-    "PriorityPlayLand",
-    "PriorityCastSpell",
-    "PriorityActivateAbility",
-    "PayCost",
-    "DeclineChoice",
-    "ChooseMode",
-    "TapForCost",
-    "LearnTakeLesson",
-    "LearnDiscard",
-    "SelectCard",
     "Life",
     "Hand",
     "Role",
@@ -541,8 +548,6 @@ const RECORD_NAMES: &[&str] = &[
     "Named",
     "BoardCounts",
     "Ready",
-    "Foretell",
-    "TurnFaceUp",
 ];
 
 fn record_name(name: &str) -> String {
@@ -551,8 +556,11 @@ fn record_name(name: &str) -> String {
 
 /// Hashed decision-memory names in name order.
 pub fn decision_memory_names() -> Vec<(String, i32)> {
+    use strum::VariantNames;
     let mut names: Vec<_> = RECORD_NAMES
         .iter()
+        .chain(SpecialChoiceKind::VARIANTS)
+        .chain(ActionType::VARIANTS)
         .map(|name| {
             let name = record_name(name);
             let value = name_value(&name);
@@ -727,6 +735,14 @@ pub(crate) fn capture(
     };
     // Exhaustive privacy classification. Private choices share one unavailable
     // projection; action indexes and private alternatives are never retained.
+    let public_selection = matches!(action, Action::SelectCard { .. })
+        && (matches!(
+            space.kind,
+            ActionSpaceKind::Discard | ActionSpaceKind::LegendRule
+        ) || matches!(
+            game.state.suspended_decision.as_ref().map(|s| &s.decision),
+            Some(crate::flow::decision::Decision::Vote { .. })
+        ));
     let public = match action {
         Action::PlayLand { object, .. }
         | Action::CastSpell { object, .. }
@@ -836,25 +852,16 @@ pub(crate) fn capture(
                 .push(reference(game, *object, viewer, true));
             true
         }
-        Action::SelectCard { object, .. }
-            if matches!(
-                space.kind,
-                ActionSpaceKind::Discard | ActionSpaceKind::LegendRule
-            ) =>
-        {
+        Action::SelectCard { object, .. } if public_selection => {
             choice
                 .references
                 .push(reference(game, *object, viewer, true));
             true
         }
-        Action::TurnFaceUp { object, .. } => {
+        Action::TurnFaceUp { object, .. } | Action::UnlockDoor { object, .. } | Action::TakeCompanion { object, .. } => {
             choice
                 .references
                 .push(reference(game, *object, viewer, false));
-            true
-        }
-        Action::TakeCompanion { object, .. } => {
-            choice.references.push(reference(game, *object, viewer, false));
             true
         }
         Action::Foretell { .. } => {
@@ -869,13 +876,7 @@ pub(crate) fn capture(
         choice.ability = Some(*ability_index as u32);
     }
     if public {
-        choice.kind = Some(match action {
-            Action::PassPriority { .. } => "PassPriority".into(),
-            Action::TurnFaceUp { .. } => "TurnFaceUp".into(),
-            Action::TakeCompanion { .. } => "TakeCompanion".into(),
-            Action::Foretell { .. } => "Foretell".into(),
-            _ => format!("{:?}", action.action_type()),
-        });
+        choice.kind = Some(public_choice_kind(action).into());
         if choice.references.is_empty() {
             choice.references = crate::agent::observation::Observation::action_focus(
                 &game.visible_objects(chooser),
@@ -932,11 +933,7 @@ pub(crate) fn capture(
             | Action::ActivateCardAbility { .. }
             | Action::LearnTakeLesson { .. }
             | Action::LearnDiscard { .. }
-    ) || (matches!(action, Action::SelectCard { .. })
-        && matches!(
-            space.kind,
-            ActionSpaceKind::Discard | ActionSpaceKind::LegendRule
-        ));
+    ) || public_selection;
     let own = game
         .decision_memory_include_own
         .then(|| own_projection(game, &record, chooser, announces));
@@ -960,6 +957,22 @@ pub(crate) fn commit(game: &mut Game, pending: impl IntoIterator<Item = PendingD
 mod tests {
     use super::*;
     use crate::{agent::observation::Observation, state::player::PlayerConfig};
+
+    #[test]
+    fn public_choice_kinds_have_record_names() {
+        use strum::VariantNames;
+
+        let names = decision_memory_names();
+        let unique: std::collections::HashSet<&str> =
+            names.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(unique.len(), names.len(), "duplicate decision-memory names");
+        for kind in SpecialChoiceKind::VARIANTS
+            .iter()
+            .chain(ActionType::VARIANTS)
+        {
+            assert!(unique.contains(record_name(kind).as_str()), "{kind}");
+        }
+    }
 
     fn game() -> Game {
         let players: Vec<PlayerConfig> = (0..2)
@@ -1193,6 +1206,7 @@ mod tests {
             controller: PlayerId(1),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         let space = game.action_space().unwrap().clone();
         game.publish_action_space(space);

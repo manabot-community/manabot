@@ -3,6 +3,7 @@
 import ast
 from importlib import import_module
 import inspect
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -29,8 +30,12 @@ from scripts.public_api import (
 
 
 def test_public_api_matches_snapshot() -> None:
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     subprocess.run(
-        [sys.executable, "scripts/public_api.py", "check"], cwd=ROOT, check=True
+        [sys.executable, "scripts/public_api.py", "check"],
+        cwd=ROOT,
+        env=env,
+        check=True,
     )
 
 
@@ -100,6 +105,12 @@ def test_published_symbols_avoid_scene_transition_prefix() -> None:
         "Published APIs must not add Scene-prefixed names; name for the steady state: "
         + ", ".join(offenders)
     )
+
+
+def test_stub_class_excludes_private_attributes() -> None:
+    node = ast.parse("class Setup:\n    seed: int\n    _internal: bool").body[0]
+    assert isinstance(node, ast.ClassDef)
+    assert set(stub_class(node, {}, set()).members) == {"seed"}
 
 
 def test_stub_comments_mark_only_the_deprecated_declaration() -> None:

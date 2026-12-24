@@ -11,6 +11,97 @@ use super::permanent::{CounterKind, Parity, ValueChoice};
 use super::permission::PlayKeyword;
 use super::zone::ZoneType;
 
+/// CR 202.1. Only printed symbols participate in predicate identity, even
+/// when comparing against a cost with a spending context or adjusted value.
+#[derive(
+    Clone,
+    Debug,
+    serde::Serialize,
+    managym_state_derive::Authoring,
+    managym_state_derive::CatalogBin,
+    crate::walk::Walk,
+)]
+#[serde(transparent)]
+pub struct PrintedManaCost(Box<ManaCost>);
+
+impl PrintedManaCost {
+    pub fn as_cost(&self) -> &ManaCost {
+        &self.0
+    }
+
+    fn symbols(cost: &ManaCost) -> impl Ord + std::hash::Hash + '_ {
+        let ManaCost {
+            cost: pips,
+            x,
+            phyrexian,
+            hybrid,
+            monocolored_hybrid: _,
+            purpose: _,
+            mana_value: _,
+            any_mana: _,
+            phyrexian_any: _,
+        } = cost;
+        (pips, x, phyrexian, hybrid, cost.monocolored_hybrid())
+    }
+
+    fn matches(&self, cost: &ManaCost) -> bool {
+        Self::symbols(&self.0) == Self::symbols(cost)
+    }
+}
+
+impl PartialEq for PrintedManaCost {
+    fn eq(&self, other: &Self) -> bool {
+        self.matches(&other.0)
+    }
+}
+impl Eq for PrintedManaCost {}
+impl PartialOrd for PrintedManaCost {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+impl Ord for PrintedManaCost {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        Self::symbols(&self.0).cmp(&Self::symbols(&other.0))
+    }
+}
+impl std::hash::Hash for PrintedManaCost {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        Self::symbols(&self.0).hash(state);
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PrintedManaCost {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        #[derive(serde::Deserialize, Default)]
+        #[serde(default, deny_unknown_fields)]
+        struct Symbols {
+            cost: [u8; 7],
+            mana_value: u8,
+            x: u8,
+            phyrexian: [u8; 5],
+            hybrid: Vec<[Color; 2]>,
+            monocolored_hybrid: Option<std::sync::Arc<Vec<Color>>>,
+        }
+        let symbols = Symbols::deserialize(d)?;
+        let mut printed = ManaCost {
+            cost: symbols.cost,
+            x: symbols.x,
+            phyrexian: symbols.phyrexian,
+            hybrid: symbols.hybrid,
+            monocolored_hybrid: symbols.monocolored_hybrid,
+            ..Default::default()
+        };
+        printed.update_mana_value();
+        if printed.mana_value != symbols.mana_value {
+            return Err(serde::de::Error::custom(
+                "mana value disagrees with printed symbols",
+            ));
+        }
+        Ok(Self(Box::new(printed)))
+    }
+}
+
 /// How the candidate relates to the source of the asking ability.
 #[derive(
     managym_state_derive::Authoring,
@@ -63,6 +154,7 @@ pub enum SourceRelation {
     /// Power greater than the asking source's current power (Skulk, CR
     /// 702.118a: "can't be blocked by creatures with greater power"). Read
     /// from the source's battlefield power; a source that left reads nothing.
+    /// For a scoped blocking restriction the attacker is the source.
     PowerGreaterThanSource,
     /// Power less than the asking source's current power ("Creatures with
     /// power less than this creature's power can't block it", CR 509.1b).
@@ -81,6 +173,14 @@ pub enum SourceRelation {
     /// The asking source itself ("her", "this permanent", CR 109.1): the
     /// exact appearance that carries the ability.
     This,
+    /// Power at most the asking source's current power (Earthshaker Khenra:
+    /// "power less than or equal to Earthshaker Khenra's power"; CR 608.2b
+    /// rechecks it on resolution). Read like `PowerGreaterThanSource`.
+    PowerAtMostSource,
+    /// Shares a color with the asking source (CR 105.2, 202.2: "a card that
+    /// shares a color with the spell", Dream Halls). Colorless objects share
+    /// none. Read from `PredicateSource::colors`.
+    SharesColorWithSource,
 }
 
 #[derive(Clone, Copy)]
@@ -102,6 +202,9 @@ pub struct PredicateSource<'a> {
     pub object: Option<ObjectId>,
     /// Mana spent to cast the asking source's spell (CR 601.2h), when read.
     pub mana_spent: Option<i32>,
+    /// The asking source's color bits (CR 105.2), read by
+    /// `SourceRelation::SharesColorWithSource`.
+    pub colors: u8,
 }
 
 impl SourceRelation {
@@ -110,7 +213,7 @@ impl SourceRelation {
         self,
         source: &PredicateSource<'_>,
         name: &str,
-        has_color: impl FnOnce(Color) -> bool,
+        has_color: impl Fn(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
@@ -166,6 +269,12 @@ impl SourceRelation {
             Self::PowerLessThanSource => source
                 .power
                 .is_some_and(|source_power| power() < source_power),
+            Self::PowerAtMostSource => source
+                .power
+                .is_some_and(|source_power| power() <= source_power),
+            Self::SharesColorWithSource => Color::COLORS
+                .into_iter()
+                .any(|color| source.colors & color.bit() != 0 && has_color(color)),
             Self::ManaValueEqualsSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) == source_power),
@@ -348,8 +457,8 @@ pub struct CardPredicate {
     /// warp's delayed trigger exiled. The game answers from its play grant.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub warped: bool,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub subtypes_any: Vec<String>,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub subtypes_any: Box<[String]>,
     /// Has at least one of these colors ("white or blue"), as its
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -358,6 +467,9 @@ pub struct CardPredicate {
     /// characteristics are now (layer 5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_colors: Option<u8>,
+    /// Exact printed symbols. A card with no mana cost cannot match even {0}.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mana_cost: Option<PrintedManaCost>,
     /// Has a mana-cost symbol of this color, including hybrid and Phyrexian.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub has_mana_symbol: Option<Color>,
@@ -415,7 +527,7 @@ pub struct CardPredicate {
     /// creature, or enchantment").
     pub card_types_any: Vec<CardType>,
     /// Card must have this subtype (e.g. "Ally", "Lesson").
-    pub subtype: Option<String>,
+    pub subtype: Option<Box<str>>,
     /// Card's power must be `max_power` or less ("power N or less").
     /// Checked against effective power when a permanent is in play.
     pub max_power: Option<i32>,
@@ -444,6 +556,14 @@ pub struct CardPredicate {
     /// attached to it. Only battlefield permanents carry attachments.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub equipped: bool,
+    /// "Enchanted" (CR 303.4): a battlefield permanent with an Aura attached
+    /// to it, whoever controls that Aura.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub enchanted: bool,
+    /// "With power greater than its base power" (CR 208.4, 613.4): current
+    /// power exceeds the power left by layers 7a and 7b alone.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub power_greater_than_base_power: bool,
     /// "Modified" (CR 700.9): a battlefield permanent with a counter, an
     /// attached Equipment, or an attached Aura its controller controls.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -454,6 +574,9 @@ pub struct CardPredicate {
     /// "with mana value N or less".
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_mana_value: Option<u8>,
+    /// A designation on the live or last known battlefield appearance.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub designation: Option<crate::permanent::Designation>,
 }
 
 // Every selector, target, trigger and effect frame embeds predicates, so a
@@ -503,6 +626,7 @@ impl CardPredicate {
         matches!(
             self,
             Self {
+                designation: None,
                 source_relation: None,
                 named: None,
                 keyword: None,
@@ -525,6 +649,7 @@ impl CardPredicate {
                 subtypes_any: _,
                 colors_any: _,
                 min_colors: None,
+                mana_cost: None,
                 has_mana_symbol: None,
                 has_x_in_mana_cost: false,
                 has_adventure: false,
@@ -550,6 +675,8 @@ impl CardPredicate {
                 counter_put_by_you_this_turn: None,
                 crewed_source_this_turn: false,
                 equipped: false,
+                enchanted: false,
+                power_greater_than_base_power: false,
                 modified: false,
                 min_mana_value: None,
                 max_mana_value: None,
@@ -563,17 +690,22 @@ impl CardPredicate {
             && (self.card_types_any.is_empty() || self.card_types_any.iter().copied().any(has_type))
     }
 
-    /// Read the mana cost only when this atom is present.
     #[inline]
-    pub fn matches_mana_symbols<'a>(
-        &self,
-        mana_cost: impl FnOnce() -> Option<&'a ManaCost>,
-    ) -> bool {
-        if !self.has_x_in_mana_cost && self.has_mana_symbol.is_none() {
+    pub fn reads_mana_cost(&self) -> bool {
+        self.mana_cost.is_some() || self.has_x_in_mana_cost || self.has_mana_symbol.is_some()
+    }
+
+    #[inline]
+    pub fn matches_mana_cost<'a>(&self, mana_cost: impl FnOnce() -> Option<&'a ManaCost>) -> bool {
+        if !self.reads_mana_cost() {
             return true;
         }
         mana_cost().is_some_and(|cost| {
             (!self.has_x_in_mana_cost || cost.x > 0)
+                && self
+                    .mana_cost
+                    .as_ref()
+                    .is_none_or(|expected| expected.matches(cost))
                 && self
                     .has_mana_symbol
                     .is_none_or(|color| cost.symbols_of(&[color].into()) > 0)
@@ -676,7 +808,7 @@ impl CardPredicate {
 
     pub fn subtype(subtype: &str) -> Self {
         Self {
-            subtype: Some(subtype.to_string()),
+            subtype: Some(subtype.into()),
             ..Self::default()
         }
     }
@@ -733,7 +865,7 @@ impl CardPredicate {
         }
         Some(Self {
             source_relation: None,
-            subtype: Some(name.clone()),
+            subtype: Some(name.as_str().into()),
             ..self.clone()
         })
     }
@@ -774,7 +906,11 @@ impl CardPredicate {
             || self.max_power_plus_toughness.is_some()
             || matches!(
                 self.source_relation,
-                Some(SourceRelation::PowerGreaterThanSource | SourceRelation::PowerLessThanSource)
+                Some(
+                    SourceRelation::PowerGreaterThanSource
+                        | SourceRelation::PowerLessThanSource
+                        | SourceRelation::PowerAtMostSource
+                )
             )
             || self.any_child(Self::reads_pt)
     }
@@ -788,6 +924,12 @@ impl CardPredicate {
     #[inline]
     pub fn reads_equipped(&self) -> bool {
         self.equipped || self.any_child(Self::reads_equipped)
+    }
+
+    /// Whether matching reads the Auras attached to the permanent.
+    #[inline]
+    pub fn reads_enchanted(&self) -> bool {
+        self.enchanted || self.any_child(Self::reads_enchanted)
     }
 
     /// Whether matching reads counters and attachments (CR 700.9).
@@ -810,7 +952,10 @@ impl CardPredicate {
     pub fn reads_colors(&self) -> bool {
         !self.colors_any.is_empty()
             || self.min_colors.is_some()
-            || matches!(self.source_relation, Some(SourceRelation::ChosenColor))
+            || matches!(
+                self.source_relation,
+                Some(SourceRelation::ChosenColor | SourceRelation::SharesColorWithSource)
+            )
             || self.any_child(Self::reads_colors)
     }
 
@@ -851,7 +996,7 @@ impl CardPredicate {
         &self,
         source: Option<&PredicateSource<'_>>,
         name: &str,
-        has_color: impl FnOnce(Color) -> bool,
+        has_color: impl Fn(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
@@ -904,12 +1049,14 @@ impl CardPredicate {
     /// Match the selected spell face using its printed power and mana value.
     pub fn matches_printed_spell(
         &self,
+        candidate: Option<ObjectId>,
         spell: &PrintedCharacteristics,
         kind: ObjectKind,
         source: Option<&PredicateSource<'_>>,
         added_colors: u8,
     ) -> bool {
         self.matches_printing_with_source(
+            candidate,
             |_| false,
             spell,
             kind,
@@ -927,6 +1074,7 @@ impl CardPredicate {
     /// caller has them.
     pub fn matches_printing_with_source(
         &self,
+        candidate: Option<ObjectId>,
         has_counter: impl Fn(CounterKind) -> bool,
         object: &PrintedCharacteristics,
         kind: ObjectKind,
@@ -957,7 +1105,10 @@ impl CardPredicate {
                 && p.counter_put_by_you_this_turn.is_none()
                 && !p.crewed_source_this_turn
                 && !p.equipped
+                && !p.enchanted
+                && !p.power_greater_than_base_power
                 && !p.modified
+                && p.designation.is_none()
                 && !p.tapped
                 && !p.untapped
                 && !p.entered_this_turn
@@ -984,7 +1135,7 @@ impl CardPredicate {
                 && (p.colors_any.is_empty() || p.colors_any.iter().copied().any(has_color))
                 && p.min_colors
                     .is_none_or(|min| color_bits().count_ones() >= u32::from(min))
-                && p.matches_mana_symbols(|| object.mana_cost.as_ref())
+                && p.matches_mana_cost(|| object.mana_cost.as_ref())
                 && p.supertype
                     .as_ref()
                     .is_none_or(|s| object.supertypes.iter().any(|t| t.eq_ignore_ascii_case(s)))
@@ -1001,7 +1152,7 @@ impl CardPredicate {
                     has_type,
                     || mana_value,
                     || power,
-                    None,
+                    candidate,
                 )
         })
     }
@@ -1024,7 +1175,7 @@ mod tests {
             },
             ..Default::default()
         };
-        predicate.matches_printed_spell(&creature, kind, None, 0)
+        predicate.matches_printed_spell(None, &creature, kind, None, 0)
     }
 
     #[test]
@@ -1043,6 +1194,7 @@ mod tests {
             controller: None,
             object: None,
             mana_spent: None,
+            colors: 0,
         };
         let predicate = CardPredicate {
             colors_any: vec![Color::Red],
@@ -1050,11 +1202,89 @@ mod tests {
             ..CardPredicate::default().with_source(SourceRelation::ChosenColor)
         };
         let matches = |added| {
-            predicate.matches_printed_spell(&printing, ObjectKind::Card, Some(&source), added)
+            predicate.matches_printed_spell(None, &printing, ObjectKind::Card, Some(&source), added)
         };
         assert!(matches(Color::Red.bit()));
         assert!(!matches(Color::Blue.bit()));
         assert!(!matches(Color::Green.bit()));
+    }
+
+    fn exact(text: &str) -> CardPredicate {
+        CardPredicate {
+            mana_cost: Some(PrintedManaCost(Box::new(ManaCost::parse(text)))),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn exact_cost_matches_printed_symbols_only() {
+        let costs = [
+            "{0}", "{1}", "{X}", "{U}", "{C}", "{W/P}", "{U/B}", "{2/W}", "{W}", "{2}",
+        ];
+        for text in costs {
+            let predicate = exact(text);
+            let json = serde_json::to_string(&predicate).unwrap();
+            let decoded: CardPredicate = serde_json::from_str(&json).unwrap();
+            assert_eq!(decoded, predicate);
+            assert!(!decoded.only_types_subtypes_and_colors());
+            for candidate in costs.into_iter().map(Some).chain([None]) {
+                let card = PrintedCharacteristics {
+                    mana_cost: candidate.map(ManaCost::parse),
+                    ..Default::default()
+                };
+                assert_eq!(
+                    decoded.matches_printed_spell(None, &card, ObjectKind::Card, None, 0),
+                    candidate == Some(text),
+                    "{text} vs {candidate:?}"
+                );
+            }
+        }
+        assert!(CardPredicate::default().matches_mana_cost(|| panic!("unexpected cost read")));
+    }
+
+    #[test]
+    fn exact_cost_identity_and_legacy_predicates() {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let hash = |p: &CardPredicate| {
+            let mut h = DefaultHasher::new();
+            p.hash(&mut h);
+            h.finish()
+        };
+        let a = exact("{1}");
+        let b = exact("{1}");
+        assert_eq!(a.cmp(&b), std::cmp::Ordering::Equal);
+        assert_eq!(hash(&a), hash(&b));
+        assert!(exact("{0}") < a);
+
+        let empty = CardPredicate::default();
+        assert_eq!(
+            serde_json::to_string(&empty).unwrap(),
+            r#"{"card_type":null,"card_types_any":[],"subtype":null,"max_power":null,"min_mana_value":null}"#
+        );
+        let legacy: CardPredicate = serde_json::from_str(r#"{"subtype":"Army"}"#).unwrap();
+        let mut predicates = [legacy, empty.clone(), CardPredicate::subtype("Angel")];
+        predicates.sort();
+        assert_eq!(
+            predicates,
+            [
+                empty,
+                CardPredicate::subtype("Angel"),
+                CardPredicate::subtype("Army")
+            ]
+        );
+    }
+
+    #[cfg(feature = "authoring")]
+    #[test]
+    fn exact_cost_search_round_trips() {
+        use crate::authoring::{Authoring, Json};
+        let authored = Json::parse(
+            r#"{"any_of":[{"mana_cost":"{0}"},{"mana_cost":"{1}"}],"card_type":"Artifact"}"#,
+        )
+        .unwrap();
+        let predicate =
+            CardPredicate::from_json(authored.clone(), &mut Default::default()).unwrap();
+        assert_eq!(predicate.to_json(), authored);
     }
 
     #[test]
@@ -1083,7 +1313,7 @@ mod tests {
                 .map_or(0, |cost| cost.symbols_of(&[Color::Blue].into()));
             assert_eq!(blue_symbols > 0, expected, "{mana_cost:?}");
             assert_eq!(
-                predicate.matches_printed_spell(&printing, ObjectKind::Card, None, 0),
+                predicate.matches_printed_spell(None, &printing, ObjectKind::Card, None, 0),
                 expected,
                 "{mana_cost:?}"
             );
@@ -1124,10 +1354,11 @@ mod tests {
             controller: None,
             object: None,
             mana_spent: None,
+            colors: 0,
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
-            p.matches_printed_spell(&printing, ObjectKind::Card, source.as_ref(), 0)
+            p.matches_printed_spell(None, &printing, ObjectKind::Card, source.as_ref(), 0)
         };
         assert!(!matches(CardPredicate::namesake()));
         let chosen = CardPredicate::default().with_source(SourceRelation::ChosenSubtype);
@@ -1143,6 +1374,7 @@ mod tests {
         });
         let matches = |held| {
             predicate.matches_printing_with_source(
+                None,
                 |kind| Some(kind) == held,
                 &PrintedCharacteristics::default(),
                 ObjectKind::Card,
@@ -1176,6 +1408,7 @@ mod tests {
         let printing = PrintedCharacteristics::default();
         let matches = |arrival| {
             predicate.matches_printing_with_source(
+                None,
                 |_| false,
                 &printing,
                 ObjectKind::Card,
@@ -1252,10 +1485,61 @@ mod tests {
             controller: None,
             object: None,
             mana_spent: None,
+            colors: 0,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
-            .matches_printed_spell(&land, ObjectKind::Card, Some(&source), 0);
+            .matches_printed_spell(None, &land, ObjectKind::Card, Some(&source), 0);
+    }
+
+    #[test]
+    fn printed_spell_predicate_uses_candidate_object_identity() {
+        let printing = PrintedCharacteristics::default();
+        let source_id = ObjectId::in_slot(7, 1);
+        let other_id = ObjectId::in_slot(7, 2);
+        let source = PredicateSource {
+            name: "Asker",
+            chosen: None,
+            exiled_name: None,
+            exiled_card_types: None,
+            legendary_name_you_control: None,
+            power: None,
+            controller: None,
+            object: Some(source_id),
+            mana_spent: None,
+            colors: 0,
+        };
+        let this = CardPredicate::default().with_source(SourceRelation::This);
+        let other = CardPredicate::default().with_source(SourceRelation::Other);
+        assert!(this.matches_printed_spell(
+            Some(source_id),
+            &printing,
+            ObjectKind::Card,
+            Some(&source),
+            0
+        ));
+        assert!(!this.matches_printed_spell(
+            Some(other_id),
+            &printing,
+            ObjectKind::Card,
+            Some(&source),
+            0
+        ));
+        assert!(!this.matches_printed_spell(None, &printing, ObjectKind::Card, Some(&source), 0));
+        assert!(!other.matches_printed_spell(
+            Some(source_id),
+            &printing,
+            ObjectKind::Card,
+            Some(&source),
+            0
+        ));
+        assert!(other.matches_printed_spell(
+            Some(other_id),
+            &printing,
+            ObjectKind::Card,
+            Some(&source),
+            0
+        ));
     }
 
     #[test]
@@ -1273,6 +1557,7 @@ mod tests {
             controller: None,
             object: None,
             mana_spent: None,
+            colors: 0,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

@@ -417,7 +417,10 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Provision proof Chromium
-        run: npx --yes playwright@1.61.1 install --with-deps chromium
+        run: |
+          # Chromium uses Ubuntu packages and does not need the runner's Microsoft feed.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.{list,sources}
+          npx --yes playwright@1.61.1 install --with-deps chromium
 
       - name: Prove clean launch and offline reload
         run: ./scripts/verify-clean-machine

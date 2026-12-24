@@ -707,6 +707,7 @@ pub enum EventTypeEnum {
     TurnStarted = EventType::TurnStarted as i32,
     CardRevealed = EventType::CardRevealed as i32,
     AbilityCountered = EventType::AbilityCountered as i32,
+    Voted = EventType::Voted as i32,
 }
 
 #[pymethods]
@@ -739,6 +740,8 @@ impl EventTypeEnum {
     const CARD_REVEALED: Self = Self::CardRevealed;
     #[classattr]
     const ABILITY_COUNTERED: Self = Self::AbilityCountered;
+    #[classattr]
+    const VOTED: Self = Self::Voted;
 
     fn __int__(&self) -> i32 {
         *self as i32
@@ -1019,6 +1022,8 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub cast_in_earlier_turn: bool,
     #[pyo3(get, set)]
+    pub names_cast: Vec<String>,
+    #[pyo3(get, set)]
     pub additional_combats: u32,
     #[pyo3(get, set)]
     pub additional_upkeep_steps: u32,
@@ -1031,7 +1036,11 @@ pub struct PyPlayer {
     #[pyo3(get, set)]
     pub citys_blessing: bool,
     #[pyo3(get, set)]
+    pub monarch: bool,
+    #[pyo3(get, set)]
     pub speed: u8,
+    #[pyo3(get, set)]
+    pub ring_temptations: u32,
     /// (dungeon ordinal, room index) of the venture marker (CR 309.7).
     #[pyo3(get, set)]
     pub venture_marker: Option<(u8, u8)>,
@@ -1312,14 +1321,17 @@ impl From<PlayerData> for PyPlayer {
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
             cast_in_earlier_turn: value.cast_in_earlier_turn,
+            names_cast: value.names_cast,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            monarch: value.monarch,
             citys_blessing: value.citys_blessing,
             speed: value.speed,
+            ring_temptations: value.ring_temptations,
             venture_marker: value.venture_marker,
             completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,
@@ -1371,14 +1383,17 @@ impl From<PyPlayer> for PlayerData {
             extra_turns: value.extra_turns,
             extra_turns_begun: value.extra_turns_begun,
             cast_in_earlier_turn: value.cast_in_earlier_turn,
+            names_cast: value.names_cast,
             additional_combats: value.additional_combats,
             additional_upkeep_steps: value.additional_upkeep_steps,
             additional_end_steps: value.additional_end_steps,
             hexproof: value.hexproof,
             no_maximum_hand_size: value.no_maximum_hand_size,
             enduring_story: value.enduring_story,
+            monarch: value.monarch,
             citys_blessing: value.citys_blessing,
             speed: value.speed,
+            ring_temptations: value.ring_temptations,
             venture_marker: value.venture_marker,
             completed_dungeons: value.completed_dungeons,
             combat_mana: value.combat_mana,
@@ -1629,6 +1644,10 @@ impl PyObservationCharacteristics {
         self.data.printed_loyalty
     }
     #[getter]
+    fn printed_defense(&self) -> Option<i32> {
+        self.data.printed_defense
+    }
+    #[getter]
     fn toughness(&self) -> i32 {
         self.data.toughness
     }
@@ -1766,6 +1785,14 @@ impl PyCard {
     #[setter]
     fn set_x(&mut self, value: Option<i32>) {
         self.data.x = value;
+    }
+    #[getter]
+    fn graveyard_rank(&self) -> i32 {
+        self.data.graveyard_rank
+    }
+    #[setter]
+    fn set_graveyard_rank(&mut self, value: i32) {
+        self.data.graveyard_rank = value;
     }
     #[getter]
     #[allow(clippy::wrong_self_convention)]
@@ -2144,6 +2171,22 @@ impl PyPermanent {
         self.data.counters_put_this_turn = value;
     }
     #[getter]
+    fn targeted_this_turn(&self) -> bool {
+        self.data.targeted_this_turn
+    }
+    #[setter]
+    fn set_targeted_this_turn(&mut self, value: bool) {
+        self.data.targeted_this_turn = value;
+    }
+    #[getter]
+    fn opponent_targeted_this_turn(&self) -> bool {
+        self.data.opponent_targeted_this_turn
+    }
+    #[setter]
+    fn set_opponent_targeted_this_turn(&mut self, value: bool) {
+        self.data.opponent_targeted_this_turn = value;
+    }
+    #[getter]
     fn opponent_counters_put_this_turn(&self) -> Vec<String> {
         self.data.opponent_counters_put_this_turn.clone()
     }
@@ -2191,6 +2234,22 @@ impl PyPermanent {
     }
 
     #[getter]
+    fn noted_mana_types(&self) -> Vec<String> {
+        self.data
+            .noted_mana_types
+            .names()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[setter]
+    fn set_noted_mana_types(&mut self, value: Vec<String>) -> PyResult<()> {
+        self.data.noted_mana_types =
+            crate::state::mana::ManaTypeSet::from_names(&value).map_err(PyValueError::new_err)?;
+        Ok(())
+    }
+
+    #[getter]
     fn class_level(&self) -> u8 {
         self.data.class_level
     }
@@ -2214,6 +2273,10 @@ impl PyPermanent {
         self.data.loyalty_activated_this_turn
     }
     #[getter]
+    fn further_loyalty_activations_this_turn(&self) -> u8 {
+        self.data.further_loyalty_activations_this_turn
+    }
+    #[getter]
     fn once_each_turn_used(&self) -> i32 {
         self.data.once_each_turn_used
     }
@@ -2228,6 +2291,14 @@ impl PyPermanent {
     #[setter]
     fn set_granted_firebending(&mut self, value: i32) {
         self.data.granted_firebending = value;
+    }
+    #[getter]
+    fn toxic(&self) -> u32 {
+        self.data.toxic
+    }
+    #[setter]
+    fn set_toxic(&mut self, value: u32) {
+        self.data.toxic = value;
     }
     #[getter]
     fn chosen(&self) -> Option<String> {
@@ -2578,6 +2649,7 @@ impl From<EventData> for PyEventData {
                 x if x == EventType::PermanentsDied as i32 => EventTypeEnum::PermanentsDied,
                 x if x == EventType::CardRevealed as i32 => EventTypeEnum::CardRevealed,
                 x if x == EventType::AbilityCountered as i32 => EventTypeEnum::AbilityCountered,
+                x if x == EventType::Voted as i32 => EventTypeEnum::Voted,
                 _ => EventTypeEnum::TurnStarted,
             },
             source_kind: match value.source_kind {
@@ -2879,6 +2951,10 @@ impl PyStackObject {
     fn kicked(&self) -> bool {
         self.data.kicked
     }
+    #[getter]
+    fn additional_cost_count(&self) -> u8 {
+        self.data.additional_cost_count
+    }
     #[setter]
     fn set_kicked(&mut self, value: bool) {
         self.data.kicked = value;
@@ -2892,9 +2968,27 @@ impl PyStackObject {
         self.data.gift_recipient
     }
     #[getter]
+    fn phyrexian_paid_with_life(&self) -> u8 {
+        self.data.phyrexian_paid_with_life
+    }
+    #[getter]
+    fn spliced_cards(&self) -> Vec<String> {
+        self.data.spliced_cards.clone()
+    }
+    #[getter]
     fn sneak_defender(&self) -> Option<i32> {
         self.data.sneak_defender
     }
+    #[getter]
+    fn buyback(&self) -> bool {
+        self.data.buyback
+    }
+
+    #[getter]
+    fn evidence_collected(&self) -> bool {
+        self.data.evidence_collected
+    }
+
     #[getter(from_prepared)]
     fn prepared_origin(&self) -> bool {
         self.data.from_prepared
@@ -5445,6 +5539,7 @@ fn pool_rows<'py>(
                 DefinitionKind::BackFace => "back_face",
                 DefinitionKind::MeldResult => "meld_result",
                 DefinitionKind::Token => "token",
+                DefinitionKind::TokenBackFace => "token_back_face",
                 DefinitionKind::Emblem => "emblem",
             },
         )?;
@@ -5485,7 +5580,7 @@ fn parse_continuation_frames_json(
     let frames: Vec<crate::agent::continuation::ContinuationFrame> =
         serde_json::from_value(value.clone()).map_err(|e| PyValueError::new_err(e.to_string()))?;
     if frames.iter().enumerate().any(|(index, frame)| {
-        !(1..=15).contains(&frame.kind)
+        !(1..=crate::agent::continuation::MAX_FRAME_KIND).contains(&frame.kind)
             || (frame.kind == 15
                 && (!(1..=crate::agent::continuation::MAX_OPENING_CODE).contains(&frame.decision)
                     || frame.parent.is_some()
@@ -5739,20 +5834,31 @@ pub(crate) fn game_setup(value: &Bound<'_, PyAny>) -> PyResult<crate::state::pla
             )));
         }
     };
-    // Academy's private Fight setup carries its native format as JSON.
-    let format = match value.getattr("_format_json") {
-        Ok(raw) => Some(std::sync::Arc::new(
-            serde_json::from_str(&raw.extract::<String>()?)
-                .map_err(|error| PyValueError::new_err(error.to_string()))?,
-        )),
-        Err(_) => None,
-    };
+    fn setting<T: serde::de::DeserializeOwned>(
+        value: &Bound<'_, PyAny>,
+        key: &str,
+    ) -> PyResult<Option<std::sync::Arc<T>>> {
+        Ok(match value.getattr(key) {
+            Ok(raw) => Some(std::sync::Arc::new(
+                serde_json::from_str(&raw.extract::<String>()?)
+                    .map_err(|error| PyValueError::new_err(error.to_string()))?,
+            )),
+            Err(error)
+                if error.is_instance_of::<pyo3::exceptions::PyAttributeError>(value.py()) =>
+            {
+                None
+            }
+            Err(error) => return Err(error),
+        })
+    }
     Ok(GameSetup {
-        format,
+        format: setting(value, "_format_json")?,
+        sealed_packs: setting(value, "_sealed_packs_json")?,
         players,
         decklists,
         mana_floats: seat_modes(value, "mana_floats", ManaFloats::from_name)?,
         mana_payment: seat_modes(value, "mana_payment", ManaPayment::from_name)?,
+        closed_graveyard_order: value.getattr("_closed_graveyard_order")?.extract()?,
         minimum_deck_size: match value.getattr("minimum_deck_size") {
             Ok(size) => size.extract()?,
             Err(_) => GameSetup::from(Vec::new()).minimum_deck_size,
@@ -5775,19 +5881,17 @@ fn seat_modes<T>(
 
 pub(crate) fn python_game_setup(
     py: Python<'_>,
-    players: Vec<PlayerConfig>,
-    disclosure: DecklistDisclosure,
-    mana_floats: [ManaFloats; 2],
-    mana_payment: [ManaPayment; 2],
+    setup: &crate::state::player::GameSetup,
 ) -> PyResult<PyObject> {
+    let class = py.import_bound("managym")?.getattr("GameSetup")?;
     let kwargs = pyo3::types::PyDict::new_bound(py);
-    kwargs.set_item("decklists", disclosure_name(disclosure))?;
-    kwargs.set_item("mana_floats", mana_floats.map(ManaFloats::name))?;
-    kwargs.set_item("mana_payment", mana_payment.map(ManaPayment::name))?;
-    Ok(py
-        .import_bound("managym")?
-        .getattr("GameSetup")?
-        .call((players,), Some(&kwargs))?
+    kwargs.set_item("decklists", disclosure_name(setup.decklists.resolve(0)))?;
+    kwargs.set_item("mana_floats", setup.mana_floats.map(ManaFloats::name))?;
+    kwargs.set_item("mana_payment", setup.mana_payment.map(ManaPayment::name))?;
+    kwargs.set_item("minimum_deck_size", setup.minimum_deck_size)?;
+    kwargs.set_item("closed_graveyard_order", setup.closed_graveyard_order)?;
+    Ok(class
+        .call_method("_from_recording", (setup.players.clone(),), Some(&kwargs))?
         .unbind())
 }
 

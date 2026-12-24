@@ -17,7 +17,7 @@ mod profile;
 use super::ability_coverage::{AbilityKind, CoverageKey};
 use super::history_reads::HistoryReads;
 use super::layers::{ReadSet, StateReads};
-use crate::cards::content_pack::default_content_pack;
+use crate::cards::content_pack::{default_content_pack, spell_face};
 use crate::fast_hash::{FastHashMap, FastHashSet, FastHasher};
 pub(crate) use autotapper::{choose_fixed_taps, PaymentProbe, Reluctance, FOLLOWUPS};
 use coupled::{CoupledPayment, HelpedCost, PaymentCandidate};
@@ -54,9 +54,11 @@ use crate::{
         knowledge::Announcement,
         payment::{
             CostComponent, CostPermissionContext, CostPip, CostStage, GraveyardExile, Help,
-            LifeCost, LifePayment, Operation, Payment, RetainedHelpTaps, TappedReturn,
+            HelpSource, LifeCost, LifePayment, Operation, Payment, RetainedHelpTaps, TappedReturn,
         },
-        proposed_event::{CounterProvenance, EventBinding, EventCause, ProposedEvent},
+        proposed_event::{
+            CounterProvenance, DiscardCause, EventBinding, EventCause, ProposedEvent,
+        },
         statics::{Asker, Characteristics, LayerBoard},
         turn::StepKind,
     },
@@ -67,7 +69,7 @@ use crate::{
         },
         card::{
             fixed_tap, mana_output_choices, ActivatedAbilityDefinition, ActivationZone,
-            EffectiveActivation, FixedTap, ReplacementEffect, SacrificeCost, TapCost,
+            EffectiveActivation, FixedTap, Keyword, ReplacementEffect, SacrificeCost, TapCost,
             TriggeredManaOutput,
         },
         effect::{ContinuousEffect, Modification},
@@ -110,6 +112,64 @@ pub(super) fn is_payment_inert_mana_suffix(suffix: &[Effect]) -> bool {
         )
 }
 
+/// CR 605.3b. The sole trailing instruction tests this source after
+/// removal. The source scan can price that departure from its own counters.
+pub(super) fn last_counter_sacrifice(suffix: &[Effect]) -> Option<CounterKind> {
+    use crate::state::ability::{CompareOp, Condition, ObjectProperty};
+    let [Effect::If {
+        condition,
+        then,
+        otherwise,
+    }] = suffix
+    else {
+        return None;
+    };
+    let Condition::Compare {
+        left,
+        op: CompareOp::Eq,
+        right,
+    } = condition.as_ref()
+    else {
+        return None;
+    };
+    let EffectValue::Property {
+        of,
+        property: ObjectProperty::Counters(kind),
+        ..
+    } = left.as_ref()
+    else {
+        return None;
+    };
+    (matches!(of.as_ref(), ObjectSelector::This)
+        && matches!(right.as_ref(), EffectValue::Fixed(0))
+        && otherwise.is_empty()
+        && matches!(
+            then.as_slice(),
+            [Effect::Sacrifice {
+                who: PlayerSelector::You,
+                what: ObjectSelector::This,
+                optional: false,
+                exploit: false,
+            }]
+        ))
+    .then_some(*kind)
+}
+
+/// Whether a mana suffix sacrifices its own source, including inside an
+/// `Effect::If` branch (Gemstone Mine's "if there are no mining counters").
+fn suffix_sacrifices_source(suffix: &[Effect]) -> bool {
+    suffix.iter().any(|effect| match effect {
+        Effect::Sacrifice {
+            what: ObjectSelector::This,
+            ..
+        } => true,
+        Effect::If {
+            then, otherwise, ..
+        } => suffix_sacrifices_source(then) || suffix_sacrifices_source(otherwise),
+        _ => false,
+    })
+}
+
 /// Bitset of which reachable `SpendingContext`s allow a `ManaRestriction`.
 /// Inline `u64` covers up to 64 distinct reachable purposes without heap work;
 /// `Wide` handles larger sets with no upper cap.
@@ -128,7 +188,7 @@ impl PurposeMask {
         if purposes.len() <= 64 {
             let mut bits = 0_u64;
             for (index, purpose) in purposes.iter().enumerate() {
-                if restriction.allows(purpose) {
+                if purpose.admits(Some(restriction), false) {
                     bits |= 1_u64 << index;
                 }
             }
@@ -136,7 +196,7 @@ impl PurposeMask {
         } else {
             let mut words = vec![0_u64; purposes.len().div_ceil(64)];
             for (index, purpose) in purposes.iter().enumerate() {
-                if restriction.allows(purpose) {
+                if purpose.admits(Some(restriction), false) {
                     words[index / 64] |= 1_u64 << (index % 64);
                 }
             }
@@ -820,6 +880,9 @@ impl Taps {
     fn convoke_pips(self, cost: &ManaCost) -> ManaTypeSet {
         let mut colors = ManaTypeSet::EMPTY;
         if self == Self::Convoke {
+            for &pair in &cost.hybrid {
+                colors.insert(ManaTypeSet::hybrid(pair));
+            }
             for (color, &pips) in cost.cost[..Color::Colorless as usize].iter().enumerate() {
                 if pips > 0 || cost.phyrexian[color] > 0 {
                     colors.insert(ManaTypeSet::bit(color));
@@ -872,7 +935,10 @@ impl ManaSource {
     }
 
     fn direct_tap(&self, cost: &ManaCost, taps: Taps) -> DirectTap<'_> {
-        let output = self.fixed.as_ref().filter(|_| self.untapped);
+        let output = self
+            .fixed
+            .as_ref()
+            .filter(|_| self.untapped && cost.purpose.allows_mana());
         DirectTap {
             permanent: self.permanent,
             output,
@@ -1015,6 +1081,7 @@ impl ManaActivation {
             && self.chosen.is_none()
             && self.source_departure.is_none()
             && !self.limited
+            && self.counter_cost.is_none()
             && self.life_cost == 0
             && self.life_delta == 0
     }
@@ -1036,10 +1103,10 @@ fn max_output(choices: &[Mana]) -> u64 {
 /// `outputs`, projected onto one spending purpose. Maxima are taken within
 /// each allowed class *before* combining classes so two modes with different
 /// classes both contribute to the bound.
-fn optimistic_supply(
-    outputs: &[Mana],
-    mut allows: impl FnMut(&ManaClass) -> bool,
-) -> ([u8; 6], u64) {
+fn optimistic_supply(outputs: &[Mana], supply: &mut PurposeSupply) -> ([u8; 6], u64) {
+    if !supply.purpose.allows_mana() {
+        return ([0; 6], 0);
+    }
     let mut upper = [0_u8; 6];
     let mut max_usable = 0_u64;
     let mut has_classes = false;
@@ -1052,7 +1119,7 @@ fn optimistic_supply(
         }
         for (class, amounts) in output.classes() {
             has_classes = true;
-            if allows(class) {
+            if supply.allows(class) {
                 for (amount, &more) in upper.iter_mut().zip(amounts) {
                     mode_usable += u64::from(more);
                     if single {
@@ -1068,7 +1135,7 @@ fn optimistic_supply(
     }
     for (index, output) in outputs.iter().enumerate() {
         for (class, _) in output.classes() {
-            if !allows(class)
+            if !supply.allows(class)
                 || outputs[..index]
                     .iter()
                     .any(|previous| previous.classes().iter().any(|(seen, _)| seen == class))
@@ -1172,7 +1239,6 @@ enum PaymentStep {
     Convoke(PermanentId),
     /// Select a permanent a cost taps or sacrifices.
     Choose(ObjectId),
-    DelveExile(ObjectId),
     PayLife(LifePayment),
     PayLifeToAddMana,
 }
@@ -1190,7 +1256,7 @@ impl PaymentStep {
                 permanent: *permanent,
                 ability_index: *ability_index,
             }),
-            Self::Choose(object) | Self::DelveExile(object) => Some(Action::SelectCard {
+            Self::Choose(object) => Some(Action::SelectCard {
                 player,
                 object: *object,
             }),
@@ -1258,6 +1324,10 @@ struct PaymentResources {
     /// Per-source bitmasks for limited abilities (`ability < 64`). Empty until
     /// the first limited use, so ordinary transitions allocate nothing.
     used_masks: Vec<u64>,
+    /// Counters removed so far as activation costs (CR 602.2), by source and
+    /// kind, sorted. Empty until the first removal, so counter-free payments
+    /// allocate nothing; abilities of one kind on one source share its pool.
+    removed: Vec<(usize, CounterKind, u32)>,
 }
 
 impl std::hash::Hash for PaymentResources {
@@ -1278,6 +1348,7 @@ impl std::hash::Hash for PaymentResources {
         for &mask in &self.used_masks {
             state.write_u64(mask);
         }
+        self.removed.hash(state);
     }
 }
 
@@ -1295,6 +1366,21 @@ impl PaymentResources {
         })
     }
 
+    /// Counters of `kind` already removed from `source`.
+    fn removed_counters(&self, source: usize, kind: CounterKind) -> u32 {
+        self.removed_from(source)
+            .find(|&(k, _)| k == kind)
+            .map_or(0, |(_, amount)| amount)
+    }
+
+    fn removed_from(&self, source: usize) -> impl Iterator<Item = (CounterKind, u32)> + '_ {
+        let start = self.removed.partition_point(|&(s, ..)| s < source);
+        self.removed[start..]
+            .iter()
+            .take_while(move |&&(s, ..)| s == source)
+            .map(|&(_, kind, amount)| (kind, amount))
+    }
+
     #[inline]
     fn source_state(&self, index: usize) -> (bool, bool, u64) {
         (
@@ -1304,11 +1390,22 @@ impl PaymentResources {
         )
     }
 
-    /// Allocation-free O(1) total order over one source's resource state for
-    /// canonicalizing interchangeable sources.
+    fn remove_counters(&mut self, source: usize, kind: CounterKind, amount: u16) {
+        let at = self
+            .removed
+            .partition_point(|&(s, k, _)| (s, k) < (source, kind));
+        match self.removed.get_mut(at) {
+            Some((s, k, total)) if (*s, *k) == (source, kind) => *total += u32::from(amount),
+            _ => self.removed.insert(at, (source, kind, u32::from(amount))),
+        }
+    }
+
+    /// Order interchangeable sources by all resources left to spend.
     #[inline]
     fn cmp_source(&self, a: usize, b: usize) -> std::cmp::Ordering {
-        self.source_state(a).cmp(&self.source_state(b))
+        self.source_state(a)
+            .cmp(&self.source_state(b))
+            .then_with(|| self.removed_from(a).cmp(self.removed_from(b)))
     }
 
     fn use_ability(&mut self, source: usize, ability: usize) {
@@ -1359,23 +1456,23 @@ struct PurposeSupply {
 impl PurposeSupply {
     fn allows(&mut self, class: &ManaClass) -> bool {
         let Some(restriction) = &class.restriction else {
-            return true;
+            return self.purpose.allows_mana();
         };
         if let Some(&allowed) = self.allows.get(restriction) {
             return allowed;
         }
-        let allowed = restriction.allows(&self.purpose);
+        let allowed = self.purpose.admits(Some(restriction), false);
         self.allows.insert(restriction.clone(), allowed);
         allowed
     }
 
     fn allows_cached(&self, class: &ManaClass) -> bool {
-        class.restriction.as_ref().is_none_or(|restriction| {
-            self.allows
-                .get(restriction)
-                .copied()
-                .unwrap_or_else(|| restriction.allows(&self.purpose))
-        })
+        class
+            .restriction
+            .as_ref()
+            .and_then(|r| self.allows.get(r))
+            .copied()
+            .unwrap_or_else(|| class.allows(&self.purpose))
     }
 
     fn abilities_of(&self, source: usize) -> &[OutputSupply] {
@@ -1383,7 +1480,7 @@ impl PurposeSupply {
     }
 
     fn output_supply(&mut self, outputs: &[Mana], max_net: u64) -> OutputSupply {
-        let (upper, max_usable) = optimistic_supply(outputs, |class| self.allows(class));
+        let (upper, max_usable) = optimistic_supply(outputs, self);
         OutputSupply {
             upper,
             max_usable,
@@ -1475,11 +1572,10 @@ impl SearchEquivalence {
         if group_id == u32::MAX {
             return false;
         }
-        let target = resources.source_state(index);
         self.groups[group_id as usize]
             .iter()
             .take_while(|&&prev| prev < index)
-            .any(|&prev| resources.source_state(prev) == target)
+            .any(|&prev| resources.cmp_source(prev, index).is_eq())
     }
 
     /// Sort interchangeable source groups in `resources`. Returns `None` when
@@ -1508,6 +1604,15 @@ impl SearchEquivalence {
                 if has_masks {
                     dst.used_masks[to] = resources.used_masks[from];
                 }
+            }
+            // Move each permuted source's removed counters to its new slot.
+            if !resources.removed.is_empty() {
+                dst.removed.retain(|&(s, ..)| !group.contains(&s));
+                for (&to, &from) in group.iter().zip(self.order_buf.iter()) {
+                    dst.removed
+                        .extend(resources.removed_from(from).map(|(k, n)| (to, k, n)));
+                }
+                dst.removed.sort_unstable_by_key(|&(s, k, _)| (s, k));
             }
         }
         permuted
@@ -1811,9 +1916,18 @@ impl PaymentSearch {
         }
     }
 
+    fn needs_mana(&self, indices: &[usize]) -> bool {
+        indices
+            .iter()
+            .any(|&i| self.purposes[i].purpose.allows_mana())
+    }
+
     /// Mana by kind that any pending cost in `purpose_indices` could spend,
     /// reading cached restriction allowances.
     fn usable_for(&mut self, purpose_indices: &[usize], mana: &Mana) -> [u64; 6] {
+        if !self.needs_mana(purpose_indices) {
+            return [0; 6];
+        }
         let mut usable = mana.mana.map(u64::from);
         for (class, amounts) in mana.classes() {
             if purpose_indices
@@ -1833,6 +1947,9 @@ impl PaymentSearch {
     }
 
     fn usable_total_cached(&self, purpose_indices: &[usize], mana: &Mana) -> u64 {
+        if !self.needs_mana(purpose_indices) {
+            return 0;
+        }
         let mut total: u64 = mana.mana.iter().map(|&n| u64::from(n)).sum();
         for (class, amounts) in mana.classes() {
             if purpose_indices
@@ -1938,6 +2055,7 @@ struct CoupledSearchCounts {
     states: usize,
     memo_hits: usize,
     source_models: usize,
+    replacement_models: usize,
 }
 
 #[cfg(feature = "benchmark")]
@@ -2071,7 +2189,7 @@ impl DirectTap<'_> {
 }
 
 /// Unreserved sources and their lazily built supply indices for one player.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct ScannedSources {
     /// Extra dependencies beyond battlefield, controller's tap status and rules.
     /// None means dynamic activation terms require eviction on every rules write.
@@ -2106,9 +2224,50 @@ impl ScannedSources {
     }
 
     fn new(sources: Vec<ManaSource>, reads: Option<StateReads>) -> Self {
+        let mut scan = Self {
+            reads,
+            sources: Arc::new(sources),
+            tap_ceiling: None,
+            fixed_total: Mana::default(),
+            has_abilities: false,
+            activation_facts: ActivationFacts::default(),
+            supply: OnceLock::new(),
+            fixed_supply: OnceLock::new(),
+        };
+        scan.refresh_totals();
+        // A non-tapping activation may remain usable after its source taps.
+        if let Some(reads) = &mut scan.reads {
+            reads.tapped |= scan.tap_ceiling.is_none();
+        }
+        scan
+    }
+
+    /// Called after evicting scans whose rules depend on tap status.
+    pub(super) fn without_tap(&mut self, permanent: PermanentId) {
+        debug_assert!(self.tap_ceiling.is_some());
+        let Some(index) = self.sources.iter().position(|s| s.permanent == permanent) else {
+            return;
+        };
+        let source = &mut Arc::make_mut(&mut self.sources)[index];
+        source.untapped = false;
+        source.waterbend = false;
+        source.fixed = None;
+        source.abilities.clear();
+        self.refresh_totals();
+        self.fixed_supply.take();
+        if let Some(supply) = self.supply.get_mut() {
+            if !supply.without_tap(&self.sources, permanent) {
+                self.supply.take();
+            } else {
+                debug_assert_eq!(*supply, SupplyIndex::all(&self.sources));
+            }
+        }
+    }
+
+    fn refresh_totals(&mut self) {
         // A permanent can contribute its best mana output or one help tap.
         // A non-tapping activation can produce more, even on a tapped source.
-        let tap_ceiling = sources.iter().try_fold(0, |total, source| {
+        self.tap_ceiling = self.sources.iter().try_fold(0, |total, source| {
             let mut units = u64::from(source.waterbend);
             if let Some(output) = &source.fixed {
                 units = units.max(u64::from(output.total()));
@@ -2124,7 +2283,7 @@ impl ScannedSources {
         let mut fixed_total = Mana::default();
         let mut has_abilities = false;
         let mut activation_facts = ActivationFacts::default();
-        for source in &sources {
+        for source in self.sources.iter() {
             if let Some(output) = source.fixed.as_ref().filter(|_| source.untapped) {
                 fixed_total.add(output);
             }
@@ -2133,16 +2292,9 @@ impl ScannedSources {
                 activation_facts = activation_facts.union(ability.facts);
             }
         }
-        Self {
-            fixed_total,
-            has_abilities,
-            activation_facts,
-            reads,
-            sources: Arc::new(sources),
-            tap_ceiling,
-            supply: OnceLock::new(),
-            fixed_supply: OnceLock::new(),
-        }
+        self.fixed_total = fixed_total;
+        self.has_abilities = has_abilities;
+        self.activation_facts = activation_facts;
     }
 }
 
@@ -2365,6 +2517,13 @@ impl PaymentModel<'_> {
                     .filter(|cost| cost.kind == kind)
                 {
                     cost.available -= amount;
+                    if ability.facts.counter_tap
+                        && ability.facts.sacrifices
+                        && cost.available == i32::from(cost.amount)
+                    {
+                        ability.source_departure = Some(How::Sacrificed);
+                        return !source.owed;
+                    }
                     return i32::from(cost.amount) <= cost.available;
                 }
             }
@@ -2476,6 +2635,7 @@ impl PaymentModel<'_> {
             present: vec![true; self.sources.len()],
             untapped: self.sources.iter().map(|source| source.untapped).collect(),
             used_masks: Vec::new(),
+            removed: Vec::new(),
         }
     }
 
@@ -2508,11 +2668,19 @@ impl PaymentModel<'_> {
             return 0;
         }
         // A tapped, sacrificed or limited source activates at most once.
-        let cap = if ability.tap_source || ability.source_departure.is_some() || ability.limited {
+        let mut cap = if ability.tap_source || ability.source_departure.is_some() || ability.limited
+        {
             1
         } else {
             usize::MAX
         };
+        // CR 602.2: each activation removes `amount` counters, so the counters
+        // on the source bound how many times it activates.
+        if let Some(cost) = &ability.counter_cost {
+            let left = (cost.available.max(0) as usize)
+                .saturating_sub(resources.removed_counters(index, cost.kind) as usize);
+            cap = cap.min(left / usize::from(cost.amount.max(1)));
+        }
         // Only a chosen-object cost reads the board, and only as far as `cap`
         // activations need: a repeatable cost counts every candidate for its
         // optimistic production bound.
@@ -2803,13 +2971,14 @@ impl PaymentModel<'_> {
                     return None;
                 }
                 let convoke_pips = taps.convoke_pips(cost);
+                let needs_mana = visited.needs_mana(&demand.purposes);
                 for (index, source) in self.sources.iter().enumerate() {
                     if !state.resources.present[index]
                         || visited.has_tried_sibling(&state.resources, index)
                     {
                         continue;
                     }
-                    if state.resources.untapped[index] {
+                    if needs_mana && state.resources.untapped[index] {
                         if let Some(output) = &source.fixed {
                             let mut next = (*state).clone();
                             next.resources.untapped[index] = false;
@@ -2829,6 +2998,9 @@ impl PaymentModel<'_> {
                         continue;
                     }
                     for (ability_index, ability) in source.abilities.iter().enumerate() {
+                        if !needs_mana {
+                            break;
+                        }
                         if self.uses(&state.resources, index, ability_index) == 0
                             || ability.graveyard_exile > state.life.graveyard
                             || ability.cost.mana_value == 0
@@ -2881,6 +3053,10 @@ impl PaymentModel<'_> {
                         if ability.limited {
                             next.resources.use_ability(index, ability_index);
                         }
+                        if let Some(cost) = &ability.counter_cost {
+                            next.resources
+                                .remove_counters(index, cost.kind, cost.amount);
+                        }
                         if let Some(mut path) = self.witness(next, policy, visited) {
                             path.insert(0, ability.kind.step(source.permanent));
                             return Some(path);
@@ -2905,6 +3081,15 @@ impl PaymentModel<'_> {
                                 .into_iter()
                                 .flatten()
                             })
+                            .chain(cost.hybrid.iter().enumerate().filter_map(|(i, &pair)| {
+                                (*taps == Taps::Convoke
+                                    && !source
+                                        .convoke_colors
+                                        .intersection(ManaTypeSet::hybrid(pair))
+                                        .is_empty()
+                                    && !cost.hybrid[..i].contains(&pair))
+                                .then_some(CostPip::Hybrid { hybrid: pair })
+                            }))
                             .chain(generic.map(|color| CostPip::Fixed { color }));
                         for pip in pips {
                             let mut next = (*state).clone();
@@ -2994,10 +3179,7 @@ impl PaymentModel<'_> {
         taps: Taps,
         supply: &mut PurposeSupply,
     ) -> bool {
-        let (mut upper, mut usable) =
-            optimistic_supply(std::slice::from_ref(&state.pool), |class| {
-                supply.allows(class)
-            });
+        let (mut upper, mut usable) = optimistic_supply(std::slice::from_ref(&state.pool), supply);
         let mut exiles = GraveyardSupply::new();
         let convoke_pips = taps.convoke_pips(cost);
         // Witnesses reserve early sources first. Count from the other end
@@ -3041,11 +3223,7 @@ impl PaymentModel<'_> {
                 usable += uses as u64 * ab.max_usable;
             }
             // Later sources can only increase both bounds.
-            let optimistic = Mana {
-                mana: upper,
-                classes: None,
-            };
-            if usable >= u64::from(cost.mana_value) && optimistic.can_pay(cost) {
+            if usable >= u64::from(cost.mana_value) && Mana::covers(upper, cost) {
                 return true;
             }
         }
@@ -3246,20 +3424,8 @@ impl PaymentModel<'_> {
         #[cfg(feature = "benchmark")]
         crate::benchmark_payments::begin_plan(self.sources.len());
         let path = match &self.coupled {
-            Some(coupled) if coupled.waterbend_shortfall(&self.sources, &pool, &obligations) => {
-                None
-            }
-            Some(coupled) => match coupled.fixed_delve_witness(self, &pool, &obligations, policy) {
-                Some(path) => {
-                    debug_assert_eq!(
-                        Some(&path),
-                        coupled.plan(pool, obligations, policy, None).as_ref(),
-                        "reserved delve witness differs from native payment"
-                    );
-                    Some(path)
-                }
-                None => coupled.plan(pool, obligations, policy, None),
-            },
+            Some(coupled) if coupled.payment_shortfall(&self.sources, &pool, &obligations) => None,
+            Some(coupled) => coupled.plan(pool, obligations, policy, None),
             None => self.cached_plan(pool, obligations, policy),
         };
         #[cfg(feature = "benchmark")]
@@ -3390,7 +3556,8 @@ impl PaymentModel<'_> {
         if let Some(payable) = demand.without_taps(pool) {
             return Some(payable.then(|| vec![PaymentStep::Spend]));
         }
-        self.with_supply(policy, |index| index.plan(&self.sources, pool, &demand))
+        self.supply(policy, &OnceLock::new())
+            .plan(&self.sources, pool, &demand)
     }
 
     /// `pool` plus every untapped fixed source's output.
@@ -3425,6 +3592,11 @@ impl PaymentModel<'_> {
     /// Whether the proposed first step and all remaining costs are payable.
     /// The matcher answers independent queries without a concrete sequence.
     fn payable(&self, query: PaymentQuery<'_>) -> bool {
+        self.payable_with_supply(query, &OnceLock::new())
+    }
+
+    /// A batch may share local supply while the model and source policy stay fixed.
+    fn payable_with_supply(&self, query: PaymentQuery<'_>, local: &OnceLock<SupplyIndex>) -> bool {
         if let Some(answer) = self.fixed_payable(&query) {
             let obligations = query.obligations;
             return self.resolve_payability(query, obligations, None, Some(answer));
@@ -3460,9 +3632,10 @@ impl PaymentModel<'_> {
                     // mode can enter after the fee, even for a non-tapping
                     // filter. Any further non-tapping activations are omitted
                     // supply and prevent an unconditional NO.
-                    ability.source_departure.is_none()
-                        && ability.counter_cost.is_none()
-                        && !ability.facts.sacrifices
+                    (ability.facts.counter_tap && query.reservations.iter().all(Option::is_none)
+                        || ability.source_departure.is_none()
+                            && ability.counter_cost.is_none()
+                            && !ability.facts.sacrifices)
                         && !ability.facts.counters
                         && !ability.facts.exhaust_closes_reuse
                         && !ability.facts.unverified_suffix
@@ -3481,15 +3654,46 @@ impl PaymentModel<'_> {
                     {
                         return Some(false);
                     }
+                    // The gross ceiling counts both units of a filter.
+                    // Life substitutions can also pay a filter's fee.
+                    if let [Obligation::Pay {
+                        cost,
+                        taps: Taps::None,
+                    }] = obligations.as_ref()
+                    {
+                        if self.life_colors == 0
+                            && self.unmodified_scan().is_some_and(|scan| {
+                                scan.activation_facts.counter_tap && scan.tap_ceiling.is_some()
+                            })
+                            && CoupledPayment::net_shortfall(&self.sources, query.pool, cost)
+                        {
+                            return Some(false);
+                        }
+                    }
+                    // The index can exclude a tap, but a reservation may remove
+                    // only the mining ability and leave a granted Swamp tap.
+                    for reservation in query.reservations.into_iter().flatten() {
+                        if !reservation.taps()
+                            && self.sources.iter().any(|source| {
+                                source.permanent == reservation.permanent()
+                                    && source.abilities.iter().any(|a| a.facts.counter_tap)
+                            })
+                        {
+                            return None;
+                        }
+                    }
                     let [first, second] = query
                         .reservations
                         .map(|r| r.filter(|r| r.taps()).map(SourceReservation::permanent));
                     let pinned = activated
                         .filter(|(_, _, ability)| ability.tap_source)
                         .map(|(_, source, _)| source.permanent);
-                    self.with_supply(query.policy, |index| {
-                        index.payable(query.pool, &demand, [first, second, pinned], query.counted)
-                    })
+                    self.supply(query.policy, local).payable(
+                        query.pool,
+                        &demand,
+                        [first, second, pinned],
+                        query.counted,
+                    )
                 },
             )
         } else {
@@ -3510,9 +3714,8 @@ impl PaymentModel<'_> {
             .then(|| Demand::new(self.life, query.obligations, query.policy, self.life_colors))
             .flatten()
             .map(|demand| {
-                self.with_supply(query.policy, |index| {
-                    index.counted_choices(query.pool, &demand, candidates, count)
-                })
+                self.supply(query.policy, &OnceLock::new())
+                    .counted_choices(query.pool, &demand, candidates, count)
             });
         candidates
             .iter()
@@ -3583,6 +3786,41 @@ impl PaymentModel<'_> {
             })
     }
 
+    // CR 602.2b. On independent activation-only boards, reserving a
+    // source cannot change the direct (pool and fixed mana) answer.
+    // Defer the reservation until we know whether the witness uses it.
+    fn deferred_reservation(
+        &self,
+        query: &PaymentQuery<'_>,
+        obligations: &[Obligation],
+    ) -> Option<PermanentId> {
+        let [Some(SourceReservation::Owed {
+            permanent,
+            tap: true,
+            leaves: true,
+        }), None] = query.reservations
+        else {
+            return None;
+        };
+        (self.cache.is_some()
+            && self.coupled.is_none()
+            && query.pin.is_none()
+            && query.counted.is_none()
+            && matches!(
+                obligations,
+                [Obligation::Pay {
+                    taps: Taps::None,
+                    ..
+                }]
+            )
+            && self.sources.iter().all(|source| source.fixed.is_none())
+            && self
+                .sources
+                .iter()
+                .any(|source| source.permanent != permanent && !source.abilities.is_empty()))
+        .then_some(permanent)
+    }
+
     fn exact_payable(
         &self,
         query: &PaymentQuery<'_>,
@@ -3598,7 +3836,12 @@ impl PaymentModel<'_> {
             model
         };
         let share = !verify && self.can_ignore_reservation(query, obligations);
-        let mut model = if share {
+        let deferred = if verify || share {
+            None
+        } else {
+            self.deferred_reservation(query, obligations)
+        };
+        let mut model = if share || deferred.is_some() {
             self.clone()
         } else {
             reserved_model()
@@ -3611,9 +3854,10 @@ impl PaymentModel<'_> {
                     PaymentCandidate::Produce((source.permanent, ability.kind)),
                 );
             }
+            // A source that leaves with the activation cannot be tapped later.
             model.reserve_mana_activation(
                 source.permanent,
-                ability.tap_source,
+                ability.tap_source || ability.source_departure.is_some(),
                 ability.source_departure.is_some(),
                 ability.counter_cost.map(|cost| (cost.kind, cost.amount)),
             );
@@ -3675,7 +3919,7 @@ impl PaymentModel<'_> {
         }
         let payable = |model: &Self| {
             if let Some(coupled) = &model.coupled {
-                return !coupled.waterbend_shortfall(&model.sources, query.pool, obligations)
+                return !coupled.payment_shortfall(&model.sources, query.pool, obligations)
                     && coupled.payable(query.pool.clone(), obligations.to_vec(), query.policy);
             }
             if verify {
@@ -3711,11 +3955,31 @@ impl PaymentModel<'_> {
             }
             #[cfg(feature = "benchmark")]
             crate::benchmark_payments::begin_plan(model.sources.len());
-            let path = model.cached_search(query.pool.clone(), obligations.to_vec(), query.policy);
+            let search = |board: &Self| {
+                board.cached_search(query.pool.clone(), obligations.to_vec(), query.policy)
+            };
+            let mut path = search(model);
+            if let Some(owed) = deferred {
+                let independent = path.as_ref().is_some_and(|steps| {
+                    steps.iter().all(|step| match step {
+                        PaymentStep::Fixed(id) | PaymentStep::Activate(id, _) => *id != owed,
+                        PaymentStep::Spend
+                        | PaymentStep::Output(_)
+                        | PaymentStep::PayLife(_)
+                        | PaymentStep::PayLifeToAddMana => true,
+                        PaymentStep::Choose(_)
+                        | PaymentStep::Waterbend(_)
+                        | PaymentStep::Convoke(_) => false,
+                    })
+                });
+                if !independent {
+                    path = search(&reserved_model());
+                }
+            }
             #[cfg(feature = "benchmark")]
             crate::benchmark_payments::end_plan(&path);
             #[cfg(debug_assertions)]
-            if share {
+            if share || deferred.is_some() {
                 debug_assert_eq!(
                     path,
                     reserved_model().search(query.pool.clone(), obligations.to_vec(), query.policy)
@@ -3775,9 +4039,18 @@ impl PaymentModel<'_> {
             .filter(|base| Arc::ptr_eq(&base.sources, &self.sources))
     }
 
-    fn with_supply<T>(&self, policy: SourcePolicy, use_index: impl FnOnce(&SupplyIndex) -> T) -> T {
+    fn supply<'a>(
+        &'a self,
+        policy: SourcePolicy,
+        local: &'a OnceLock<SupplyIndex>,
+    ) -> &'a SupplyIndex {
         let fixed = !policy.allows_activations();
-        let build = || {
+        let supply = match self.unmodified_scan() {
+            Some(base) if fixed => &base.fixed_supply,
+            Some(base) => &base.supply,
+            None => local,
+        };
+        supply.get_or_init(|| {
             if fixed {
                 SupplyIndex::projected(
                     self.sources
@@ -3787,16 +4060,7 @@ impl PaymentModel<'_> {
             } else {
                 SupplyIndex::all(&self.sources)
             }
-        };
-        if let Some(base) = self.unmodified_scan() {
-            let supply = if fixed {
-                &base.fixed_supply
-            } else {
-                &base.supply
-            };
-            return use_index(supply.get_or_init(build));
-        }
-        use_index(&build())
+        })
     }
 
     /// Direct-class obligation shape, independent of whether `self.sources`
@@ -4093,7 +4357,10 @@ fn owed_reservation(payment: &Payment) -> Option<SourceReservation> {
     Some(SourceReservation::owed(
         permanent,
         owes(How::Tapped),
-        owes(How::Sacrificed) || owes(How::Exiled) || owes(How::Returned),
+        payment
+            .owed
+            .iter()
+            .any(|part| matches!(part, CostComponent::Source(how) if how.leaves_battlefield())),
     ))
 }
 
@@ -4284,6 +4551,16 @@ impl Game {
                     }
                 }
             }
+            ManaTypeSource::LastNoted => {
+                if let Some(id) = frame
+                    .source()
+                    .and_then(|source| self.state.permanent_of(source))
+                {
+                    if let Some(permanent) = self.state.permanents[id].as_ref() {
+                        types = permanent.noted_mana_types;
+                    }
+                }
+            }
             ManaTypeSource::ColorsOfExiledWithSource => {
                 if let Some(linked) = self.linked_ability_source(frame) {
                     let added = self.global_added_colors();
@@ -4318,6 +4595,7 @@ impl Game {
                         if ability.zone != ActivationZone::Battlefield {
                             continue;
                         }
+                        source.x = i32::from(ability.mana_cost.x > 0);
                         for effect in ability.effects.all_effects() {
                             self.add_producible_types(
                                 effect,
@@ -4372,7 +4650,16 @@ impl Game {
         let mut frame = EffectFrame::new(player, Vec::new());
         frame.bind_source(source, source);
         frame.spent = spent;
-        let output = self.current_mana_output(effect, &frame, chosen);
+        self.concrete_mana_outputs(effect, &frame, chosen)
+    }
+
+    fn concrete_mana_outputs(
+        &self,
+        effect: &Effect,
+        frame: &EffectFrame,
+        chosen: Option<&ValueChoice>,
+    ) -> Vec<Mana> {
+        let output = self.current_mana_output(effect, frame, chosen);
         mana_output_choices(output.as_ref().unwrap_or(effect))
             .expect("an announced mana ability has a mana output")
     }
@@ -4415,23 +4702,30 @@ impl Game {
 
     fn payment_model(&self, player: PlayerId, sacrifice: Option<PermanentId>) -> PaymentModel<'_> {
         if let Some((_, payment, _)) = self.paying() {
-            let help = payment.help().for_remaining_cost(payment.mana().0);
+            let help = payment.help_source().for_remaining_cost(payment.mana().0);
             self.pending_payment_model(player, sacrifice, payment, help)
         } else {
-            self.payment_model_with_help(player, sacrifice, Help::default(), None, None, false)
+            self.payment_model_with_help(
+                player,
+                sacrifice,
+                HelpSource::Fixed(Help::default()),
+                None,
+                None,
+                false,
+            )
         }
     }
 
-    fn pending_payment_model(
-        &self,
+    fn pending_payment_model<'a>(
+        &'a self,
         player: PlayerId,
         sacrifice: Option<PermanentId>,
         payment: &Payment,
-        help: Help,
-    ) -> PaymentModel<'_> {
+        help: HelpSource<'a>,
+    ) -> PaymentModel<'a> {
         let graveyard = if payment.paying_mana() {
-            let arrivals = self.graveyard_arrivals(player, payment).len();
-            self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed), arrivals)
+            let arrivals = self.graveyard_arrivals(player, payment);
+            self.graveyard_shortfall(player, &payment.operation, Some(&payment.owed), &arrivals)
         } else {
             None
         };
@@ -4456,15 +4750,15 @@ impl Game {
         )
     }
 
-    pub(super) fn payment_model_with_help(
-        &self,
+    pub(super) fn payment_model_with_help<'a>(
+        &'a self,
         player: PlayerId,
         sacrifice: Option<PermanentId>,
-        help: Help,
+        help: HelpSource<'a>,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
         choosing_sacrifice: bool,
-    ) -> PaymentModel<'_> {
+    ) -> PaymentModel<'a> {
         let mut model = self.pure_payment_model(player);
         let profile = self.with_layer_board(|board| board.arithmetic);
         // Reservations and closure use the same retained caller chain.
@@ -4492,6 +4786,7 @@ impl Game {
         // Delve and graveyard-exile costs read the cards a mana ability would
         // exile, and the coupled search does not simulate that exile: neither
         // shares the graveyard with one.
+        let help = help.live(self, player);
         if model.coupled.is_some() || help.delve.is_some() {
             model.life.graveyard = 0;
         }
@@ -4698,7 +4993,7 @@ impl Game {
         if candidates.is_empty() {
             return;
         }
-        let help = payment.help().for_remaining_cost(payment.mana().0);
+        let help = payment.help_source().for_remaining_cost(payment.mana().0);
         let model = self.pending_payment_model(player, None, payment, help);
         let pool = self.pooled_mana(player);
         let obligations = self.announced_obligations(player, payment, false, 0);
@@ -4740,7 +5035,7 @@ impl Game {
             };
             let payable = self.any_teamwork_taps(
                 &model,
-                help.waterbend > 0,
+                payment.waterbends(),
                 player,
                 owed - power,
                 &taps,
@@ -4804,19 +5099,27 @@ impl Game {
     ) -> Vec<TapUse> {
         // An assisting tap, another chosen cost, or a board that reads taps
         // can tell apart creatures that make the same mana.
-        let mana_only = self
-            .unpriced_spell_cost(object, cast)
-            .is_some_and(|cost| self.spell_help(player, object, cast, &cost) == Help::default())
-            && self
-                .spell_cost_branches(object, cast)
-                .iter()
-                .flatten()
-                .all(|part| matches!(part, CostComponent::Mana { .. }))
+        let mana_only = self.unpriced_spell_cost(object, cast).is_some_and(|cost| {
+            self.spell_help_source(object, cast, &cost)
+                .live(self, player)
+                .is_empty()
+        }) && self
+            .spell_cost_branches(object, cast)
+            .iter()
+            .flatten()
+            .all(|part| matches!(part, CostComponent::Mana { .. }))
             && !self
                 .with_layer_board(|board| board.arithmetic)
                 .stateful_tap();
         let model = mana_only.then(|| {
-            self.payment_model_with_help(player, None, Help::default(), None, None, false)
+            self.payment_model_with_help(
+                player,
+                None,
+                HelpSource::Fixed(Help::default()),
+                None,
+                None,
+                false,
+            )
         });
         let Some(model) = model.filter(|model| model.coupled.is_none()) else {
             let reps =
@@ -4948,7 +5251,7 @@ impl Game {
         object: ObjectId,
         suffix: &[Effect],
     ) -> Option<i32> {
-        if is_payment_inert_mana_suffix(suffix) {
+        if is_payment_inert_mana_suffix(suffix) || last_counter_sacrifice(suffix).is_some() {
             return Some(0);
         }
         if !matches!(
@@ -5003,7 +5306,35 @@ impl Game {
                 .mana_trigger_sources
                 .iter()
                 .any(|sources| !sources.is_empty());
-        let triggers = LazyCell::new(|| self.mana_triggers(&board));
+        let triggers = LazyCell::new(|| {
+            let mut triggers: Vec<_> = self.mana_triggers(&board).collect();
+            // Only planning can discard individual trigger origins. Combine before
+            // matching the same delayed predicate against every candidate tap.
+            if delayed {
+                triggers.dedup_by(|next, previous| {
+                    if previous.printed_index.is_some()
+                        || next.printed_index.is_some()
+                        || previous.controller != next.controller
+                        || previous.who != next.who
+                        || previous.only_for != next.only_for
+                        || previous.predicate != next.predicate
+                    {
+                        return false;
+                    }
+                    match (&mut previous.output, &next.output) {
+                        (
+                            Cow::Owned(TriggeredManaOutput::Fixed(total)),
+                            Cow::Owned(TriggeredManaOutput::Fixed(extra)),
+                        ) => {
+                            total.add(extra);
+                            true
+                        }
+                        _ => false,
+                    }
+                });
+            }
+            triggers
+        });
         let multipliers = board
             .arithmetic
             .mana_multipliers
@@ -5015,7 +5346,8 @@ impl Game {
         let mut reads = if locked
             || restricted
             || multipliers.is_some()
-            || delayed
+            // Releasing a link can change supplies_payment_rules without a board write.
+            || !self.state.exile_links.is_empty()
             || (may_trigger && board.static_kinds.trigger_doubler)
         {
             None
@@ -5075,23 +5407,36 @@ impl Game {
             };
             mana_source.fixed = fixed;
             for (index, ability) in characteristics.activated_abilities.iter().enumerate() {
-                if Some(index) == fixed_index {
+                if Some(index) == fixed_index || ability.restrictions.requires_priority() {
                     continue;
                 }
                 let Some((output, suffix)) = ability.mana_parts() else {
                     continue;
                 };
-                if source.tapped && ability.plain_mana_tap().is_some() {
+                let tap_source = ability.taps_source();
+                if tap_source && !*can_tap {
                     continue;
                 }
-                // Even an unavailable activation can become legal on a step,
-                // stack or history change without changing the layer board.
-                reads = None;
-                let tap_source = ability.taps_source();
-                if (tap_source && !*can_tap)
-                    || self
-                        .check_unlocked_activation_terms(player, source.object, ability)
-                        .is_err()
+                // Tap and layer changes already invalidate the scan. Other costs,
+                // timing and suffixes can read state beyond the board, even when
+                // the activation is currently unavailable.
+                let remove_counters = ability.remove_counters();
+                let source_departure = ability.source_departure();
+                if reads.is_some()
+                    && (!ability.restrictions.is_none()
+                        || ability.ninjutsu
+                        || source_departure.is_some()
+                        || remove_counters.is_some()
+                        || ability.tap_cost().is_some()
+                        || ability.mana_exile().is_some()
+                        || ability.sacrifice().is_some()
+                        || !is_payment_inert_mana_suffix(suffix))
+                {
+                    reads = None;
+                }
+                if self
+                    .check_activation_terms(player, source.object, ability)
+                    .is_err()
                     || self.activation_used(source, ability, *limits)
                     || !source.can_pay_counters(ability, 0)
                 {
@@ -5124,6 +5469,13 @@ impl Game {
                             .filter(|mana| seen.insert(mana.clone()))
                             .collect();
                         (!outputs.is_empty()).then_some(outputs)
+                    } else if ability.mana_cost.x > 0 {
+                        // Only the color domain is known until the fork announces X.
+                        reads = None;
+                        let mut frame = EffectFrame::new(player, Vec::new());
+                        frame.bind_source(Some(source.object), Some(source.object));
+                        frame.x = 1;
+                        Some(self.concrete_mana_outputs(output, &frame, source.chosen.as_deref()))
                     } else {
                         mana_output_choices(output)
                     };
@@ -5133,14 +5485,36 @@ impl Game {
                 let mut automatic = false;
                 if tap_source {
                     let bonuses = tap_bonuses();
-                    automatic = bonuses.is_empty() && !ability.mana_tap_needs_decision();
+                    automatic =
+                        bonuses.is_empty() && !ability.mana_tap_needs_decision_with_suffix(suffix);
                     scale_mana_choices(&mut outputs, *multiplier);
                     outputs = production_alternatives(outputs, bonuses);
                 }
-                let remove_counters = ability.remove_counters();
-                let source_departure = ability.source_departure();
                 let life_cost = ability.life_cost();
                 let life_delta = self.mana_suffix_life_delta(player, source.object, suffix);
+                let suffix_departure = suffix_sacrifices_source(suffix);
+                // Keep the counter cost for reservations. Once tapped, this
+                // source has no further mana use, even if it survives.
+                let counter_tap = remove_counters.filter(|&(kind, _)| {
+                    tap_source
+                        && ability.add_counters().is_none()
+                        && ability.mana_cost.mana_value == 0
+                        && ability.mana_cost.x == 0
+                        && ability.costs.len() == 2
+                        && kind.keyword().is_none()
+                        && (is_payment_inert_mana_suffix(suffix)
+                            || last_counter_sacrifice(suffix) == Some(kind))
+                        && characteristics
+                            .activated_abilities
+                            .iter()
+                            .all(|a| !a.pays_inline() || a.taps_source())
+                });
+                let source_departure = source_departure.or_else(|| {
+                    let (kind, amount) = counter_tap?;
+                    (last_counter_sacrifice(suffix) == Some(kind)
+                        && source.counter_count(kind) == i32::from(amount))
+                    .then_some(How::Sacrificed)
+                });
                 // A departing permanent takes the rules it supplies.
                 let rule_source = self.supplies_payment_rules(source.object, raw)
                     || chosen.as_ref().is_some_and(|chosen| {
@@ -5158,7 +5532,7 @@ impl Game {
                     kind: ManaActivationKind::Activated(index),
                     automatic,
                     tap_source,
-                    limited: ability.is_use_limited() || remove_counters.is_some(),
+                    limited: ability.is_use_limited(),
                     source_departure,
                     chosen,
                     counter_cost: remove_counters.map(|(kind, amount)| ManaCounterCost {
@@ -5175,21 +5549,27 @@ impl Game {
                         funded_tap_cost: ability.tap_cost().is_some()
                             && ability.mana_cost.mana_value > 0,
                         exhaust_closes_reuse: ability.restrictions.exhaust && limits.reuse_exhaust,
-                        counters: remove_counters.is_some() || ability.add_counters().is_some(),
+                        counters: counter_tap.is_none()
+                            && (remove_counters.is_some() || ability.add_counters().is_some()),
+                        counter_tap: counter_tap.is_some(),
                         life: life_cost > 0
                             || LifePayment::available(
                                 &ability.mana_cost,
                                 self.life_payment_colors_on(&board, player),
                             )
-                            || !is_payment_inert_mana_suffix(suffix),
+                            || !is_payment_inert_mana_suffix(suffix) && counter_tap.is_none(),
                         sacrifices: source_departure.is_some()
+                            || suffix_departure
                             || ability.sacrifice().is_some()
                             || ability.mana_exile().is_some(),
+                        announces_x: ability.mana_cost.x > 0,
                         chosen_exile: ability.mana_exile().is_some(),
                         rule_source,
-                        read_source: source_departure.is_some()
+                        read_source: (source_departure.is_some() || suffix_departure)
                             && self.mana_departure_reads(&board, player, permanent),
-                        unverified_suffix: life_delta.is_none(),
+                        discards_hand: ability.discards_hand(),
+                        unverified_suffix: life_delta.is_none()
+                            || suffix_departure && counter_tap.is_none(),
                         reads: board.arithmetic.mana_ability_reads_board(
                             raw.activated_abilities.get(index).unwrap_or(ability),
                         ),
@@ -5341,7 +5721,7 @@ impl Game {
             .contributions()
             .iter()
             .filter_map(|paid| match paid.how {
-                How::Sacrificed | How::Returned | How::Exiled => Some((paid.object, false, true)),
+                how if how.leaves_battlefield() => Some((paid.object, false, true)),
                 How::Tapped if paid.toward.is_counted_tap() => Some((paid.object, true, false)),
                 _ => None,
             });
@@ -5394,18 +5774,18 @@ impl Game {
     /// The pending payment is reserved by every model. Hold a prospective
     /// activation's own costs separately so matching can reuse the scan
     /// index without taking a private copy of the source list.
-    fn announced_model(
-        &self,
+    fn announced_model<'a>(
+        &'a self,
         player: PlayerId,
         operation: &Operation<impl Borrow<EffectiveActivation>>,
-        help: Help,
-    ) -> Option<(PaymentModel<'_>, [Option<SourceReservation>; 2], LifeCost)> {
+        help: HelpSource<'a>,
+    ) -> Option<(PaymentModel<'a>, [Option<SourceReservation>; 2], LifeCost)> {
         if let Some((_, payment, _)) = self.paying() {
             let model = self.pending_payment_model(player, None, payment, help);
             return Some((model, [None; 2], payment.life_cost()));
         }
         let Operation::Activation {
-            source, ability, x, ..
+            source, ability, ..
         } = operation
         else {
             return None;
@@ -5431,25 +5811,18 @@ impl Game {
         } else {
             None
         };
-        let graveyard = self.graveyard_shortfall(player, operation, None, 0);
+        let graveyard = self.graveyard_shortfall(player, operation, None, &[]);
         let tapped_return = self.operation_tapped_return(operation);
         let mut model =
             self.payment_model_with_help(player, None, help, graveyard, tapped_return, false);
         if let ActivationSource::Permanent(permanent) = source {
-            if let Some((kind, amount)) = ability.remove_counters().filter(|(kind, _)| {
+            for (kind, amount) in ability.remove_source_counters().filter(|(kind, _)| {
                 *kind != CounterKind::Loyalty || ability.loyalty_cost().is_none()
             }) {
                 model.reserve(SourceReservation::Counters {
                     permanent: *permanent,
                     kind,
                     amount: i32::from(amount),
-                });
-            }
-            if let Some(kind) = ability.remove_counters_x().filter(|_| *x > 0) {
-                model.reserve(SourceReservation::Counters {
-                    permanent: *permanent,
-                    kind,
-                    amount: *x,
                 });
             }
         }
@@ -5524,6 +5897,31 @@ impl Game {
         self.payment_obligations_up_to(player, true, false)
     }
 
+    // Mirror payment_obligations_up_to(native_only = false) without enumerating
+    // mana sources for ordinary replacement choices.
+    fn has_payment_obligations(&self, player: PlayerId) -> bool {
+        matches!(self.paying(), Some((payer, _, CostComponent::Mana { .. })) if payer == player)
+            || self
+                .state
+                .suspended_decision
+                .iter()
+                .flat_map(|s| s.decisions())
+                .any(|decision| {
+                    decision.player() == player
+                        && match decision {
+                            Decision::ManaSpend { .. } | Decision::ManaUpfront { .. } => true,
+                            Decision::Payment(progress) => {
+                                !progress.can_decline()
+                                    && matches!(
+                                        progress.owed.first(),
+                                        Some(CostComponent::Mana { .. })
+                                    )
+                            }
+                            _ => false,
+                        }
+                })
+    }
+
     fn payment_obligations_up_to(
         &self,
         player: PlayerId,
@@ -5571,19 +5969,23 @@ impl Game {
                     ..
                 } => {
                     let source = self.state.permanents[*permanent].as_ref();
-                    let mut outputs = source.map_or_else(Vec::new, |source| {
-                        self.upfront_mana_outputs(
-                            player,
-                            Some(source.object),
-                            &activation.output,
-                            source.chosen.as_deref(),
-                            activation.chosen.clone(),
-                        )
-                    });
+                    // Coupled search replays this activation directly. Never
+                    // enumerate the X-color multisets for its obligation prefix.
+                    let mut outputs = source
+                        .filter(|_| !activation.needs_x() && activation.announced_x.is_none())
+                        .map_or_else(Vec::new, |source| {
+                            self.upfront_mana_outputs(
+                                player,
+                                Some(source.object),
+                                &activation.output,
+                                source.chosen.as_deref(),
+                                activation.chosen.clone(),
+                            )
+                        });
                     if source.is_some() && activation.tap_source {
                         let board = self.layer_board();
                         let bonuses = self.tap_bonuses(
-                            &self.mana_triggers(&board),
+                            &self.mana_triggers(&board).collect::<Vec<_>>(),
                             player,
                             *permanent,
                             board.view(*permanent),
@@ -5718,7 +6120,15 @@ impl Game {
             .as_ref()
             .filter(|_| multiple)
             .and_then(|coupled| coupled.graveyard_source_reps(&base.sources, include_simple_taps));
-        let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some());
+        // A coupled probe can change the board. Require interchangeable
+        // transitions, leaving payment-local bindings to their exact probes.
+        let transitions = multiple
+            && base.coupled.as_ref().is_some_and(|payment| {
+                payment.graveyard.is_none()
+                    && payment.reservations.is_empty()
+                    && self.upfront_departures().is_empty()
+            });
+        let dedup = multiple && (base.coupled.is_none() || rules_reps.is_some() || transitions);
         let pool = self.pooled_mana(player);
         let check_ability = |source_index, pos| {
             base.payable(
@@ -5769,7 +6179,12 @@ impl Game {
                     .as_ref()
                     .map(|reps| reps[source_index].unwrap_or(source_index)),
             );
-            let feasible_mask = if let Some(cached) = cache.get(source_index, key) {
+            let cached = if transitions {
+                cache.transition(self, source_index, key)
+            } else {
+                cache.get(source_index, key)
+            };
+            let feasible_mask = if let Some(cached) = cached {
                 #[cfg(debug_assertions)]
                 for (pos, ability) in source.abilities.iter().enumerate() {
                     if !include_simple_taps && ability.automatic {
@@ -5931,9 +6346,30 @@ impl Game {
         else {
             return Ok(None);
         };
+        // Which mana is spent is the player's when the paid object reads the
+        // colors spent on it (CR 106.1a, Forge #9167).
+        let announced = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
+            Some(Decision::ManaSpend { completion, .. }) => match completion.as_ref() {
+                SpendCompletion::Announced(payment) => Some(payment),
+                _ => None,
+            },
+            _ => self.paying().map(|(_, payment, _)| payment),
+        };
+        if announced.is_some_and(|payment| self.payment_reads_spent_colors(payment)) {
+            return Ok(None);
+        }
         // Whether convoke, improvise or delve may pay part of this mana step.
         let helped = match self.state.suspended_decision.as_ref().map(|s| &s.decision) {
             Some(Decision::Payment(progress)) if !progress.can_decline() => false,
+            Some(Decision::ManaUpfront {
+                activation, resume, ..
+            }) if activation.needs_x() => {
+                return Ok(if resume.is_some() || self.pending_choice.is_some() {
+                    space.actions.first().cloned()
+                } else {
+                    None
+                });
+            }
             Some(Decision::ManaUpfront { .. }) => false,
             // The most specific unit that can pay goes first, so mana only
             // this kind of cost can use is not left floating beside
@@ -5973,7 +6409,9 @@ impl Game {
                     .cloned());
             }
             None => match self.paying() {
-                Some((_, _, CostComponent::Mana { help, .. })) => help.keyworded(),
+                Some((payer, payment, CostComponent::Mana { .. })) => {
+                    self.payment_help(payer, payment).keyworded()
+                }
                 _ => return Ok(None),
             },
             _ => return Ok(None),
@@ -6207,7 +6645,7 @@ impl Game {
                 &pool,
                 player,
                 cost,
-                payment.help(),
+                self.payment_help(player, payment),
                 TapOptions {
                     fixed_payable,
                     explicit,
@@ -6264,7 +6702,25 @@ impl Game {
             .ok_or_else(|| AgentError("illegal life payment for mana".into()))?;
         let mut payment = payment.clone();
         choice.apply(&mut payment.owed);
+        if choice.pays_phyrexian() && self.can_enter_compleated(&payment.operation) {
+            payment.receipt.pay_phyrexian_with_life();
+        }
         self.advance_payment(player, payment)
+    }
+
+    // CR 702.150a checks the entering permanent. The caster can choose
+    // to copy a permanent with Compleated after paying for the spell.
+    fn can_enter_compleated(&self, operation: &Operation) -> bool {
+        let Operation::Spell { object, cast, .. } = operation else {
+            return false;
+        };
+        spell_face(&self.state[*object], cast.profile).is_some_and(|face| {
+            face.keywords.has(Keyword::Compleated)
+                || face
+                    .replacement_effects
+                    .iter()
+                    .any(|effect| matches!(effect, ReplacementEffect::EntersAsCopy { .. }))
+        })
     }
 
     /// Resolution payments share the mana and life offers of announced costs.
@@ -6728,6 +7184,11 @@ impl Game {
         player: PlayerId,
         permanent: PermanentId,
     ) -> Result<(), AgentError> {
+        if self.activations_prohibited(permanent)
+            || self.activation_lock(player, None) == super::effects::ActivationLock::All
+        {
+            return Err(AgentError("illegal mana activation".into()));
+        }
         self.produce_fixed_tap(player, permanent)?;
         self.resume_after_mana_production(player)
     }
@@ -6742,11 +7203,11 @@ impl Game {
             return self.advance_mana_upfront();
         }
         match self.paying() {
-            Some((payer, payment, CostComponent::Mana { cost, help })) if payer == player => {
+            Some((payer, payment, CostComponent::Mana { cost, .. })) if payer == player => {
                 // Preserve exact payment for ordinary mana production. A
                 // chosen sacrifice can change which triggers and targets are
                 // available when the enclosing announcement finishes.
-                if *help == Help::default()
+                if self.payment_help(player, payment).is_empty()
                     && !self.offers_life_for_mana(player, cost)
                     && !self.offers_extra_payment_taps(player)
                     && !self.awaiting_return_needs_tap(player, payment)
@@ -6845,10 +7306,21 @@ impl Game {
         cost: &ManaCost,
         sacrifice: Option<PermanentId>,
     ) -> bool {
+        self.mana_affordability(player, sacrifice)(cost)
+    }
+
+    pub(super) fn mana_affordability(
+        &self,
+        player: PlayerId,
+        sacrifice: Option<PermanentId>,
+    ) -> impl Fn(&ManaCost) -> bool + '_ {
         let life = self.payment_life_owed(player);
-        let obligations = Obligation::mana_and_life(cost, life);
-        self.payment_model(player, sacrifice)
-            .payable(PaymentQuery::new(&self.pooled_mana(player), &obligations))
+        let pool = self.pooled_mana(player);
+        let model = self.payment_model(player, sacrifice);
+        move |cost| {
+            let obligations = Obligation::mana_and_life(cost, life);
+            model.payable(PaymentQuery::new(&pool, &obligations))
+        }
     }
 
     /// Whether `count` distinct `candidates` can be sacrificed with the rest
@@ -6928,8 +7400,7 @@ impl Game {
                 CostComponent::Sacrifice(..)
                     | CostComponent::ReturnToHand(..)
                     | CostComponent::ExileGrantor(_)
-                    | CostComponent::Source(How::Sacrificed | How::Exiled | How::Returned)
-            )
+            ) || matches!(component, CostComponent::Source(how) if how.leaves_battlefield())
         };
         if mana.mana_value != 0
             || mana.x != 0
@@ -6940,7 +7411,7 @@ impl Game {
                 .receipt
                 .contributions()
                 .iter()
-                .any(|paid| matches!(paid.how, How::Sacrificed | How::Returned))
+                .any(|paid| paid.how.leaves_battlefield())
         {
             return None;
         }
@@ -6979,7 +7450,7 @@ impl Game {
         payment: &Payment<impl Borrow<EffectiveActivation> + Clone>,
         selected_tap: Option<PermanentId>,
     ) -> bool {
-        let help = payment.help().for_remaining_cost(payment.mana().0);
+        let help = payment.help_source().for_remaining_cost(payment.mana().0);
         let Some((mut model, reservations, _)) =
             self.announced_model(player, &payment.operation, help)
         else {
@@ -7011,8 +7482,7 @@ impl Game {
             &model,
             &candidates,
             cost.count,
-            payment
-                .help()
+            self.payment_help(player, payment)
                 .delve
                 .map(|_| self.sacrifice_feeds_graveyard(player))
                 .as_ref(),
@@ -7069,7 +7539,7 @@ impl Game {
             );
             return choices;
         }
-        let help = payment.help().for_remaining_cost(payment.mana().0);
+        let help = payment.help_source().for_remaining_cost(payment.mana().0);
         let Some((model, reservations, _)) = self.announced_model(player, &payment.operation, help)
         else {
             return Vec::new();
@@ -7107,14 +7577,14 @@ impl Game {
             // enough unreserved candidates remain untapped.
             let [first, second] =
                 reservations.map(|r| r.filter(|r| r.taps()).map(SourceReservation::permanent));
-            let answer = model.with_supply(SourcePolicy::All, |index| {
-                index.counted_taps_suffice(
+            let answer = model
+                .supply(SourcePolicy::All, &OnceLock::new())
+                .counted_taps_suffice(
                     self.tap_component_candidate_iter(player, &payment.operation, cost, toward),
                     cost.count,
                     selected_tap,
                     [first, second, None],
-                )
-            });
+                );
             debug_assert_eq!(
                 answer,
                 {
@@ -7163,7 +7633,7 @@ impl Game {
         selected: Option<PermanentId>,
     ) -> impl Iterator<Item = PermanentId> + 'a {
         let model = self
-            .announced_model(player, &payment.operation, payment.help())
+            .announced_model(player, &payment.operation, payment.help_source())
             .map(|(mut model, reservations, _)| {
                 for reservation in reservations.into_iter().flatten() {
                     model.reserve(reservation);
@@ -7183,10 +7653,25 @@ impl Game {
                 selected.filter(|_| cost.count == 1),
             )
             .collect();
-        let feeds = payment
-            .help()
-            .delve
-            .map(|_| self.sacrifice_feeds_graveyard(player));
+        // CR 602.2b, 601.2g–h. With only the sacrifice left to pay,
+        // each eligible permanent leaves exactly the same number of
+        // distinct companions. Earlier picks are already filtered out.
+        let help = self.payment_help(player, payment);
+        let count_only = how == How::Sacrificed
+            && matches!(
+                payment.owed.as_slice(),
+                [CostComponent::Sacrifice(..)]
+                    | [CostComponent::Sacrifice(..), CostComponent::Mana { .. }]
+            )
+            && help.is_empty()
+            && model
+                .as_ref()
+                .is_some_and(|(model, _)| model.coupled.is_none())
+            && self
+                .announced_obligations(player, payment, false, 0)
+                .iter()
+                .all(Obligation::owes_nothing);
+        let feeds = help.delve.map(|_| self.sacrifice_feeds_graveyard(player));
         let mut shared = [None; 2];
         (0..candidates.len()).filter_map(move |index| {
             let permanent = candidates[index];
@@ -7218,10 +7703,19 @@ impl Game {
             };
             // Noncompeting choices with the same delve contribution leave
             // identical mana options and interchangeable remaining sacrifices.
-            let payable = if competes(permanent) {
-                can_choose(&model.reserving_sacrifice(permanent))
+            let mut solve = || {
+                if competes(permanent) {
+                    can_choose(&model.reserving_sacrifice(permanent))
+                } else {
+                    *shared[fed].get_or_insert_with(|| can_choose(model))
+                }
+            };
+            let payable = if count_only {
+                let enough = candidates.len() >= cost.count;
+                debug_assert_eq!(enough, solve());
+                enough
             } else {
-                *shared[fed].get_or_insert_with(|| can_choose(model))
+                solve()
             };
             payable.then_some(permanent)
         })
@@ -7448,7 +7942,7 @@ impl Game {
             }
         }
         let Some((model, reservations, life)) =
-            self.announced_model(player, operation, Help::default())
+            self.announced_model(player, operation, HelpSource::Fixed(Help::default()))
         else {
             return false;
         };
@@ -7474,23 +7968,36 @@ impl Game {
 
     /// An already-open replacement order needs a native transition even if
     /// the activation that opened it has spent its source.
-    pub(super) fn replacement_order_payable(&self, player: PlayerId, mode: usize) -> bool {
-        let model = self.payment_model(player, None);
-        let obligations = self.payment_obligations_for(player, &model);
-        if obligations.is_empty() {
-            return true;
+    pub(super) fn replacement_order_payable(
+        &self,
+        player: PlayerId,
+    ) -> impl Fn(&usize) -> bool + '_ {
+        let payment = self.has_payment_obligations(player).then(|| {
+            #[cfg(test)]
+            {
+                self.payment_cache.borrow_mut().coupled.replacement_models += 1;
+            }
+            let model = self.payment_model(player, None);
+            let obligations = self.payment_obligations_for(player, &model);
+            (model, obligations)
+        });
+        move |&mode| {
+            let Some((model, obligations)) = &payment else {
+                return true;
+            };
+            obligations.is_empty()
+                || model
+                    .coupled
+                    .as_ref()
+                    .expect("replacement order payment requires a native transition")
+                    .plan(
+                        self.pooled_mana(player),
+                        obligations.clone(),
+                        SourcePolicy::All,
+                        Some(PaymentCandidate::Mode(mode)),
+                    )
+                    .is_some()
         }
-        model
-            .coupled
-            .as_ref()
-            .expect("replacement order payment requires a native transition")
-            .plan(
-                self.pooled_mana(player),
-                obligations,
-                SourcePolicy::All,
-                Some(PaymentCandidate::Mode(mode)),
-            )
-            .is_some()
     }
 
     fn mana_choice_payable(
@@ -7517,7 +8024,9 @@ impl Game {
             let Some(choice) = choices.get(mode) else {
                 return false;
             };
-            let (pool, obligations) = self.after_mana_choice(player, choice);
+            let Some((pool, obligations)) = self.after_mana_choice(player, choice) else {
+                return false;
+            };
             model.payable(PaymentQuery::new(&pool, &obligations))
         }
     }
@@ -7537,7 +8046,7 @@ impl Game {
                 Some(PaymentCandidate::Mode(mode)),
             );
         }
-        let (pool, obligations) = self.after_mana_choice(player, choices.get(mode)?);
+        let (pool, obligations) = self.after_mana_choice(player, choices.get(mode)?)?;
         model.plan(pool, obligations, SourcePolicy::All)
     }
 
@@ -7608,7 +8117,7 @@ impl Game {
                     return false;
                 };
                 if payer != player
-                    || payment.help() != Help::default()
+                    || !self.payment_help(player, payment).is_empty()
                     || self.payment_reads_spent_colors(payment)
                 {
                     return false;
@@ -7619,14 +8128,24 @@ impl Game {
                 let Some(CostComponent::Mana { cost, .. }) = progress.owed.first() else {
                     return false;
                 };
-                if progress.player != player || progress.waterbends() {
+                if progress.player != player
+                    || progress.waterbends()
+                    || self
+                        .paying()
+                        .is_some_and(|(_, payment, _)| self.payment_reads_spent_colors(payment))
+                {
                     return false;
                 }
                 cost
             }
             _ => return false,
         };
-        if !self.production_bonuses(player, tapped).is_empty() {
+        if !tapped.matched.is_empty()
+            && self
+                .matching_mana_triggers(&self.layer_board(), player, tapped)
+                .next()
+                .is_some()
+        {
             return false;
         }
         let Some(permanent) = self.state.permanent_of(*source) else {
@@ -7732,7 +8251,7 @@ impl Game {
         true
     }
 
-    fn after_mana_choice(&self, player: PlayerId, mana: &Mana) -> (Mana, Vec<Obligation>) {
+    fn after_mana_choice(&self, player: PlayerId, mana: &Mana) -> Option<(Mana, Vec<Obligation>)> {
         let mut pool = self.pooled_mana(player);
         pool.add(mana);
         let mut obligations = self.payment_obligations(player);
@@ -7741,18 +8260,21 @@ impl Game {
             ..
         }) = &self.state.suspended_decision
         {
-            let (produced, bonuses) = match production {
+            let after = match production {
                 ManaProduction::Output {
                     tapped: Some(tapped),
                     ..
-                } => (mana, self.production_bonuses(player, tapped)),
-                ManaProduction::Output { .. } => (mana, Vec::new()),
+                } if !tapped.matched.is_empty() => bonus_alternatives(
+                    mana,
+                    self.matching_mana_triggers(&self.layer_board(), player, tapped)
+                        .map(|trigger| trigger.output),
+                ),
+                ManaProduction::Output { .. } => return Some((pool, obligations)),
+                ManaProduction::Split { .. } => return None,
                 ManaProduction::Bonus {
                     produced, pending, ..
-                } => (produced, pending.clone()),
+                } => bonus_alternatives(produced, pending.iter().map(|bonus| &bonus.output)),
             };
-            let bonuses: Vec<_> = bonuses.into_iter().map(|bonus| bonus.output).collect();
-            let after = bonus_alternatives(produced, &bonuses);
             if after != [Mana::default()] {
                 obligations.insert(
                     0,
@@ -7764,7 +8286,7 @@ impl Game {
                 );
             }
         }
-        (pool, obligations)
+        Some((pool, obligations))
     }
 
     pub(crate) fn activate_mana_ability(
@@ -7776,11 +8298,21 @@ impl Game {
         if !self.can_activate_mana_ability(player, permanent, ability_index) {
             return Err(AgentError("illegal mana activation".into()));
         }
+        self.start_mana_ability(player, permanent, ability_index)
+    }
+
+    /// Both priority and payment activations resolve inline (CR 605.3b).
+    pub(super) fn start_mana_ability(
+        &mut self,
+        player: PlayerId,
+        permanent: PermanentId,
+        ability_index: usize,
+    ) -> Result<(), AgentError> {
         self.begin_mana_activation(player, permanent, ability_index);
         self.advance_mana_upfront().inspect_err(|_| {
             self.abort_announcement(Announcement::Mana);
         })?;
-        self.state.priority_mut().clear_loop_watch();
+        self.state.clear_loop_watch();
         Ok(())
     }
 
@@ -7989,6 +8521,257 @@ impl Game {
         taps.chain(sacrifices).chain(exile)
     }
 
+    fn mana_x_cost(&self, mode: usize) -> Option<ManaCost> {
+        let Decision::ManaUpfront {
+            permanent,
+            ability_index,
+            activation,
+            ..
+        } = &self.state.suspended_decision.as_ref()?.decision
+        else {
+            return None;
+        };
+        let x = u8::try_from(mode).ok()?;
+        let cost = &activation.mana_cost;
+        cost.mana_value.checked_add(cost.x.checked_mul(x)?)?;
+        let board = self.layer_board();
+        let ability = board
+            .view(*permanent)
+            .activated_abilities
+            .get(*ability_index)?;
+        (activation.needs_x() && x >= ability.x_min)
+            .then(|| self.price_activation_cost(&board, *permanent, ability, cost.with_x(x)))
+    }
+
+    fn unmodified_x_filter(
+        board: &LayerBoard,
+        player: PlayerId,
+        definition: &ActivatedAbilityDefinition,
+    ) -> bool {
+        board.play_rules[player.0]
+            .activation_cost_modifiers
+            .is_empty()
+            && definition.cost_modifications.is_empty()
+            && !definition.restrictions.power_up
+            && matches!(
+                definition.mana_parts(),
+                Some((
+                    Effect::AddManaCombination {
+                        amount: EffectValue::X,
+                        ..
+                    },
+                    _
+                ))
+            )
+    }
+
+    fn mana_x_range(
+        &self,
+        player: PlayerId,
+        model: &PaymentModel,
+    ) -> std::ops::RangeInclusive<usize> {
+        // An unmodified X-for-X filter can change colors, but every unit
+        // it produces consumes one from this same supply. Count only net
+        // growth. Keep the full domain for discounts or amplified outputs.
+        let board = self.layer_board();
+        let buy_mana = self.life_to_mana_permission(player).is_some();
+        let (gross, _) = model.source_bounds(
+            &model.resources(),
+            None,
+            |_, mana| (u64::from(mana.total()), 0),
+            |source, _, ability| {
+                let mut output = max_output(&ability.outputs);
+                if ability.facts.announces_x {
+                    let ManaActivationKind::Activated(index) = ability.kind else {
+                        return (u64::from(u8::MAX), 0);
+                    };
+                    let definition = &board
+                        .view(model.sources[source].permanent)
+                        .activated_abilities[index];
+                    let filter =
+                        output == 1 && Self::unmodified_x_filter(&board, player, definition);
+                    output = if filter { 0 } else { 255 };
+                }
+                if buy_mana {
+                    output += if ability.facts.unverified_suffix {
+                        255
+                    } else {
+                        ability.life_delta.max(0) as u64
+                    };
+                }
+                (output, 0)
+            },
+            |_| false,
+            |total, _| total >= 255,
+        );
+        let life = if buy_mana {
+            model.life.most_payable()
+        } else {
+            0
+        };
+        let supply = gross + u64::from(self.pooled_mana(player).total()) + u64::from(life);
+        let max = (0..=255)
+            .take_while(|&mode| {
+                self.mana_x_cost(mode)
+                    .is_none_or(|cost| u64::from(cost.mana_value) <= supply)
+            })
+            .last()
+            .unwrap_or(0);
+        0..=max
+    }
+
+    pub(super) fn can_announce_mana_x(&self, player: PlayerId, mode: usize) -> bool {
+        let model = self.payment_model(player, None);
+        model.coupled.as_ref().is_some_and(|coupled| {
+            self.mana_x_range(player, &model).contains(&mode)
+                && coupled.payable_after(
+                    self.pooled_mana(player),
+                    self.payment_obligations_for(player, &model),
+                    PaymentCandidate::Mode(mode),
+                )
+        })
+    }
+
+    /// CR 602.2b, 601.2b, 601.2f–h: with no enclosing bill, the split
+    /// happens after the fee and cannot help pay it. The model has already
+    /// reserved the producer, so independent taps and counter costs
+    /// fund a contiguous range.
+    fn fixed_mana_x_range(
+        &self,
+        player: PlayerId,
+        model: &PaymentModel<'_>,
+    ) -> Option<std::ops::RangeInclusive<usize>> {
+        let caller = self.state.suspended_decision.as_ref()?;
+        let Decision::ManaUpfront {
+            permanent,
+            ability_index,
+            activation,
+            tap_remaining: 0,
+            departure_remaining: 0,
+            ..
+        } = &caller.decision
+        else {
+            return None;
+        };
+        if caller.decisions().nth(1).is_some()
+            || self.pending_choice.is_some()
+            || self.is_game_over()
+            || activation.mana_cost.mana_value != 0
+            || !activation.tap_source
+            || activation.tap_cost.is_some()
+            || activation.exert_source
+            || activation.discard_hand
+            || activation.remove_counters.is_some()
+            || activation.add_counters.is_some()
+            || activation.life != LifeCost::default()
+            || activation.sacrifice.is_some()
+            || activation.exile.is_some()
+            || activation.graveyard_exile != 0
+            || !activation.suffix.is_empty()
+            || self.life_to_mana_permission(player).is_some()
+        {
+            return None;
+        }
+        let board = self.layer_board();
+        let ability = board
+            .view(*permanent)
+            .activated_abilities
+            .get(*ability_index)?;
+        if board.arithmetic.stateful_tap()
+            || board.arithmetic.sensitive_tap()
+            || board.arithmetic.mana_multipliers
+            || !self.state.delayed_triggers.is_empty()
+            || board
+                .mana_trigger_sources
+                .iter()
+                .any(|sources| !sources.is_empty())
+            || !Self::unmodified_x_filter(&board, player, ability)
+        {
+            return None;
+        }
+        let supply = model.fixed_total(&self.pooled_mana(player));
+        if mana_has_classes(&supply) {
+            return None;
+        }
+        let mut units = usize::from(supply.total());
+        let mut resources = None;
+        for (index, source) in model.sources.iter().enumerate() {
+            if source.abilities.is_empty() {
+                continue;
+            }
+            // CR 122.6. Only one consumer of this permanent's counters,
+            // with no other costs or effects that can change later uses.
+            let [producer] = source.abilities.as_slice() else {
+                return None;
+            };
+            let ManaActivationKind::Activated(slot) = producer.kind else {
+                return None;
+            };
+            let definition = board.view(source.permanent).activated_abilities.get(slot)?;
+            if producer.counter_cost.is_none()
+                || definition.costs.len() != 1
+                || definition.mana_cost.mana_value != 0
+                || definition.mana_cost.x != 0
+                || !definition.cost_modifications.is_empty()
+                || !definition.restrictions.is_none()
+                || definition.has_dynamic_mana_output()
+                || !matches!(definition.mana_parts(), Some((_, [])))
+                || board.arithmetic.reads().counters
+                || board.arithmetic.counter_or_zone_replacements
+                || producer.outputs.is_empty()
+                || producer
+                    .outputs
+                    .iter()
+                    .any(|m| m.total() != 1 || mana_has_classes(m))
+            {
+                return None;
+            }
+            units += model.uses(resources.get_or_insert_with(|| model.resources()), index, 0);
+        }
+        // As in mana_x_cost, the entire fee must fit in a u8.
+        let budget = units.min(usize::from(u8::MAX)) as u8;
+        let max = budget.checked_div(activation.mana_cost.x)?;
+        Some(usize::from(ability.x_min)..=usize::from(max))
+    }
+
+    pub(super) fn mana_x_actions(&self, player: PlayerId) -> Vec<Action> {
+        let model = self.payment_model(player, None);
+        let Some(coupled) = &model.coupled else {
+            return Vec::new();
+        };
+        let action = |mode| Action::ChooseMode { player, mode };
+        if let Some(modes) = self.fixed_mana_x_range(player, &model) {
+            return modes.map(action).collect();
+        }
+        let obligations = self.payment_obligations_for(player, &model);
+        self.mana_x_range(player, &model)
+            .filter(|&mode| {
+                coupled.payable_after(
+                    self.pooled_mana(player),
+                    obligations.clone(),
+                    PaymentCandidate::Mode(mode),
+                )
+            })
+            .map(action)
+            .collect()
+    }
+
+    pub(super) fn apply_mana_upfront_x(&mut self, mode: usize) -> Result<(), AgentError> {
+        let cost = self
+            .mana_x_cost(mode)
+            .ok_or_else(|| AgentError("invalid mana X".into()))?;
+        let Some(SuspendedResolution {
+            decision: Decision::ManaUpfront { activation, .. },
+            ..
+        }) = self.state.suspended_decision_mut()
+        else {
+            return Err(AgentError("expected mana X".into()));
+        };
+        activation.announced_x = Some(mode as u8);
+        activation.mana_cost = cost;
+        Ok(())
+    }
+
     pub(super) fn mana_upfront_actions(&self, player: PlayerId) -> Vec<Action> {
         let model = self.payment_model(player, None);
         let mut actions = self.mana_ability_actions_with(&model, player, true);
@@ -8084,7 +8867,7 @@ impl Game {
         else {
             return Ok(());
         };
-        if tap_remaining > 0 || departure_remaining > 0 {
+        if activation.needs_x() || tap_remaining > 0 || departure_remaining > 0 {
             return Ok(());
         }
         // With taps on, a mana-costed activation waits for the payer's taps
@@ -8156,7 +8939,17 @@ impl Game {
             }) if activation.mana_cost.mana_value == 0
         ) {
             let caller = self.state.suspended_decision_mut().take().unwrap();
+            let announced = matches!(&caller.decision, Decision::ManaUpfront {activation,..} if activation.announced_x.is_some());
             self.complete_mana_upfront(caller);
+            // X = 0 produces no color decision even with trivial choices visible.
+            if announced
+                && matches!(self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                Some(Decision::ManaChoice {choices, production: ManaProduction::Output {..}, ..}) if choices.len() == 1)
+            {
+                let output = self.state.suspended_decision_mut().take().unwrap();
+                self.apply_mana_choice(output, 0)?;
+                return self.resume_after_mana_production(player);
+            }
             return Ok(());
         }
         let Some(path) = self.automatic_upfront_path(player) else {
@@ -8226,14 +9019,25 @@ impl Game {
             self.tap_permanent(permanent, true);
             tapped = Some(self.tapped_for_mana(player, permanent));
         }
+        if activation.exert_source {
+            if let Some(object) = self.permanent_object(permanent) {
+                self.exert_permanent(object, player);
+            }
+        }
         if activation.life.amount > 0 {
             self.change_life(player, -(activation.life.amount as i32));
         }
-        let sacrifices: Vec<_> = activation
+        let mut events: Vec<_> = activation
             .sacrificed()
             .filter(|&target| self.state.permanent_of(target).is_some())
             .map(|target| ProposedEvent::Sacrifice { target })
             .collect();
+        if activation.discard_hand {
+            events.extend(
+                self.discard_candidates(player, None)
+                    .map(|card| self.discard_proposal(card, DiscardCause::Cost(player))),
+            );
+        }
         // CR 605.3b: the mana ability is activated once its costs are paid.
         if let Some(object) = self.permanent_object(permanent) {
             self.emit_ability_activated(player, object, None, |game| {
@@ -8248,6 +9052,7 @@ impl Game {
             }
         }
         let output = PendingManaOutput {
+            announced_x: activation.announced_x,
             player,
             source: source.map(|source| source.object),
             tapped,
@@ -8273,7 +9078,7 @@ impl Game {
         let has_counter_cost = counter_costs.iter().any(Option::is_some);
         if !has_counter_cost
             && activation.source_departure.is_none()
-            && sacrifices.is_empty()
+            && events.is_empty()
             && activation.graveyard_exile == 0
             && activation.exile.is_none()
         {
@@ -8299,7 +9104,7 @@ impl Game {
                 vec![],
             ));
         }
-        if has_counter_cost || !sacrifices.is_empty() {
+        if has_counter_cost || !events.is_empty() {
             let counters = output.source.into_iter().flat_map(|target| {
                 counter_costs
                     .into_iter()
@@ -8312,8 +9117,7 @@ impl Game {
                         by: Some(player),
                     })
             });
-            // The chosen sacrifices and counter costs are one cost event.
-            let events = sacrifices.into_iter().chain(counters);
+            let events = events.into_iter().chain(counters);
             costs.batch = Some(self.event_batch(EventBinding::None, events));
         }
         if let Some(how) = activation.source_departure {
@@ -8335,6 +9139,7 @@ impl Game {
     pub(crate) fn complete_mana_output(&mut self, pending: PendingManaOutput) {
         self.complete_announcement(Announcement::Mana);
         let PendingManaOutput {
+            announced_x,
             player,
             source,
             tapped,
@@ -8345,25 +9150,63 @@ impl Game {
             caller,
             resume,
         } = pending;
-        // The choices hold the replaced mana (CR 614.1), so every consumer
-        // reads what the tap actually produces.
-        let mut choices =
-            self.upfront_mana_outputs(player, source, &output, chosen.as_deref(), spent);
-        if let Some(tapped) = &tapped {
-            scale_mana_choices(&mut choices, tapped.multiplier);
-        }
         let (then, suffix): (Vec<_>, Vec<_>) =
             suffix.into_iter().partition(Effect::reads_produced_color);
+        let mut frame = EffectFrame::new(player, Vec::new());
+        frame.bind_source(source, source);
+        frame.spent = spent;
+        frame.x = announced_x.map_or(0, i32::from);
+        let concrete = |mut choices: Vec<Mana>, tapped: Option<TappedForMana>, then| {
+            if let Some(tapped) = &tapped {
+                scale_mana_choices(&mut choices, tapped.multiplier);
+            }
+            (
+                choices,
+                ManaProduction::Output {
+                    source,
+                    tapped,
+                    then,
+                },
+            )
+        };
+        // Fixed combinations retain their concrete modes. An announced X
+        // can be large, so choose one unit per decision (CR 608.2d).
+        let (choices, production) = match &output {
+            Effect::AddManaCombination {
+                amount,
+                colors,
+                restriction,
+            } if announced_x.is_some() => {
+                let split = super::resolution::ManaSplit::new(
+                    self.effect_value(amount, &frame),
+                    colors,
+                    restriction,
+                );
+                match split.completed() {
+                    Some(mana) => concrete(vec![mana], tapped, then),
+                    None => (
+                        split.step_choices().collect(),
+                        ManaProduction::Split {
+                            source,
+                            tapped,
+                            then,
+                            split: Box::new(split),
+                        },
+                    ),
+                }
+            }
+            _ => concrete(
+                self.concrete_mana_outputs(&output, &frame, chosen.as_deref()),
+                tapped,
+                then,
+            ),
+        };
         let caller = SuspendedResolution {
             frame: caller,
             decision: Decision::ManaChoice {
                 player,
                 choices,
-                production: ManaProduction::Output {
-                    source,
-                    tapped,
-                    then,
-                },
+                production,
                 resume,
             },
         };
@@ -8452,13 +9295,21 @@ impl Game {
         if bonuses.is_empty() {
             return (Some(output), None);
         }
-        let has_choice = bonuses
-            .iter()
-            .any(|bonus| bonus.alternatives(&output).len() > 1);
-        let mut outputs = production_alternatives(vec![output], bonuses);
+        // Conditional bonuses see only the original production.
+        let mut extra = Mana::default();
+        let has_choice = bonuses.iter().any(|bonus| {
+            match bonus.alternatives(&output).as_slice() {
+                [] => {}
+                [mana] => extra.add(mana),
+                _ => return true,
+            }
+            false
+        });
         if !has_choice {
-            return (outputs.pop(), None);
+            output.add(&extra);
+            return (Some(output), None);
         }
+        let outputs = production_alternatives(vec![output], bonuses);
         (
             None,
             Some(ManaActivation {
@@ -8481,7 +9332,7 @@ impl Game {
 
     /// Delayed mana triggers follow battlefield triggers and can change
     /// independently of the evaluated board.
-    fn mana_triggers<'a>(&'a self, board: &'a LayerBoard) -> Vec<ManaTrigger<'a>> {
+    fn mana_triggers<'a>(&'a self, board: &'a LayerBoard) -> impl Iterator<Item = ManaTrigger<'a>> {
         let mut triggers = Vec::new();
         for (seat, ids) in board.mana_trigger_sources.iter().enumerate() {
             for &id in ids {
@@ -8489,7 +9340,12 @@ impl Game {
                 let source = permanent.object;
                 for (index, ability) in board.view(id).triggered_mana_abilities.iter().enumerate() {
                     let only_for = if ability.enchanted {
-                        let Some(host) = self.attached_permanent(id) else {
+                        // Last known host: a trigger source outlives its host's
+                        // removal until state-based actions detach it (CR 303.4).
+                        let Some(host) = self.state.permanents[id]
+                            .as_ref()
+                            .and_then(|aura| aura.attached_object())
+                        else {
                             continue;
                         };
                         Some(host)
@@ -8524,33 +9380,33 @@ impl Game {
                 }
             }
         }
-        for trigger in &self.state.delayed_triggers {
-            let Some((who, predicate)) = trigger.is_mana_trigger() else {
-                continue;
-            };
-            let crate::state::ability::Program::Effects(effects) = &trigger.effects.body().program
-            else {
-                panic!("expected an effect list")
-            };
-            let [Effect::AddMana {
-                mana,
-                amount: EffectValue::Fixed(1),
-                until_end_of_combat: false,
-            }] = effects.as_slice()
-            else {
-                unreachable!("a delayed mana trigger has a fixed immediate output");
-            };
-            triggers.push(ManaTrigger {
-                source: trigger.source_object(),
-                controller: trigger.controller,
-                printed_index: None,
-                who,
-                only_for: None,
-                predicate,
-                output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),
-            });
-        }
         triggers
+            .into_iter()
+            .chain(self.state.delayed_triggers.iter().filter_map(|trigger| {
+                let (who, predicate) = trigger.is_mana_trigger()?;
+                let crate::state::ability::Program::Effects(effects) =
+                    &trigger.effects.body().program
+                else {
+                    panic!("expected an effect list")
+                };
+                let [Effect::AddMana {
+                    mana,
+                    amount: EffectValue::Fixed(1),
+                    until_end_of_combat: false,
+                }] = effects.as_slice()
+                else {
+                    unreachable!("a delayed mana trigger has a fixed immediate output");
+                };
+                Some(ManaTrigger {
+                    source: trigger.source_object(),
+                    controller: trigger.controller,
+                    printed_index: None,
+                    who,
+                    only_for: None,
+                    predicate,
+                    output: Cow::Owned(TriggeredManaOutput::Fixed(mana.clone())),
+                })
+            }))
     }
 
     /// The planner's estimate of the outputs of the triggered mana abilities
@@ -8569,7 +9425,9 @@ impl Game {
             .iter()
             .filter(|trigger| {
                 trigger.who.includes(trigger.controller, producer)
-                    && trigger.only_for.is_none_or(|host| host == tapped)
+                    && trigger
+                        .only_for
+                        .is_none_or(|host| self.permanent_object(tapped) == Some(host))
                     && {
                         let predicate = trigger.predicate;
                         let source =
@@ -8586,9 +9444,10 @@ impl Game {
     fn tapped_for_mana(&self, producer: PlayerId, permanent: PermanentId) -> TappedForMana {
         let mut matched = Vec::new();
         let mut attached = false;
+        let object = self.permanent_object(permanent);
         let board = self.layer_board();
         for trigger in self.mana_triggers(&board) {
-            if trigger.only_for.is_some_and(|host| host != permanent) {
+            if trigger.only_for.is_some_and(|host| Some(host) != object) {
                 continue;
             }
             let predicate = trigger.predicate;
@@ -8600,12 +9459,12 @@ impl Game {
                 if !already_matched {
                     matched.push(predicate.clone());
                 }
-                attached |= trigger.only_for == Some(permanent);
+                attached |= trigger.only_for == object;
             }
         }
         TappedForMana {
             matched,
-            permanent: attached.then_some(permanent),
+            permanent: attached.then_some(object).flatten(),
             multiplier: self.tap_multiplier(producer, permanent),
         }
     }
@@ -8661,6 +9520,21 @@ impl Game {
             })
     }
 
+    fn matching_mana_triggers<'a>(
+        &'a self,
+        board: &'a LayerBoard,
+        producer: PlayerId,
+        tapped: &'a TappedForMana,
+    ) -> impl Iterator<Item = ManaTrigger<'a>> {
+        self.mana_triggers(board).filter(move |trigger| {
+            trigger.who.includes(trigger.controller, producer)
+                && tapped.matched.contains(trigger.predicate)
+                && trigger
+                    .only_for
+                    .is_none_or(|host| tapped.permanent == Some(host))
+        })
+    }
+
     /// The triggered mana abilities that `producer` tapping a permanent
     /// for mana triggers, read from the board as the mana is produced
     /// (CR 106.12a): a trigger source removed while the ability's costs were
@@ -8674,15 +9548,7 @@ impl Game {
         if tapped.matched.is_empty() {
             return Vec::new();
         }
-        self.mana_triggers(&self.layer_board())
-            .into_iter()
-            .filter(|trigger| {
-                trigger.who.includes(trigger.controller, producer)
-                    && tapped.matched.contains(trigger.predicate)
-                    && trigger
-                        .only_for
-                        .is_none_or(|host| tapped.permanent == Some(host))
-            })
+        self.matching_mana_triggers(&self.layer_board(), producer, tapped)
             .map(|trigger| PendingManaBonus {
                 source: trigger.source,
                 printed_index: trigger.printed_index,
@@ -8723,7 +9589,7 @@ impl Game {
                 }
                 return Some(Box::new(Decision::ManaChoice {
                     player,
-                    choices,
+                    choices: choices.into_vec(),
                     production: ManaProduction::Bonus {
                         source: bonus.source,
                         tapped,
@@ -9148,8 +10014,8 @@ impl Game {
             let Some(permanent) = self.state.permanents[source.permanent].as_ref() else {
                 continue;
             };
-            if self.activations_prohibited(source.permanent)
-                || self.nonmana_source_prohibited(permanent.object)
+            if self.source_activation_lock_on(&board, permanent.object)
+                != super::effects::ActivationLock::None
             {
                 continue;
             }
@@ -9170,7 +10036,7 @@ impl Game {
                     || ability.pays_inline()
                     || self.activation_used(permanent, ability, self.activation_limits(player))
                     || self
-                        .check_unlocked_activation_terms(player, permanent.object, ability)
+                        .check_activation_terms(player, permanent.object, ability)
                         .is_err()
                     || (ability.taps_source() && !can_tap)
                     || (single_use && ability.mana_cost == *cost)
@@ -9451,7 +10317,7 @@ impl Game {
     pub fn producible_mana(&self, player: PlayerId) -> Mana {
         let mut total = Mana::default();
         let board = self.layer_board();
-        let triggers = self.mana_triggers(&board);
+        let triggers: Vec<_> = self.mana_triggers(&board).collect();
         let multipliers: Vec<_> = self.tap_multipliers(player, &board).collect();
         for permanent_id in self.iter_battlefield_permanents(player) {
             let Some(raw) = board.get(permanent_id) else {
@@ -9462,7 +10328,7 @@ impl Game {
                 continue;
             };
             if !self.permanent_can_pay_tap_cost(permanent_id)
-                || self.activations_prohibited(permanent_id)
+                || self.activations_prohibited_on(&board, permanent_id)
             {
                 continue;
             }
@@ -9527,7 +10393,7 @@ struct ManaTrigger<'a> {
     controller: PlayerId,
     who: crate::state::ability::Actor,
     /// The permanent this trigger is attached to, when only its taps trigger it.
-    only_for: Option<PermanentId>,
+    only_for: Option<ObjectId>,
     predicate: &'a CardPredicate,
     output: Cow<'a, TriggeredManaOutput>,
     printed_index: Option<usize>,
@@ -9535,12 +10401,24 @@ struct ManaTrigger<'a> {
 
 /// Each distinct total the triggered mana abilities `bonuses` can add after a
 /// production of `produced`: one per combination of their alternatives.
-fn bonus_alternatives(produced: &Mana, bonuses: &[TriggeredManaOutput]) -> Vec<Mana> {
+fn bonus_alternatives(
+    produced: &Mana,
+    bonuses: impl IntoIterator<Item = impl Borrow<TriggeredManaOutput>>,
+) -> Vec<Mana> {
     let mut totals = vec![Mana::default()];
     for bonus in bonuses {
-        let alternatives = bonus.alternatives(produced);
-        if alternatives.is_empty() {
-            continue;
+        let alternatives = bonus.borrow().alternatives(produced);
+        match alternatives.as_slice() {
+            [] => continue,
+            [extra] => {
+                for total in &mut totals {
+                    total.add(extra);
+                }
+                // Saturation can collapse distinct choices. Keep their first witnesses.
+                deduplicate_mana(&mut totals);
+                continue;
+            }
+            _ => {}
         }
         let mut next = Vec::new();
         for total in &totals {
@@ -9669,6 +10547,17 @@ pub(super) fn scale_mana_choices(choices: &mut [Mana], factor: u8) {
     }
 }
 
+fn deduplicate_mana(outputs: &mut Vec<Mana>) {
+    let mut index = 0;
+    while index < outputs.len() {
+        if outputs[..index].contains(&outputs[index]) {
+            outputs.remove(index);
+        } else {
+            index += 1;
+        }
+    }
+}
+
 /// Each distinct pool addition of a mana ability with `outputs` followed by
 /// the triggered mana abilities it triggers. The planner reads these as one
 /// output choice; play resolves the bonuses' own choices afterward.
@@ -9676,14 +10565,7 @@ fn production_alternatives(mut outputs: Vec<Mana>, bonuses: &[TriggeredManaOutpu
     if bonuses.is_empty() {
         // Keep the owned modes and their class metadata. Deduplicate in place,
         // preserving the first occurrence and therefore the first witness.
-        let mut index = 0;
-        while index < outputs.len() {
-            if outputs[..index].contains(&outputs[index]) {
-                outputs.remove(index);
-            } else {
-                index += 1;
-            }
-        }
+        deduplicate_mana(&mut outputs);
         return outputs;
     }
     let mut totals = Vec::new();

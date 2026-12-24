@@ -238,7 +238,7 @@ pub struct Env {
     decision_events: bool,
     provenance: Option<GameProvenance>,
     slot_replay: Option<Box<provenance::SlotReplay>>,
-    reset_setup: Option<Arc<GameSetup>>,
+    pub(super) reset_setup: Option<Arc<GameSetup>>,
     collect_statistics: bool,
     retained_statistics: Vec<crate::flow::statistics::GameStatistics>,
     drained_generation: Option<u64>,
@@ -754,6 +754,28 @@ impl Env {
         self.reset_setup
             .as_deref()
             .map_or(&[], |s| s.players.as_slice())
+    }
+
+    /// Resolved live settings paired with any retained reset players (survives
+    /// hypothesized or determinized slot loads where `reset_setup` is `None`).
+    #[cfg(feature = "python")]
+    pub(super) fn current_setup(&self) -> GameSetup {
+        let mut setup = self
+            .reset_setup
+            .as_deref()
+            .cloned()
+            .unwrap_or_else(|| GameSetup::from(Vec::new()));
+        if let Some(game) = self.game.as_ref() {
+            setup.decklists = game.state.disclosure.into();
+            setup.mana_floats = game.mana_floats;
+            setup.mana_payment = game.mana_payment;
+            setup.minimum_deck_size = game.state.minimum_deck_size;
+            setup.closed_graveyard_order = !game.state.disclosure.is_open()
+                && game
+                    .history_reads()
+                    .reads(crate::flow::history_reads::HistoryReads::GRAVEYARD_ORDER);
+        }
+        setup
     }
 
     /// Number of trivial decision points auto-collapsed by `skip_trivial`
@@ -1274,8 +1296,6 @@ impl Env {
             .game
             .as_ref()
             .ok_or_else(|| AgentError("no active game".into()))?
-            .state
-            .turn
             .public_schedule())
     }
 
@@ -1965,6 +1985,7 @@ impl Env {
             controller: PlayerId(controller),
             duration: PlayerControlDuration::NextTurn,
             active: true,
+            extra_turn_after: false,
         });
         game.scenario_refresh_priority().unwrap();
     }

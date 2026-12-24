@@ -748,3 +748,181 @@ fn wilderness_reclamation_untaps_your_lands_at_your_end_step() {
     assert!(!crate::support::inspect::permanent(&s, forest).tapped);
     assert!(crate::support::inspect::permanent(&s, theirs).tapped);
 }
+
+mod priest_of_forgotten_gods {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, hand, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn it_sacrifices_two_others_draws_and_drains_an_opponent_creature() {
+        let mut s = five_color_setup(&[
+            "Priest of Forgotten Gods",
+            "Gray Ogre",
+            "Hill Giant",
+            "Craw Wurm",
+        ]);
+        let priest = s.force_permanent_on_battlefield(0, "Priest of Forgotten Gods");
+        clear_summoning_sickness(&mut s, priest);
+        let fodder = [
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(0, "Hill Giant"),
+        ];
+        let fodder_cards = fodder.map(|p| card_of(&s, p));
+        let victim = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let victim_card = card_of(&s, victim);
+        let life = s.game().state.players[1].life;
+        let cards = hand(&s, 0).len();
+        activate(&mut s, priest, 0);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        for card in fodder_cards {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+        assert_eq!(zone_of(&s, victim_card), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().state.players[1].life, life - 2);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+
+    fn priest_with_fodder() -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Priest of Forgotten Gods", "Gray Ogre", "Hill Giant"]);
+        let priest = s.force_permanent_on_battlefield(0, "Priest of Forgotten Gods");
+        clear_summoning_sickness(&mut s, priest);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        s.set_player_mana_pool(0, "");
+        s
+    }
+
+    /// Ruling 2019-01-25: with no targets chosen the ability still resolves for
+    /// {B}{B} and a card; because it can have targets it is not a mana ability, so
+    /// the mana arrives only after it resolves off the stack.
+    #[test]
+    fn it_can_be_activated_without_targets_and_uses_the_stack() {
+        let mut s = priest_with_fodder();
+        let priest = s.battlefield_permanents_named(0, "Priest of Forgotten Gods")[0];
+        let cards = hand(&s, 0).len();
+        activate(&mut s, priest, 0);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        crate::support::play::choose(&mut s, |a| {
+            matches!(a, managym::agent::action::Action::Decline { .. })
+        });
+        crate::support::play::select_cost_cards(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        assert_eq!(
+            managym::agent::observation::Observation::for_player(
+                s.game(),
+                managym::state::game_object::PlayerId(0)
+            )
+            .stack_objects
+            .len(),
+            1,
+            "the ability is on the stack"
+        );
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+
+    /// Ruling 2019-01-25: a targeted player with no creature to sacrifice still
+    /// loses 2 life.
+    #[test]
+    fn a_target_without_creatures_still_loses_two_life() {
+        let mut s = priest_with_fodder();
+        let priest = s.battlefield_permanents_named(0, "Priest of Forgotten Gods")[0];
+        let life = s.game().state.players[1].life;
+        activate(&mut s, priest, 0);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(managym::state::game_object::Target::Player(
+            managym::state::game_object::PlayerId(1)
+        )));
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, life - 2);
+    }
+}
+
+mod judith {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::Target;
+
+    const JUDITH: &str = "Judith, the Scourge Diva";
+
+    #[test]
+    fn other_creatures_get_plus_one_power_only() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre"]);
+        let judith = s.force_permanent_on_battlefield(0, JUDITH);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let rival = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let pt = |s: &crate::support::game::Scenario, id| {
+            let view = s.game().characteristics(id);
+            (view.power, view.toughness)
+        };
+        assert_eq!(pt(&s, judith), (2, 2));
+        assert_eq!(pt(&s, ogre), (3, 2));
+        assert_eq!(pt(&s, rival), (2, 2));
+    }
+
+    #[test]
+    fn a_nontoken_creature_dying_pings_any_target() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre", "Explosive Shot"]);
+        s.force_permanent_on_battlefield(0, JUDITH);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Explosive Shot");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(
+            s.life(0) + s.life(1),
+            39,
+            "one point of damage reached a player"
+        );
+    }
+
+    #[test]
+    fn judith_dying_with_another_nontoken_creature_triggers_for_each() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre", "Wrath of God"]);
+        s.force_permanent_on_battlefield(0, JUDITH);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Wrath of God");
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            s.life(0) + s.life(1),
+            38,
+            "one ping each for Judith and the Ogre"
+        );
+    }
+    /// CR 704.3: state-based actions are checked together before any trigger is
+    /// put on the stack, so the player at 0 life loses before Judith triggers.
+    #[test]
+    fn losing_at_zero_life_happens_before_judiths_trigger_goes_on_the_stack() {
+        let mut s = five_color_setup(&[JUDITH, "Gray Ogre", "Arc Trail"]);
+        s.force_permanent_on_battlefield(0, JUDITH);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.players[0].life = 1;
+        cast(&mut s, "Arc Trail");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(0))));
+        settle(&mut s);
+        assert!(s.game().is_game_over());
+        assert_eq!(s.life(1), 20, "Judith's ping never happened");
+    }
+}

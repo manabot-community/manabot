@@ -8,6 +8,7 @@ use super::{
     PaymentSearchState, PaymentStep, SourcePolicy, Taps,
 };
 use crate::cards::content_pack::ContentPack;
+use crate::state::permanent::CounterKind;
 use crate::state::{
     ability::PaymentCost,
     game_object::{ObjectId, PermanentId},
@@ -187,7 +188,7 @@ fn announced_payment_owes_life_after_mana_across_nested_callers() {
         operation,
         receipt: Default::default(),
     };
-    assert_eq!(payment.help().waterbend, 1);
+    assert_eq!(game.payment_help(player, &payment).waterbend, 1);
     assert_eq!(
         payment.owed[1..],
         [CostComponent::Life(2), CostComponent::Source(How::Tapped)]
@@ -652,6 +653,101 @@ fn forests(count: usize) -> PaymentModel<'static> {
 
 fn pay(text: &str) -> Obligation {
     Obligation::mana(ManaCost::parse(text))
+}
+
+fn counter_ability(kind: CounterKind, amount: u16, available: i32) -> ManaActivation {
+    let mut ability = tapping_ability(vec![Mana::parse("W")]);
+    ability.tap_source = false;
+    ability.counter_cost = Some(super::ManaCounterCost {
+        kind,
+        amount,
+        available,
+    });
+    ability
+}
+
+/// A single source holding the given non-tap counter-removal abilities.
+fn counter_source(abilities: Vec<ManaActivation>) -> PaymentModel<'static> {
+    PaymentModel {
+        scan: None,
+        coupled: None,
+        life_colors: 0,
+        cache: None,
+        sources: Arc::new(vec![source(0, None, abilities)]),
+        life: life_budget(20),
+    }
+}
+
+fn counter_payable(model: &PaymentModel, cost: &str) -> bool {
+    let state = search_state(model, vec![pay(cost)]);
+    bounded_search(model, state, SourcePolicy::All, 200, false).is_some()
+}
+
+#[test]
+fn counter_cost_ability_is_not_a_bare_tap_and_bounds_uses_by_counters() {
+    for (counters, amount, uses) in [(0, 1, 0), (1, 1, 1), (2, 1, 2), (5, 1, 5), (5, 2, 2)] {
+        let model = counter_source(vec![counter_ability(CounterKind::Charge, amount, counters)]);
+        assert!(!model.sources[0].abilities[0].is_bare_tap());
+        let mut resources = model.resources();
+        for used in 0..uses {
+            assert_eq!(model.uses(&resources, 0, 0), uses - used);
+            resources.remove_counters(0, CounterKind::Charge, amount);
+        }
+        assert_eq!(model.uses(&resources, 0, 0), 0);
+    }
+    let mut tap = counter_ability(CounterKind::Charge, 1, 3);
+    tap.tap_source = true;
+    assert!(!tap.is_bare_tap());
+}
+
+#[test]
+fn counter_cost_witness_spends_each_counter_once() {
+    for (counters, cost, payable) in [
+        (1, "W", true),
+        (1, "WW", false),
+        (2, "WW", true),
+        (2, "WWW", false),
+    ] {
+        let model = counter_source(vec![counter_ability(CounterKind::Charge, 1, counters)]);
+        assert_eq!(
+            counter_payable(&model, cost),
+            payable,
+            "{counters} counters for {cost}"
+        );
+    }
+}
+
+#[test]
+fn counter_costs_of_one_kind_share_the_pool() {
+    // 4 counters: the 2-cost ability twice, or the 3-cost once. Separate
+    // pools would allow both ({W}{W}{W}).
+    let model = counter_source(vec![
+        counter_ability(CounterKind::Charge, 2, 4),
+        counter_ability(CounterKind::Charge, 3, 4),
+    ]);
+    assert!(counter_payable(&model, "WW"));
+    assert!(!counter_payable(&model, "WWW"));
+    let mut resources = model.resources();
+    resources.remove_counters(0, CounterKind::Charge, 2);
+    assert_eq!(model.uses(&resources, 0, 0), 1);
+    assert_eq!(model.uses(&resources, 0, 1), 0);
+    resources.remove_counters(0, CounterKind::Charge, 2);
+    assert_eq!(resources.removed_counters(0, CounterKind::Charge), 4);
+    assert_eq!(model.uses(&resources, 0, 0), 0);
+}
+
+#[test]
+fn counter_costs_of_different_kinds_are_independent() {
+    let model = counter_source(vec![
+        counter_ability(CounterKind::Charge, 1, 1),
+        counter_ability(CounterKind::PlusOnePlusOne, 1, 1),
+    ]);
+    assert!(counter_payable(&model, "WW"));
+    assert!(!counter_payable(&model, "WWW"));
+    let mut resources = model.resources();
+    resources.remove_counters(0, CounterKind::Charge, 1);
+    assert_eq!(model.uses(&resources, 0, 0), 0);
+    assert_eq!(model.uses(&resources, 0, 1), 1);
 }
 
 #[test]
@@ -2027,8 +2123,8 @@ fn projected_output_bound_keeps_class_maxima_and_saturation() {
                 for mode in modes {
                     reference.max_with(mode);
                 }
-                let (upper, max_usable) =
-                    super::optimistic_supply(modes, |class| class.allows(&cost.purpose));
+                let mut supply = super::PurposeSupply::build(&forests(0), &purpose);
+                let (upper, max_usable) = super::optimistic_supply(modes, &mut supply);
                 let projected = Mana {
                     mana: upper,
                     classes: None,
@@ -2046,9 +2142,7 @@ fn projected_output_bound_keeps_class_maxima_and_saturation() {
                 // even when their allowed classes differ.
                 for mode in &outputs {
                     let (mode_upper, _) =
-                        super::optimistic_supply(std::slice::from_ref(mode), |class| {
-                            class.allows(&cost.purpose)
-                        });
+                        super::optimistic_supply(std::slice::from_ref(mode), &mut supply);
                     let mut combined = projected.clone();
                     combined.add(&Mana {
                         mana: mode_upper,
@@ -2516,12 +2610,23 @@ fn registered_mana_activations_consume_finite_payment_resources() {
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",
+            "Gemstone Mine",
             "Grove of the Burnwillows",
             "Rubble Rouser",
             "Strixhaven Stadium",
+            "Talisman of Conviction",
+            "Talisman of Creativity",
+            "Talisman of Curiosity",
             "Talisman of Dominance",
+            "Talisman of Hierarchy",
+            "Talisman of Impulse",
+            "Talisman of Indulgence",
+            "Talisman of Progress",
+            "Talisman of Resilience",
+            "Talisman of Unity",
             "Tarnished Citadel",
-            "The Great Henge"
+            "The Great Henge",
+            "Twitching Doll",
         ]
     );
 }
@@ -2767,6 +2872,7 @@ fn payment_resources_bitmasks_preserve_order_and_hash() {
         present: vec![true, true],
         untapped: vec![true, true],
         used_masks: Vec::new(),
+        removed: Vec::new(),
     };
     assert!(!a.is_used(0, 0));
     assert!(!a.is_used(0, 63));
@@ -3481,4 +3587,93 @@ fn graveyard_fallback_keeps_the_best_bundle_and_life_payment() {
             }
         }
     }
+}
+
+#[test]
+fn tap_and_sacrifice_offers_require_an_independent_payer() {
+    let cache = std::cell::RefCell::new(super::PaymentCache::default());
+    let mut model = forests(0);
+    model.cache = Some(&cache);
+    let pool = Mana::default();
+    let cost = [pay("1")];
+    let check = |model: &PaymentModel<'_>, id, expected| {
+        let mut query = PaymentQuery::new(&pool, &cost);
+        query.reservations[0] = Some(super::SourceReservation::owed(PermanentId(id), true, true));
+        assert_eq!(model.exact_payable(&query, &cost, None, true), expected);
+        assert_eq!(model.payable(query), expected);
+    };
+    let mut payer = tapping_ability(vec![Mana::parse("W"), Mana::parse("G")]);
+    payer.life_cost = 1;
+    model.life = life_budget(1);
+    Arc::make_mut(&mut model.sources).push(source(0, None, vec![payer.clone()]));
+    check(&model, 0, false);
+    for id in 1..4 {
+        Arc::make_mut(&mut model.sources).push(source(id, None, vec![payer.clone()]));
+    }
+    check(&model, 0, true);
+    let entries = cache.borrow().entries.len();
+    for id in 1..4 {
+        check(&model, id, true);
+    }
+    assert_eq!(cache.borrow().entries.len(), entries);
+    model.life = life_budget(0);
+    check(&model, 1, false);
+
+    // The mana ability belongs to a different source but consumes the owed land.
+    model.life = life_budget(1);
+    payer.chosen = Some(ChosenObjects {
+        how: How::Sacrificed,
+        remaining: 1,
+        candidates: vec![PermanentId(1)].into(),
+    });
+    model.sources = Arc::new(vec![source(0, None, vec![payer]), source(1, None, vec![])]);
+    assert!(model
+        .plan(pool.clone(), cost.to_vec(), SourcePolicy::All)
+        .is_some());
+    check(&model, 1, false);
+}
+
+#[test]
+fn convoke_hybrid_with_and_without_mana() {
+    use crate::state::mana::Color;
+    let mut model = forests(0);
+    Arc::make_mut(&mut model.sources).push(source(1, None, vec![]));
+    let pool = Mana::parse("G");
+    let mut cost = ManaCost::parse("{B/G}{B/G}");
+    cost.purpose = SpendingContext::cast(["Avatar"], []);
+    Arc::make_mut(&mut model.sources)[0].convoke_colors = ManaTypeSet::of(Color::Black);
+
+    let check = |model: &PaymentModel, cost: &ManaCost, expected: bool| {
+        let obligations = tap_obligations(cost, 0, 0, true);
+        assert_eq!(
+            model.payable(PaymentQuery::new(&pool, &obligations)),
+            expected
+        );
+        let mut state = search_state(model, obligations);
+        state.pool = pool.clone();
+        let path = bounded_search(model, state, SourcePolicy::All, 64, true);
+        assert_eq!(path.is_some(), expected);
+        path.unwrap_or_default()
+    };
+    assert!(check(&model, &cost, true).contains(&PaymentStep::Convoke(PermanentId(1))));
+    let SpendingContext::Cast { no_mana, .. } = &mut cost.purpose else {
+        unreachable!()
+    };
+    *no_mana = true;
+    assert_eq!(super::matcher::unfunded(&cost, &pool), cost);
+    let sources = Arc::make_mut(&mut model.sources);
+    sources.insert(0, source(0, Some("G"), vec![]));
+    sources.push(source(
+        2,
+        None,
+        vec![tapping_ability(vec![Mana::parse("B")])],
+    ));
+    check(&model, &cost, false);
+    Arc::make_mut(&mut model.sources)[2].convoke_colors = ManaTypeSet::of(Color::Green);
+    let path = check(&model, &cost, true);
+    assert!(path.contains(&PaymentStep::Convoke(PermanentId(1))));
+    assert!(path.contains(&PaymentStep::Convoke(PermanentId(2))));
+    assert!(!path
+        .iter()
+        .any(|step| matches!(step, PaymentStep::Fixed(_))));
 }

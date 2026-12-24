@@ -1503,6 +1503,8 @@ def test_shared_observation_edits_select_the_card_witness(
         "tests/env/test_observation.py",
         verify_plan.NATIVE_CAPACITIES,
     }
+    if path == "managym/src/agent/observation.rs":
+        expected_python.add(verify_plan.TEXT_OBSERVATION)
     if effect_projection:
         expected_python.update(EFFECT_PYTHON_CHECKS)
     assert set(plan.python) == expected_python
@@ -1695,7 +1697,9 @@ def test_benchmark_only_inputs_need_no_ordinary_route(
     assert plan.cargo_metadata is None
 
 
-def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
+def test_binding_edit_selects_snapshot_and_public_api_checks(
+    card_checkout: Path,
+) -> None:
     path = "managym/src/python/bindings.rs"
     plan = verify_plan.build_plan(card_checkout, (path,))
 
@@ -1704,6 +1708,40 @@ def test_binding_edit_selects_only_snapshot_checks(card_checkout: Path) -> None:
     assert set(plan.python) == {
         verify_plan.VECTOR_SNAPSHOTS,
         "tests/env/test_game_snapshot.py",
+        verify_plan.PUBLIC_API,
+    }
+
+
+def test_experience_protocol_and_text_observation_edits_select_contract_checks(
+    card_checkout: Path,
+) -> None:
+    schema_plan = verify_plan.build_plan(
+        card_checkout, ("protocol/experience-v1.schema.json",)
+    )
+    assert schema_plan.rust == (verify_plan.EXPERIENCE_PROTOCOL_RUST,)
+    assert schema_plan.python == (verify_plan.EXPERIENCE_PROTOCOL,)
+
+    for py_path in ("managym/experience.py", "managym/experience_projection.py"):
+        py_plan = verify_plan.build_plan(card_checkout, (py_path,))
+        assert py_plan.rust == ()
+        assert set(py_plan.python) == {
+            verify_plan.EXPERIENCE_PROTOCOL,
+            verify_plan.MODULE_HYGIENE,
+            verify_plan.PUBLIC_API,
+        }
+
+    rust_plan = verify_plan.build_plan(card_checkout, ("managym/src/experience.rs",))
+    assert verify_plan.EXPERIENCE_PROTOCOL_RUST in rust_plan.rust
+    assert verify_plan.EXPERIENCE_PROTOCOL in rust_plan.python
+
+    text_plan = verify_plan.build_plan(
+        card_checkout, ("manabot/semantic/text_observation.py",)
+    )
+    assert text_plan.rust == ()
+    assert set(text_plan.python) == {
+        verify_plan.TEXT_OBSERVATION,
+        verify_plan.MODULE_HYGIENE,
+        verify_plan.PUBLIC_API,
     }
 
 
@@ -2609,3 +2647,37 @@ def test_card_test_filterset_maps_digit_leading_sets_to_rust_modules() -> None:
     selection = card_tests.CardTestSelection("a_g", ("5dn", "lea"))
     assert "_5dn" in selection.filterset()
     assert "|5dn" not in selection.filterset()
+
+
+def test_bounded_cargo_build_jobs_preserves_lower_cap_and_clamps_higher(
+    benchmark_checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert card_tests.bounded_cargo_build_jobs({}) == "2"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "1"}) == "1"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "2"}) == "2"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "7"}) == "2"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "0"}) == "2"
+    assert card_tests.bounded_cargo_build_jobs({"CARGO_BUILD_JOBS": "bad"}) == "2"
+
+    checkout = benchmark_checkout
+    write_source(checkout, ALLOCATION_SOURCE, "// edit\n")
+    monkeypatch.setenv("CARGO_BUILD_JOBS", "1")
+    seen_jobs: list[str] = []
+
+    def record_jobs(
+        root: Path, command: verify_plan.Command, env: dict[str, str]
+    ) -> None:
+        assert root == checkout
+        seen_jobs.append(env["CARGO_BUILD_JOBS"])
+        write_nextest_report(
+            nextest_report(command.argv),
+            {
+                "managym::content_pack_clone_allocations": {
+                    verify_plan.ALLOCATION_TEST: False
+                }
+            },
+        )
+
+    monkeypatch.setattr(verify_plan, "run_command", record_jobs)
+    verify_plan.run(checkout, "HEAD")
+    assert seen_jobs == ["1"]

@@ -546,3 +546,256 @@ fn restoration_angel_keeps_a_temporarily_stolen_creature() {
     assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
 }
+
+/// Griselbrand: paying 7 life draws seven cards; at 7 life the payment is
+/// legal and leaves its controller at 0 (CR 119.4, 704.5a).
+#[test]
+fn griselbrand_pays_seven_life_to_draw_seven() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_setup(&["Griselbrand"]);
+    let g = s.force_permanent_on_battlefield(0, "Griselbrand");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let life = s.life(0);
+    activate(&mut s, g, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), life - 7);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 7);
+}
+
+/// Griselbrand's draw ability is not offered at 6 life: the life payment
+/// cannot be made (CR 118.4; WotC 2012-05-01).
+#[test]
+fn griselbrand_ability_is_not_offered_at_six_life() {
+    use crate::support::{game::five_color_setup, play::offers_ability};
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Griselbrand"]);
+    let g = s.force_permanent_on_battlefield(0, "Griselbrand");
+    s.game_mut().scenario_set_life(PlayerId(0), 6);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offers_ability(&mut s, g, 0));
+}
+
+/// Griselbrand at 7 life: the payment is legal, the draw resolves, and the
+/// controller loses to the 0-life state-based action (CR 119.4, 704.5a).
+#[test]
+fn griselbrand_activated_at_seven_life_loses_to_the_zero_life_state_based_action() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::PlayerId;
+
+    let mut s = five_color_setup(&["Griselbrand"]);
+    let g = s.force_permanent_on_battlefield(0, "Griselbrand");
+    s.game_mut().scenario_set_life(PlayerId(0), 7);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, g, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), 0);
+    assert!(s.game().is_game_over());
+}
+
+/// Zealous Conscripts steals any permanent until end of turn, untaps it and
+/// gives it haste.
+#[test]
+fn zealous_conscripts_steals_untaps_and_hastes_any_permanent() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup, put_onto_battlefield},
+        play::settle,
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Zealous Conscripts", "Gray Ogre"]);
+    let ogre = put_onto_battlefield(&mut s, 1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+    enter_battlefield(&mut s, "Zealous Conscripts");
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Gray Ogre")
+        .contains(&ogre));
+    assert!(!crate::support::inspect::tapped(&s, ogre));
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
+}
+
+/// Blood Artist triggers once for each creature that dies, itself and
+/// opposing creatures included, in one simultaneous wipe; each trigger
+/// targets a player (2012 ruling: it sees the creatures dying together).
+#[test]
+fn blood_artist_drains_once_for_each_simultaneous_death() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, resolve_top, settle_targeting_opponent, spend_colorless},
+    };
+    use managym::state::player::ManaPayment;
+    let mut s = five_color_setup(&[
+        "Blood Artist",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Day of Judgment",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Blood Artist");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(1, "Savannah Lions");
+    cast(&mut s, "Day of Judgment");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle_targeting_opponent(&mut s);
+    // Blood Artist, Gray Ogre and the Lions all died: three drains.
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+}
+
+/// The trigger's target is any player, so its controller may drain themselves.
+#[test]
+fn blood_artist_offers_both_players_as_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_targets,
+        play::{bolt, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Blood Artist", "Lightning Bolt"]);
+    let artist = s.force_permanent_on_battlefield(0, "Blood Artist");
+    bolt(&mut s, artist);
+    let targets = offered_targets(&s);
+    assert!(targets.contains(&Target::Player(PlayerId(0))));
+    assert!(targets.contains(&Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.assert_life(0, 21);
+}
+
+#[test]
+fn cavern_of_souls_colorless_mana_does_not_protect_a_sorcery() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand, move_to_hand},
+        inspect::{permanent_named, top_spell, zone_of},
+        play::{cast_card, choose, choose_entry_value, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_unfunded_setup(&[
+        "Cavern of Souls",
+        "Return to the Ranks",
+        "Llanowar Elves",
+        "Counterspell",
+    ]);
+    let land = move_to_hand(&mut s, "Cavern of Souls");
+    choose(
+        &mut s,
+        |a| matches!(a, Action::PlayLand { object, .. } if *object == land),
+    );
+    choose_entry_value(&mut s, "Elf");
+    let cavern = permanent_named(&s, "Cavern of Souls");
+    let ranks = move_to_hand(&mut s, "Return to the Ranks");
+    let elf = crate::support::game::plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    s.set_player_mana_pool(1, "UU");
+    s.set_player_mana_pool(0, "WW");
+    s.allow_priority_floats();
+    choose(
+        &mut s,
+        |a| matches!(a, Action::TapForMana { permanent, .. } if *permanent == cavern),
+    );
+    cast_card(&mut s, ranks);
+    crate::support::play::choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::GraveyardCard(elf)));
+    pay_rest(&mut s);
+    let spell = top_spell(&s).object;
+    s.pass_priority();
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(spell)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ranks), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, counter), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, elf), Some(ZoneType::Graveyard));
+}
+
+#[test]
+fn only_the_surviving_blood_artist_sees_the_next_death() {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        play::{bolt, settle_targeting_opponent},
+    };
+    let mut s = five_color_setup(&["Blood Artist", "Gray Ogre", "Lightning Bolt"]);
+    plant_in_graveyard(&mut s, 0, "Blood Artist");
+    let artist = s.force_permanent_on_battlefield(0, "Blood Artist");
+    s.force_permanent_on_battlefield(0, "Blood Artist");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    bolt(&mut s, artist);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(1, 18);
+    bolt(&mut s, ogre);
+    settle_targeting_opponent(&mut s);
+    s.assert_life(0, 23);
+    s.assert_life(1, 17);
+}
+
+#[test]
+fn blood_artist_sees_the_sacrifice_cost_and_only_sees_later_deaths_if_it_survives() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle_targeting_opponent, target_opponent},
+    };
+    use managym::state::game_object::Target;
+    for (sacrifice, respond, drains) in [
+        ("Gray Ogre", false, 2),
+        ("Blood Artist", false, 1),
+        ("Blood Artist", true, 1),
+    ] {
+        let mut s = five_color_setup(&[
+            "Blood Artist",
+            "Gray Ogre",
+            "Hill Giant",
+            "Bear Cub",
+            "Bone Shards",
+            "Lightning Bolt",
+        ]);
+        s.force_permanent_on_battlefield(0, "Blood Artist");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let bear = s.force_permanent_on_battlefield(1, "Bear Cub");
+        cast(&mut s, "Bone Shards");
+        assert!(s.choose_target(Target::Permanent(giant)));
+        let choice = s
+            .game()
+            .semantic_decision_frame()
+            .unwrap()
+            .offers
+            .iter()
+            .position(|o| o.label == format!("Sacrifice {sacrifice}"))
+            .unwrap();
+        s.step_action(choice);
+        assert!(s.battlefield_permanents_named(0, sacrifice).is_empty());
+        target_opponent(&mut s);
+        if respond {
+            cast(&mut s, "Lightning Bolt");
+            assert!(s.choose_target(Target::Permanent(bear)));
+        }
+        settle_targeting_opponent(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Bear Cub").is_empty(),
+            respond
+        );
+        s.assert_life(0, 20 + drains);
+        s.assert_life(1, 20 - drains);
+    }
+}

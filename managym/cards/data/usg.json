@@ -210,6 +210,29 @@
     "text_box": "Target opponent reveals their hand. You choose a noncreature, nonland card from it. That player discards that card."
   },
   {
+    "key": "usg.exhume",
+    "scryfall_id": "a88b23ce-ce19-47da-b9f2-055a4d6bdc79",
+    "name": "Exhume",
+    "mana_cost": "{1}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "EachPlayerChooses",
+        "from": {
+          "select": "Matching",
+          "of": {"Zone": "Graveyard"},
+          "predicate": {"card_type": "Creature"}
+        },
+        "own": true,
+        "chooser": "EachPlayer",
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield", "under": "Owner"}]
+      }
+    ],
+    "text_box": "Each player puts a creature card from their graveyard onto the battlefield."
+  },
+  {
     "key": "usg.exploration",
     "scryfall_id": "2f09e451-0246-45a2-8bfd-07d3c65ddfe6",
     "name": "Exploration",
@@ -247,6 +270,63 @@
     "text_box": "Defender (This creature can't attack.)\nFlying\nPrevent all combat damage that would be dealt to and dealt by this creature."
   },
   {
+    "key": "usg.gaeas_cradle",
+    "scryfall_id": "25b0b816-0583-44aa-9dc5-f3ff48993a51",
+    "name": "Gaea's Cradle",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{G}",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {G} for each creature you control."
+  },
+  {
+    "key": "usg.gamble",
+    "scryfall_id": "0ee0f160-7339-4d98-8a8c-f08889ee52f5",
+    "name": "Gamble",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "min": 1,
+        "max": 1,
+        "effects": [{"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"}]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Hand"},
+        "min": 1,
+        "max": 1,
+        "random": true,
+        "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+      },
+      "ShuffleLibrary"
+    ],
+    "text_box": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle."
+  },
+  {
     "key": "usg.phyrexian_tower",
     "scryfall_id": "4f915cf0-6273-4896-bf24-fb0ec17b6096",
     "name": "Phyrexian Tower",
@@ -264,6 +344,66 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice a creature: Add {B}{B}."
+  },
+  {
+    "key": "usg.rain_of_filth",
+    "scryfall_id": "1cf07d5a-6618-48e2-a9f0-669b75bb6e85",
+    "name": "Rain of Filth",
+    "mana_cost": "{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Each",
+          "clause": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          }
+        },
+        "modification": {
+          "GrantActivated": {
+            "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+            "mana_cost": "{0}",
+            "effects": [{"effect": "AddMana", "mana": "{B}"}]
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, lands you control gain \"Sacrifice this land: Add {B}.\""
+  },
+  {
+    "key": "usg.serras_sanctum",
+    "scryfall_id": "f7a18130-dbaa-4657-a885-3a96a985935a",
+    "name": "Serra's Sanctum",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{W}",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Enchantment"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {W} for each enchantment you control."
   },
   {
     "key": "usg.show_and_tell",
@@ -289,6 +429,44 @@
     "text_box": "Each player may put an artifact, creature, enchantment, or land card from their hand onto the battlefield."
   },
   {
+    "key": "usg.sneak_attack",
+    "scryfall_id": "d07dc95d-82a8-4a58-8ea2-d4513bd7316d",
+    "name": "Sneak Attack",
+    "mana_cost": "{3}{R}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {"card_type": "Creature"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Moved",
+                "modification": {"AddKeywords": ["haste"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "Moved",
+                "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{R}: You may put a creature card from your hand onto the battlefield. That creature gains haste. Sacrifice the creature at the beginning of the next end step."
+  },
+  {
     "key": "usg.telepathy",
     "scryfall_id": "51729f36-0a0c-47fb-a3bf-22afc78df7a4",
     "name": "Telepathy",
@@ -296,5 +474,210 @@
     "types": ["Enchantment"],
     "statics": [{"static": "PlayerHas", "modification": "SeesOpponentsHands"}],
     "text_box": "Your opponents play with their hands revealed."
+  },
+  {
+    "key": "usg.time_spiral",
+    "scryfall_id": "f3d62dbd-63db-4ac9-950f-9852627f23f2",
+    "name": "Time Spiral",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "Move", "what": "This", "to": "Exile"},
+      {
+        "effect": "ShuffleIntoLibrary",
+        "player": "EachPlayer",
+        "what": {"Union": [{"Zone": "Hand"}, {"Zone": "Graveyard"}]}
+      },
+      {"effect": "DrawCards", "who": "EachPlayer", "count": 7},
+      {
+        "effect": "SelectCards",
+        "from": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Land"}},
+        "max": 6,
+        "effects": [{"effect": "Untap", "what": "Selected"}]
+      }
+    ],
+    "text_box": "Exile Time Spiral. Each player shuffles their hand and graveyard into their library, then draws seven cards. You untap up to six lands."
+  },
+  {
+    "key": "usg.tolarian_academy",
+    "scryfall_id": "ad7ac9a5-340f-4509-826c-7b9416d47887",
+    "name": "Tolarian Academy",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "AddMana",
+            "mana": "{U}",
+            "amount": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Artifact"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}: Add {U} for each artifact you control."
+  },
+  {
+    "key": "usg.turnabout",
+    "scryfall_id": "52000066-a8cd-418f-98d2-30354b959b32",
+    "name": "Turnabout",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ChooseOne",
+        "options": [
+          [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "Tap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "Untap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Artifact"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "Tap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "Untap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ]
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "Tap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Land"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ],
+                [
+                  {
+                    "effect": "Untap",
+                    "what": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Land"},
+                      "controller": "TargetPlayer"
+                    }
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ],
+    "text_box": "Choose artifact, creature, or land. Tap all untapped permanents of the chosen type target player controls, or untap all tapped permanents of that type that player controls."
+  },
+  {
+    "key": "usg.voltaic_key",
+    "scryfall_id": "1aa4baf7-4693-4c55-af04-2fa5d901d701",
+    "name": "Voltaic Key",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "Untap",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Artifact"}
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Untap target artifact."
+  },
+  {
+    "key": "usg.yawgmoths_will",
+    "scryfall_id": "6d3e3c3a-d351-4d91-8884-312d4b6f540d",
+    "name": "Yawgmoth's Will",
+    "mana_cost": "{2}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "GrantStatic": {
+            "static": "PlayPermission",
+            "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+            "who": "You",
+            "terms": {"play_lands": true}
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"Players": "You"},
+        "modification": {
+          "Replacement": {
+            "replace": "GraveyardInstead",
+            "what": {"Matching": {"whose": {"owned_by": "You"}}},
+            "to": "Exile"
+          }
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Until end of turn, you may play lands and cast spells from your graveyard.\nIf a card would be put into your graveyard from anywhere this turn, exile that card instead."
   }
 ]

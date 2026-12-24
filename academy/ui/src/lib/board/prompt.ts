@@ -91,16 +91,19 @@ export function promptLine(frame: ExperienceFrame, view: BoardView, keys = true)
       // One family serves private looks, costs and public choices: say which.
       // Opening-hand steps (mulligan bottom, begin on the battlefield, its exile) carry their own line.
       if (context?.stage.startsWith('opening_')) return context.instruction.replace(/\.$/, '');
+      if (context?.stage === 'sealed_pack') return 'Choose a card from the opened booster pack';
       if (context?.stage === 'private_inspection') return `Choose from the cards you looked at${source ? ` (${source})` : ''}`;
       if (context?.stage === 'resolution_cast' || context?.stage === 'free_cast') return `Cast a spell now, or decline${source ? ` (${source})` : ''}`;
       if (context?.stage === 'exile_payment') return `Choose what to exile${source ? ` for ${source}` : ''}`;
       if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;
       if (context?.stage === 'as_enters_exile') return `Choose cards to exile as ${source ?? 'the permanent'} enters`;
+      if (context?.stage === 'untap_limit') return 'Choose permanents to untap (the rest stay tapped)';
       if (context?.stage === 'as_enters_counter') return `Choose a permanent for ${source ?? 'the permanent'} to put a counter on as it enters`;
       if (context?.stage === 'as_enters_sacrifice') return `Choose permanents to sacrifice as ${source ?? 'the permanent'} enters`;
       if (context?.stage === 'each_player_chooses') return context.instruction.split('. ', 1)[0].replace(/\.$/, '');
       return `Choose from the offered cards${source ? ` (${source})` : ''}`;
     case 'MODAL':
+      if (context?.stage === 'additional_cost') return `Choose what to pay${source ? ` for ${source}` : ''}`;
       // Mid-payment, a modal choice is what a tap pays, not a mode of the spell.
       if (context?.stage === 'payment') return `Choose what the tap pays${source ? ` for ${source}` : ''}${balance ? ` · ${balance}` : ''}`;
       if (context?.stage === 'mana_spend') return `Choose which mana to spend${balance ? ` · ${balance}` : ''}`;

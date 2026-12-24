@@ -2,7 +2,7 @@ use crate::builds::{Labels, Submission};
 use managym::{
     agent::{GameSnapshot, RestoreOptions},
     decision::{Command, Observation},
-    pitfight::{submitted_slots, FightResult, Outcome},
+    pitfight::{build_list, submitted_slots, CardPool, DecklistDisclosure, FightResult, Outcome},
     Env,
 };
 use serde_json::{json, Value};
@@ -22,24 +22,70 @@ pub struct Battle {
 impl Battle {
     pub fn create(seed: u64, submission: &str) -> Check<Battle> {
         let data: Submission = serde_json::from_str(submission).map_err(|_| "invalid_build")?;
-        let (fight, labels) = data.admit()?;
+        Self::start(seed, data.admit()?)
+    }
+
+    fn start(
+        seed: u64,
+        (setup, labels): (managym::state::player::GameSetup, [Labels; 2]),
+    ) -> Check<Battle> {
         let mut env = Env::new(seed, true, false);
-        env.reset(fight.setup().map_err(|_| "invalid_build")?)
-            .map_err(|_| "invalid_build")?;
+        env.reset(setup).map_err(|_| "invalid_build")?;
         Ok(Self { env, labels })
     }
 
     pub fn restore(raw: &str, builds: &str, map: &str) -> Check<Battle> {
-        let replay: Value = serde_json::from_str(raw).map_err(|_| REPLAY)?;
+        let mut replay: Value = serde_json::from_str(raw).map_err(|_| REPLAY)?;
         let seed = replay["seed"].as_u64().ok_or(REPLAY)?;
         let stage = replay["format"]["max_hand_size"].as_u64().ok_or(REPLAY)?;
-        let builds: Value = serde_json::from_str(builds).map_err(|_| REPLAY)?;
-        let map: Value = serde_json::from_str(map).map_err(|_| REPLAY)?;
-        let submission = json!({"stage":stage,"builds":builds,"printingMap":map});
-        let mut battle = Self::create(seed, &submission.to_string()).map_err(|_| REPLAY)?;
+        // Canonical snapshots omit open disclosure. Normalize explicit open
+        // before comparing both seats against the admitted start.
+        let configs = replay["player_configs"].as_array_mut().ok_or(REPLAY)?;
+        for config in configs.iter_mut() {
+            if config["disclosure"] == "open" {
+                config.as_object_mut().ok_or(REPLAY)?.remove("disclosure");
+            }
+        }
+        let disclosure = match configs.first().ok_or(REPLAY)?.get("disclosure") {
+            None => DecklistDisclosure::Open,
+            Some(value) if value == "closed" => DecklistDisclosure::Closed,
+            _ => return Err(REPLAY),
+        };
+        // Closed snapshots predating graveyard ordering omit the flag. The
+        // full comparison below checks both seats against this same rule.
+        let closed_graveyard_order = match disclosure {
+            DecklistDisclosure::Open => false,
+            DecklistDisclosure::Closed => match configs[0].get("closed_graveyard_order") {
+                None => false,
+                Some(value) => value.as_bool().ok_or(REPLAY)?,
+            },
+        };
+        // A cube can contain cards neither seat submitted. Its order also
+        // determines which cards the recorded random draws select.
+        let pool = match replay.get("sealed_packs") {
+            None => CardPool::catalog(),
+            Some(source) => {
+                let managym::state::player::SealedPacks::Cube { pool } =
+                    serde_json::from_value(source.clone()).map_err(|_| REPLAY)?
+                else {
+                    return Err(REPLAY);
+                };
+                CardPool::new(pool).map_err(|_| REPLAY)?
+            }
+        };
+        let (mut setup, labels) = Submission::replay(
+            stage.try_into().map_err(|_| REPLAY)?,
+            builds,
+            map,
+            disclosure,
+            pool,
+        )
+        .map_err(|_| REPLAY)?;
+        setup.closed_graveyard_order = closed_graveyard_order;
+        let mut battle = Self::start(seed, (setup, labels)).map_err(|_| REPLAY)?;
         // Snapshot v1 splits the start across format and player_configs (including sideboards).
         let initial: Value = serde_json::from_str(&battle.replay_json()?).map_err(|_| REPLAY)?;
-        for key in ["format", "player_configs"] {
+        for key in ["format", "player_configs", "sealed_packs"] {
             if initial[key] != replay[key] {
                 return Err(REPLAY);
             }
@@ -143,7 +189,12 @@ impl Battle {
         for (id, slot) in submitted_slots(&self.env, seat) {
             visible[id.to_string()] = self.labels[slot.seat].get(slot).clone();
         }
-        json!({"board":obs.viewer_state,"decision":obs.decision,"currentChooser":self.chooser(),"revision":obs.identity.revision,"visibleInstances":visible})
+        let mut view = json!({"board":obs.viewer_state,"decision":obs.decision,"currentChooser":self.chooser(),"revision":obs.identity.revision,"visibleInstances":visible});
+        if let Some(opponent) = build_list(&self.env, 1 - seat, seat) {
+            view["buildLists"] =
+                json!({"agent":build_list(&self.env, seat, seat),"opponent":opponent});
+        }
+        view
     }
 }
 
@@ -207,12 +258,307 @@ mod tests {
         assert_eq!(create(&data), Some("unmapped_scryfall_id"));
     }
 
+    const DELVER: &str = "11bf83bb-c95b-4b4f-9a56-ce7a1816307a";
+    const REGENT: &str = "00000000-0000-0000-0000-000000000003";
+
+    fn custom() -> Value {
+        let mut data = submission();
+        data["cardPool"] = json!([
+            "Bonecrusher Giant",
+            "Lightning Bolt",
+            "Captain Lannery Storm",
+            "Delver of Secrets // Insectile Aberration",
+            "da1e019c-2ffb-412d-90d7-f2e5e5c44c4b"
+        ]);
+        data["printingMap"] = json!({(DELVER):"edd531b9-f615-4399-8c8c-1c5e18c4acbf",
+            (REGENT):"da1e019c-2ffb-412d-90d7-f2e5e5c44c4b"});
+        data["builds"][1]["hand"][0]["scryfallId"] = json!(DELVER);
+        data["builds"][1]["sideboard"] = json!([{"instanceId":"private-side","scryfallId":REGENT}]);
+        data
+    }
+
+    #[test]
+    fn pool_and_printing_errors_are_distinct() {
+        let error = |data: &Value| Battle::create(7, &data.to_string()).err();
+        let mut data = custom();
+        for pool in [
+            Value::Null,
+            json!([]),
+            json!([42]),
+            json!([DELVER]),
+            json!(["Insectile Aberration"]),
+        ] {
+            data["cardPool"] = pool;
+            assert_eq!(error(&data), Some("invalid_pool"));
+        }
+        for i in [0, 3, 4] {
+            let mut data = custom();
+            data["cardPool"].as_array_mut().unwrap().remove(i);
+            assert_eq!(error(&data), Some("invalid_build"));
+        }
+        let mut data = custom();
+        data["buildVisibility"] = json!("public");
+        assert_eq!(error(&data), Some("invalid_build"));
+        for invalid in ["Delver of Secrets", "00000000-0000-0000-0000-000000000000"] {
+            let mut data = custom();
+            data["printingMap"][DELVER] = json!(invalid);
+            assert_eq!(error(&data), Some("unmapped_scryfall_id"));
+            assert_eq!(
+                crate::printings::resolve_json(DELVER, &data["printingMap"].to_string()),
+                "null"
+            );
+        }
+    }
+
+    #[test]
+    fn restore_preserves_the_recorded_graveyard_rule_after_an_action() {
+        for (visibility, cube_with_order, ordered) in [
+            ("closed", false, false),
+            ("closed", true, true),
+            ("open", true, false),
+        ] {
+            let mut data = submission();
+            data["buildVisibility"] = json!(visibility);
+            if cube_with_order {
+                data["cardPool"] = json!([
+                    "Bonecrusher Giant",
+                    "Lightning Bolt",
+                    "Captain Lannery Storm",
+                    "Corpse Dance",
+                ]);
+            }
+            let builds = data["builds"].to_string();
+            let mut game = Battle::create(7, &data.to_string()).unwrap();
+            game.env.step(0).unwrap();
+            let raw = game.replay_json().unwrap();
+            let replay: Value = serde_json::from_str(&raw).unwrap();
+            for seat in replay["player_configs"].as_array().unwrap() {
+                assert_eq!(
+                    seat.get("closed_graveyard_order").cloned(),
+                    ordered.then_some(json!(true))
+                );
+            }
+            let restored = Battle::restore(&raw, &builds, "{}").unwrap();
+            assert_eq!(
+                restored.state_digest().unwrap(),
+                game.state_digest().unwrap()
+            );
+            assert_eq!(restored.replay_json().unwrap(), raw);
+        }
+    }
+
+    #[test]
+    fn restores_frozen_legacy_closed_snapshot() {
+        let raw = include_str!("../../managym/tests/fixtures/pitfight_legacy.jsonl")
+            .lines()
+            .next()
+            .unwrap();
+        let saved: Value = serde_json::from_str(raw).unwrap();
+        let cards = |seat: usize, section: &str, ids: &[&str]| {
+            ids.iter()
+                .enumerate()
+                .map(|(i, id)| json!({"instanceId": format!("{seat}-{section}-{i}"), "scryfallId": id}))
+                .collect::<Vec<_>>()
+        };
+        let basics = |seat: usize, lands: [&str; 3]| {
+            lands
+                .into_iter()
+                .enumerate()
+                .map(|(i, land)| json!({"instanceId": format!("{seat}-basic-{i}"), "land": land}))
+                .collect::<Vec<_>>()
+        };
+        let builds = json!([
+            {
+                "hand": cards(0, "hand", &[
+                    GIANT,
+                    "d573ef03-4730-45aa-93dd-e45ac1dbaf4a",
+                    "d4ddf9cc-40a7-4b4f-bb51-b08171453c9a",
+                ]),
+                "basics": basics(0, ["Mountain", "Mountain", "Plains"]),
+                "sideboard": cards(0, "side", &["2478a8d2-ca44-4c42-8d75-dd9cb1b59f61"]),
+                "upgrades": [],
+                "treasures": 2,
+                "poison": 3,
+            },
+            {
+                "hand": cards(1, "hand", &[
+                    "82d5ce46-7118-4ede-ba1d-c387e7ce16e7",
+                    "73f24785-c7b3-46ab-833e-666af3d86c63",
+                    "0b1a46ab-95cb-4c24-924f-fc2afd4fcac7",
+                ]),
+                "basics": basics(1, ["Plains", "Island", "Mountain"]),
+                "sideboard": cards(1, "side", &["02da8709-4228-4fed-9d2d-781e686661df"]),
+                "upgrades": [],
+                "treasures": 0,
+                "poison": 0,
+            },
+        ]);
+        let restored = Battle::restore(raw, &builds.to_string(), "{}").unwrap();
+        assert_eq!(
+            restored.state_digest().unwrap(),
+            saved["state_digest"].as_str().unwrap()
+        );
+        let reexported: Value = serde_json::from_str(&restored.replay_json().unwrap()).unwrap();
+        assert_eq!(reexported["player_configs"], saved["player_configs"]);
+    }
+
+    #[test]
+    fn visibility_round_trips_without_resubmitting_pool() {
+        for (mut data, target, face) in [
+            (submission(), GIANT, "Stomp"),
+            (custom(), DELVER, "Insectile Aberration"),
+            (custom(), REGENT, "Claim Territory"),
+        ] {
+            // Keep the named face out of the viewer's own cast offers.
+            data["builds"][0]["hand"][0]["scryfallId"] =
+                json!("d4ddf9cc-40a7-4b4f-bb51-b08171453c9a");
+            if let Some(pool) = data.get_mut("cardPool") {
+                pool.as_array_mut().unwrap().push(json!("Boros Charm"));
+            }
+            data["builds"][1]["upgrades"] = json!([{"instanceId":"private-upgrade","kind":"immediate_action","targetScryfallId":target,"targetFaceIndex":1,"revealed":false}]);
+            let map = data
+                .get("printingMap")
+                .cloned()
+                .unwrap_or(json!({}))
+                .to_string();
+            let info: Value =
+                serde_json::from_str(&crate::printings::resolve_json(target, &map)).unwrap();
+            assert_eq!(info["faces"][1], face);
+            let builds = data["builds"].to_string();
+            for policy in ["closed", "open"] {
+                data["buildVisibility"] = json!(policy);
+                let game = Battle::create(7, &data.to_string()).unwrap();
+                let view = game.view_json(0).unwrap();
+                assert!(
+                    !view.contains("private-") && !view.contains("1-hand-") && !view.contains(face)
+                );
+                let v: Value = serde_json::from_str(&view).unwrap();
+                assert_eq!(v.get("buildLists").is_some(), policy == "open");
+                if policy == "open" && target != GIANT {
+                    assert_eq!(
+                        v["buildLists"]["opponent"]["sideboard"],
+                        json!([{"oracleId":"da1e019c-2ffb-412d-90d7-f2e5e5c44c4b","name":"Bloomvine Regent","count":1}])
+                    );
+                }
+                let raw = game.replay_json().unwrap();
+                assert!(raw.contains(face));
+                let restored = Battle::restore(&raw, &builds, &map).unwrap();
+                for seat in 0..2 {
+                    assert_eq!(
+                        game.view_json(seat).unwrap(),
+                        restored.view_json(seat).unwrap()
+                    );
+                }
+                let mut replay: Value = serde_json::from_str(&raw).unwrap();
+                for seat in 0..2 {
+                    let config = replay["player_configs"][seat].as_object_mut().unwrap();
+                    if policy == "closed" {
+                        config.remove("disclosure");
+                    } else {
+                        config.insert("disclosure".into(), json!("closed"));
+                    }
+                    assert_eq!(
+                        Battle::restore(&replay.to_string(), &builds, &map).err(),
+                        Some(REPLAY)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn booster_tutor_restores_the_custom_pool_before_and_after_picking() {
+        use managym::agent::decision_surface::{DecisionVerb, PublicCommitment};
+        let mut data = submission();
+        let tutor = "cae082e5-f757-4e7e-9d8c-7d916adf3308";
+        data["printingMap"] = json!({(tutor): "a6eab631-77d8-4fc2-9305-a299ecf33e46"});
+        data["cardPool"] = json!([
+            "Opt",
+            "Booster Tutor",
+            "Bonecrusher Giant",
+            "Lightning Bolt",
+            "Captain Lannery Storm",
+            "Dark Ritual"
+        ]);
+        data["builds"][0]["hand"][0]["scryfallId"] = json!(tutor);
+        for basic in data["builds"][0]["basics"].as_array_mut().unwrap() {
+            basic["land"] = json!("Swamp");
+        }
+        let mut game = Battle::create(7, &data.to_string()).unwrap();
+        let restore = |game: &Battle| {
+            let raw = game.replay_json().unwrap();
+            let restored = Battle::restore(
+                &raw,
+                &data["builds"].to_string(),
+                &data["printingMap"].to_string(),
+            )
+            .unwrap();
+            let snapshot: Value = serde_json::from_str(&restored.replay_json().unwrap()).unwrap();
+            assert_eq!(snapshot["sealed_packs"]["pool"], data["cardPool"]);
+            assert_eq!(
+                game.state_digest().unwrap(),
+                restored.state_digest().unwrap()
+            );
+            for seat in 0..2 {
+                assert_eq!(
+                    game.view_json(seat).unwrap(),
+                    restored.view_json(seat).unwrap()
+                );
+            }
+            restored
+        };
+        for _ in 0..12 {
+            let frame = game.env.semantic_decision_frame().unwrap();
+            let pick = frame
+                .offers
+                .iter()
+                .find(|o| o.verb == DecisionVerb::SelectCard && o.label.contains("Dark Ritual"));
+            if pick.is_some() {
+                game = restore(&game);
+            }
+            let offer = pick.or_else(|| frame.offers.iter().find(|o| matches!(&o.public_commitment, Some(PublicCommitment::Cast {card}) if card == "Booster Tutor")))
+                .or_else(|| frame.offers.iter().find(|o| o.verb == DecisionVerb::PassPriority))
+                .unwrap_or(&frame.offers[0]);
+            let command = Command {
+                command_id: format!("play-{}", frame.revision),
+                expected_revision: frame.revision,
+                offer_id: offer.id.0,
+                object_preconditions: frame
+                    .object_candidates
+                    .into_iter()
+                    .filter(|c| c.offer_id == offer.id.0)
+                    .collect(),
+            };
+            game.apply_json(
+                frame.actor.into(),
+                &serde_json::to_string(&command).unwrap(),
+            )
+            .unwrap();
+            if pick.is_some() {
+                let restored = restore(&game);
+                let view = restored.env.decision_view(0).unwrap();
+                let ritual = view
+                    .board
+                    .agent_cards
+                    .iter()
+                    .find(|c| c.name == "Dark Ritual")
+                    .expect("picked Dark Ritual in hand");
+                assert!(!submitted_slots(&restored.env, 0).contains_key(&ritual.id));
+                let submitted = build_list(&restored.env, 0, 0).unwrap();
+                assert!(!submitted.main.iter().any(|e| e.name == "Dark Ritual"));
+                return;
+            }
+        }
+        panic!("no pack choice");
+    }
+
     #[test]
     fn bound_command_and_replay() {
         let mut data = submission();
         data["builds"][1]["upgrades"] = json!([{"instanceId":"private","kind":"immediate_action","targetScryfallId":GIANT,"targetFaceIndex":1,"revealed":false}]);
         let mut game = Battle::create(u64::MAX, &data.to_string()).unwrap();
         let view = game.view_json(0).unwrap();
+        assert!(!view.contains("buildLists"));
         assert!(!view.contains("private") && !view.contains("1-hand-"));
         for i in 0..3 {
             assert!(view.contains(&format!("0-basic-{i}")));

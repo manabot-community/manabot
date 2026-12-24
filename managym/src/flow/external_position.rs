@@ -3,6 +3,7 @@
 //! completion of the deck rosters, not a claim about the referee's deal.
 
 use super::history_reads::PlayerHistoryFact;
+use crate::flow::spell_program::SpellProgram;
 use crate::state::stack_object::TriggerOccurrence;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -917,6 +918,7 @@ impl Game {
                     &frame.spent,
                     false,
                     None,
+                    None,
                     &[],
                 ) {
                     return Err(unmatched());
@@ -1317,7 +1319,8 @@ impl Game {
                     if !modes_match {
                         return Err(invalid("stack spell has unmatched modes"));
                     }
-                    let requirements = spell.target_requirements_for_modes(&announced.modes);
+                    let requirements =
+                        SpellProgram::new(spell, &announced.modes, &announced_costs).requirements();
                     if requirements.len() != announced.target_groups.len()
                         || requirements
                             .iter()
@@ -1356,6 +1359,12 @@ impl Game {
                         chosen_modes: announced.modes.clone(),
                         effects: ability.map_or_else(Vec::new, |ability| {
                             ability.effects.selected(&announced.modes).into_owned()
+                        }),
+                        requirement_bases: ability.and_then(|ability| {
+                            ability
+                                .effects
+                                .modes()
+                                .and_then(|modes| modes.requirement_bases(&announced.modes))
                         }),
                         copiable_ability: None,
                         program: ability.is_none(),

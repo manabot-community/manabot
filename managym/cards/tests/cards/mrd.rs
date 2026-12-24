@@ -540,3 +540,308 @@ fn talisman_of_dominance_pings_only_for_colored_mana() {
     assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("B"));
     assert_eq!(s.life(0), 19);
 }
+
+#[test]
+fn talisman_of_progress_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana("Talisman of Progress", ["W", "U"]);
+}
+
+mod spellbombs {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{hand, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    /// Aether Spellbomb: the bounce mode needs a target and {U}; the draw
+    /// mode needs only {1}. Both sacrifice the artifact as a cost.
+    #[test]
+    fn aether_spellbomb_bounces_or_draws() {
+        let mut s = five_color_unfunded_setup(&["Aether Spellbomb", "Gray Ogre"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Aether Spellbomb");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = crate::support::inspect::card_of(&s, ogre);
+        s.set_player_mana_pool(0, "U");
+        activate(&mut s, bomb, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s
+            .battlefield_permanents_named(0, "Aether Spellbomb")
+            .is_empty());
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+
+        let mut s = five_color_unfunded_setup(&["Aether Spellbomb"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Aether Spellbomb");
+        let cards = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, bomb, 1);
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+
+    /// Pyrite Spellbomb: 2 damage to any target for {R}, or draw for {1}.
+    #[test]
+    fn pyrite_spellbomb_burns_or_draws() {
+        let mut s = five_color_unfunded_setup(&["Pyrite Spellbomb"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Pyrite Spellbomb");
+        s.set_player_mana_pool(0, "R");
+        activate(&mut s, bomb, 0);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 18);
+
+        let mut s = five_color_unfunded_setup(&["Pyrite Spellbomb"]);
+        let bomb = s.force_permanent_on_battlefield(0, "Pyrite Spellbomb");
+        let cards = hand(&s, 0).len();
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, bomb, 1);
+        resolve_top(&mut s);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+    }
+}
+
+/// Lightning Greaves: equip {0} grants haste and shroud (CR 702.18), and
+/// shroud stops even its controller from targeting the equipped creature.
+#[test]
+fn lightning_greaves_equips_for_free_and_grants_haste_and_shroud() {
+    use crate::support::{game::five_color_setup, play::settle};
+    use crate::support::{inspect::keywords, play::activate};
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Lightning Greaves", "Llanowar Elves"]);
+    let greaves = s.force_permanent_on_battlefield(0, "Lightning Greaves");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    activate(&mut s, greaves, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    let kw = keywords(&s, elves);
+    assert!(kw.has(Keyword::Haste) && kw.has(Keyword::Shroud));
+}
+
+/// Greaves' shroud keeps even its controller from re-targeting its sole
+/// creature with other Equipment (Lightning Greaves ruling 2020-08-07).
+#[test]
+fn lightning_greaves_on_the_only_creature_blocks_other_equip_targets() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::can_activate,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Lightning Greaves", "Skullclamp", "Llanowar Elves"]);
+    let greaves = s.force_permanent_on_battlefield(0, "Lightning Greaves");
+    let clamp = s.force_permanent_on_battlefield(0, "Skullclamp");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    activate(&mut s, greaves, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    s.set_player_mana_pool(0, "1");
+    assert!(
+        !can_activate(&s, clamp),
+        "shroud leaves no legal equip target"
+    );
+}
+
+/// Haste from Greaves ends when Greaves moves, so one Greaves can't let two
+/// new creatures attack (Lightning Greaves ruling 2020-08-07).
+#[test]
+fn lightning_greaves_moving_away_removes_haste_from_the_first_creature() {
+    use crate::support::play::{activate, settle};
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = crate::support::game::five_color_setup(&[
+        "Lightning Greaves",
+        "Llanowar Elves",
+        "Gray Ogre",
+    ]);
+    let greaves = s.force_permanent_on_battlefield(0, "Lightning Greaves");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, greaves, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    settle(&mut s);
+    activate(&mut s, greaves, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(!s.game().characteristics(elves).keywords.has(Keyword::Haste));
+    assert!(s.game().characteristics(ogre).keywords.has(Keyword::Haste));
+}
+
+#[test]
+fn talisman_of_indulgence_pings_only_for_colored_mana() {
+    crate::support::cards::talisman_pings_only_for_colored_mana(
+        "Talisman of Indulgence",
+        ["B", "R"],
+    );
+}
+
+mod trash_for_treasure {
+    use crate::support::{
+        game::{five_color_setup, plant_in_graveyard},
+        inspect::{card_of, now, zone_of},
+        play::{cast_card, castable, pay_rest, resolve_top, select_card},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// The sacrificed artifact is not yet in the graveyard when targets are
+    /// chosen (CR 601.2c), so with no other artifact card there is no cast.
+    #[test]
+    fn sacrificed_artifact_is_not_a_legal_target() {
+        let mut s = five_color_setup(&["Trash for Treasure", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        let _ = ring;
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Trash for Treasure");
+        assert!(!castable(&mut s, spell));
+    }
+
+    #[test]
+    fn sacrifices_an_artifact_and_returns_an_artifact_card() {
+        let mut s = five_color_setup(&["Trash for Treasure", "Sol Ring", "Mox Pearl"]);
+        let mox = s.force_permanent_on_battlefield(0, "Mox Pearl");
+        let mox_card = card_of(&s, mox);
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Trash for Treasure");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(ring)));
+        select_card(&mut s, mox_card);
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, mox_card), Some(ZoneType::Graveyard));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+    }
+
+    /// The Fire Crystal makes the spell cost {1} less, and it is sacrificed
+    /// only after the total cost is determined (CR 601.2f–h), so the
+    /// sacrificed artifact's own reduction still applies.
+    #[test]
+    fn sacrificed_cost_reducer_still_reduces_the_total_cost() {
+        let mut s = five_color_setup(&["Trash for Treasure", "Sol Ring", "The Fire Crystal"]);
+        let crystal = s.force_permanent_on_battlefield(0, "The Fire Crystal");
+        let crystal_card = card_of(&s, crystal);
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Trash for Treasure");
+        s.set_player_mana_pool(0, "1R");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(ring)));
+        select_card(&mut s, crystal_card);
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, crystal_card), Some(ZoneType::Graveyard));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, now(&s, ring)), Some(ZoneType::Battlefield));
+    }
+
+    /// One artifact cannot pay both mana and the additional cost: Lotus Petal
+    /// as the only artifact leaves {1}{R} short, but {2}{R} in the pool casts
+    /// it by sacrificing the Petal.
+    #[test]
+    fn one_artifact_cannot_pay_mana_and_the_sacrifice() {
+        let mut s = five_color_setup(&["Trash for Treasure", "Sol Ring", "Lotus Petal"]);
+        let petal = s.force_permanent_on_battlefield(0, "Lotus Petal");
+        let petal_card = card_of(&s, petal);
+        let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+        let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Trash for Treasure");
+        s.set_player_mana_pool(0, "1R");
+        assert!(!castable(&mut s, spell));
+        s.set_player_mana_pool(0, "2R");
+        assert!(castable(&mut s, spell));
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::GraveyardCard(ring)));
+        select_card(&mut s, petal_card);
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, petal_card), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn red_green_and_green_white_talismans_ping_only_for_colored_mana() {
+    use crate::support::cards::talisman_pings_only_for_colored_mana;
+    talisman_pings_only_for_colored_mana("Talisman of Impulse", ["R", "G"]);
+    talisman_pings_only_for_colored_mana("Talisman of Unity", ["G", "W"]);
+}
+
+/// Bonesplitter: equip {1} gives +2/+0.
+#[test]
+fn bonesplitter_equips_for_one_and_gives_plus_two_power() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Bonesplitter", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let bone = s.force_permanent_on_battlefield(0, "Bonesplitter");
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, bone, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 2));
+}
+
+/// Shrapnel Blast sacrifices an artifact as a cost and deals five damage.
+#[test]
+fn shrapnel_blast_sacrifices_an_artifact_and_deals_five() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Shrapnel Blast", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Shrapnel Blast");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 15);
+    assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
+}
+
+/// Sylvan Scrying finds any land, nonbasic included, and reveals it.
+#[test]
+fn sylvan_scrying_fetches_a_nonbasic_land_and_reveals_it() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{offered_cards, zone_of},
+        play::{cast, pass_until, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Sylvan Scrying", "Stomping Ground", "Gray Ogre"]);
+    cast(&mut s, "Sylvan Scrying");
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let offered = offered_cards(&s);
+    let ground = *offered
+        .iter()
+        .find(|id| s.game().state[**id].name == "Stomping Ground")
+        .expect("a nonbasic land is offered");
+    assert!(offered
+        .iter()
+        .all(|id| s.game().state[*id].name != "Gray Ogre"));
+    select_card(&mut s, ground);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ground), Some(ZoneType::Hand));
+}
+
+/// Shrapnel Blast's artifact is sacrificed as a cost: it is gone before the
+/// opponent can respond, and the spell is not castable without one.
+#[test]
+fn shrapnel_blast_sacrifices_its_artifact_before_anyone_can_respond() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, castable_with_pool, select_cost_cards},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_setup(&["Shrapnel Blast", "Sol Ring", "Sol Ring"]);
+    let blast = force_new_card_in_hand(&mut s, 0, "Shrapnel Blast");
+    assert!(!castable_with_pool(&mut s, "1R", blast));
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    s.force_permanent_on_battlefield(0, "Sol Ring");
+    cast(&mut s, "Shrapnel Blast");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    select_cost_cards(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+}

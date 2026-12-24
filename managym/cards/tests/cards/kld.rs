@@ -654,6 +654,7 @@ fn crew_uses_one_board_before_any_selected_creature_taps() {
             }),
             condition: Some(Condition::not(Condition::SourceTapped)),
             characteristic_defining: false,
+            in_zone: None,
             modifications: vec![Modification::pump(1, 0)],
         }));
     assert_eq!(s.game().characteristics(ally).power, 2);
@@ -1838,4 +1839,899 @@ fn torrential_gearhulk_free_cast_still_pays_additional_costs() {
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
     s.assert_life(1, 18);
     assert_eq!(zone_of(&s, now(&s, fling)), Some(ZoneType::Exile));
+}
+
+mod combustible_gearhulk {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{hand, library},
+        play::{choose_mode, enter_until_target, pass_until, settle, target_opponent},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    fn enter_and_target(s: &mut crate::support::game::Scenario) {
+        enter_until_target(s, "Combustible Gearhulk");
+        target_opponent(s);
+        pass_until(s, ActionSpaceKind::Modal);
+        // The targeted opponent is the chooser, not the Gearhulk's controller.
+        assert_eq!(
+            s.action_space().player,
+            Some(managym::state::game_object::PlayerId(1))
+        );
+    }
+
+    #[test]
+    fn opponent_choosing_mill_damages_them_for_the_total_mana_value() {
+        let mut s =
+            five_color_setup(&["Combustible Gearhulk", "Gray Ogre", "Sol Ring", "Mountain"]);
+        pin_library_top(&mut s, 0, &["Gray Ogre", "Sol Ring", "Mountain"]);
+        let life = s.game().state.players[1].life;
+        let before = library(&s, 0).len();
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(library(&s, 0).len(), before - 4); // the Gearhulk and three milled cards
+
+        // Gray Ogre 3 + Sol Ring 1 + Mountain 0.
+        assert_eq!(s.game().state.players[1].life, life - 4);
+    }
+
+    #[test]
+    fn the_chosen_branch_finishes_before_anyone_gets_priority() {
+        let mut s = five_color_setup(&["Combustible Gearhulk"]);
+        let before = hand(&s, 0).len();
+        let foe = hand(&s, 1).len();
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 0);
+        // No pass happened between the choice and the draw (2016-09-20).
+        assert_eq!(hand(&s, 0).len(), before + 3);
+        assert_eq!(hand(&s, 1).len(), foe);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    #[test]
+    fn opponent_may_pick_draw_with_a_short_library_and_the_controller_loses() {
+        let mut s = five_color_setup(&["Combustible Gearhulk"]);
+        enter_until_target(&mut s, "Combustible Gearhulk");
+        while library(&s, 0).len() > 2 {
+            let top = crate::support::inspect::library_top(&s, 0);
+            crate::support::game::move_card(&mut s, top, managym::state::zone::ZoneType::Exile);
+        }
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 0);
+        settle(&mut s);
+        assert!(s.game().is_game_over());
+    }
+
+    #[test]
+    fn x_in_a_milled_cards_mana_cost_counts_as_zero() {
+        let mut s = five_color_setup(&[
+            "Combustible Gearhulk",
+            "Dread Summons",
+            "Sol Ring",
+            "Mountain",
+        ]);
+        pin_library_top(&mut s, 0, &["Dread Summons", "Sol Ring", "Mountain"]);
+        let life = s.game().state.players[1].life;
+        enter_and_target(&mut s);
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        // {X}{B}{B} is 2, Sol Ring 1, Mountain 0.
+        assert_eq!(s.game().state.players[1].life, life - 3);
+    }
+}
+
+mod cataclysmic_gearhulk {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    #[test]
+    fn each_player_keeps_one_creature_and_sacrifices_the_rest() {
+        let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let foe_a = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let foe_b = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let (ogre_card, a_card, b_card) =
+            (card_of(&s, ogre), card_of(&s, foe_a), card_of(&s, foe_b));
+        let card = crate::support::inspect::library_card(&s, 0, "Cataclysmic Gearhulk");
+        crate::support::game::move_card(&mut s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        select_card(&mut s, ogre_card);
+        select_card(&mut s, b_card);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, ogre_card)),
+            Some(ZoneType::Battlefield)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, a_card)),
+            Some(ZoneType::Graveyard)
+        );
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, b_card)),
+            Some(ZoneType::Battlefield)
+        );
+    }
+
+    fn enter_gearhulk(s: &mut crate::support::game::Scenario) {
+        let card = crate::support::inspect::library_card(s, 0, "Cataclysmic Gearhulk");
+        crate::support::game::move_card(s, card, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != managym::agent::action::ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+    }
+
+    fn on_battlefield(s: &crate::support::game::Scenario, card: ObjectId) -> bool {
+        zone_of(s, crate::support::inspect::now(s, card)) == Some(ZoneType::Battlefield)
+    }
+
+    /// Rulings 2016-09-20: the Gearhulk is sacrificed to its own ability when it
+    /// is chosen as neither the artifact nor the creature, and an artifact land is
+    /// never offered or sacrificed.
+    #[test]
+    fn it_sacrifices_itself_when_unchosen_and_never_touches_lands() {
+        let mut s = five_color_setup(&[
+            "Cataclysmic Gearhulk",
+            "Gray Ogre",
+            "Sol Ring",
+            "Treasure Vault",
+        ]);
+        let ring = {
+            let id = s.force_permanent_on_battlefield(0, "Sol Ring");
+            card_of(&s, id)
+        };
+        let ogre = {
+            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            card_of(&s, id)
+        };
+        let vault = {
+            let id = s.force_permanent_on_battlefield(0, "Treasure Vault");
+            card_of(&s, id)
+        };
+        enter_gearhulk(&mut s);
+        assert!(
+            !s.action_space().actions.iter().any(|a| matches!(
+                a,
+                Action::SelectCard { object, .. }
+                    if *object == crate::support::inspect::now(&s, vault)
+            )),
+            "an artifact land is not offered"
+        );
+        select_card(&mut s, ring);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert!(on_battlefield(&s, ring) && on_battlefield(&s, ogre));
+        assert!(on_battlefield(&s, vault), "the artifact land survives");
+        assert!(
+            s.battlefield_permanents_named(0, "Cataclysmic Gearhulk")
+                .is_empty(),
+            "unchosen, the Gearhulk is sacrificed to its own ability"
+        );
+    }
+
+    /// Rulings 2016-09-20: an artifact creature may be chosen as the artifact,
+    /// the creature, or both; choosing it twice is the same as once. A player
+    /// with no permanent of a type still chooses for the types they control.
+    #[test]
+    fn one_artifact_creature_can_fill_both_slots_and_missing_types_are_skipped() {
+        let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
+        let ogre = {
+            let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            card_of(&s, id)
+        };
+        let wurm = {
+            let id = s.force_permanent_on_battlefield(1, "Craw Wurm");
+            card_of(&s, id)
+        };
+        enter_gearhulk(&mut s);
+        // The Gearhulk is the only artifact, so it is kept as the artifact; the
+        // creature slot also offers it, and choosing it again changes nothing.
+        let gearhulk = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. }
+                    if zone_of(&s, *object) == Some(ZoneType::Battlefield)
+                        && *object != crate::support::inspect::now(&s, ogre) =>
+                {
+                    Some(*object)
+                }
+                _ => None,
+            })
+            .expect("the Gearhulk is offered as a creature");
+        select_card(&mut s, gearhulk);
+        // The opponent has no artifact, enchantment or planeswalker; their one
+        // creature is the only choice and is kept.
+        settle(&mut s);
+        assert!(
+            !on_battlefield(&s, ogre),
+            "the unchosen creature is sacrificed"
+        );
+        assert!(on_battlefield(&s, wurm));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Cataclysmic Gearhulk")
+                .len(),
+            1
+        );
+    }
+
+    /// Ruling 2016-09-20: the active player chooses first, each later player sees
+    /// the earlier choices, and every unchosen permanent is sacrificed together.
+    #[test]
+    fn choices_go_in_turn_order_then_everything_unchosen_is_sacrificed_together() {
+        let mut s = five_color_setup(&["Cataclysmic Gearhulk", "Gray Ogre", "Craw Wurm"]);
+        let mine = [
+            {
+                let id = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                card_of(&s, id)
+            },
+            {
+                let id = s.force_permanent_on_battlefield(0, "Craw Wurm");
+                card_of(&s, id)
+            },
+        ];
+        let theirs = [
+            {
+                let id = s.force_permanent_on_battlefield(1, "Gray Ogre");
+                card_of(&s, id)
+            },
+            {
+                let id = s.force_permanent_on_battlefield(1, "Craw Wurm");
+                card_of(&s, id)
+            },
+        ];
+        enter_gearhulk(&mut s);
+        assert_eq!(
+            s.action_space().player.unwrap().0,
+            0,
+            "the active player chooses first"
+        );
+        select_card(&mut s, mine[0]);
+        assert_eq!(s.action_space().player.unwrap().0, 1);
+        assert!(
+            on_battlefield(&s, mine[1]) && on_battlefield(&s, theirs[1]),
+            "nothing is sacrificed until every player has chosen"
+        );
+        select_card(&mut s, theirs[1]);
+        settle(&mut s);
+        assert!(!on_battlefield(&s, mine[1]) && !on_battlefield(&s, theirs[0]));
+        assert!(on_battlefield(&s, mine[0]) && on_battlefield(&s, theirs[1]));
+    }
+}
+
+#[test]
+fn botanical_sanctum_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Botanical Sanctum", "GU");
+}
+
+#[test]
+fn botanical_sanctum_simultaneous_entry_ignores_other_entering_lands() {
+    crate::support::play::check_simultaneous_fastlands(&["Botanical Sanctum", "Botanical Sanctum"]);
+}
+
+#[test]
+fn blooming_marsh_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Blooming Marsh", "BG");
+}
+
+#[test]
+fn concealed_courtyard_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Concealed Courtyard", "WB");
+}
+
+#[test]
+fn inspiring_vantage_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Inspiring Vantage", "RW");
+}
+
+#[test]
+fn spirebluff_canal_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Spirebluff Canal", "UR");
+}
+
+/// Oracle ruling 2016-09-20 (CR 614.12): lands entering together do not
+/// count one another.
+#[test]
+fn kld_fastlands_do_not_count_their_simultaneous_entrants() {
+    use crate::support::play::check_simultaneous_fastlands;
+    check_simultaneous_fastlands(&["Blooming Marsh", "Concealed Courtyard"]);
+    check_simultaneous_fastlands(&["Inspiring Vantage", "Spirebluff Canal"]);
+}
+
+/// Bomat Courier exiles the top card face down on each attack, and its
+/// sacrifice ability (castable with an empty hand) returns that card.
+#[test]
+fn bomat_courier_exiles_face_down_and_returns_its_cards_on_sacrifice() {
+    use crate::support::{
+        game::{pin_top, set_counters},
+        inspect::{hand, now, zone_of},
+        play::{activate, attack_with, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+    let _ = set_counters;
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre", "Forest", "Island"]);
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    let courier = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    crate::support::game::clear_summoning_sickness(&mut s, courier);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, courier);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    s.set_player_mana_pool(0, "R");
+    assert!(hand(&s, 0).is_empty() || !hand(&s, 0).contains(&now(&s, top[0])));
+    activate(&mut s, courier, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Hand));
+    assert!(s
+        .battlefield_permanents_named(0, "Bomat Courier")
+        .is_empty());
+}
+
+/// CR 406.3: Bomat Courier's exiled card is hidden from both seats, owner
+/// included, in every viewer's `Observation`.
+#[test]
+fn bomat_courier_face_down_exile_is_hidden_from_both_viewers() {
+    use crate::support::{game::pin_top, play::attack_with};
+    use managym::{
+        agent::observation::Observation,
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre", "Forest", "Island"]);
+    pin_top(&mut s, &["Gray Ogre"]);
+    let courier = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    crate::support::game::clear_summoning_sickness(&mut s, courier);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, courier);
+    settle(&mut s);
+    for viewer in [PlayerId(0), PlayerId(1)] {
+        let view = Observation::for_player(s.game(), viewer);
+        assert!(
+            view.agent_cards
+                .iter()
+                .chain(&view.opponent_cards)
+                .all(|card| card.zone != ZoneType::Exile),
+            "viewer {viewer:?} sees the face-down card"
+        );
+    }
+}
+
+/// Oracle rulings 2016-09-20 (CR 406.3, 607.2a): each Bomat Courier keeps its
+/// own face-down cache, hidden from both players; "discard your hand" is
+/// payable with no cards in hand.
+#[test]
+fn bomat_couriers_keep_separate_hidden_caches_and_discard_an_empty_hand() {
+    use crate::support::{
+        game::{clear_summoning_sickness, pin_top},
+        inspect::{hand, now, zone_of},
+        play::{activate, attack_with_group, resolve_top},
+    };
+    use managym::{
+        agent::observation::Observation, flow::turn::StepKind, state::game_object::PlayerId,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre", "Hill Giant"]);
+    let top = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+    let first = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    let second = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    clear_summoning_sickness(&mut s, first);
+    clear_summoning_sickness(&mut s, second);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second]);
+    settle(&mut s);
+    for card in &top {
+        assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+        let id = s.game().state[now(&s, *card)].id.0 as i32;
+        for viewer in [0, 1] {
+            let obs = Observation::for_player(s.game(), PlayerId(viewer));
+            assert!(obs
+                .agent_cards
+                .iter()
+                .chain(&obs.opponent_cards)
+                .all(|c| c.id != id));
+        }
+    }
+    assert!(hand(&s, 0).is_empty());
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, first, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let in_hand = top
+        .iter()
+        .filter(|c| zone_of(&s, **c) == Some(ZoneType::Hand))
+        .count();
+    let in_exile = top
+        .iter()
+        .filter(|c| zone_of(&s, **c) == Some(ZoneType::Exile))
+        .count();
+    assert_eq!((in_hand, in_exile), (1, 1));
+}
+
+/// Oracle ruling 2016-09-20 (CR 607.2a): cards exiled by a Bomat Courier that
+/// leaves the battlefield stay exiled face down.
+#[test]
+fn bomat_courier_leaving_keeps_its_cache_exiled() {
+    use crate::support::{
+        game::{clear_summoning_sickness, move_card, pin_top},
+        inspect::zone_of,
+        play::attack_with,
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Bomat Courier", "Gray Ogre"]);
+    let top = pin_top(&mut s, &["Gray Ogre"]);
+    let courier = s.force_permanent_on_battlefield(0, "Bomat Courier");
+    clear_summoning_sickness(&mut s, courier);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, courier);
+    settle(&mut s);
+    let card = crate::support::inspect::card_of(&s, courier);
+    move_card(&mut s, card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+}
+
+mod attune_with_aether {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, library_card, offered_cards},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+
+    fn energy(s: &crate::support::game::Scenario) -> i32 {
+        s.game().state.players[0].counters.get(CounterKind::Energy)
+    }
+
+    #[test]
+    fn fetches_a_basic_land_to_hand_and_gets_two_energy() {
+        let mut s = five_color_setup(&["Attune with Aether", "Wasteland"]);
+        let forest = library_card(&s, 0, "Forest");
+        let waste = library_card(&s, 0, "Wasteland");
+        cast_owned(&mut s, "Attune with Aether");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&forest));
+        assert!(!offered.contains(&waste));
+        select_card(&mut s, forest);
+        settle(&mut s);
+        assert!(hand(&s, 0).contains(&crate::support::inspect::now(&s, forest)));
+        assert_eq!(energy(&s), 2);
+    }
+
+    #[test]
+    fn energy_persists_across_steps_and_turns() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Attune with Aether"]);
+        cast_owned(&mut s, "Attune with Aether");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let last = s.action_space().actions.len() - 1;
+        s.step_action(last);
+        settle(&mut s);
+        assert_eq!(energy(&s), 2);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(energy(&s), 2, "energy is not mana and does not empty");
+    }
+
+    #[test]
+    fn failing_to_find_still_gets_energy() {
+        let mut s = five_color_setup(&["Attune with Aether"]);
+        cast_owned(&mut s, "Attune with Aether");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let last = s.action_space().actions.len() - 1;
+        s.step_action(last);
+        settle(&mut s);
+        assert_eq!(energy(&s), 2);
+    }
+}
+
+/// Paradoxical Outcome returns any number of nonland, nontoken permanents you
+/// control (the land is not a legal target) and draws one card per card
+/// returned, counting only cards that reached your hand.
+#[test]
+fn paradoxical_outcome_draws_for_each_nonland_nontoken_permanent_returned() {
+    use crate::support::{
+        inspect::hand,
+        play::{cast, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre", "Sol Ring", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let foe = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let land = s.force_permanent_on_battlefield(0, "Island");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Paradoxical Outcome");
+    assert!(
+        !s.choose_target(Target::Permanent(land)),
+        "lands are not targets"
+    );
+    assert!(
+        !s.choose_target(Target::Permanent(foe)),
+        "only your permanents"
+    );
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(ring)));
+    spend_colorless(&mut s);
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 4, "two returned and two drawn");
+    assert!(s.game().state.permanents[land].is_some());
+}
+
+/// "Any number" includes zero targets, and a token is not a legal target
+/// ("nontoken"): the spell resolves, returns nothing, and draws nothing.
+#[test]
+fn paradoxical_outcome_with_no_targets_or_only_a_token_draws_nothing() {
+    use crate::support::play::{cast, resolve_top};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre"]);
+    let token = s
+        .game_mut()
+        .create_token("token.cadet", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Paradoxical Outcome");
+    assert!(
+        !s.choose_target(Target::Permanent(token)),
+        "tokens are not targets"
+    );
+    crate::support::play::choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    let before = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before, "drew nothing");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Cadet").len(),
+        1,
+        "the token stays"
+    );
+}
+
+/// A permanent you control but don't own goes to its owner's hand and does
+/// not count toward the draw.
+#[test]
+fn paradoxical_outcome_does_not_count_a_permanent_you_do_not_own() {
+    use crate::support::play::{cast, resolve_top};
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Gray Ogre", "Hill Giant"]);
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let stolen = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast(&mut s, "Paradoxical Outcome");
+    assert!(s.choose_target(Target::Permanent(mine)));
+    assert!(s.choose_target(Target::Permanent(stolen)));
+    spend_colorless(&mut s);
+    // The scenario seam models a completed control-change effect in response.
+    let stolen_object = s.game().state.permanents[stolen].as_ref().unwrap().object;
+    s.game_mut().state[stolen_object].owner = PlayerId(1);
+    let (mine_hand, theirs_hand) = (
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(1, ZoneType::Hand),
+    );
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        mine_hand + 2,
+        "one returned, one drawn"
+    );
+    assert_eq!(
+        s.zone_size(1, ZoneType::Hand),
+        theirs_hand + 1,
+        "owner gets the stolen card"
+    );
+}
+
+/// A melded permanent returns as both of its cards and draws one per card.
+#[test]
+#[ignore = "360802: draw count reads Moved objects, so a melded permanent counts once, not per component card"]
+fn paradoxical_outcome_draws_for_each_card_of_a_melded_permanent() {
+    use crate::support::{cards::meld_chittering_host, play::resolve_top};
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Paradoxical Outcome", "Graf Rats", "Midnight Scavengers"]);
+    let (host, _) = meld_chittering_host(&mut s, 0);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let spell = crate::support::game::force_new_card_in_hand(&mut s, 0, "Paradoxical Outcome");
+    s.set_player_mana_pool(0, "20WWWWWWUUUUUUBBBBBBRRRRRRGGGGGG");
+    crate::support::play::cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(host)));
+    spend_colorless(&mut s);
+    let before = s.zone_size(0, ZoneType::Hand);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        before + 4,
+        "two cards returned, two drawn"
+    );
+}
+
+mod gonti_lord_of_luxury {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top},
+        inspect::{can_play_land, zone_of},
+        play::{cast_card, enter_until_target, pass_until, select_card, settle, target_opponent},
+    };
+    use managym::{
+        agent::{action::ActionSpaceKind, observation::Observation},
+        state::{game_object::PlayerId, zone::ZoneType},
+    };
+
+    #[test]
+    fn exiles_one_of_the_top_four_face_down_and_casts_it_with_any_mana() {
+        let mut s =
+            five_color_setup(&["Gonti, Lord of Luxury", "Hill Giant", "Forest", "Gray Ogre"]);
+        let top = pin_library_top(
+            &mut s,
+            1,
+            &["Hill Giant", "Forest", "Gray Ogre", "Forest", "Gray Ogre"],
+        );
+        enter_until_target(&mut s, "Gonti, Lord of Luxury");
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        for rest in 1..5 {
+            assert_eq!(zone_of(&s, top[rest]), Some(ZoneType::Library));
+        }
+        let opponent = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+        assert!(
+            !opponent.contains("Hill Giant"),
+            "face down to the opponent"
+        );
+        s.set_player_mana_pool(0, "BBBB");
+        cast_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+
+    #[test]
+    fn an_exiled_land_cannot_be_played() {
+        let mut s = five_color_setup(&["Gonti, Lord of Luxury", "Forest"]);
+        let top = pin_library_top(&mut s, 1, &["Forest", "Forest", "Forest", "Forest"]);
+        enter_until_target(&mut s, "Gonti, Lord of Luxury");
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        assert!(!can_play_land(&s, top[0]));
+    }
+
+    /// Exile the opponent's top Hill Giant face down with Gonti and return the
+    /// scenario, the exiled card and Gonti's permanent.
+    fn exiled_hill_giant() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_setup(&["Gonti, Lord of Luxury", "Hill Giant"]);
+        let top = pin_library_top(&mut s, 1, &["Hill Giant", "Forest", "Forest", "Forest"]);
+        enter_until_target(&mut s, "Gonti, Lord of Luxury");
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        let gonti = s.battlefield_permanents_named(0, "Gonti, Lord of Luxury")[0];
+        (s, top[0], gonti)
+    }
+
+    /// Gonti grants permission to cast, not to ignore timing: a creature
+    /// without flash is castable in the main phase only.
+    #[test]
+    fn the_exiled_creature_still_needs_a_main_phase_to_be_cast() {
+        use crate::support::play::castable;
+        let (mut s, card, _) = exiled_hill_giant();
+        s.set_player_mana_pool(0, "BBBB");
+        assert!(castable(&mut s, card), "castable in the main phase");
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+        s.set_player_mana_pool(0, "BBBB");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!castable(&mut s, card), "not at beginning of combat");
+    }
+
+    /// The permission belongs to the player who exiled the card, not to Gonti.
+    #[test]
+    fn the_exiled_card_stays_castable_after_gonti_leaves() {
+        use crate::support::play::castable;
+        let (mut s, card, gonti) = exiled_hill_giant();
+        let gonti_object = s.game().state.permanents[gonti].as_ref().unwrap().object;
+        crate::support::game::move_card(&mut s, gonti_object, ZoneType::Graveyard);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "BBBB");
+        assert!(castable(&mut s, card));
+        cast_card(&mut s, card);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    }
+
+    /// The look-at permission belongs to the player who exiled the card: when
+    /// another player gains control of Gonti (Agent of Treachery, a real
+    /// control-change effect) the face-down card stays hidden from them and
+    /// uncastable by them, and the exiling player still sees and casts it.
+    #[test]
+    fn a_new_controller_of_gonti_does_not_see_or_gain_the_exiled_card() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{castable, next_precombat_main_of, resolve_everything},
+        };
+        use managym::state::game_object::Target;
+        let mut s =
+            five_color_setup(&["Gonti, Lord of Luxury", "Hill Giant", "Agent of Treachery"]);
+        let top = pin_library_top(&mut s, 1, &["Hill Giant", "Forest", "Forest", "Forest"]);
+        enter_until_target(&mut s, "Gonti, Lord of Luxury");
+        target_opponent(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        let card = top[0];
+        let gonti = s.battlefield_permanents_named(0, "Gonti, Lord of Luxury")[0];
+        let agent = force_new_card_in_hand(&mut s, 1, "Agent of Treachery");
+        next_precombat_main_of(&mut s, 1);
+        s.set_player_mana_pool(1, "5UU");
+        cast_card(&mut s, agent);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(
+            s.choose_target(Target::Permanent(gonti)),
+            "{:?}",
+            s.action_space()
+        );
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gonti, Lord of Luxury")
+                .len(),
+            1
+        );
+        s.set_player_mana_pool(1, "BBBB");
+        assert!(!castable(&mut s, card), "the new controller can't cast it");
+        let thief = format!("{:?}", Observation::for_player(s.game(), PlayerId(1)));
+        assert!(
+            !thief.contains("Hill Giant"),
+            "face down to the new controller"
+        );
+        let owner = format!("{:?}", Observation::for_player(s.game(), PlayerId(0)));
+        assert!(
+            owner.contains("Hill Giant"),
+            "the exiling player still looks"
+        );
+        next_precombat_main_of(&mut s, 0);
+        s.set_player_mana_pool(0, "BBBB");
+        assert!(castable(&mut s, card));
+    }
+}
+
+/// Aetherflux Reservoir gains life equal to the spells its controller has
+/// cast this turn, counting the one just cast, and pays 50 life for 50 damage.
+#[test]
+fn aetherflux_reservoir_gains_life_per_spell_cast_this_turn() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate, cast_card, target_opponent},
+    };
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt"]);
+    let reservoir = s.force_permanent_on_battlefield(0, "Aetherflux Reservoir");
+    s.set_player_mana_pool(0, "RR");
+    for expected in [21, 23] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(0, expected);
+    }
+    s.game_mut().state.players[0].life = 50;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, reservoir, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 0);
+    assert!(s.game().is_game_over(), "paying 50 life at 50 life loses");
+}
+
+/// Aetherflux Reservoir counts spells when its trigger resolves (so a
+/// response spell raises both gains), includes spells cast before it entered,
+/// and does not trigger on casting itself.
+#[test]
+fn aetherflux_reservoir_counts_spells_when_the_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "4RR");
+    let reservoir = force_new_card_in_hand(&mut s, 0, "Aetherflux Reservoir");
+    cast_card(&mut s, reservoir);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    s.assert_life(0, 26);
+}
+
+/// Aetherflux Reservoir's gain counts every spell cast this turn when the
+/// trigger resolves, including one that was countered. Only your own spells count.
+#[test]
+fn aetherflux_reservoir_counts_a_countered_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, pay_rest, settle, target_opponent},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Aetherflux Reservoir");
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    let bolt = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 23);
+}
+
+#[test]
+fn unlicensed_disintegration_without_an_artifact_leaves_an_indestructible_target_and_life_intact() {
+    let (s, card) = unlicensed_disintegration(false, true);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, card),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
+    s.assert_life(1, 20);
 }

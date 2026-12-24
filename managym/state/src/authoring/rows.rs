@@ -4,13 +4,15 @@ use std::any::Any;
 
 use super::{Authoring, AuthoringError, Fields, Json, Object, Path};
 use crate::{
-    ability::{CastWindow, Effect},
+    ability::{CastWindow, Effect, ObjectSelector, PaymentCost},
     card::{
         CardDefinition, EmblemDefinition, MeldResultDefinition, PrintedCharacteristics,
         StaticAbility, StaticContinuous, StaticScope, TokenDefinition,
     },
     mana::{Mana, ManaClass, ManaRestriction, SpendPredicate},
+    permission::{PlayCost, PlayTerms},
     walk::{Visitor, Walk},
+    zone::ZoneType,
 };
 
 /// A row of a data file: a definition and the authoring notes beside it.
@@ -146,15 +148,52 @@ fn faces(face: &PrintedCharacteristics) -> Result<(), String> {
     impl Visitor for Rules {
         fn node(&mut self, node: &dyn Any) {
             let broken = if let Some(face) = node.downcast_ref::<PrintedCharacteristics>() {
+                if face.x_min > 0
+                    && (face.replicate().is_some()
+                        || !(face.mana_cost.as_ref().is_some_and(|cost| cost.x > 0)
+                            || face
+                                .additional_costs
+                                .iter()
+                                .any(|cost| cost.payment().is_some_and(|p| p.announces_x()))
+                            || face.alternative_costs.iter().any(|cost| cost.mana().x > 0)))
+                {
+                    self.0 = Some("x_min requires an X cost and cannot accompany replicate");
+                    return;
+                }
                 face.statics
                     .iter()
                     .flat_map(StaticAbility::keyword_triggers)
                     .any(|trigger| face.abilities.contains(&trigger))
                     .then_some("a keyword static adds its own triggers; remove them from abilities")
             } else if let Some(effect) = node.downcast_ref::<StaticContinuous>() {
-                (effect.characteristic_defining
-                    && (effect.scope != StaticScope::This || effect.condition.is_some()))
-                .then_some("a characteristic-defining ability applies to This, without a condition")
+                if effect
+                    .in_zone
+                    .is_some_and(|zone| zone != ZoneType::Graveyard)
+                {
+                    Some("a static ability that works outside the battlefield names the graveyard")
+                } else {
+                    (effect.characteristic_defining
+                        && (effect.scope != StaticScope::This || effect.condition.is_some()))
+                    .then_some(
+                        "a characteristic-defining ability applies to This, without a condition",
+                    )
+                }
+            } else if let Some(terms) = node.downcast_ref::<PlayTerms>() {
+                matches!(terms.cost, PlayCost::PayCountersManaValue(_))
+                    .then_some("counter pricing requires a CastWindow")
+            } else if let Some(PaymentCost::RemoveCountersX { from, .. }) =
+                node.downcast_ref::<PaymentCost>()
+            {
+                (!from.is_this() && !from.is_you())
+                    .then_some("variable counter costs require This or You")
+            } else if let Some(PaymentCost::RemoveCounters {
+                from: from @ ObjectSelector::Players(_),
+                kind,
+                ..
+            }) = node.downcast_ref::<PaymentCost>()
+            {
+                (!from.is_you() || kind.is_none())
+                    .then_some("player counter costs require You and a counter kind")
             } else if let Some(window) = node.downcast_ref::<CastWindow>() {
                 (!window.cost.supported_in_cast_window()).then_some("unsupported CastWindow cost")
             } else if let Some(mana) = node.downcast_ref::<Mana>() {

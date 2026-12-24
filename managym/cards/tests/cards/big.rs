@@ -408,3 +408,672 @@ fn vaultborn_tyrant_token_copies_printed_values_and_what_it_copied() {
         2
     );
 }
+
+mod bristlebud_farmer {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+
+    #[test]
+    fn entering_creates_two_food_tokens() {
+        let mut s = five_color_setup(&["Bristlebud Farmer"]);
+        enter_and_settle(&mut s, "Bristlebud Farmer");
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+    }
+
+    fn attacking_farmer() -> crate::support::game::Scenario {
+        use crate::support::{
+            game::{clear_summoning_sickness, pin_top},
+            play::{attack_with, pass_until},
+        };
+        use managym::agent::action::ActionSpaceKind;
+        let mut s = five_color_setup(&[
+            "Bristlebud Farmer",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Llanowar Elves",
+        ]);
+        enter_and_settle(&mut s, "Bristlebud Farmer");
+        let farmer = s.battlefield_permanents_named(0, "Bristlebud Farmer")[0];
+        clear_summoning_sickness(&mut s, farmer);
+        pin_top(&mut s, &["Lightning Bolt", "Gray Ogre", "Llanowar Elves"]);
+        s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+        attack_with(&mut s, farmer);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        s
+    }
+
+    /// Sacrificing a Food mills three; only permanent cards among them may go
+    /// to hand, so the instant is never offered.
+    #[test]
+    fn attacking_sacrifices_a_food_to_mill_three_and_take_a_permanent() {
+        use crate::support::{
+            inspect::hand,
+            play::{choose, select_card, settle},
+        };
+        use managym::{
+            agent::action::{Action, ActionSpaceKind},
+            state::zone::ZoneType,
+        };
+        let mut s = attacking_farmer();
+        let library = s.zone_size(0, ZoneType::Library);
+        let cards = hand(&s, 0).len();
+        // The sacrifice is chosen by selecting the (single, folded) Food.
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let mut names: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::SelectCard { object, .. } => Some(s.game().state[*object].name.clone()),
+                _ => None,
+            })
+            .collect();
+        names.sort();
+        assert_eq!(names, ["Gray Ogre", "Llanowar Elves"]);
+        let ogre = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                Action::SelectCard { object, .. }
+                    if s.game().state[*object].name == "Gray Ogre" =>
+                {
+                    Some(*object)
+                }
+                _ => None,
+            })
+            .unwrap();
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+        assert_eq!(hand(&s, 0).len(), cards + 1);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 2);
+    }
+
+    /// Declining the sacrifice keeps the Food and mills nothing.
+    #[test]
+    fn declining_the_sacrifice_mills_nothing() {
+        use crate::support::play::{choose, settle};
+        use managym::{agent::action::Action, state::zone::ZoneType};
+        let mut s = attacking_farmer();
+        let library = s.zone_size(0, ZoneType::Library);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 2);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library);
+    }
+}
+
+/// Harvester of Misery's enter trigger gives every other creature -2/-2 until
+/// end of turn, and only those already on the battlefield (CR 611.2c).
+#[test]
+fn harvester_of_misery_shrinks_only_creatures_already_present() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{observed, permanent_of},
+        play::{enter_and_settle, play_and_settle},
+    };
+
+    let mut s = five_color_setup(&["Harvester of Misery", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let harvester = play_and_settle(&mut s, "Harvester of Misery");
+    assert!(s.game().state.permanents[ogre].is_none(), "2/2 dies");
+    let row = observed(&s, giant);
+    assert_eq!((row.power, row.toughness), (1, 1));
+    let row = observed(&s, permanent_of(&s, harvester).unwrap());
+    assert_eq!((row.power, row.toughness), (5, 4));
+    let later = enter_and_settle(&mut s, "Gray Ogre");
+    let row = observed(&s, permanent_of(&s, later).unwrap());
+    assert_eq!(
+        (row.power, row.toughness),
+        (2, 2),
+        "entered after the trigger"
+    );
+}
+
+#[test]
+fn harvester_of_misery_discards_itself_from_hand_for_minus_two() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{observed, zone_of},
+        play::{activate_card, settle},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+
+    let mut s = five_color_unfunded_setup(&["Harvester of Misery", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    let card = force_new_card_in_hand(&mut s, 0, "Harvester of Misery");
+    s.set_player_mana_pool(0, "1B");
+    activate_card(&mut s, card, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    let row = observed(&s, giant);
+    assert_eq!((row.power, row.toughness), (1, 1));
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}
+
+/// Sandstorm Salvager makes a Golem, and its ability pumps and tramples only
+/// creature tokens you control.
+#[test]
+fn sandstorm_salvager_counters_only_your_creature_tokens() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, enter_battlefield, five_color_setup, put_onto_battlefield,
+        },
+        inspect::counters,
+        play::{activate, resolve_everything},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Sandstorm Salvager", "Gray Ogre"]);
+    let salvager = enter_battlefield(&mut s, "Sandstorm Salvager");
+    resolve_everything(&mut s);
+    let golem = s.battlefield_permanents_named(0, "Golem Token")[0];
+    let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, salvager);
+    activate(&mut s, salvager, 0);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, golem), 1);
+    assert_eq!(counters(&s, ogre), 0);
+    assert_eq!(counters(&s, salvager), 0);
+    assert_eq!(s.game().characteristics(golem).pt(), (4, 4));
+    assert!(s
+        .game()
+        .characteristics(golem)
+        .keywords
+        .has(Keyword::Trample));
+    assert!(!s
+        .game()
+        .characteristics(ogre)
+        .keywords
+        .has(Keyword::Trample));
+}
+
+/// A creature token that can't have counters put on it still gains trample
+/// from Sandstorm Salvager (ruling: it is unaffected only by the counter).
+#[test]
+fn sandstorm_salvager_counterless_token_still_gains_trample() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, enter_battlefield, five_color_setup, force_new_card_in_hand,
+        },
+        inspect::counters,
+        play::{activate, cast_card, resolve_everything},
+    };
+    use managym::state::{card::Keyword, game_object::Target};
+
+    let mut s = five_color_setup(&["Sandstorm Salvager", "Blossombind"]);
+    let salvager = enter_battlefield(&mut s, "Sandstorm Salvager");
+    resolve_everything(&mut s);
+    let golem = s.battlefield_permanents_named(0, "Golem Token")[0];
+    let aura = force_new_card_in_hand(&mut s, 0, "Blossombind");
+    cast_card(&mut s, aura);
+    assert!(s.choose_target(Target::Permanent(golem)));
+    resolve_everything(&mut s);
+    clear_summoning_sickness(&mut s, salvager);
+    activate(&mut s, salvager, 0);
+    resolve_everything(&mut s);
+    assert_eq!(counters(&s, golem), 0);
+    assert!(s
+        .game()
+        .characteristics(golem)
+        .keywords
+        .has(Keyword::Trample));
+}
+
+/// Collector's Cage hides one of the top five cards and lets its controller
+/// play it free only with three creatures of different powers (CR 702.75).
+#[test]
+fn collectors_cage_plays_the_hidden_card_only_with_three_different_powers() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library_card, now, zone_of},
+        play::{activate, pass_until, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::zone::ZoneType,
+    };
+    for (others, free) in [
+        (["Serra Angel", "Craw Wurm"], true),
+        (["Gray Ogre", "Gray Ogre"], false),
+    ] {
+        let mut s = five_color_setup(&[
+            "Collector's Cage",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Craw Wurm",
+            "Serra Angel",
+        ]);
+        let top = pin_top(
+            &mut s,
+            &["Lightning Bolt", "Forest", "Forest", "Forest", "Forest"],
+        );
+        let entered = library_card(&mut s, 0, "Collector's Cage");
+        move_card(&mut s, entered, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[0]);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+        let cage = crate::support::inspect::permanent_of(&s, now(&s, entered)).expect("entered");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for name in others {
+            s.force_permanent_on_battlefield(0, name);
+        }
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "RR");
+        activate(&mut s, cage, 0);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+        spend_colorless(&mut s);
+        let _ = ogre;
+        resolve_top(&mut s);
+        let exiled = now(&s, top[0]);
+        let offered = s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == exiled));
+        assert_eq!(
+            offered,
+            free,
+            "powers {others:?}: {:?}",
+            s.action_space().actions
+        );
+    }
+}
+
+/// Collector's Cage rulings 2024-04-12 (CR 702.75a): the unchosen cards go to
+/// the library bottom; the free-play condition is checked as the ability
+/// resolves, after its +1/+1 counter, and the controller chooses then.
+#[test]
+fn collectors_cage_counts_powers_after_its_counter_and_bottoms_the_rest() {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top},
+        inspect::{library, library_card, now, zone_of},
+        play::{activate, pass_until, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&[
+        "Collector's Cage",
+        "Lightning Bolt",
+        "Gray Ogre",
+        "Serra Angel",
+    ]);
+    let top = pin_top(
+        &mut s,
+        &["Lightning Bolt", "Forest", "Forest", "Forest", "Forest"],
+    );
+    let entered = library_card(&mut s, 0, "Collector's Cage");
+    move_card(&mut s, entered, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    let bottom: Vec<_> = library(&s, 0).into_iter().take(4).collect();
+    for forest in &top[1..] {
+        assert!(bottom.contains(&now(&s, *forest)));
+    }
+    let cage = crate::support::inspect::permanent_of(&s, now(&s, entered)).expect("entered");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Serra Angel");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "RR");
+    activate(&mut s, cage, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    let exiled = now(&s, top[0]);
+    assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
+    assert!(s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { object, .. } if *object == exiled)));
+}
+
+mod hostile_investigator {
+    //! Discarding by either player investigates once, at most once each turn.
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast, enter_until_target, settle},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        player::ManaPayment,
+        zone::ZoneType,
+    };
+
+    fn enter_with_opponent_holding(cards: &[&str]) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Hostile Investigator", "Duress", "Gray Ogre", "Shock"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        for name in cards {
+            force_new_card_in_hand(&mut s, 1, name);
+        }
+        enter_until_target(&mut s, "Hostile Investigator");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn its_own_enters_discard_investigates() {
+        let s = enter_with_opponent_holding(&["Gray Ogre"]);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn a_second_discard_the_same_turn_makes_no_second_clue() {
+        let mut s = enter_with_opponent_holding(&["Gray Ogre", "Shock"]);
+        s.set_player_mana_pool(0, "B");
+        cast(&mut s, "Duress");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            0,
+            "both cards were discarded"
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+}
+
+mod oltec_matterweaver {
+    use crate::support::{
+        game::five_color_setup,
+        play::{cast, choose_mode, pay_rest, resolve_top, settle},
+    };
+
+    fn cast_creature(s: &mut crate::support::game::Scenario, mode: usize) {
+        cast(s, "Gray Ogre");
+        pay_rest(s);
+        choose_mode(s, mode);
+        settle(s);
+    }
+
+    /// Mode one makes a Gnome; mode two copies an artifact token, so the second
+    /// creature spell doubles the Gnome.
+    #[test]
+    fn makes_a_gnome_then_copies_it() {
+        let mut s = five_color_setup(&["Oltec Matterweaver", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        cast_creature(&mut s, 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        choose_mode(&mut s, 1);
+        let gnome = s.battlefield_permanents_named(0, "Gnome Token")[0];
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(gnome)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 2);
+    }
+
+    /// The copy has the token's original characteristics, not its counters.
+    #[test]
+    fn the_copy_does_not_inherit_counters() {
+        use crate::support::{game::set_counters, inspect::counters_of};
+        use managym::state::permanent::CounterKind;
+        let mut s = five_color_setup(&["Oltec Matterweaver", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        cast_creature(&mut s, 0);
+        let gnome = s.battlefield_permanents_named(0, "Gnome Token")[0];
+        set_counters(&mut s, gnome, CounterKind::PlusOnePlusOne, 2);
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(gnome)));
+        settle(&mut s);
+        let gnomes = s.battlefield_permanents_named(0, "Gnome Token");
+        assert_eq!(gnomes.len(), 2);
+        let copy = *gnomes.iter().find(|id| **id != gnome).unwrap();
+        assert_eq!(counters_of(&s, copy, CounterKind::PlusOnePlusOne), 0);
+        assert_eq!(s.game().characteristics(copy).pt(), (1, 1));
+        assert_eq!(counters_of(&s, gnome, CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Make a Nexus of Becoming token copy of `name` for player 0, then move to
+    /// the second main phase with Oltec Matterweaver ready to copy it.
+    fn nexus_token(
+        names: &[&str],
+        name: &str,
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        use crate::support::play::{resolve_everything, resolve_top};
+        use crate::support::{game::force_new_card_in_hand, play::select_card};
+        use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+
+        let mut s = five_color_setup(names);
+        s.force_permanent_on_battlefield(0, "Nexus of Becoming");
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        let card = force_new_card_in_hand(&mut s, 0, name);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        for _ in 0..8 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty()
+                {
+                    break;
+                }
+                resolve_top(&mut s);
+            } else {
+                select_card(&mut s, card);
+            }
+        }
+        resolve_everything(&mut s);
+        s.advance_to_active_step(0, StepKind::PostcombatMain);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        let token = s.battlefield_permanents_named(0, name)[0];
+        (s, token)
+    }
+
+    fn copy_with_ogre(
+        s: &mut crate::support::game::Scenario,
+        token: managym::state::game_object::PermanentId,
+    ) {
+        s.force_card_in_hand(0, "Gray Ogre");
+        cast(s, "Gray Ogre");
+        pay_rest(s);
+        choose_mode(s, 1);
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(token)));
+        settle(s);
+    }
+
+    /// Ruling: the copied token's enters-the-battlefield abilities trigger for
+    /// the new token (Vaultborn Tyrant gains 3 life when the copy enters).
+    #[test]
+    fn copy_of_token_triggers_its_enters_abilities() {
+        let (mut s, token) = nexus_token(
+            &[
+                "Nexus of Becoming",
+                "Oltec Matterweaver",
+                "Vaultborn Tyrant",
+                "Gray Ogre",
+            ],
+            "Vaultborn Tyrant",
+        );
+        let life = s.game().state.players[0].life;
+        copy_with_ogre(&mut s, token);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Vaultborn Tyrant").len(),
+            2
+        );
+        s.assert_life(0, life + 3);
+    }
+
+    /// Ruling: copying a token that is itself a copy yields whatever that
+    /// token copied, so a copy of the Nexus Tyrant token is a Tyrant again.
+    #[test]
+    fn copy_of_a_copy_token_is_what_it_copied() {
+        let (mut s, token) = nexus_token(
+            &[
+                "Nexus of Becoming",
+                "Oltec Matterweaver",
+                "Vaultborn Tyrant",
+                "Gray Ogre",
+            ],
+            "Vaultborn Tyrant",
+        );
+        copy_with_ogre(&mut s, token);
+        let tokens = s.battlefield_permanents_named(0, "Vaultborn Tyrant");
+        assert_eq!(tokens.len(), 2);
+        for id in tokens {
+            assert_eq!(s.game().characteristics(id).pt(), (3, 3));
+        }
+    }
+
+    /// Ruling: a copied token with {X} in its cost has X = 0, so the Walking
+    /// Ballista copy enters with no counters.
+    #[test]
+    fn copy_of_x_cost_token_has_x_zero() {
+        use crate::support::inspect::counters;
+        let (mut s, token) = nexus_token(
+            &[
+                "Nexus of Becoming",
+                "Oltec Matterweaver",
+                "Walking Ballista",
+                "Gray Ogre",
+            ],
+            "Walking Ballista",
+        );
+        copy_with_ogre(&mut s, token);
+        let tokens = s.battlefield_permanents_named(0, "Walking Ballista");
+        assert_eq!(tokens.len(), 2);
+        for id in tokens {
+            assert_eq!(counters(&s, id), 0);
+        }
+    }
+
+    /// The trigger resolves before the cast creature spell does.
+    #[test]
+    fn trigger_resolves_before_the_spell() {
+        let mut s = five_color_setup(&["Oltec Matterweaver", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Oltec Matterweaver");
+        cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        choose_mode(&mut s, 0);
+        resolve_top(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gnome Token").len(), 1);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    }
+}
+
+/// Ancient Cornucopia gains 1 life per color of a cast colored spell, at most
+/// once per turn: declining leaves the trigger available, accepting spends it.
+#[test]
+fn ancient_cornucopia_gains_life_once_each_turn_when_accepted() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, target_opponent},
+    };
+
+    let mut s = five_color_setup(&["Ancient Cornucopia", "Lightning Bolt", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Ancient Cornucopia");
+    for (accept, expected) in [(false, 20), (true, 21), (true, 21)] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+        for _ in 0..40 {
+            let space = s.action_space();
+            if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty()
+            {
+                break;
+            }
+            if space.kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+                crate::support::play::pay_or_decline(&mut s, accept);
+            } else {
+                s.pass_priority();
+            }
+        }
+        s.assert_life(0, expected);
+    }
+    let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+    cast_card(&mut s, ring);
+    crate::support::play::settle(&mut s);
+    s.assert_life(0, 21);
+}
+
+/// Ancient Cornucopia counts a spell's colors (not symbols), resolves before
+/// the spell, and still gains life when the spell is countered (CR 603.4,
+/// last known information).
+#[test]
+fn ancient_cornucopia_counts_colors_and_gains_even_if_the_spell_is_countered() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, pay_rest},
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&[
+        "Ancient Cornucopia",
+        "Terminate",
+        "Gray Ogre",
+        "Counterspell",
+    ]);
+    s.force_permanent_on_battlefield(0, "Ancient Cornucopia");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let helix = force_new_card_in_hand(&mut s, 0, "Terminate");
+    cast_card(&mut s, helix);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    let helix = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(helix)));
+    pay_rest(&mut s);
+    for _ in 0..40 {
+        if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty() {
+            break;
+        }
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+            crate::support::play::pay_or_decline(&mut s, true);
+        } else {
+            s.pass_priority();
+        }
+    }
+    s.assert_life(0, 22);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Ancient Cornucopia counts colors, not colored mana symbols: a {U}{U}
+/// spell is one color and gains 1 life.
+#[test]
+fn ancient_cornucopia_gains_one_life_for_a_monocolor_multi_pip_spell() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Ancient Cornucopia", "Lord of Atlantis"]);
+    s.force_permanent_on_battlefield(0, "Ancient Cornucopia");
+    s.set_player_mana_pool(0, "UU");
+    let lord = force_new_card_in_hand(&mut s, 0, "Lord of Atlantis");
+    cast_card(&mut s, lord);
+    pay_rest(&mut s);
+    for _ in 0..40 {
+        if s.game().state.stack_objects.is_empty() && s.game().state.pending_triggers.is_empty() {
+            break;
+        }
+        if s.action_space().kind == managym::agent::action::ActionSpaceKind::PayOrNot {
+            crate::support::play::pay_or_decline(&mut s, true);
+        } else {
+            s.pass_priority();
+        }
+    }
+    s.assert_life(0, 21);
+}

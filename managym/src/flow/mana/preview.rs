@@ -3,10 +3,12 @@
 use super::*;
 use crate::agent::ability_description::cost_description;
 use crate::experience::{PooledManaView, SubjectRef};
+use crate::flow::spell_program::SpellProgram;
 use crate::flow::{
     game::{CastChoiceStep, CastChoices},
     payment::CostComponent,
 };
+use crate::state::card::AdditionalCost;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -191,7 +193,7 @@ impl Game {
                         "Choose whether to cast without paying the mana cost before previewing payment.",
                     ));
                 };
-                if self.cast_needs_x_announcement(*object, &cast) {
+                if self.cast_needs_x_before_costs(*object, &cast) {
                     return Ok(PaymentPreview::message(
                         PaymentPreviewState::NeedsChoice,
                         "Choose X or replicate count before previewing payment.",
@@ -208,6 +210,20 @@ impl Game {
                         "Choose the optional or alternative cost before previewing payment.",
                     ));
                 };
+                if !cast.count_announced
+                    && cast
+                        .spell(&self.state[*object])
+                        .counted_additional_cost()
+                        .is_some_and(|(slot, cost)| {
+                            matches!(cost, AdditionalCost::AnyNumber(_))
+                                || self
+                                    .additional_count_options(player, *object, &cast, slot)
+                                    .len()
+                                    > 1
+                        })
+                {
+                    return Ok(PaymentPreview::needs_additional_cost());
+                }
                 let cast = if self.spell_cost_branches(*object, &cast).len() > 1 {
                     let options = self.spell_cost_options(player, *object, &cast);
                     let [index] = options.as_slice() else {
@@ -258,7 +274,12 @@ impl Game {
                         return Ok(PaymentPreview::needs_additional_cost());
                     }
                     helped = any_help(&owed);
-                    let requirements = card.target_requirements_for_modes(&targeting.chosen_modes);
+                    let requirements = SpellProgram::new(
+                        card,
+                        &targeting.chosen_modes,
+                        &targeting.cast.announced_costs,
+                    )
+                    .requirements();
                     let completes = targeting.targets.clause + 1 == requirements.len()
                         && targeting.targets.current_count() + 1
                             >= requirements[targeting.targets.clause].max_for(
@@ -363,7 +384,7 @@ impl Game {
                     return Ok(PaymentPreview::needs_additional_cost());
                 }
                 Some(PendingChoice::Pay { payment, .. }) => {
-                    helped = any_help(&payment.owed);
+                    helped = !self.payment_help(player, payment).is_empty();
                     if payment.waterbends() {
                         position.to_mut().pending_choice = None;
                     }

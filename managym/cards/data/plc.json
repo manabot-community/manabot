@@ -1,5 +1,20 @@
 [
   {
+    "key": "plc.damnation",
+    "scryfall_id": "26c68473-70ca-40ba-b5c6-71ec30f88a2c",
+    "name": "Damnation",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}},
+        "cant_regenerate": true
+      }
+    ],
+    "text_box": "Destroy all creatures. They can't be regenerated."
+  },
+  {
     "key": "plc.dawn_charm",
     "scryfall_id": "a4c9667b-1d94-42eb-ae8e-1ae4755e200a",
     "name": "Dawn Charm",
@@ -47,6 +62,47 @@
       }
     },
     "text_box": "Choose one —\n• Prevent all combat damage that would be dealt this turn.\n• Regenerate target creature.\n• Counter target spell that targets you."
+  },
+  {
+    "key": "plc.dead_gone",
+    "scryfall_id": "96fd8d8e-8f2a-4240-bcb7-18f73fd47bd5",
+    "name": "Dead // Gone",
+    "types": ["Instant"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Dead",
+          "mana_cost": "{R}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "DealDamage",
+              "amount": 2,
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ],
+          "text_box": "Dead deals 2 damage to target creature."
+        },
+        "right": {
+          "name": "Gone",
+          "mana_cost": "{2}{R}",
+          "types": ["Instant"],
+          "spell_effects": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "to": "Hand"
+            }
+          ],
+          "text_box": "Return target creature you don't control to its owner's hand."
+        }
+      }
+    }
   },
   {
     "key": "plc.magus_of_the_library",
@@ -109,5 +165,20 @@
       }
     ],
     "text_box": "Destroy target creature. It can't be regenerated. Its controller creates a 3/3 green Ape creature token."
+  },
+  {
+    "key": "plc.urborg_tomb_of_yawgmoth",
+    "scryfall_id": "19e1224f-82cb-4f41-8739-f880cba61bbb",
+    "name": "Urborg, Tomb of Yawgmoth",
+    "supertypes": ["Legendary"],
+    "types": ["Land"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {"Matching": {"predicate": {"card_type": "Land"}}},
+        "modifications": [{"AddSubtypes": ["Swamp"]}]
+      }
+    ],
+    "text_box": "Each land is a Swamp in addition to its other land types."
   }
 ]

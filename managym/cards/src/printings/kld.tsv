@@ -15,3 +15,15 @@ kld.skysovereign_consul_flagship	50b14338-9318-4327-a1dd-c0ef38903cc4	fdc klr ne
 kld.unlicensed_disintegration	eaa2ff39-c3cf-428b-a2f1-a6a99a2c806b	2xm f17 klr plst prm scd	2xm kld klr
 kld.verdurous_gearhulk	3765e8bb-e70d-4503-b8dc-1e684e434c18	klr mic mps pkld plst	kld klr
 kld.torrential_gearhulk	a6395447-677d-4c39-8eda-2d57e527c94e	cmm fic klr mps pkld	cmm kld klr
+kld.cataclysmic_gearhulk	2e4865c5-a590-4820-81ec-926014ddb8c4	afc c20 klr moc mps nec pkld	kld klr
+kld.combustible_gearhulk	3494a575-f68e-4e78-9f6b-142cd8a0edea	c21 drc dsc fic klr m3c mps pkld plst scd	kld klr
+kld.botanical_sanctum	88f8f683-738e-48f3-afff-c8f73f1033a2	klr otj pkld potj sld	kld klr otj
+kld.blooming_marsh	66fa2326-1b5d-41fb-b919-83bf9f383577	klr otj pkld potj sld	kld klr otj
+kld.concealed_courtyard	2d899466-b1eb-4901-b626-1f2fb09b786d	klr otj pkld potj sld	kld klr otj
+kld.inspiring_vantage	3f17c60e-923a-4392-9da8-87d9ded009b7	klr otj pkld potj sld	kld klr otj
+kld.spirebluff_canal	eb0d8093-5f93-4b25-9384-08f9731bfb28	klr otj pkld potj sld	kld klr otj
+kld.bomat_courier	a88f3881-4f43-4473-965f-f5c24ae5752f	klr pkld	kld klr
+kld.paradoxical_outcome	2cce7250-f8f9-4c0a-87b1-ba3c5b8ed6b3	klr mb2 pkld tsr	kld klr tsr
+kld.gonti_lord_of_luxury	d5be0ff6-39d9-4f9f-a028-e62dc38463f2	afc clb cmm jmp klr otc pkld plst sld znc	cmm jmp kld klr
+kld.attune_with_aether	b337c241-f2c4-48e3-a303-371b172fcd18	drc klr	kld klr
+kld.aetherflux_reservoir	5f15125e-ae89-471e-b055-226a783bc7c1	brr klr pkld plst	bro kld klr

@@ -1106,3 +1106,280 @@ mod dom_sagas {
         assert_eq!(copy.answers.divisions, [2, 1]);
     }
 }
+
+const KARN: &str = "Karn, Scion of Urza";
+
+fn karn_with(s: &mut Scenario, player: usize) -> PermanentId {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let walker = s.force_permanent_on_battlefield(player, KARN);
+    set_counters(s, walker, CounterKind::Loyalty, 5);
+    walker
+}
+
+/// +1: an opponent chooses which revealed card you put into your hand; the
+/// other goes to exile with a silver counter (CR 122.1). Later, −1 retrieves
+/// it on a later turn.
+#[test]
+fn karn_scion_of_urza_plus_one_splits_the_reveal_and_minus_one_retrieves_the_silver_card() {
+    use crate::support::{
+        game::pin_library_top,
+        inspect::hand,
+        play::{activate, next_precombat_main_of, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&[KARN, "Gray Ogre", "Hill Giant", "Bear Cub"]);
+    let walker = karn_with(&mut s, 0);
+    let top = pin_library_top(&mut s, 0, &["Gray Ogre", "Hill Giant", "Bear Cub"]);
+    let before = hand(&s, 0).len();
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    // The opponent picks one of the two revealed cards for your hand.
+    s.step_action(1);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    let in_hand = [top[0], top[1]]
+        .into_iter()
+        .filter(|&c| zone_of(&s, c) == Some(ZoneType::Hand))
+        .count();
+    assert_eq!(in_hand, 1);
+    let exiled = [top[0], top[1]]
+        .into_iter()
+        .find(|&c| zone_of(&s, c) == Some(ZoneType::Exile))
+        .expect("the other revealed card is exiled");
+    assert_eq!(zone_of(&s, top[2]), Some(ZoneType::Library));
+    next_precombat_main_of(&mut s, 0);
+    activate(&mut s, walker, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, exiled), Some(ZoneType::Hand));
+}
+
+/// −2: the Construct counts itself and every other artifact, not Karn.
+#[test]
+fn karn_scion_of_urza_construct_counts_artifacts_including_itself() {
+    use crate::support::{
+        inspect::permanent_named,
+        play::{activate, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&[KARN, "Gray Ogre"]);
+    let walker = karn_with(&mut s, 0);
+    activate(&mut s, walker, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    let construct = permanent_named(&s, "Construct Token");
+    assert_eq!(s.game().characteristics(construct).pt(), (1, 1));
+    let karn = s.game().characteristics(walker);
+    assert!(karn.colors.is_empty() && !karn.types.is_artifact());
+}
+
+const TEFERI_HERO: &str = "Teferi, Hero of Dominaria";
+
+fn teferi_hero_with(s: &mut Scenario, player: usize) -> PermanentId {
+    use crate::support::game::set_counters;
+    use managym::state::permanent::CounterKind;
+    let walker = s.force_permanent_on_battlefield(player, TEFERI_HERO);
+    set_counters(s, walker, CounterKind::Loyalty, 4);
+    walker
+}
+
+/// −3: the nonland permanent goes into its owner's library third from the top.
+#[test]
+fn teferi_hero_of_dominaria_minus_three_tucks_a_nonland_permanent_third_from_the_top() {
+    use crate::support::{
+        inspect::library,
+        play::{activate, next_precombat_main_of, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&[TEFERI_HERO, "Gray Ogre", "Forest"]);
+    let walker = teferi_hero_with(&mut s, 0);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = s.game().state.permanents[ogre].as_ref().unwrap().object;
+    next_precombat_main_of(&mut s, 0);
+    activate(&mut s, walker, 1);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let cards = library(&s, 1);
+    assert_eq!(
+        cards[cards.len() - 3].slot(),
+        ogre_card.slot(),
+        "third from the top"
+    );
+}
+
+/// +1: draw a card; at the next end step untap up to two lands.
+#[test]
+fn teferi_hero_of_dominaria_plus_one_draws_and_untaps_up_to_two_lands_at_end_step() {
+    use crate::support::{
+        inspect::tapped,
+        play::{activate, next_precombat_main_of, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&[TEFERI_HERO, "Forest"]);
+    let walker = teferi_hero_with(&mut s, 0);
+    let lands: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Forest"))
+        .collect();
+    next_precombat_main_of(&mut s, 0);
+    for &land in &lands {
+        s.game_mut().state.permanents[land].as_mut().unwrap().tapped = true;
+    }
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand_before + 1);
+    s.advance_to_step(StepKind::End);
+    resolve_top(&mut s);
+    // Each "up to two" pick is a yes/no then a land; the third land stays tapped.
+    for _ in 0..2 {
+        crate::support::play::choose_mode(&mut s, 0);
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    assert_eq!(lands.iter().filter(|&&l| tapped(&s, l)).count(), 1);
+}
+
+/// "Untap up to two lands" is not limited to your own: an opponent's tapped
+/// land can be chosen.
+#[test]
+fn teferi_hero_of_dominaria_plus_one_can_untap_an_opponents_land() {
+    use crate::support::{
+        inspect::tapped,
+        play::{activate, next_precombat_main_of, resolve_top, settle},
+    };
+    let mut s = five_color_setup(&[TEFERI_HERO, "Forest"]);
+    let walker = teferi_hero_with(&mut s, 0);
+    let theirs = s.force_permanent_on_battlefield(1, "Forest");
+    next_precombat_main_of(&mut s, 0);
+    s.game_mut().state.permanents[theirs]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    activate(&mut s, walker, 0);
+    resolve_top(&mut s);
+    settle(&mut s);
+    s.advance_to_step(StepKind::End);
+    resolve_top(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
+    choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    settle(&mut s);
+    assert!(!tapped(&s, theirs));
+}
+
+/// −8: the emblem exiles a permanent an opponent controls whenever you draw.
+#[test]
+fn teferi_hero_of_dominaria_emblem_exiles_an_opponents_permanent_on_each_draw() {
+    use crate::support::{
+        game::set_counters,
+        play::{activate, next_precombat_main_of, resolve_top, settle},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&[TEFERI_HERO, "Gray Ogre", "Forest"]);
+    let walker = teferi_hero_with(&mut s, 0);
+    set_counters(&mut s, walker, CounterKind::Loyalty, 8);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    next_precombat_main_of(&mut s, 0);
+    activate(&mut s, walker, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").len() == 1);
+    let hand_before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::Draw);
+    assert_eq!(
+        s.zone_size(0, ZoneType::Hand),
+        hand_before + 1,
+        "the target is chosen after the card is drawn"
+    );
+    choose(&mut s, |a| matches!(a, Action::ChooseTarget { .. }));
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Mox Amber adds one mana of a color among legendary creatures its controller
+/// controls, and nothing when the only legend is colorless.
+#[test]
+fn mox_amber_adds_one_mana_of_a_legendary_creatures_color() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::mana::Mana;
+
+    for (legend, expected) in [
+        ("Karn, Legacy Reforged", ""),
+        ("Danitha Capashen, Paragon", "W"),
+    ] {
+        let mut s = five_color_setup(&["Mox Amber", legend]);
+        s.set_player_mana_pool(0, "");
+        let mox = s.force_permanent_on_battlefield(0, "Mox Amber");
+        s.force_permanent_on_battlefield(0, legend);
+        s.allow_priority_floats();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // CR 106.5: with only a colorless legend the ability is still
+        // activatable and adds nothing.
+        assert!(offers_ability(&mut s, mox, 0), "{legend}");
+        activate(&mut s, mox, 0);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[0].mana_pool.mana(),
+            &Mana::parse(expected),
+            "{legend}"
+        );
+    }
+}
+
+/// Mox Amber ruling 2018-04-27: it adds one mana of one chosen color among
+/// its controller's legendary creatures, never one of each.
+#[test]
+fn mox_amber_adds_a_single_mana_of_one_of_several_legendary_colors() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, settle},
+    };
+
+    let mut s = five_color_setup(&["Mox Amber", "Jhoira, Weatherlight Captain"]);
+    s.set_player_mana_pool(0, "");
+    let mox = s.force_permanent_on_battlefield(0, "Mox Amber");
+    s.force_permanent_on_battlefield(0, "Jhoira, Weatherlight Captain");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, mox, 0);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+}
+
+/// Mox Amber reads legendary planeswalkers as well as creatures, and with no
+/// legend at all it has no color to add.
+#[test]
+fn mox_amber_reads_legendary_planeswalkers_and_needs_a_legend() {
+    use crate::support::{
+        game::{five_color_setup, planeswalker_with_loyalty},
+        play::{activate, offers_ability, settle},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s = five_color_setup(&["Mox Amber", "Jace, Telepath Unbound", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "");
+    let mox = s.force_permanent_on_battlefield(0, "Mox Amber");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, mox, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "no legendary permanent, no color (CR 106.5)"
+    );
+    s.game_mut().state.permanents[mox].as_mut().unwrap().tapped = false;
+    planeswalker_with_loyalty(&mut s, "Jace, Telepath Unbound", 5);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, mox, 0), "a legendary planeswalker");
+    activate(&mut s, mox, 0);
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.players[0].mana_pool.mana(),
+        &Mana::parse("U")
+    );
+}

@@ -765,13 +765,14 @@ fn mimic_vat_clone_token_copies_anew_and_a_moved_card_is_not_imprinted() {
     use crate::support::{
         game::move_card,
         inspect::{card_of, permanent_of, zone_of},
-        play::{activate, bolt, cast_clone_as, resolve_top, select_card, spend_colorless},
+        play::{activate, bolt, cast, pay_rest, resolve_top, select_card, spend_colorless},
     };
     use managym::state::{game_object::Target, zone::ZoneType};
 
     let mut s = five_color_setup(&[
         "Mimic Vat",
         "Clone",
+        "Phyrexian Metamorph",
         "Hill Giant",
         "Gray Ogre",
         "Lightning Bolt",
@@ -796,25 +797,37 @@ fn mimic_vat_clone_token_copies_anew_and_a_moved_card_is_not_imprinted() {
     settle(&mut moved);
     assert_eq!(moved.zone_size(0, ZoneType::Battlefield), permanents);
 
-    let clone_card = cast_clone_as(&mut s, giant);
-    let clone = permanent_of(&s, clone_card).unwrap();
-    bolt(&mut s, clone);
-    s.pass_priority();
-    s.advance_until(
-        |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal,
-        "expected Mimic Vat's imprint choice".into(),
-    );
-    choose_mode(&mut s, 0);
-    assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
-    activate(&mut s, vat, 0);
-    spend_colorless(&mut s);
-    resolve_top(&mut s);
-    select_card(&mut s, clone_card);
-    assert!(s.choose_target(Target::Permanent(ogre)));
-    settle(&mut s);
-    let token = s.battlefield_permanents_named(0, "Gray Ogre");
-    assert_eq!(token.len(), 1);
-    assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
+    for name in ["Clone", "Phyrexian Metamorph"] {
+        let mut s = s.clone();
+        let clone_card = cast(&mut s, name);
+        spend_colorless(&mut s);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        let clone = permanent_of(&s, clone_card).unwrap();
+        bolt(&mut s, clone);
+        s.pass_priority();
+        s.advance_until(
+            |s| s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal,
+            "expected Mimic Vat's imprint choice".into(),
+        );
+        choose_mode(&mut s, 0);
+        assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
+        activate(&mut s, vat, 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        select_card(&mut s, clone_card);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let token = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(token.len(), 1);
+        assert_eq!(
+            s.game().characteristics(token[0]).types.is_artifact(),
+            name == "Phyrexian Metamorph"
+        );
+        assert_eq!(zone_of(&s, clone_card), Some(ZoneType::Exile));
+    }
 }
 
 /// Arc Trail deals 2 damage to one target and 1 to a different one; the same
@@ -1721,4 +1734,67 @@ fn mox_opal_legend_rule_leaves_no_window_to_tap_either() {
         .filter(|o| zone_of(&s, *o) == Some(ZoneType::Battlefield))
         .count();
     assert_eq!(on_battlefield, 1, "exactly one Mox Opal remains");
+}
+
+#[test]
+fn blackcleave_cliffs_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Blackcleave Cliffs", "BR");
+}
+
+#[test]
+fn copperline_gorge_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Copperline Gorge", "RG");
+}
+
+#[test]
+fn darkslick_shores_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Darkslick Shores", "UB");
+}
+
+#[test]
+fn razorverge_thicket_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Razorverge Thicket", "GW");
+}
+
+#[test]
+fn seachrome_coast_enters_untapped_with_up_to_two_other_lands() {
+    crate::support::play::check_fastland("Seachrome Coast", "WU");
+}
+
+#[test]
+fn fastlands_simultaneous_entry_ignores_other_entering_lands() {
+    use crate::support::play::check_simultaneous_fastlands;
+    check_simultaneous_fastlands(&["Blackcleave Cliffs", "Copperline Gorge", "Darkslick Shores"]);
+    check_simultaneous_fastlands(&["Razorverge Thicket", "Seachrome Coast"]);
+}
+
+#[test]
+fn blackcleave_cliffs_cannot_pay_both_colors_of_terminate() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        play::castable,
+    };
+    let mut s = five_color_unfunded_setup(&["Blackcleave Cliffs", "Terminate", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Blackcleave Cliffs");
+    let spell = move_to_hand(&mut s, "Terminate");
+    assert!(!castable(&mut s, spell));
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(castable(&mut s, spell));
+}
+
+/// CR 614.12 / 613.1f: Magus of the Moon removes Blackcleave Cliffs's abilities
+/// before it enters, so its replacement does not apply and it enters untapped
+/// even with three other lands.
+#[test]
+fn magus_of_the_moon_stops_blackcleave_cliffs_entering_tapped() {
+    use crate::support::{game::five_color_setup, inspect::tapped, play::play_land};
+    let mut s = five_color_setup(&["Blackcleave Cliffs", "Magus of the Moon"]);
+    s.force_permanent_on_battlefield(0, "Magus of the Moon");
+    for basic in ["Forest", "Island", "Swamp"] {
+        s.force_permanent_on_battlefield(0, basic);
+    }
+    let land = play_land(&mut s, "Blackcleave Cliffs");
+    assert!(!tapped(&s, land));
+    assert!(s.game().characteristics(land).has_subtype("Mountain"));
 }

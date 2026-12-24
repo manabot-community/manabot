@@ -97,6 +97,21 @@
     "text_box": "Whenever a creature dies, target opponent loses 1 life and you gain 1 life."
   },
   {
+    "key": "emblem.jace_telepath_unbound",
+    "label": "Emblem — Jace, Telepath Unbound",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You"},
+          "program": [
+            {"effect": "MillCards", "player": {"Target": {"players": "Opponent"}}, "count": 5}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell, target opponent mills five cards."
+  },
+  {
     "key": "emblem.kaito_cunning_infiltrator",
     "label": "Emblem — Kaito, Cunning Infiltrator",
     "abilities": [
@@ -108,6 +123,35 @@
       }
     ],
     "text_box": "Whenever a player casts a spell, you create a 2/1 blue Ninja creature token."
+  },
+  {
+    "key": "emblem.tamiyo_seasoned_scholar",
+    "label": "Emblem — Tamiyo, Seasoned Scholar",
+    "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+    "text_box": "You have no maximum hand size."
+  },
+  {
+    "key": "emblem.teferi_hero_of_dominaria",
+    "label": "Emblem — Teferi, Hero of Dominaria",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Draws", "who": "You"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "whose": {"controlled_by": "Opponent"}},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Exile"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you draw a card, exile target permanent an opponent controls."
   },
   {
     "key": "emblem.vivien_reid",
@@ -249,5 +293,267 @@
       }
     ],
     "text_box": "At the beginning of combat on your turn, put three +1/+1 counters on target artifact you control. If it's not a creature, it becomes a 0/0 Robot artifact creature."
+  },
+  {
+    "key": "emblem.wrenn_and_six",
+    "label": "Emblem — Wrenn and Six",
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+        "who": "You",
+        "keyword": "Retrace",
+        "terms": {
+          "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+          "additional_costs": [{"cost": "DiscardMatching", "card_type": "Land"}]
+        }
+      }
+    ],
+    "text_box": "Instant and sorcery cards in your graveyard have retrace. (You may cast an instant or sorcery card from your graveyard by discarding a land card in addition to paying its other costs.)"
+  },
+  {
+    "key": "emblem.kaito_bane_of_nightmares",
+    "label": "Emblem — Kaito, Bane of Nightmares",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Ninja"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Ninjas you control get +1/+1."
+  },
+  {
+    "key": "emblem.nissa_who_shakes_the_world",
+    "label": "Emblem — Nissa, Who Shakes the World",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+        },
+        "modifications": [{"AddKeywords": ["indestructible"]}]
+      }
+    ],
+    "text_box": "Lands you control have indestructible."
+  },
+  {
+    "key": "emblem.dack_fayden",
+    "label": "Emblem — Dack Fayden",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "targets": {"Matches": {"quantifier": "Any", "permanent": {"Matching": {}}}}
+          },
+          "program": [
+            {
+              "effect": "GainControl",
+              "player": "You",
+              "what": "TriggeringSpellTargets",
+              "duration": "Indefinite"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell that targets one or more permanents, gain control of those permanents."
+  },
+  {
+    "key": "emblem.the_ring",
+    "label": "The Ring",
+    "name": "The Ring",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "RingTemptations"},
+              "op": "Ge",
+              "right": 2
+            },
+            "condition": {
+              "when": "Attacks",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"designation": "ring_bearer"}
+                }
+              },
+              "per": "Object",
+              "attackers": "Any"
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "RingTemptations"},
+              "op": "Ge",
+              "right": 3
+            },
+            "condition": {
+              "when": "BecomesBlocked",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"designation": "ring_bearer"}
+                }
+              },
+              "by": {"card_type": "Creature"}
+            }
+          },
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {"Whenever": {"when": "BeginningOf", "step": "EndOfCombat"}},
+              "frequency": "Once",
+              "expiry": "Never",
+              "remember": "Triggering",
+              "program": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Remembered"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "While",
+            "holds": {
+              "if": "Compare",
+              "left": {"value": "Player", "who": "You", "quantity": "RingTemptations"},
+              "op": "Ge",
+              "right": 4
+            },
+            "condition": {
+              "when": "DealsCombatDamage",
+              "subject": {
+                "Matching": {
+                  "whose": {"controlled_by": "You"},
+                  "predicate": {"designation": "ring_bearer"}
+                }
+              },
+              "to": "AnyPlayer",
+              "per": "Object"
+            }
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 3}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"designation": "ring_bearer"}
+          }
+        },
+        "modifications": ["Legendary"]
+      },
+      {
+        "BlockRestriction": {
+          "scope": {
+            "Matching": {
+              "whose": {"controlled_by": "You"},
+              "predicate": {"designation": "ring_bearer"}
+            }
+          },
+          "restriction": {"CantBeBlockedBy": {"source_relation": "PowerGreaterThanSource"}}
+        }
+      }
+    ],
+    "text_box": "Your Ring-bearer is legendary and can't be blocked by creatures with greater power.\nWhenever your Ring-bearer attacks, draw a card, then discard a card.\nWhenever your Ring-bearer becomes blocked by a creature, that creature's controller sacrifices it at end of combat.\nWhenever your Ring-bearer deals combat damage to a player, each opponent loses 3 life."
+  },
+  {
+    "key": "emblem.tibalt_cosmic_impostor",
+    "label": "Emblem — Tibalt, Cosmic Impostor",
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": "ExiledWithChosen",
+        "who": "You",
+        "terms": {"play_lands": true, "spending": "AnyColor"}
+      }
+    ],
+    "text_box": "You may play cards exiled with Tibalt, Cosmic Impostor, and you may spend mana as though it were mana of any color to cast those spells."
+  },
+  {
+    "key": "emblem.elspeth_knight_errant",
+    "label": "Emblem — Elspeth, Knight-Errant",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_types_any": ["Artifact", "Creature", "Enchantment", "Land"]}
+          }
+        },
+        "modifications": [{"AddKeywords": ["indestructible"]}]
+      }
+    ],
+    "text_box": "Artifacts, creatures, enchantments, and lands you control have indestructible."
+  },
+  {
+    "key": "emblem.gideon_ally_of_zendikar",
+    "label": "Emblem — Gideon, Ally of Zendikar",
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Creature"}}
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Creatures you control get +1/+1."
+  },
+  {
+    "key": "emblem.kaito_shizuki",
+    "label": "Emblem — Kaito Shizuki",
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"colors_any": ["Blue", "Black"], "card_type": "Creature"},
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever a creature you control deals combat damage to a player, search your library for a blue or black creature card, put it onto the battlefield, then shuffle."
   }
 ]

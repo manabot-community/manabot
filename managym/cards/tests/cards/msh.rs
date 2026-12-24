@@ -1053,7 +1053,21 @@ fn atlantis_attacks_with_teamwork_makes_a_leviathan_and_bounces() {
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let foe = s.force_permanent_on_battlefield(1, "Gray Ogre");
     hand_card(&mut s, "Atlantis Attacks", "5UU");
+    let prompt = s.game().decision_context(PlayerId(0)).unwrap().pending;
+    assert!(
+        prompt
+            .iter()
+            .any(|line| line.contains("If it was cast using teamwork, choose all")),
+        "{prompt:?}"
+    );
     choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    // Control: the announcement and stack show both selected effects without the rider.
+    let pending = s.game().decision_context(PlayerId(0)).unwrap().pending;
+    let selected = pending
+        .iter()
+        .find_map(|line| line.strip_prefix("Chosen modes: "))
+        .unwrap();
+    assert!(!selected.contains("teamwork"), "{selected}");
     // Target yourself for the token and the opposing Ogre for the bounce.
     while has_action(&s, |a| matches!(a, Action::ChooseTarget { .. })) {
         let player = has_action(&s, |a| {
@@ -1092,6 +1106,15 @@ fn atlantis_attacks_with_teamwork_makes_a_leviathan_and_bounces() {
             |a| matches!(a, Action::SelectCard { object: o, .. } if *o == object),
         );
     }
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        view.stack_objects[0].description,
+        Some(format!("Atlantis Attacks — {selected}"))
+    );
+    assert_eq!(
+        view.continuation[0].program_description.as_deref(),
+        Some(selected)
+    );
     settle(&mut s);
     assert!(gone(&s, foe), "bounced to its owner's hand");
     let leviathans = s.battlefield_permanents_named(0, "Leviathan Token");
@@ -8179,7 +8202,6 @@ fn hawkeye_offers_at_most_three_payments_and_one_reflexive_trigger() {
     );
     let before = hand(&s, 0).len();
     choose_mode(&mut s, 2);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     assert_eq!(modes_offered(&s), [0, 1, 2]);
     choose_mode(&mut s, 1);
     // Modes are chosen in printed order, and no more than X of them.
@@ -8236,7 +8258,6 @@ fn hawkeye_explosive_with_loki(loki_seat: usize) -> (usize, usize) {
     crate::support::play::pass_until(&mut s, ActionSpaceKind::Modal);
     let before = hand(&s, loki_seat).len();
     choose_mode(&mut s, 1);
-    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
     choose_mode(&mut s, 1);
     settle_with_targets(
         &mut s,

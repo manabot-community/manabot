@@ -342,6 +342,9 @@ class LegacyCardView(ProtocolModel):
     printed_loyalty: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    printed_defense: Int32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     registry_key: UInt32
@@ -360,6 +363,7 @@ class LegacyCardView(ProtocolModel):
     put_into_graveyard_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    graveyard_rank: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     from_battlefield_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
@@ -457,6 +461,8 @@ class PermanentRestriction(str, Enum):
     CANT_HAVE_COUNTERS_PUT_ON_IT = "cant_have_counters_put_on_it"
     CANT_BE_SACRIFICED = "cant_be_sacrificed"
     CANT_BE_BEAMED_UP = "cant_be_beamed_up"
+    CANT_BLOCK_ALONE = "cant_block_alone"
+    CANT_TURN_FACE_UP = "cant_turn_face_up"
 
 
 class RestrictionView(ProtocolModel):
@@ -480,6 +486,9 @@ class LegacyPermanentView(ProtocolModel):
         default=None, exclude_if=lambda value: value is None
     )
     printed_loyalty: Int32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    printed_defense: Int32 | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     keyword_grants: dict[str, AbilityGrantView] | None = Field(
@@ -521,6 +530,9 @@ class LegacyPermanentView(ProtocolModel):
     designations: list[str] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
+    noted_mana_types: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     class_level: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     chosen_modes: list[UInt32] = Field(
         default_factory=list, exclude_if=lambda value: not value
@@ -528,8 +540,10 @@ class LegacyPermanentView(ProtocolModel):
     loyalty_activated_this_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    further_loyalty_activations_this_turn: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     once_each_turn_used: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     granted_firebending: UInt32 = Field(default=0, exclude_if=lambda value: not value)
+    toxic: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     text_box: str = Field(default="", exclude_if=lambda value: not value)
     id: UInt32
     name: str | None
@@ -554,6 +568,16 @@ class LegacyPermanentView(ProtocolModel):
         default_factory=list,
         exclude_if=lambda value: not value,
         description="Counter kinds its controller's opponent put on it this turn (CR 122.6).",
+    )
+    targeted_this_turn: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="A spell or ability its controller controlled targeted it this turn (CR 115.1).",
+    )
+    opponent_targeted_this_turn: bool = Field(
+        default=False,
+        exclude_if=lambda value: not value,
+        description="A spell or ability its controller's opponent controlled targeted it this turn (CR 115.1).",
     )
     attached_to: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -705,7 +729,9 @@ class LegacyPlayerView(ProtocolModel):
     )
     enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
     citys_blessing: bool = Field(default=False, exclude_if=lambda value: not value)
+    monarch: bool = Field(default=False, exclude_if=lambda value: not value)
     speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
+    ring_temptations: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     venture_marker: tuple[UInt8, UInt8] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -768,22 +794,13 @@ class LegacyPlayerView(ProtocolModel):
     cast_in_earlier_turn: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    names_cast: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     additional_combats: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     additional_upkeep_steps: UInt32 = Field(
         default=0, exclude_if=lambda value: not value
     )
     additional_end_steps: UInt32 = Field(default=0, exclude_if=lambda value: not value)
     hexproof: bool = Field(default=False, exclude_if=lambda value: not value)
-    no_maximum_hand_size: bool = Field(
-        default=False, exclude_if=lambda value: not value
-    )
-    enduring_story: bool = Field(default=False, exclude_if=lambda value: not value)
-    citys_blessing: bool = Field(default=False, exclude_if=lambda value: not value)
-    speed: UInt8 = Field(default=0, exclude_if=lambda value: not value)
-    venture_marker: tuple[UInt8, UInt8] | None = Field(
-        default=None, exclude_if=lambda value: value is None
-    )
-    completed_dungeons: UInt8 = Field(default=0, exclude_if=lambda value: not value)
     effects: list[ContinuousEffectView] = Field(
         default_factory=list, exclude_if=lambda value: not value
     )
@@ -846,6 +863,16 @@ class StackEntryView(ProtocolModel):
         default_factory=list, exclude_if=lambda value: not value
     )
     x: UInt32 | None = Field(default=None, exclude_if=lambda value: value is None)
+    kicked: bool = Field(default=False, exclude_if=lambda value: not value)
+    additional_cost_count: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    phyrexian_paid_with_life: UInt32 | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    spliced_cards: list[str] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     # The player or permanent a Sneak spell enters attacking (CR 702.190b).
     sneak_defender: SubjectRef | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -854,6 +881,8 @@ class StackEntryView(ProtocolModel):
     gift_recipient: SubjectRef | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    buyback: bool = Field(default=False, exclude_if=lambda value: not value)
+    evidence_collected: bool = Field(default=False, exclude_if=lambda value: not value)
     # A prepare spell, including copies of a prepare spell.
     from_prepared: bool = Field(default=False, exclude_if=lambda value: not value)
     flash_cleanup_sacrifice: bool = Field(
@@ -861,7 +890,7 @@ class StackEntryView(ProtocolModel):
     )
     # A spell cast with flashback, exiled as it leaves the stack.
     flashback: bool = Field(default=False, exclude_if=lambda value: not value)
-    # The keyword whose alternative cost paid for the spell, such as `Harmonize`.
+    # The cast keyword or `AlternativeCost` for a marked printed alternative.
     cast_with: str | None = Field(default=None, exclude_if=lambda value: value is None)
     # The creature type chosen as the spell was cast.
     chosen_creature_type: str | None = Field(
@@ -882,6 +911,9 @@ class PlayerControlView(ProtocolModel):
     whole_turn: bool
     active: bool
     effective: bool
+    extra_turn_after: bool = Field(
+        default=False, exclude_if=lambda value: not value
+    )
 
 
 class CombatView(ProtocolModel):
@@ -891,9 +923,18 @@ class CombatView(ProtocolModel):
     after_main: bool = Field(default=False, exclude_if=lambda value: not value)
 
 
+class SkippedTurnActionView(ProtocolModel):
+    player_index: UInt32
+    source_id: UInt32
+    description: str
+
+
 class ScheduleView(ProtocolModel):
     """Committed native scheduling, in execution order within each domain."""
 
+    skipped_turn_actions: list[SkippedTurnActionView] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     extra_turns: list[UInt32]
     resume_with: UInt32 | None = Field(
         default=None, exclude_if=lambda value: value is None
@@ -1185,6 +1226,17 @@ class ExiledPresentation(ProtocolModel):
     objects: list[ObjectRenderId]
 
 
+class VotedPresentation(ProtocolModel):
+    kind: Literal["voted"]
+    player: UInt8
+    object: ObjectRenderId
+
+
+class MonarchPresentation(ProtocolModel):
+    kind: Literal["monarch"]
+    player: UInt8
+
+
 class DayNightPresentation(ProtocolModel):
     kind: Literal["day_night"]
     to: Literal["day", "night"]
@@ -1240,6 +1292,8 @@ PresentationKind: TypeAlias = Annotated[
     | LostPresentation
     | LifePresentation
     | ExiledPresentation
+    | MonarchPresentation
+    | VotedPresentation
     | DayNightPresentation
     | TokenCreatedPresentation
     | PtChangedPresentation

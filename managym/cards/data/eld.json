@@ -408,6 +408,100 @@
     "text_box": "Flash\nThis spell costs {1} less to cast for each attacking creature you control.\nWhen Embercleave enters, attach it to target creature you control.\nEquipped creature gets +1/+1 and has double strike and trample.\nEquip {3}"
   },
   {
+    "key": "eld.embereth_shieldbreaker",
+    "scryfall_id": "13b553f1-8107-42a8-841a-91adf71cff72",
+    "name": "Embereth Shieldbreaker",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 2,
+    "toughness": 1,
+    "inset": {
+      "Adventure": {
+        "name": "Battle Display",
+        "mana_cost": "{R}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Destroy", "what": "Target"}]
+          }
+        ],
+        "text_box": "Destroy target artifact. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    }
+  },
+  {
+    "key": "eld.emry_lurker_of_the_loch",
+    "scryfall_id": "157f343d-8583-4827-a77d-d916e6a5caa1",
+    "name": "Emry, Lurker of the Loch",
+    "mana_cost": "{2}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Merfolk", "Wizard"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "MillCards", "count": 4}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Artifact"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "GrantPlay", "what": "Target", "until": "ThisTurn"}]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nWhen Emry enters, mill four cards.\n{T}: Choose target artifact card in your graveyard. You may cast that card this turn. (You still pay its costs. Timing rules still apply.)"
+  },
+  {
     "key": "eld.epic_downfall",
     "scryfall_id": "63da83fe-fa59-40cb-a42e-e1b14b650bc8",
     "name": "Epic Downfall",
@@ -660,6 +754,87 @@
     "text_box": "{1}{W}, {T}: Tap target creature."
   },
   {
+    "key": "eld.gilded_goose",
+    "scryfall_id": "30377bf0-d9b1-4c14-8dde-f74b1e02d604",
+    "name": "Gilded Goose",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Bird"],
+    "power": 0,
+    "toughness": 2,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}{G}",
+        "effects": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"subtype": "Food"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{1}{G}, {T}: Create a Food token.\n{T}, Sacrifice a Food: Add one mana of any color."
+  },
+  {
+    "key": "eld.gingerbrute",
+    "scryfall_id": "f55fe038-c903-4d92-b689-72dd6d041a91",
+    "name": "Gingerbrute",
+    "mana_cost": "{1}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Food", "Golem"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["haste"],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "BlockRestriction": {"CantBeBlockedBy": {"none_of": [{"keyword": "haste"}]}}
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      }
+    ],
+    "text_box": "Haste\n{1}: This creature can't be blocked this turn except by creatures with haste.\n{2}, {T}, Sacrifice this creature: You gain 3 life."
+  },
+  {
     "key": "eld.heraldic_banner",
     "scryfall_id": "2e349af5-3f25-46d3-908e-83b2f6028b95",
     "name": "Heraldic Banner",
@@ -799,6 +974,75 @@
       }
     ],
     "text_box": "{R}: All creatures gain trample and haste until end of turn.\n{1}{G}: Put a +1/+1 counter on target creature.\n{2}{W}: Target player gains 5 life.\n{3}{U}: Target player draws a card.\n{4}{B}: Put target creature card from a graveyard onto the battlefield under its owner's control."
+  },
+  {
+    "key": "eld.korvold_fae_cursed_king",
+    "scryfall_id": "92ea1575-eb64-43b5-b604-c6e23054f228",
+    "name": "Korvold, Fae-Cursed King",
+    "mana_cost": "{2}{B}{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Dragon", "Noble"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "source_relation": "Other"
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "source_relation": "Other"
+                }
+              },
+              "min": 1,
+              "max": 1,
+              "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {"Matching": {"whose": {"controlled_by": "You"}}}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever Korvold enters or attacks, sacrifice another permanent.\nWhenever you sacrifice a permanent, put a +1/+1 counter on Korvold and draw a card."
   },
   {
     "key": "eld.lovestruck_beast",
@@ -974,6 +1218,99 @@
     "text_box": "({T}: Add {U}.)\nThis land enters tapped unless you control three or more other Islands.\nWhen this land enters untapped, you may put target instant or sorcery card from your graveyard on top of your library."
   },
   {
+    "key": "eld.oko_thief_of_crowns",
+    "scryfall_id": "3462a3d0-5552-49fa-9eb7-100960c55891",
+    "name": "Oko, Thief of Crowns",
+    "mana_cost": "{1}{U}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Oko"],
+    "loyalty": 4,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 2}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": "LoseAllAbilities",
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetTypes": {"types": ["Creature"], "subtypes": ["Elk"]}},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetColors": ["Green"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -5}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "any_of": [{"card_type": "Artifact"}, {"card_type": "Creature"}]
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature",
+                "max_power": 3
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "ExchangeControl", "what": "AllTargets"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "+2: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n+1: Target artifact or creature loses all abilities and becomes a green Elk creature with base power and toughness 3/3.\n−5: Exchange control of target artifact or creature you control and target creature an opponent controls with power 3 or less."
+  },
+  {
     "key": "eld.once_upon_a_time",
     "scryfall_id": "4034e5ba-9974-43e3-bde7-8d9b4586c3a4",
     "name": "Once Upon a Time",
@@ -1108,6 +1445,67 @@
     "toughness": 2,
     "keywords": ["double_strike"],
     "text_box": "Double strike (This creature deals both first-strike and regular combat damage.)"
+  },
+  {
+    "key": "eld.rankle_master_of_pranks",
+    "scryfall_id": "93c2c11d-dfc3-4ba9-8c0f-a98114090396",
+    "name": "Rankle, Master of Pranks",
+    "mana_cost": "{2}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Rogue"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying", "haste"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": "This",
+            "to": {"Player": "AnyPlayer"}
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "EachPlayerChooses",
+                    "from": {"Zone": "Hand"},
+                    "own": true,
+                    "chooser": "EachPlayer",
+                    "min": 1,
+                    "max": 1,
+                    "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+                  }
+                ],
+                [
+                  {"effect": "LoseLife", "player": "EachPlayer", "amount": 1},
+                  {"effect": "DrawCards", "who": "EachPlayer", "count": 1}
+                ],
+                [
+                  {
+                    "effect": "EachPlayerChooses",
+                    "from": {
+                      "select": "Each",
+                      "clause": {"zones": ["Battlefield"], "card_type": "Creature"}
+                    },
+                    "own": true,
+                    "chooser": "EachPlayer",
+                    "min": 1,
+                    "max": 1,
+                    "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
+                  }
+                ]
+              ],
+              "up_to": 3
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Flying, haste\nWhenever Rankle deals combat damage to a player, choose any number —\n• Each player discards a card.\n• Each player loses 1 life and draws a card.\n• Each player sacrifices a creature of their choice."
   },
   {
     "key": "eld.realm_cloaked_giant",
@@ -1375,6 +1773,22 @@
     }
   },
   {
+    "key": "eld.stonecoil_serpent",
+    "scryfall_id": "b34bf7fd-9fe3-43e2-8cfe-7ce7cff08afe",
+    "name": "Stonecoil Serpent",
+    "mana_cost": "{X}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Snake"],
+    "power": 0,
+    "toughness": 0,
+    "keywords": ["reach", "trample"],
+    "statics": [{"Protection": "Multicolored"}],
+    "replacement_effects": [
+      {"replace": "EntersWithCounters", "on": "This", "kind": "plus_one_plus_one", "count": "X"}
+    ],
+    "text_box": "Reach, trample, protection from multicolored\nThis creature enters with X +1/+1 counters on it."
+  },
+  {
     "key": "eld.syr_alin_the_lions_claw",
     "scryfall_id": "4cddb2d2-d813-4b83-a592-380ba4edf54f",
     "name": "Syr Alin, the Lion's Claw",
@@ -1526,6 +1940,80 @@
     "text_box": "This spell costs {X} less to cast, where X is the greatest power among creatures you control.\n{T}: Add {G}{G}. You gain 2 life.\nWhenever a nontoken creature you control enters, put a +1/+1 counter on it and draw a card."
   },
   {
+    "key": "eld.the_royal_scions",
+    "scryfall_id": "6a7111f3-01a6-4311-bc08-036a1fba60f5",
+    "name": "The Royal Scions",
+    "mana_cost": "{1}{U}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Will", "Rowan"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"ModifyPt": {"power": 2, "toughness": 0}},
+                "duration": "EndOfTurn"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Targets",
+                "modification": {"AddKeywords": ["trample", "first_strike"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -8}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 4},
+          {
+            "effect": "If",
+            "condition": {"if": "Compare", "left": "CardsDrawnThisWay", "op": "Ge", "right": 4},
+            "then": [
+              {
+                "effect": "WhenYouDo",
+                "program": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                    "what": {
+                      "select": "Target",
+                      "players": "AnyPlayer",
+                      "zones": ["Battlefield"],
+                      "card_types_any": ["Creature", "Planeswalker", "Battle"]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "+1: Draw a card, then discard a card.\n+1: Target creature gets +2/+0 and gains first strike and trample until end of turn.\n−8: Draw four cards. When you do, The Royal Scions deals damage to any target equal to the number of cards in your hand."
+  },
+  {
     "key": "eld.thrill_of_possibility",
     "scryfall_id": "c9021f85-7ab4-4a78-a398-1611fe09cd14",
     "name": "Thrill of Possibility",
@@ -1562,6 +2050,121 @@
       }
     ],
     "text_box": "If a red source you control would deal damage to an opponent or a permanent an opponent controls, it deals that much damage plus 2 instead."
+  },
+  {
+    "key": "eld.trail_of_crumbs",
+    "scryfall_id": "2688ac16-4ed6-4e79-815a-be173deb4603",
+    "name": "Trail of Crumbs",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Food"}}
+            }
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}"},
+              "if_paid": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"LibraryTop": 2},
+                  "predicate": {
+                    "card_types_any": [
+                      "Artifact",
+                      "Battle",
+                      "Creature",
+                      "Enchantment",
+                      "Land",
+                      "Planeswalker"
+                    ]
+                  },
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Reveal", "what": "Selected"},
+                    {"effect": "Move", "what": "Selected", "to": "Hand"},
+                    {
+                      "effect": "Move",
+                      "library_end": "Bottom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ],
+                  "if_declined": [
+                    {
+                      "effect": "Move",
+                      "library_end": "Bottom",
+                      "what": "Unselected",
+                      "to": "Library"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nWhenever you sacrifice a Food, you may pay {1}. If you do, look at the top two cards of your library. You may reveal a permanent card from among them and put it into your hand. Put the rest on the bottom of your library in any order."
+  },
+  {
+    "key": "eld.wicked_wolf",
+    "scryfall_id": "09476eac-55d2-4955-8951-ae4ce117c98b",
+    "name": "Wicked Wolf",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wolf"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Fight", "first": "This", "second": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Food"}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Tap", "what": "This"}
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, it fights up to one target creature you don't control.\nSacrifice a Food: Put a +1/+1 counter on this creature. It gains indestructible until end of turn. Tap it."
   },
   {
     "key": "eld.wildborn_preserver",
@@ -1648,5 +2251,35 @@
       {"replace": "EntersWithCounters", "on": "This", "kind": "wish", "count": 3}
     ],
     "text_box": "This artifact enters with three wish counters on it.\n{1}, {T}, Remove a wish counter from this artifact: Search your library for a card, put it into your hand, then shuffle. An opponent gains control of this artifact. Activate only during your turn."
+  },
+  {
+    "key": "eld.witch_s_oven",
+    "scryfall_id": "04ef8493-d986-45f8-a718-617b028f7ad4",
+    "name": "Witch's Oven",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {"value": "Property", "of": {"Paid": "Sacrificed"}, "property": "Toughness"},
+              "op": "Ge",
+              "right": 4
+            },
+            "then": [{"effect": "CreateToken", "token": "token.food", "count": 2}],
+            "otherwise": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+          }
+        ]
+      }
+    ],
+    "text_box": "{T}, Sacrifice a creature: Create a Food token. If the sacrificed creature's toughness was 4 or greater, create two Food tokens instead. (They're artifacts with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   }
 ]

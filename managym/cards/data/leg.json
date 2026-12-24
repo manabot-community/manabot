@@ -60,6 +60,84 @@
     "text_box": "Prevent all combat damage that would be dealt this turn."
   },
   {
+    "key": "leg.eureka",
+    "scryfall_id": "520db5fb-d961-45a3-af74-6f054b8be3ab",
+    "name": "Eureka",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "RepeatWhile",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "predicate": {
+              "card_types_any": [
+                "Artifact",
+                "Battle",
+                "Creature",
+                "Enchantment",
+                "Land",
+                "Planeswalker"
+              ]
+            },
+            "max": 1,
+            "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+          },
+          {
+            "effect": "ForPlayer",
+            "player": "EachOpponent",
+            "effects": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Hand"},
+                "predicate": {
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "max": 1,
+                "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+              }
+            ]
+          }
+        ],
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {"select": "Matching", "of": "Moved"},
+            "in_zone": "Battlefield"
+          },
+          "op": "Ge",
+          "right": 1
+        }
+      }
+    ],
+    "text_box": "Starting with you, each player may put a permanent card from their hand onto the battlefield. Repeat this process until no one puts a card onto the battlefield."
+  },
+  {
+    "key": "leg.force_spike",
+    "scryfall_id": "70e64028-ae96-4950-aa6c-9d347409fad3",
+    "name": "Force Spike",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"]},
+        "cost": {"Mana": "{1}"}
+      }
+    ],
+    "text_box": "Counter target spell unless its controller pays {1}."
+  },
+  {
     "key": "leg.karakas",
     "scryfall_id": "31d2422a-bb7d-4cdd-9aac-e5a936a4be3b",
     "name": "Karakas",
@@ -84,6 +162,32 @@
     ],
     "mana_abilities": [{"mana": "{W}"}],
     "text_box": "{T}: Add {W}.\n{T}: Return target legendary creature to its owner's hand."
+  },
+  {
+    "key": "leg.mana_drain",
+    "scryfall_id": "e691adef-3027-4e6a-889f-9f4e2df36a7c",
+    "name": "Mana Drain",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}},
+      {
+        "effect": "CreateDelayedTrigger",
+        "event": {
+          "Whenever": {
+            "AnyOf": [
+              {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+              {"when": "BeginningOf", "step": "SecondMain", "whose": "You"}
+            ]
+          }
+        },
+        "frequency": "Once",
+        "expiry": "Never",
+        "x": {"value": "Property", "of": "Target", "property": "ManaValue"},
+        "program": [{"effect": "AddMana", "mana": "{C}", "amount": "X"}]
+      }
+    ],
+    "text_box": "Counter target spell. At the beginning of your next main phase, add an amount of {C} equal to that spell's mana value."
   },
   {
     "key": "leg.sylvan_library",

@@ -52,6 +52,35 @@
     "text_box": "Search your library for a card, put that card into your graveyard, then shuffle."
   },
   {
+    "key": "ody.firebolt",
+    "scryfall_id": "d5e45005-dd81-4d80-b043-02f719aca929",
+    "name": "Firebolt",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 2,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{4}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Firebolt deals 2 damage to any target.\nFlashback {4}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
+  },
+  {
     "key": "ody.petrified_field",
     "scryfall_id": "eaeaf9f2-d196-4607-a704-06f2315d8cc5",
     "name": "Petrified Field",
@@ -79,6 +108,47 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Return target land card from your graveyard to your hand."
+  },
+  {
+    "key": "ody.reckless_charge",
+    "scryfall_id": "0938e686-345e-4411-b564-cf9324ec6b9d",
+    "name": "Reckless Charge",
+    "mana_cost": "{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "PlayPermission",
+        "from": {"ThisCard": "Graveyard"},
+        "who": "You",
+        "keyword": "Flashback",
+        "terms": {"face": "FrontOnly", "cost": {"Mana": "{2}{R}"}, "leave_stack": "Exile"}
+      }
+    ],
+    "text_box": "Target creature gets +3/+0 and gains haste until end of turn.\nFlashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)"
   },
   {
     "key": "ody.recoup",
@@ -174,6 +244,51 @@
     "text_box": "Counter target spell unless its controller pays {X}. If that spell is countered this way, exile it instead of putting it into its owner's graveyard."
   },
   {
+    "key": "ody.tainted_pact",
+    "scryfall_id": "c513f51b-a0db-4c08-8acc-1e91060b93b7",
+    "name": "Tainted Pact",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "RepeatWhile",
+        "effects": [
+          {"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"},
+          {"effect": "Remember", "what": "Moved"},
+          {
+            "effect": "If",
+            "condition": {
+              "AllOf": [
+                {
+                  "if": "Compare",
+                  "left": {"value": "Objects", "of": "Moved", "in_zone": "Exile"},
+                  "op": "Gt",
+                  "right": 0
+                },
+                {"Not": {"if": "ObjectsShareName", "of": "Remembered"}}
+              ]
+            },
+            "then": [
+              {"effect": "May", "effects": [{"effect": "Move", "what": "Moved", "to": "Hand"}]}
+            ]
+          }
+        ],
+        "condition": {
+          "AllOf": [
+            {
+              "if": "Compare",
+              "left": {"value": "Objects", "of": "Moved", "in_zone": "Exile"},
+              "op": "Gt",
+              "right": 0
+            },
+            {"Not": {"if": "ObjectsShareName", "of": "Remembered"}}
+          ]
+        }
+      }
+    ],
+    "text_box": "Exile the top card of your library. You may put that card into your hand unless it has the same name as another card exiled this way. Repeat this process until you put a card into your hand or you exile two cards with the same name, whichever comes first."
+  },
+  {
     "key": "ody.tarnished_citadel",
     "scryfall_id": "30375d24-ccfe-47a2-babd-1bda0a6298fe",
     "name": "Tarnished Citadel",
@@ -219,6 +334,21 @@
       }
     ],
     "text_box": "Target player mills half their library, rounded down."
+  },
+  {
+    "key": "ody.upheaval",
+    "scryfall_id": "9e201229-34a6-48c8-a07c-d8aefcf5f8a7",
+    "name": "Upheaval",
+    "mana_cost": "{4}{U}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"]}},
+        "to": "Hand"
+      }
+    ],
+    "text_box": "Return all permanents to their owners' hands."
   },
   {
     "key": "ody.zombify",

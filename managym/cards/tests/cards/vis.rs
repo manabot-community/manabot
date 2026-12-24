@@ -146,7 +146,7 @@ fn necromancy_sorcery_timing_returns_creature_without_cleanup_sacrifice() {
         state::game_object::{PlayerId, Target},
     };
 
-    let mut s = five_color_setup(&["Necromancy", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Necromancy", "Gray Ogre", "Disenchant"]);
     let ogre = library_card(&s, 1, "Gray Ogre");
     let graveyard = move_card(&mut s, ogre, ZoneType::Graveyard);
     let necromancy = cast(&mut s, "Necromancy");
@@ -167,6 +167,18 @@ fn necromancy_sorcery_timing_returns_creature_without_cleanup_sacrifice() {
     s.advance_to_active_step(1, StepKind::Upkeep);
     assert!(permanent_of(&s, necromancy).is_some());
     assert!(permanent_of(&s, ogre).is_some());
+
+    s.set_player_mana_pool(0, "1W");
+    s.pass_priority();
+    cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(aura)));
+    settle(&mut s);
+    for card in [necromancy, ogre] {
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, card),
+            Some(ZoneType::Graveyard)
+        );
+    }
 }
 
 #[test]
@@ -194,6 +206,8 @@ fn necromancy_own_flash_sacrifices_at_cleanup_and_grants_priority() {
     resolve_top(&mut s);
     assert!(s.choose_target(Target::GraveyardCard(graveyard)));
     settle(&mut s);
+    assert_eq!(zone_of(&s, necromancy), Some(ZoneType::Battlefield));
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     s.advance_to_active_step(0, StepKind::Cleanup);
     assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
     assert!(!s.game().state.stack_objects.is_empty());
@@ -419,5 +433,173 @@ fn relentless_assault_follows_the_active_players_main_phase_and_only_untaps_in_c
             s.advance_to_active_step(1, StepKind::PostcombatMain);
             assert_eq!(s.life(0), 16);
         }
+    }
+}
+
+#[test]
+fn fireblast_deals_four_and_can_sacrifice_two_mountains_instead_of_paying() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::game_object::{PlayerId, Target};
+    let mut s = five_color_unfunded_setup(&["Fireblast", "Mountain"]);
+    let m1 = s.force_permanent_on_battlefield(0, "Mountain");
+    let m2 = s.force_permanent_on_battlefield(0, "Mountain");
+    let mountains = [card_of(&s, m1), card_of(&s, m2)];
+    s.set_player_mana_pool(0, "");
+    cast(&mut s, "Fireblast");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    s.assert_life(1, 16);
+    for mountain in mountains {
+        assert_eq!(zone_of(&s, mountain), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn natural_order_sacrifices_a_green_creature_to_put_a_green_creature_from_the_library_onto_the_battlefield(
+) {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Natural Order", "Llanowar Elves", "Craw Wurm"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = card_of(&s, elves);
+    let wurm = crate::support::inspect::library_card(&s, 0, "Craw Wurm");
+    cast(&mut s, "Natural Order");
+    select_card(&mut s, elves);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, wurm);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Graveyard));
+    assert_eq!(s.battlefield_permanents_named(0, "Craw Wurm").len(), 1);
+}
+
+#[test]
+fn natural_order_cannot_be_cast_without_a_green_creature_to_sacrifice() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::castable,
+    };
+    let mut s = five_color_setup(&["Natural Order", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let order = force_new_card_in_hand(&mut s, 0, "Natural Order");
+    assert!(!castable(&mut s, order));
+}
+
+#[test]
+fn natural_order_sacrifice_is_paid_before_anyone_can_respond() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, select_card, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Natural Order", "Llanowar Elves", "Craw Wurm"]);
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let elves = card_of(&s, elves);
+    cast(&mut s, "Natural Order");
+    select_card(&mut s, elves);
+    spend_colorless(&mut s);
+    assert_eq!(
+        zone_of(&s, elves),
+        Some(ZoneType::Graveyard),
+        "the sacrifice is a cost, paid while Natural Order is still being cast"
+    );
+    assert_eq!(s.zone_size(0, ZoneType::Stack), 1);
+}
+
+mod quirion_ranger {
+    use crate::support::{
+        game::{five_color_setup, put_onto_battlefield},
+        play::{activate_named, resolve_everything, select_cost_cards},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    /// Returning a Forest is the cost, so the ability resolves after the Forest
+    /// is already in hand, may target an untapped creature, and is usable only
+    /// once each turn even with a second Forest to return.
+    #[test]
+    fn returns_a_forest_to_untap_a_creature_once_each_turn() {
+        let mut s = five_color_setup(&["Quirion Ranger", "Forest", "Gray Ogre"]);
+        let ranger = put_onto_battlefield(&mut s, 0, "Quirion Ranger");
+        put_onto_battlefield(&mut s, 0, "Forest");
+        put_onto_battlefield(&mut s, 0, "Forest");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        let _ = ranger;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_named(&mut s, "Quirion Ranger", 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        select_cost_cards(&mut s);
+        resolve_everything(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Forest").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+        assert!(
+            !s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == ranger)
+            ),
+            "second activation offered"
+        );
+    }
+
+    /// Any land with the Forest subtype pays the cost, not only one named Forest.
+    #[test]
+    fn a_dual_land_with_the_forest_subtype_can_be_returned() {
+        let mut s = five_color_setup(&["Quirion Ranger", "Bayou", "Gray Ogre"]);
+        put_onto_battlefield(&mut s, 0, "Quirion Ranger");
+        put_onto_battlefield(&mut s, 0, "Bayou");
+        let ogre = put_onto_battlefield(&mut s, 0, "Gray Ogre");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate_named(&mut s, "Quirion Ranger", 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        select_cost_cards(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Bayou").is_empty());
+        assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
+    }
+}
+
+#[test]
+fn flashed_necromancy_returns_a_blocker_that_trades_in_combat() {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, force_new_card_in_hand, plant_in_graveyard,
+            response_priority_setup,
+        },
+        inspect::{card_of, zone_of},
+        play::{attack_with, cast_card, pass_until, resolve_top},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind, flow::turn::StepKind, state::game_object::Target,
+    };
+
+    let mut s = response_priority_setup(&["Gray Ogre", "Necromancy"]);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let attacking_card = card_of(&s, attacker);
+    clear_summoning_sickness(&mut s, attacker);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let blocker = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    let aura = force_new_card_in_hand(&mut s, 1, "Necromancy");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.pass_priority();
+    s.set_player_mana_pool(1, "2B");
+    cast_card(&mut s, aura);
+    resolve_top(&mut s);
+    assert!(s.choose_target(Target::GraveyardCard(blocker)));
+    pass_until(&mut s, ActionSpaceKind::DeclareBlocker);
+    s.declare_block();
+    s.advance_to_step(StepKind::EndOfCombat);
+    s.assert_life(1, 20);
+    for card in [attacking_card, blocker, aura] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
     }
 }

@@ -6,7 +6,7 @@ use super::statics::BoardFeature;
 use std::collections::BTreeMap;
 
 #[cfg(any(test, feature = "python"))]
-use crate::agent::observation::visit_visible_cards;
+use crate::{agent::observation::visit_visible_cards, state::stack_object::StackObject};
 
 use crate::{
     agent::action::ActionSpace,
@@ -19,7 +19,7 @@ use crate::{
             BattlefieldFacts, ObjectId, ObjectLookupError, PermanentId, PermanentLki, PlayerId,
             PublicId,
         },
-        stack_object::{SpellLki, StackObject},
+        stack_object::{SpellLki, TriggerOccurrence},
         zone::ZoneType,
     },
 };
@@ -281,14 +281,11 @@ impl Game {
         default_content_pack().definition(self.observed_source_definition(object)?)
     }
 
-    /// CR 702.94a keeps this exact appearance revealed. Known hand counts
+    /// CR 702.94b keeps this exact appearance revealed. Known hand counts
     /// alone cannot distinguish it from another copy leaving in response.
-    pub(crate) fn miracle_source(&self, stacked: &StackObject) -> Option<ObjectId> {
-        let StackObject::TriggeredAbility(trigger) = stacked else {
-            return None;
-        };
+    pub(crate) fn miracle_source(&self, trigger: &TriggerOccurrence) -> Option<ObjectId> {
         super::payment::miracle_cast_cost(&trigger.inline.as_ref()?.body.program)?;
-        let object = stacked.source_object()?;
+        let object = trigger.source_object()?;
         self.state.live(object)?;
         (self.state.zones.zone_of(object) == Some(ZoneType::Hand)).then_some(object)
     }
@@ -420,6 +417,7 @@ impl Game {
             }
         }
         Some(PermanentLki {
+            designations: permanent.designations,
             copiable,
             transforms: permanent.transforms,
             inherited_from: self.inherited_definition_id(permanent_id),
@@ -437,6 +435,7 @@ impl Game {
                 has_no_abilities: !characteristics.has_abilities(None, &definition),
                 has_adventure: self.copiable_printed(object).has_adventure(),
                 is_legendary: characteristics.is_legendary,
+                toxic: u8::try_from(characteristics.toxic_value()).unwrap_or(u8::MAX),
                 token: !definition.is_card(),
                 attacking: permanent.attacking,
                 in_combat: self.permanent_in_combat(permanent_id),
@@ -540,6 +539,7 @@ impl Game {
                 whole_turn: control.duration
                     == crate::state::ability::PlayerControlDuration::NextTurn,
                 active: control.active,
+                extra_turn_after: control.extra_turn_after,
                 effective: control.active
                     && !self.state.turn.player_controls[index + 1..]
                         .iter()
@@ -575,6 +575,14 @@ impl Game {
             .decisions()
             .any(|decision| decision.own_library_searcher() == Some(player))
             .then_some(controller)
+    }
+
+    /// A library search may include public cards. Neither references nor
+    /// grouping of identical copies may disclose picks while it is pending.
+    pub(crate) fn hides_search_picks(&self, viewer: PlayerId, decision: &Decision) -> bool {
+        matches!(decision, Decision::SelectObjects { from: Some(domain), .. }
+            if domain.whole_zones().len() > 1 && domain.library_zone().is_some())
+            && !self.can_inspect_selection(viewer, decision)
     }
 
     /// Controlling a search grants the controller its private inspection.

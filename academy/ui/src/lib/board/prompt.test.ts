@@ -52,6 +52,7 @@ describe('promptLine', () => {
       const frame = { ...base, projection: { ...base.projection, decision_context: { ...base.projection.decision_context!, stage } } };
       return promptLine(frame, boardView(frame, PLAYERS));
     };
+    expect(line('sealed_pack')).toBe('Choose a card from the opened booster pack');
     expect(line('private_inspection')).toMatch(/^Choose from the cards you looked at/);
     expect(line('additional_cost')).toMatch(/^Choose what to pay/);
     expect(line('exile_payment')).toMatch(/^Choose what to exile/);
@@ -114,6 +115,7 @@ describe('promptLine', () => {
       decision_context: { ...pay.projection.decision_context!, stage, source: { ...pay.projection.decision_context!.source!, label: 'Appeal to Eirdu' } } } });
     const line = (frame: ExperienceFrame): string => promptLine(frame, boardView(frame, PLAYERS));
     expect(line(modal('payment'))).toBe('Choose what the tap pays for Appeal to Eirdu');
+    expect(line(modal('additional_cost'))).toBe('Choose what to pay for Appeal to Eirdu');
     expect(line(modal('mode'))).toBe('Choose a mode for Appeal to Eirdu');
     expect(line(modal('optional_effect'))).toBe('Take the optional effect, or decline (Appeal to Eirdu)');
     expect(line(modal('each_player_may'))).toBe('Take the optional effect, or decline (Appeal to Eirdu)');
@@ -319,6 +321,36 @@ describe('offerChoiceLabel', () => {
   });
 });
 
+function decisionPanel(frame: ExperienceFrame): string {
+  const noop = (): void => {};
+  const { body } = render(Rail, { props: {
+    frame, view: boardView(frame, PLAYERS), line: 'Choose', hint: null,
+    live: true, primaryText: null, status: '', whose: 'Your choice', thinking: null,
+    opponentChoosing: false, workStarted: null, interrupted: false, canPassTurn: false,
+    history: [], opponentName: PLAYERS.opponent, onact: noop, onpassturn: noop, onstack: noop,
+    oninspect: noop, onpointoffer: noop, paymentNote: null,
+  } });
+  return body;
+}
+
+it('shows queued actions in order even while the other seat decides', () => {
+  const frame = structuredClone(frames.find(candidate => candidate.projection.agent.battlefield.length > 0)!);
+  const first = { ...frame.projection.agent.battlefield[0], name: 'Time Vault' };
+  const second = { ...first, id: 99_002 };
+  frame.projection.agent.battlefield = [first, second];
+  frame.projection.schedule = {
+    extra_turns: [], additional_combats: [],
+    skipped_turn_actions: [second, first].map(source => ({
+      player_index: frame.projection.agent.player_index, source_id: source.id, description: 'Untap this artifact',
+    })),
+  };
+  frame.prompt = null;
+  const body = decisionPanel(frame);
+  expect(body).toContain('Time Vault #99002 — Untap this artifact');
+  expect(body).toContain(`Time Vault #${first.id} — Untap this artifact`);
+  expect(body.indexOf('Time Vault #99002')).toBeLessThan(body.indexOf(`Time Vault #${first.id} —`));
+});
+
 it('inspects the exact same-name creature reserved to crew', () => {
   const frame = structuredClone(frames.find(candidate =>
     candidate.projection.decision_context && candidate.projection.agent.battlefield.length > 0
@@ -327,7 +359,6 @@ it('inspects the exact same-name creature reserved to crew', () => {
   const first = { ...layer[0], name: 'Hill Giant' };
   const second = { ...first, id: 99_002 };
   frame.projection.agent.battlefield = [first, second];
-  const noop = (): void => {};
   for (const giant of [first, second]) {
     const phrase = `Hill Giant · #${giant.id} will tap when you finish`;
     frame.projection.decision_context!.paid = [{
@@ -337,13 +368,7 @@ it('inspects the exact same-name creature reserved to crew', () => {
         subject: { kind: 'object', id: { entity: giant.id, incarnation: 0 } },
       },
     }];
-    const { body } = render(Rail, { props: {
-      frame, view: boardView(frame, PLAYERS), line: 'Choose a creature to crew', hint: null,
-      live: true, primaryText: null, status: '', whose: 'Your choice', thinking: null,
-      opponentChoosing: false, workStarted: null, interrupted: false, canPassTurn: false,
-      history: [], opponentName: PLAYERS.opponent, onact: noop, onpassturn: noop, onstack: noop,
-      oninspect: noop, onpointoffer: noop, paymentNote: null,
-    } });
+    const body = decisionPanel(frame);
     expect(body).toContain(`data-inspect-permanent="${giant.id}"`);
     expect(body).toContain(phrase);
     expect(body).not.toContain(`data-inspect-permanent="${giant.id === first.id ? second.id : first.id}"`);

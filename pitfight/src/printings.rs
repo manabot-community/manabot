@@ -1,4 +1,4 @@
-use managym::pitfight::{pool, BasicLand, PoolCard, UpgradeKind};
+use managym::pitfight::{catalog_card, BasicLand, PoolCard, UpgradeKind};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
@@ -61,16 +61,18 @@ pub fn resolve(id: &str, map: &PrintingMap) -> Result<(String, Card), &'static s
         .cloned()
         .or_else(|| bundled(key))
         .ok_or(error)?;
-    let card = if let Some(card) = pool().find(|c| c.oracle_id == oracle) {
-        Card::Pool(card)
-    } else {
-        let (_, name) = EXTRAS
-            .lines()
-            .filter_map(|l| l.split_once('\t'))
-            .find(|(o, _)| *o == oracle)
-            .ok_or(error)?;
-        extra(name).ok_or(error)?
-    };
+    let card = EXTRAS
+        .lines()
+        .filter_map(|l| l.split_once('\t'))
+        .find(|(o, _)| *o == oracle)
+        .and_then(|(_, name)| extra(name))
+        .or_else(|| {
+            // A printing map must supply an Oracle ID, even for a known name.
+            catalog_card(&oracle)
+                .filter(|card| card.oracle_id == oracle)
+                .map(Card::Pool)
+        })
+        .ok_or(error)?;
     Ok((oracle, card))
 }
 
@@ -99,6 +101,7 @@ pub fn resolve_json(id: &str, map: &str) -> String {
 
 #[test]
 fn paper_printings_cover_catalog() {
+    use managym::pitfight::pool;
     use std::{collections::BTreeSet, fs};
     let rows: BTreeMap<_, _> = include_str!("../data/printings.tsv")
         .lines()

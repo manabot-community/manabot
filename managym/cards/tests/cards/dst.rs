@@ -7,6 +7,7 @@ use crate::support::{
     inspect::{card_of, keywords, now, permanent, top_spell, zone_of},
     play::{
         activate, attack_with, cast, cast_card, castable, choose, choose_mode, select_card, settle,
+        spend_colorless,
     },
 };
 use managym::{
@@ -508,4 +509,297 @@ fn savage_beating_copy_retains_entwined_modes() {
     assert_eq!(copy.chosen_modes, [0, 1]);
     settle(&mut s);
     assert_eq!(s.game().state.turn.additional_combats.len(), 2);
+}
+
+/// Skullclamp: equipping a 1-toughness creature gives +1/-1, so it dies to
+/// state-based actions (CR 704.5f) and the attached trigger draws two cards.
+#[test]
+fn skullclamp_kills_an_x_one_creature_and_draws_two() {
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Skullclamp", "Llanowar Elves"]);
+    let clamp = s.force_permanent_on_battlefield(0, "Skullclamp");
+    let elves = s.force_permanent_on_battlefield(0, "Llanowar Elves");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, clamp, 0);
+    assert!(s.choose_target(Target::Permanent(elves)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Llanowar Elves").len(), 0);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+fn on_battlefield(s: &Scenario, card: managym::state::game_object::ObjectId) -> bool {
+    zone_of(s, card) == Some(ZoneType::Battlefield)
+}
+
+#[test]
+fn sundering_titan_enters_and_destroys_one_land_of_each_basic_land_type() {
+    // CR 205.3i, CR 101.4: a dual land may be chosen for both of its types
+    // when it is the only land of each, and absent types are skipped.
+    let mut s = five_color_setup(&["Sundering Titan", "Stomping Ground"]);
+    let own_plains = s.force_permanent_on_battlefield(0, "Plains");
+    let dual = s.force_permanent_on_battlefield(1, "Stomping Ground");
+    let swamp = s.force_permanent_on_battlefield(1, "Swamp");
+    let cards = [own_plains, dual, swamp].map(|id| card_of(&s, id));
+    cast(&mut s, "Sundering Titan");
+    settle(&mut s);
+    for card in cards {
+        assert!(!on_battlefield(&s, card));
+    }
+}
+
+#[test]
+fn sundering_titan_lets_a_dual_land_be_chosen_for_both_types_while_another_survives() {
+    // Ruling: the same land may be chosen for each of its basic land types.
+    let mut s = five_color_setup(&["Sundering Titan", "Stomping Ground"]);
+    let plains = s.force_permanent_on_battlefield(1, "Plains");
+    let dual = s.force_permanent_on_battlefield(1, "Stomping Ground");
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    let [plains, dual, mountain, forest] =
+        [plains, dual, mountain, forest].map(|id| card_of(&s, id));
+    cast(&mut s, "Sundering Titan");
+    spend_colorless(&mut s);
+    for _ in 0..6 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    let context = s
+        .game()
+        .decision_context(managym::state::game_object::PlayerId(0))
+        .unwrap();
+    assert!(
+        context.instruction.contains("subtype Mountain"),
+        "{}",
+        context.instruction
+    );
+    // Mountain choice: the dual land or the Mountain.
+    select_card(&mut s, mountain);
+    // Forest choice: the dual land is still eligible.
+    select_card(&mut s, dual);
+    settle(&mut s);
+    assert!(!on_battlefield(&s, plains));
+    assert!(!on_battlefield(&s, mountain));
+    assert!(!on_battlefield(&s, dual));
+    assert!(on_battlefield(&s, forest));
+}
+
+#[test]
+fn sundering_titan_leaving_the_battlefield_also_destroys_lands() {
+    let mut s = five_color_setup(&["Sundering Titan", "Fumigate"]);
+    s.force_permanent_on_battlefield(0, "Sundering Titan");
+    let island = s.force_permanent_on_battlefield(1, "Island");
+    let island = card_of(&s, island);
+    cast(&mut s, "Fumigate");
+    settle(&mut s);
+    assert!(!on_battlefield(&s, island));
+}
+
+/// Sword of Light and Shadow: connecting gains 3 life and returns a creature
+/// card from the graveyard.
+#[test]
+fn sword_of_light_and_shadow_gains_life_and_returns_a_creature() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        play::settle,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Sword of Light and Shadow", "Gray Ogre", "Hill Giant"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Light and Shadow");
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert_eq!(
+        zone_of(&s, crate::support::inspect::now(&s, giant)),
+        Some(ZoneType::Hand)
+    );
+}
+
+fn sword_of_light_and_shadow_attack(extra: &[&str]) -> (Scenario, PermanentId) {
+    use managym::state::game_object::Target;
+    let mut names = vec!["Sword of Light and Shadow", "Gray Ogre"];
+    names.extend_from_slice(extra);
+    let mut s = five_color_setup(&names);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let sword = s.force_permanent_on_battlefield(0, "Sword of Light and Shadow");
+    s.set_player_mana_pool(0, "2");
+    activate(&mut s, sword, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    (s, ogre)
+}
+
+/// Sword of Light and Shadow: with no creature card to target you still gain 3 life.
+#[test]
+fn sword_of_light_and_shadow_gains_life_with_no_graveyard_target() {
+    let (mut s, ogre) = sword_of_light_and_shadow_attack(&[]);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.advance_to_active_step(0, StepKind::EndOfCombat);
+    s.assert_life(0, 23);
+}
+
+/// Sword of Light and Shadow: if the only target is gone on resolution the
+/// life gain is skipped too.
+#[test]
+fn sword_of_light_and_shadow_fizzles_when_its_target_leaves_the_graveyard() {
+    use crate::support::game::{move_card, plant_in_graveyard};
+    use managym::state::game_object::Target;
+    let (mut s, ogre) = sword_of_light_and_shadow_attack(&["Hill Giant"]);
+    let giant = plant_in_graveyard(&mut s, 0, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    assert!(s.choose_target(Target::GraveyardCard(giant)));
+    let object = now(&s, giant);
+    move_card(&mut s, object, ZoneType::Exile);
+    settle(&mut s);
+    s.assert_life(0, 20);
+}
+
+/// Sword of Light and Shadow: one of your creatures that dies to the same combat
+/// damage is a legal target for the trigger.
+#[test]
+fn sword_of_light_and_shadow_targets_a_creature_killed_by_the_same_combat_damage() {
+    use managym::state::game_object::Target;
+    let (mut s, ogre) = sword_of_light_and_shadow_attack(&["Hill Giant", "Gray Ogre"]);
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    clear_summoning_sickness(&mut s, giant);
+    let giant_card = card_of(&s, giant);
+    s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    crate::support::play::attack_with_group(&mut s, &[ogre, giant]);
+    s.advance_to_active_step(0, StepKind::DeclareBlockers);
+    s.declare_block();
+    crate::support::play::pass_until(
+        &mut s,
+        managym::agent::action::ActionSpaceKind::ChooseTarget,
+    );
+    let dead = now(&s, giant_card);
+    assert!(s.choose_target(Target::GraveyardCard(dead)));
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert_eq!(zone_of(&s, now(&s, giant_card)), Some(ZoneType::Hand));
+}
+
+/// Sundering Titan chooses and destroys in one resolution: no player gets
+/// priority, and no mana ability is offered, between the choices.
+#[test]
+fn sundering_titan_offers_no_actions_between_choosing_and_destroying_lands() {
+    let mut s = five_color_setup(&["Sundering Titan"]);
+    let mountain = s.force_permanent_on_battlefield(1, "Mountain");
+    let forest = s.force_permanent_on_battlefield(1, "Forest");
+    s.force_permanent_on_battlefield(1, "Mountain");
+    s.force_permanent_on_battlefield(1, "Forest");
+    let [mountain, forest] = [mountain, forest].map(|id| card_of(&s, id));
+    cast(&mut s, "Sundering Titan");
+    spend_colorless(&mut s);
+    for _ in 0..6 {
+        if s.action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::SelectCard { .. }))
+        {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::SelectCard { .. })),
+        "{:?}",
+        s.action_space()
+    );
+    select_card(&mut s, mountain);
+    assert!(
+        on_battlefield(&s, forest),
+        "the destruction waits for every choice"
+    );
+    assert!(
+        s.action_space()
+            .actions
+            .iter()
+            .all(|a| matches!(a, Action::SelectCard { .. })),
+        "{:?}",
+        s.action_space()
+    );
+    select_card(&mut s, forest);
+    settle(&mut s);
+    assert!(!on_battlefield(&s, mountain) && !on_battlefield(&s, forest));
+}
+
+#[test]
+fn skullclamp_draws_when_deed_destroys_it_with_its_wearer() {
+    use crate::support::play::pay_rest;
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Skullclamp", "Pernicious Deed", "Gray Ogre", "Hill Giant"]);
+    let clamp = s.force_permanent_on_battlefield(0, "Skullclamp");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
+    s.force_permanent_on_battlefield(0, "Hill Giant");
+    let dead = [clamp, ogre, deed].map(|p| card_of(&s, p));
+    let hand = s.zone_size(0, ZoneType::Hand);
+
+    activate(&mut s, clamp, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, deed, 0);
+    choose_mode(&mut s, 3);
+    pay_rest(&mut s);
+    settle(&mut s);
+    for card in dead {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    }
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 2);
+}
+
+#[test]
+fn sundering_titan_destroys_one_of_each_basic_across_both_players() {
+    let mut s = five_color_setup(&["Sundering Titan"]);
+    let pairs = ["Swamp", "Forest", "Island", "Mountain", "Plains"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, name)| {
+            [0, 1].map(|_| {
+                let land = s.force_permanent_on_battlefield(usize::from(i >= 3), name);
+                card_of(&s, land)
+            })
+        })
+        .collect::<Vec<_>>();
+    cast(&mut s, "Sundering Titan");
+    settle(&mut s);
+    for pair in pairs {
+        let zones = pair.map(|card| zone_of(&s, card));
+        assert!(zones.contains(&Some(ZoneType::Graveyard)));
+        assert!(zones.contains(&Some(ZoneType::Battlefield)));
+    }
 }

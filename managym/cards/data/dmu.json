@@ -1,5 +1,43 @@
 [
   {
+    "key": "dmu.anointed_peacekeeper",
+    "scryfall_id": "5b8127b5-3a65-411a-84bc-54e5c1be1477",
+    "name": "Anointed Peacekeeper",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Cleric"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["vigilance"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Spells",
+          "predicate": {"source_relation": "ChosenName"},
+          "origin": "Any"
+        },
+        "who": "Opponent",
+        "change": {"Increase": {"Generic": 2}}
+      },
+      {
+        "static": "CostModification",
+        "subject": {
+          "subject": "Activated",
+          "source": {"source_relation": "ChosenName"},
+          "non_mana": true,
+          "any_zone": true
+        },
+        "who": "AnyPlayer",
+        "change": {"Increase": {"Generic": 2}}
+      }
+    ],
+    "replacement_effects": [
+      {"replace": "AsEntersChoose", "kind": {"CardName": {}}, "look_at_opponent_hand": true}
+    ],
+    "text_box": "Vigilance\nAs this creature enters, look at an opponent's hand, then choose any card name.\nSpells your opponents cast with the chosen name cost {2} more to cast.\nActivated abilities of sources with the chosen name cost {2} more to activate unless they're mana abilities."
+  },
+  {
     "key": "dmu.balmor_battlemage_captain",
     "scryfall_id": "959ba62e-bb3a-49ad-8b1b-e787e413e5d4",
     "name": "Balmor, Battlemage Captain",
@@ -111,6 +149,51 @@
     "text_box": "Destroy target creature with total power and toughness 5 or less."
   },
   {
+    "key": "dmu.elas_il_kor_sadistic_pilgrim",
+    "scryfall_id": "1c3f0ffe-cf51-4c30-8cd5-9e3c7e92c019",
+    "name": "Elas il-Kor, Sadistic Pilgrim",
+    "mana_cost": "{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Kor", "Cleric"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "GainLife", "amount": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Deathtouch\nWhenever another creature you control enters, you gain 1 life.\nWhenever another creature you control dies, each opponent loses 1 life."
+  },
+  {
     "key": "dmu.ertai_resurrected",
     "scryfall_id": "7f7e780e-fbc5-4dc0-b5c7-efcb8645c7c6",
     "name": "Ertai Resurrected",
@@ -176,6 +259,74 @@
       }
     ],
     "text_box": "Flash\nWhen Ertai Resurrected enters, choose up to one —\n• Counter target spell, activated ability, or triggered ability. Its controller draws a card.\n• Destroy another target creature or planeswalker. Its controller draws a card."
+  },
+  {
+    "key": "dmu.evolved_sleeper",
+    "scryfall_id": "ebeafbc2-0399-4335-8f63-76a3e085e8c6",
+    "name": "Evolved Sleeper",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetCreatureTypes": ["Human", "Cleric"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"SetBasePt": {"power": 2, "toughness": 2}},
+            "duration": "Indefinite"
+          }
+        ]
+      },
+      {
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Cleric"},
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "deathtouch", "amount": 1},
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetCreatureTypes": ["Phyrexian", "Human", "Cleric"]},
+                "duration": "Indefinite"
+              },
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "mana_cost": "{1}{B}{B}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {"if": "SourceMatches", "subtype": "Phyrexian"},
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1},
+              {"effect": "DrawCards", "count": 1},
+              {"effect": "LoseLife", "player": "You", "amount": 1}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{B}: This creature becomes a Human Cleric with base power and toughness 2/2.\n{1}{B}: If this creature is a Cleric, put a deathtouch counter on it and it becomes a Phyrexian Human Cleric with base power and toughness 3/3.\n{1}{B}{B}: If this creature is a Phyrexian, put a +1/+1 counter on it, then you draw a card and you lose 1 life."
   },
   {
     "key": "dmu.garna_bloodfist_of_keld",
@@ -458,6 +609,43 @@
     "text_box": "When this creature enters, you may search your library for an instant or sorcery card with mana value 1, reveal it, put it into your hand, then shuffle."
   },
   {
+    "key": "dmu.nishoba_brawler",
+    "scryfall_id": "2ef6cb5f-0ab3-4652-9b39-c2cbf6d693d5",
+    "name": "Nishoba Brawler",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Cat", "Warrior"],
+    "toughness": 3,
+    "keywords": ["trample"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "characteristic_defining": true,
+        "modifications": [
+          {
+            "SetBasePt": {
+              "power": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "card_type": "Land"
+                  }
+                },
+                "property": "BasicLandTypes",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Trample\nDomain — Nishoba Brawler's power is equal to the number of basic land types among lands you control."
+  },
+  {
     "key": "dmu.pilfer",
     "scryfall_id": "6d872c10-4126-4130-a74a-1331ed418ca8",
     "name": "Pilfer",
@@ -609,6 +797,58 @@
       }
     ],
     "text_box": "Flash\nWhen this enchantment enters, exile up to one target nonland permanent an opponent controls until this enchantment leaves the battlefield. You gain 2 life."
+  },
+  {
+    "key": "dmu.quirion_beastcaller",
+    "scryfall_id": "2a501319-59a7-45d4-a6ca-666276095f87",
+    "name": "Quirion Beastcaller",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dryad", "Warrior"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"card_type": "Creature"}},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 2147483647,
+                "division": {
+                  "value": "Property",
+                  "of": "This",
+                  "property": {"Counters": "plus_one_plus_one"}
+                }
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": "TargetDivision"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a creature spell, put a +1/+1 counter on this creature.\nWhen this creature dies, distribute X +1/+1 counters among any number of target creatures you control, where X is the number of +1/+1 counters on this creature."
   },
   {
     "key": "dmu.resolute_reinforcements",
@@ -764,6 +1004,73 @@
       }
     },
     "text_box": "Kicker {1}{B} (You may pay an additional {1}{B} as you cast this spell.)\nExile target artifact or enchantment. If this spell was kicked, exile target nonland permanent instead."
+  },
+  {
+    "key": "dmu.the_cruelty_of_gix",
+    "scryfall_id": "3d6e5eb3-25ab-4e9e-96e8-655e0ce74675",
+    "name": "The Cruelty of Gix",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "keywords": ["read_ahead"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "RevealHandDiscardChosen",
+                  "player": {"TargetClause": 0},
+                  "predicate": {
+                    "any_of": [{"card_type": "Creature"}, {"card_type": "Planeswalker"}]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            },
+            {"effect": "LoseLife", "player": "You", "amount": 3}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Read ahead (Choose a chapter and start with that many lore counters. Add one after your draw step. Skipped chapters don't trigger. Sacrifice after III.)\nI — Target opponent reveals their hand. You choose a creature or planeswalker card from it. That player discards that card.\nII — Search your library for a card, put that card into your hand, then shuffle. You lose 3 life.\nIII — Put target creature card from a graveyard onto the battlefield under your control."
   },
   {
     "key": "dmu.the_elder_dragon_war",

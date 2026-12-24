@@ -224,6 +224,7 @@ fn cast_chandra_with_additive_counter_replacement(season: bool) -> (Scenario, Ob
             multiplier: 1,
             additional: 1,
             who: managym::state::ability::Actor::AnyPlayer,
+            players: false,
         });
     let spell = cast(&mut s, "Chandra, Torch of Defiance");
     (s, spell)
@@ -529,6 +530,7 @@ fn dark_confidant_upkeep_reveal_hand_life_loss_x_zero_and_empty_library() {
         .abilities
         .push(Ability::Triggered {
             condition: TriggerCondition::Draws {
+                except_first_in_draw_step: false,
                 who: Actor::You,
                 nth: None,
                 player_condition: None,
@@ -1002,4 +1004,60 @@ fn remand_exiles_a_flashback_spell_instead_of_returning_it() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
     assert_eq!(s.zone_size(0, ZoneType::Hand), 0);
+}
+
+/// Lightning Helix: 3 damage to any target and the caster gains 3 life.
+mod lightning_helix {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::{
+        game_object::{PlayerId, Target},
+        zone::ZoneType,
+    };
+
+    #[test]
+    fn damages_a_player_and_gains_three_life() {
+        let mut s = five_color_setup(&["Lightning Helix"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        s.assert_life(1, 17);
+        s.assert_life(0, 23);
+    }
+
+    #[test]
+    fn kills_a_creature_and_still_gains_life() {
+        let mut s = five_color_setup(&["Lightning Helix", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+        s.assert_life(0, 23);
+    }
+
+    /// CR 608.2b: with its only target illegal, the whole spell is removed
+    /// from resolution: no damage and no life gained.
+    #[test]
+    fn an_illegal_target_means_no_damage_and_no_life() {
+        let mut s = five_color_setup(&["Lightning Helix", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Lightning Helix");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        resolve_top(&mut s);
+        s.assert_life(0, 20);
+        s.assert_life(1, 20);
+    }
 }

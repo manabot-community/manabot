@@ -62,6 +62,16 @@ pub(in crate::flow) fn keywords_payment_inert(keywords: Keywords) -> bool {
     })
 }
 
+// CR 602.5, 701.21a, 122.6. Removing a restriction during payment
+// can make an unavailable mana ability payable.
+fn restricts_payment(kind: &crate::state::card::Restriction) -> bool {
+    use crate::state::card::Restriction::*;
+    matches!(
+        kind,
+        CantActivateAbilities | CantBeSacrificed | CantHaveCountersPutOnIt
+    )
+}
+
 impl BoardArithmeticProfile {
     pub(in crate::flow) fn of(view: &Characteristics, replacements: &[ReplacementEffect]) -> Self {
         let mut profile = Self {
@@ -118,6 +128,10 @@ impl BoardArithmeticProfile {
         match ability {
             Continuous(effect) => {
                 reads.scope(&effect.scope, effect.condition.as_ref());
+                if effect.in_zone == Some(ZoneType::Graveyard) {
+                    // CR 113.6m: the static functions only while its source sits in a graveyard.
+                    reads.state.graveyard.any = true;
+                }
                 inert_keywords = !effect.modifications.is_empty();
                 for modification in &effect.modifications {
                     reads.modification(modification);
@@ -129,7 +143,9 @@ impl BoardArithmeticProfile {
                     );
                 }
                 if profile.writes_non_pt
-                    && (effect.condition.is_some() || !static_scope_reads_only_types(&effect.scope))
+                    && (effect.condition.is_some()
+                        || effect.in_zone.is_some()
+                        || !static_scope_reads_only_types(&effect.scope))
                 {
                     profile.dynamic_writes_non_pt = true;
                 }
@@ -176,7 +192,10 @@ impl BoardArithmeticProfile {
             }
             CostModification(modifier) => {
                 let never_mana = |kind: &Option<ActivatedKind>| {
-                    matches!(kind, Some(ActivatedKind::Equip | ActivatedKind::PowerUp))
+                    matches!(
+                        kind,
+                        Some(ActivatedKind::Equip | ActivatedKind::PowerUp | ActivatedKind::Boast)
+                    )
                 };
                 let (source, keyword) = match &modifier.subject {
                     CostSubject::Activated {
@@ -186,7 +205,9 @@ impl BoardArithmeticProfile {
                         ..
                     } => (Some(source), *non_mana || never_mana(ability)),
                     CostSubject::ThisActivated { ability } => (None, never_mana(ability)),
-                    CostSubject::This | CostSubject::Spells { .. } => return None,
+                    CostSubject::This | CostSubject::Spells { .. } | CostSubject::Plot => {
+                        return None
+                    }
                 };
                 if matches!(modifier.change, CostChange::Loyalty(_)) {
                     return None;
@@ -201,6 +222,12 @@ impl BoardArithmeticProfile {
                 }
                 profile.writes_non_pt = !keyword;
                 profile.dynamic_writes_non_pt = !keyword;
+            }
+            Restriction(rule) if restricts_payment(&rule.kind) => {
+                reads.scope(&rule.scope, rule.unless.as_ref());
+                profile.writes_non_pt = true;
+                profile.dynamic_writes_non_pt =
+                    rule.unless.is_some() || !static_scope_reads_only_types(&rule.scope);
             }
             HasActivatedAbilitiesOf { predicate, .. } => {
                 reads.inherited_abilities(predicate);
@@ -235,16 +262,22 @@ impl BoardArithmeticProfile {
             | BlockRestriction(_)
             | CantBeCountered
             | CantBeCopied
+            | CantSpendManaToCast
             | FlashIf(_)
             | FlashWithCleanupSacrifice
             | CastOnlyIf(_)
             | Foretell(_)
+            | Madness(_)
+            | Miracle(_)
             | Companion(_)
             | Plot(_)
             | Morph(_)
             | Suspend { .. }
             | Ward(_)
+            | Toxic(_)
             | Vanishing(_)
+            | Fading(_)
+            | Reconfigure
             | LookAtLibraryTop
             | RevealLibraryTop
             | Restriction(_)
@@ -255,12 +288,15 @@ impl BoardArithmeticProfile {
             | SuppressWardTriggers(_)
             | KeepMarkedDamage
             | TriggersAdditionalTime(_)
+            | OffBattlefieldCharacteristics { .. }
             | TriggeredGrant(_)
             | UntapsDuringOtherUntapSteps
             | MayNotUntap
+            | UntapLimit { .. }
             | MayExertAsAttacks { .. }
             | SpellsHaveAssist { .. }
             | SpellsHaveCasualty { .. }
+            | Splice { .. }
             | SpellsHaveConspire { .. }
             | SpellsHaveAlternative { .. }
             | GraveyardCardsHaveScavenge
@@ -317,7 +353,7 @@ impl BoardArithmeticProfile {
             .merge(seed.keyword_reads.graveyard);
     }
 
-    fn add_static_modification<N>(&mut self, modification: &Modification<N>) {
+    pub(super) fn add_static_modification<N>(&mut self, modification: &Modification<N>) {
         use Modification::*;
 
         match modification {
@@ -328,9 +364,15 @@ impl BoardArithmeticProfile {
             FirstCoinFlipWins
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation
+            | ExtraLoyaltyActivations(_)
+            | ExtraBoastActivation
             | PayLifeForMana(_)
             | CantCastOrActivate => self.writes_non_pt = true,
-            CantActivatePowerUp | CantDraw | CantDrawMoreThan(_) => {}
+            CantActivatePowerUp
+            | CantDraw
+            | CantDrawMoreThan(_)
+            | OpponentEffectsCantCauseDiscard
+            | OpponentEffectsCantCauseSacrifice => {}
             DamageCantBePrevented(_) | SourcesDamageCantBePrevented { .. } => {
                 self.damage_replacements = true
             }
@@ -343,7 +385,7 @@ impl BoardArithmeticProfile {
                 use crate::state::card::Restriction::*;
 
                 self.writes_non_pt |=
-                    matches!(kind, CantActivateAbilities | CantActivateNonmanaAbilities);
+                    restricts_payment(kind) || matches!(kind, CantActivateNonmanaAbilities);
             }
             Copy(_) | HasAbilitiesOfSource => {
                 self.writes_non_pt = true;
@@ -371,6 +413,7 @@ impl BoardArithmeticProfile {
             | GrantEmbalm
             | TriggersAdditionalTime
             | NoManaCost
+            | SetLoyalty(_)
             | GrantActivated(_)
             | AddSubtypes(_)
             | LoseLandTypes
@@ -390,8 +433,12 @@ impl BoardArithmeticProfile {
             | KeepUnspentMana(_)
             | MaxHandSize(_)
             | NothingCanBeCountered
+            | AttackRequirement(_)
             | EachCreatureAttacksAndAvoidsController
+            | CreaturesAttackEachCombat
+            | AttackTax(_)
             | AdditionalLandPlay
+            | UnlimitedLandPlays
             | LoyaltyAtInstantSpeed(_)
             | NextCreatureCastFlash
             | SpellCost(_)
@@ -422,12 +469,14 @@ impl BoardArithmeticProfile {
 
     /// The shortcut callers also rule out mana abilities that read board
     /// characteristics. Ordinary P/T and keyword effects leave their taps fixed.
-    pub(super) fn static_allows_independent_taps(ability: &StaticAbility) -> bool {
-        let profile = Self::for_static(ability).unwrap_or_default();
-        !profile.writes_non_pt
-            && !profile.damage_replacements
-            && !profile.life_replacements
-            && !profile.counter_or_zone_replacements
+    pub(super) fn allows_independent_taps(self) -> bool {
+        !self.writes_non_pt
+            && !self.mana_multipliers
+            && !self.damage_replacements
+            && !self.life_replacements
+            && !self.counter_or_zone_replacements
+            && !self.reads.life
+            && self.reads.history == HistoryReads::default()
     }
 
     pub(in crate::flow) fn add_replacement(&mut self, replacement: &ReplacementEffect) {
@@ -487,6 +536,7 @@ impl BoardArithmeticProfile {
             ReplacementEffect::AsEntersChoose { .. }
             | ReplacementEffect::AsEntersMove { .. }
             | ReplacementEffect::AsEntersPutCounter { .. }
+            | ReplacementEffect::AsEntersCreateEmblem { .. }
             | ReplacementEffect::EnterOrZone { .. }
             | ReplacementEffect::DiscardedInstead { .. }
             | ReplacementEffect::DrawInstead { .. }
@@ -549,10 +599,6 @@ impl BoardArithmeticProfile {
             && !self.counter_or_zone_replacements
     }
 
-    pub(in crate::flow) fn stateful_delve(self) -> bool {
-        self.reads().graveyard.any
-    }
-
     /// The profile covers every layered mana ability before output and cost finalization.
     pub(super) fn mana_ability_reads_board(&self, raw: &ActivatedAbilityDefinition) -> bool {
         let reads = self.stateful_abilities && ability_reads_board(raw);
@@ -562,10 +608,13 @@ impl BoardArithmeticProfile {
 
     pub(super) fn activation_mutates(self, facts: ActivationFacts, help: Help) -> bool {
         let reads = self.reads();
-        facts.chosen_exile
+        facts.announces_x
+            || facts.chosen_exile
             || facts.exhaust_closes_reuse
             || facts.funded_tap_cost
             || facts.counters
+            || facts.counter_tap && (reads.counters || self.counter_or_zone_replacements)
+            || facts.discards_hand
             || facts.unverified_suffix
             || facts.life
                 && (reads.life
@@ -591,12 +640,15 @@ pub(super) struct ActivationFacts {
     /// This payment step can make previously used exhaust abilities unavailable.
     pub(super) exhaust_closes_reuse: bool,
     pub(super) counters: bool,
+    pub(super) counter_tap: bool,
     pub(super) life: bool,
     pub(super) sacrifices: bool,
+    pub(super) announces_x: bool,
     pub(super) chosen_exile: bool,
     pub(super) rule_source: bool,
     /// Another mana ability's output or activation condition may read the departing source.
     pub(super) read_source: bool,
+    pub(super) discards_hand: bool,
     pub(super) unverified_suffix: bool,
     pub(super) reads: bool,
 }
@@ -609,13 +661,16 @@ impl ActivationFacts {
             funded_tap_cost: self.funded_tap_cost || other.funded_tap_cost,
             exhaust_closes_reuse: self.exhaust_closes_reuse || other.exhaust_closes_reuse,
             counters: self.counters || other.counters,
+            counter_tap: self.counter_tap || other.counter_tap,
             life: self.life || other.life,
             sacrifices: self.sacrifices || other.sacrifices,
+            announces_x: self.announces_x || other.announces_x,
             chosen_exile: self.chosen_exile || other.chosen_exile,
             rule_source: self.sacrifices && self.rule_source
                 || other.sacrifices && other.rule_source,
             read_source: self.sacrifices && self.read_source
                 || other.sacrifices && other.read_source,
+            discards_hand: self.discards_hand || other.discards_hand,
             unverified_suffix: self.unverified_suffix || other.unverified_suffix,
             reads: self.reads || other.reads,
         }
@@ -668,8 +723,11 @@ fn departure_reads(
             predicate,
             colors_only: false,
         }),
-        // A fixed combination needs its choices expanded, but reads no permanents.
-        Effect::AddManaCombination {
+        // Linked notes and fixed combinations do not read other permanents.
+        Effect::AddManaOfType {
+            of: ManaTypeSource::LastNoted,
+        }
+        | Effect::AddManaCombination {
             amount: EffectValue::Fixed(_),
             ..
         } => {}
@@ -793,7 +851,18 @@ impl Game {
     pub(super) fn supplies_payment_rules(&self, object: ObjectId, view: &Characteristics) -> bool {
         !view.static_abilities.is_empty()
             || !view.triggered_mana_abilities.is_empty()
-            || !self.state[object].replacement_effects.is_empty()
+            || self.state[object]
+                .replacement_effects
+                .iter()
+                .any(|replacement| {
+                    !matches!(
+                        replacement,
+                        ReplacementEffect::EntersWithCounters {
+                            on: crate::state::card::EntryScope::This,
+                            ..
+                        }
+                    )
+                })
             || self
                 .state
                 .exile_links
@@ -1014,6 +1083,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
         }),
         condition: None,
         characteristic_defining: false,
+        in_zone: None,
         modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
     });
     let unconditional = BoardArithmeticProfile::for_static(&unconditional_land_types).unwrap();
@@ -1034,6 +1104,7 @@ fn unconditional_type_and_color_statics_do_not_couple_unrelated_sacrifices() {
             },
         }),
         characteristic_defining: false,
+        in_zone: None,
         modifications: vec![Modification::AddSubtypes(vec!["Plains".into()])],
     });
     let conditional = BoardArithmeticProfile::for_static(&conditional_land_types).unwrap();
@@ -1079,5 +1150,25 @@ fn every_board_read_mana_output_reports_its_own_payment_reads() {
                 row.printed.name
             );
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn coupled_colors_depend_on_payment_restrictions() {
+    use crate::state::card::{Restriction::*, StaticScope};
+
+    for (kind, independent) in [
+        (CantActivateAbilities, false),
+        (CantBeSacrificed, false),
+        (CantHaveCountersPutOnIt, false),
+        (DoesntUntap, true),
+    ] {
+        let mut printed = BoardArithmeticProfile::default();
+        printed.add_static(&StaticAbility::restriction(StaticScope::This, kind));
+        let mut applied = BoardArithmeticProfile::default();
+        applied.add_static_modification(&Modification::<i32>::Restriction(kind));
+        assert_eq!(printed.allows_independent_taps(), independent, "{kind:?}");
+        assert_eq!(applied.allows_independent_taps(), independent, "{kind:?}");
     }
 }

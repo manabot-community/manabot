@@ -46,5 +46,36 @@
       "scryfall": "*",
       "reason": "Creator-set X/X token (CR 111.3): Devastating Summons (roe #140) sets its base toughness over the unset 0/0 definition. troe #2 uses a star placeholder without characteristic-defining text."
     }
+  },
+  "1f5fc2cb-a172-418a-a0f3-1a63a5f1aa2c": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Nissa, Ascended Animist (one #175) sets its base power at resolution. tone #7 uses a star placeholder without characteristic-defining text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Nissa, Ascended Animist (one #175) sets its base toughness at resolution. tone #7 uses a star placeholder without characteristic-defining text."
+    }
+  },
+  "dc2dff97-a68b-497f-a004-1e14ba5116ea": {
+    "name": {
+      "engine": "Gingerbrute",
+      "scryfall": "Gingerbrute Token",
+      "reason": "CR 111.11 / WotC ruling 2026-08-21: Ginger, Queen of Sweets creates a token copy of the card Gingerbrute, which is named \"Gingerbrute\"; Scryfall tfrc #1 appends \" Token\"."
+    }
+  },
+  "30d12226-6417-4b98-beb5-89a36c774141": {
+    "power": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Shark Typhoon (iko) sets its base power and toughness to X at creation; tiko prints */* with no characteristic-defining text."
+    },
+    "toughness": {
+      "engine": "0",
+      "scryfall": "*",
+      "reason": "Creator-set X/X token (CR 111.3). Shark Typhoon (iko) sets its base power and toughness to X at creation; tiko prints */* with no characteristic-defining text."
+    }
   }
 }

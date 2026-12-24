@@ -68,6 +68,7 @@ fn keyword_label(ability: &Ability) -> Option<String> {
                 players: None,
                 abilities_only: false,
                 spells: false,
+                first_this_turn: false,
             }
         ) =>
         {
@@ -228,8 +229,16 @@ impl Game {
                         PermanentRestriction::CantBeBeamedUp,
                         Restriction::CantBeBeamedUp,
                     ),
+                    (
+                        PermanentRestriction::CantBlockAlone,
+                        Restriction::CantBlockAlone,
+                    ),
                 ]
                 .into_iter()
+                .chain(self.state[permanent.object].is_face_down().then_some((
+                    PermanentRestriction::CantTurnFaceUp,
+                    Restriction::CantTurnFaceUp,
+                )))
                 .flat_map(|(kind, rule)| {
                     self.displayed_restriction_sources(id, rule)
                         .into_iter()
@@ -241,6 +250,17 @@ impl Game {
                         })
                 })
                 .collect();
+                if self.required_defender(id).is_some()
+                    && !restrictions
+                        .iter()
+                        .any(|rule| rule.kind == PermanentRestriction::MustAttack)
+                {
+                    restrictions.push(RestrictionView {
+                        kind: PermanentRestriction::MustAttack,
+                        source: None,
+                        amount: None,
+                    });
+                }
                 for (source, count) in self.min_blocker_sources(id) {
                     let rule = RestrictionView {
                         kind: PermanentRestriction::MinBlockers,

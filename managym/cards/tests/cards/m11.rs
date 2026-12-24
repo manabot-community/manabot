@@ -1205,3 +1205,95 @@ fn phylactery_lich_ignores_an_artifact_entering_with_it() {
     assert_eq!(counters_of(&s, ring, CounterKind::Phylactery), 0);
     assert!(permanent_of(&s, now(&s, entering[0])).is_none());
 }
+
+/// Grave Titan: deathtouch, and two 2/2 Zombies when it enters and again
+/// each time it attacks.
+#[test]
+fn grave_titan_makes_two_zombies_on_enter_and_on_attack() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::keywords,
+        play::{attack_with, cast, settle},
+    };
+    use managym::state::card::Keyword;
+
+    let mut s = five_color_setup(&["Grave Titan"]);
+    cast(&mut s, "Grave Titan");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 2);
+    let titan = s.battlefield_permanents_named(0, "Grave Titan")[0];
+    assert!(keywords(&s, titan).has(Keyword::Deathtouch));
+    clear_summoning_sickness(&mut s, titan);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, titan);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Zombie Token").len(), 4);
+}
+
+/// Steel Overseer counts only your artifact creatures, itself included.
+#[test]
+fn steel_overseer_pumps_each_artifact_creature_you_control_including_itself() {
+    use crate::support::game::{clear_summoning_sickness, five_color_setup};
+    use crate::support::inspect::counters_of;
+    use crate::support::play::{activate, settle};
+    use managym::state::permanent::CounterKind;
+
+    let mut s = five_color_setup(&[
+        "Steel Overseer",
+        "Foreboding Statue",
+        "Gray Ogre",
+        "Sol Ring",
+    ]);
+    let overseer = s.force_permanent_on_battlefield(0, "Steel Overseer");
+    let statue = s.force_permanent_on_battlefield(0, "Foreboding Statue");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let theirs = s.force_permanent_on_battlefield(1, "Foreboding Statue");
+    clear_summoning_sickness(&mut s, overseer);
+    activate(&mut s, overseer, 0);
+    settle(&mut s);
+    let plus =
+        |s: &crate::support::game::Scenario, id| counters_of(s, id, CounterKind::PlusOnePlusOne);
+    assert_eq!(plus(&s, overseer), 1);
+    assert_eq!(plus(&s, statue), 1);
+    assert_eq!(plus(&s, ogre), 0);
+    assert_eq!(plus(&s, ring), 0);
+    assert_eq!(plus(&s, theirs), 0);
+}
+
+#[test]
+fn autumns_veil_protects_a_later_creature_from_counterspell_but_not_mana_tithe() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{top_spell, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::agent::action::ActionType;
+    for (counter, expected) in [
+        ("Counterspell", ZoneType::Battlefield),
+        ("Mana Tithe", ZoneType::Graveyard),
+    ] {
+        let mut s = five_color_setup(&["Autumn's Veil", "Elvish Mystic", counter]);
+        cast(&mut s, "Autumn's Veil");
+        pay_rest(&mut s);
+        settle(&mut s);
+        let response = force_new_card_in_hand(&mut s, 1, counter);
+        let elf = cast(&mut s, "Elvish Mystic");
+        pay_rest(&mut s);
+        let spell = top_spell(&s).object;
+        s.pass_priority();
+        cast_card(&mut s, response);
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        pay_rest(&mut s);
+        if counter == "Mana Tithe" {
+            s.pass_priority();
+            s.pass_priority();
+            assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        } else {
+            resolve_top(&mut s);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, elf), Some(expected));
+        assert_eq!(zone_of(&s, response), Some(ZoneType::Graveyard));
+    }
+}

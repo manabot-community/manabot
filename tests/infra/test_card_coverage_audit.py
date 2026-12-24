@@ -5,7 +5,9 @@ from itertools import combinations
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
+from types import SimpleNamespace
 from uuid import UUID
 
 import pytest
@@ -853,6 +855,97 @@ def test_refresh_requires_bulk_names_for_released_collation_cards(tmp_path):
     assert "fdn" not in future.booster
 
 
+@pytest.fixture
+def printing_catalog(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    data.mkdir()
+    monkeypatch.setattr(refresh_printings, "CARDS_DIR", tmp_path)
+    for name in ("tokens", "emblems", "meld_results", ".#fin"):
+        (data / f"{name}.json").write_text("ignored")
+    hero = {"key": "fin.hero", "scryfall_id": identity(11)}
+    (data / "fin.json").write_text(json.dumps([hero]))
+    card = dict(hero, kind="card", fixture=False)
+    definitions = [
+        card,
+        dict(card, key=None),
+        dict(card, key="fin.fixture", fixture=True),
+        *(
+            dict(card, key=kind, kind=kind)
+            for kind in ("token", "emblem", "meld_result", "back_face")
+        ),
+    ]
+
+    def content_pool(setup):
+        assert setup == "world"
+        return {"definitions": definitions}
+
+    monkeypatch.setitem(
+        sys.modules, "managym", SimpleNamespace(content_pool=content_pool)
+    )
+    return definitions
+
+
+@pytest.mark.parametrize(
+    ("authored", "problem", "key"),
+    [
+        ({"hero": 11, "new": 12}, "Missing from native catalog", "fin.new"),
+        ({"hero": 12}, "Changed scryfall_id", "fin.hero"),
+        ({"other": 12}, "Extra in native catalog", "fin.hero"),
+    ],
+)
+def test_refresh_printings_stale_catalog_preserves_outputs(
+    tmp_path, printing_catalog, authored, problem, key
+):
+    cards = [
+        {"key": f"fin.{name}", "scryfall_id": identity(index)}
+        for name, index in authored.items()
+    ]
+    (tmp_path / "data/fin.json").write_text(json.dumps(cards))
+    out = tmp_path / "printings"
+    out.mkdir()
+    before = {"old.tsv": b"old", "fin.tsv": b"hero", "sources.rs": b"sources"}
+    for name, content in before.items():
+        (out / name).write_bytes(content)
+
+    with pytest.raises(ValueError) as error:
+        refresh_printings.refresh(tmp_path / "absent.gz", out_dir=out)
+    message = str(error.value)
+    assert f"{problem} (1): {key}" in message
+    assert "uv run python scripts/build_managym_extension.py" in message
+    if problem == "Changed scryfall_id":
+        assert identity(11) in message and identity(12) in message
+    assert {path.name: path.read_bytes() for path in out.iterdir()} == before
+
+
+def test_refresh_printings_checks_before_download(monkeypatch, printing_catalog):
+    printing_catalog.clear()
+    monkeypatch.setattr(
+        refresh_printings, "fetch_default_cards", lambda path: pytest.fail("download")
+    )
+    with pytest.raises(ValueError, match="fin.hero"):
+        refresh_printings.main(["--refresh-cache"])
+
+
+def test_refresh_printings_matching_catalog(tmp_path, monkeypatch, printing_catalog):
+    monkeypatch.setattr(limited_sheets, "SHEETS", ())
+    bulk = tmp_path / "cards.jsonl.gz"
+    with gzip.open(bulk, "wt") as target:
+        json.dump(printing(11, 1, "Hero", "fin", "2025-06-13"), target)
+    out = tmp_path / "printings"
+    refresh_printings.refresh(bulk, out_dir=out, collation_dir=tmp_path / "collation")
+    assert read_printings(out) == {"fin.hero": Printing(identity(1), (), ())}
+    assert '("fin", include_str!("fin.tsv"))' in (out / "sources.rs").read_text()
+
+
+def test_refresh_printings_rejects_shared_printing(tmp_path):
+    definitions = [
+        dict(key=key, kind="card", fixture=False, scryfall_id=identity(11))
+        for key in ("fin.hero", "fin.other")
+    ]
+    with pytest.raises(ValueError, match="fin.hero, fin.other"):
+        refresh_printings.refresh(tmp_path / "absent.gz", definitions=definitions)
+
+
 def test_refresh_printings_joins_oracle_ids_reprints_and_uncollated_boosters(
     tmp_path, monkeypatch
 ):
@@ -1107,3 +1200,22 @@ def test_refresh_printings_resolve_bulk_downloads_caches_and_reuses(
         refresh_printings.resolve_bulk(None, refresh_cache=True, cache=cache) == cache
     )
     assert len(downloads) == 2
+
+
+def test_coverage_cli_imports_checkout_extension_without_pythonpath(tmp_path):
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(coverage.ROOT / "scripts/cards/coverage.py"),
+            "report",
+            "--set",
+            "blc",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "## blc — Authored set" in result.stdout

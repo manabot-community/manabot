@@ -744,3 +744,322 @@ fn selesnya_charm_pumps_exiles_a_big_creature_or_makes_a_knight() {
     assert_eq!(knights.len(), 1);
     assert!(keywords(&s, knights[0]).has(Keyword::Vigilance));
 }
+
+mod deathrite_shaman {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_unfunded_setup, move_card, plant_in_graveyard,
+        },
+        inspect::{can_activate, zone_of},
+        play::{activate, resolve_top, settle},
+    };
+    use managym::state::{game_object::Target, mana::Mana, zone::ZoneType};
+
+    fn deathrite(
+        extra: &[&str],
+    ) -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut names = vec!["Deathrite Shaman"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_unfunded_setup(&names);
+        let shaman = s.force_permanent_on_battlefield(0, "Deathrite Shaman");
+        clear_summoning_sickness(&mut s, shaman);
+        (s, shaman)
+    }
+
+    /// Ruling 2013-04-15: the land-exile ability targets, so it is not a mana
+    /// ability (CR 605.1a): it waits on the stack and can be responded to.
+    #[test]
+    fn first_ability_uses_stack_and_adds_mana_on_resolution() {
+        let (mut s, shaman) = deathrite(&["Forest"]);
+        let land = plant_in_graveyard(&mut s, 1, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 0);
+        assert!(s.choose_target(Target::GraveyardCard(land)));
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+        resolve_top(&mut s);
+        crate::support::play::choose_mode(&mut s, 3);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Exile));
+        assert_eq!(
+            *s.game().state.players[0].mana_pool.mana(),
+            Mana::parse("R")
+        );
+    }
+
+    /// Ruling 2013-04-15: if the land card leaves the graveyard in response,
+    /// the ability is countered on resolution and produces no mana.
+    #[test]
+    fn first_ability_fizzles_without_mana_when_the_land_leaves() {
+        let (mut s, shaman) = deathrite(&["Forest"]);
+        let land = plant_in_graveyard(&mut s, 1, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 0);
+        assert!(s.choose_target(Target::GraveyardCard(land)));
+        move_card(&mut s, land, ZoneType::Exile);
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+    }
+
+    /// Oracle: neither the drain nor the life-gain ability has a timing or
+    /// condition clause, so both work with no creature having died.
+    #[test]
+    fn drain_exiles_an_instant_or_sorcery_and_drains_with_no_deaths() {
+        let (mut s, shaman) = deathrite(&["Lightning Bolt"]);
+        let spell = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(0, "B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_activate(&s, shaman));
+        activate(&mut s, shaman, 1);
+        assert!(s.choose_target(Target::GraveyardCard(spell)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+        s.assert_life(1, 18);
+        s.assert_life(0, 20);
+    }
+
+    #[test]
+    fn life_gain_exiles_a_creature_card_and_gains_two_with_no_deaths() {
+        let (mut s, shaman) = deathrite(&["Gray Ogre"]);
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(0, "G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 2);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+        s.assert_life(0, 22);
+        s.assert_life(1, 20);
+    }
+
+    /// The drain targets only instant and sorcery cards; the life-gain only
+    /// creature cards.
+    #[test]
+    fn drain_and_life_gain_reject_other_card_types() {
+        let (mut s, shaman) = deathrite(&["Lightning Bolt", "Gray Ogre"]);
+        let spell = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        let ogre = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+        s.set_player_mana_pool(0, "BG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 1);
+        assert!(!s.choose_target(Target::GraveyardCard(ogre)));
+        assert!(s.choose_target(Target::GraveyardCard(spell)));
+        resolve_top(&mut s);
+        s.assert_life(1, 18);
+    }
+
+    /// If the targeted card leaves the graveyard in response, the ability
+    /// is countered on resolution and its life loss does not happen.
+    #[test]
+    fn drain_fizzles_when_its_target_leaves_the_graveyard() {
+        let (mut s, shaman) = deathrite(&["Lightning Bolt"]);
+        let spell = plant_in_graveyard(&mut s, 1, "Lightning Bolt");
+        s.set_player_mana_pool(0, "B");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, shaman, 1);
+        assert!(s.choose_target(Target::GraveyardCard(spell)));
+        move_card(&mut s, spell, ZoneType::Exile);
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 20);
+    }
+}
+
+mod worldspine_wurm {
+    use super::*;
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_top, plant_in_graveyard, until_end_of_turn},
+        inspect::{card_of, keywords, library, zone_of},
+        play::{
+            activate, cast, move_and_settle, pass_until, resolve_top, select_card, spend_colorless,
+            stack_departures,
+        },
+    };
+    use managym::state::{card::Keyword, effect::Modification, mana::Color, zone::ZoneType};
+
+    const WURM: &str = "Worldspine Wurm";
+    const EMRAKUL: &str = "Emrakul, the Aeons Torn";
+
+    #[test]
+    fn death_can_resolve_in_either_order_and_leaves_other_copies_alone() {
+        let [left, right] = [0, 1].map(|first| {
+            let mut s = five_color_setup(&[WURM, "Gray Ogre"]);
+            let wurm = s.force_permanent_on_battlefield(0, WURM);
+            let other = plant_in_graveyard(&mut s, 0, WURM);
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            assert_eq!(s.game().characteristics(wurm).pt(), (15, 15));
+            assert!(keywords(&s, wurm).has(Keyword::Trample));
+            let card = card_of(&s, wurm);
+            move_card(&mut s, card, ZoneType::Graveyard);
+            stack_departures(&mut s);
+            assert_eq!(s.action_space().kind, ActionSpaceKind::OrderTriggers);
+            s.step_action(first);
+            pass_until(&mut s, ActionSpaceKind::Priority);
+            assert_eq!(s.game().state.stack_objects.len(), 2);
+            resolve_top(&mut s);
+            let shuffled = zone_of(&s, card) == Some(ZoneType::Library);
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Wurm Token").len(),
+                if shuffled { 0 } else { 3 }
+            );
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+            for left in [other, ogre] {
+                assert_eq!(zone_of(&s, left), Some(ZoneType::Graveyard));
+            }
+            let tokens = s.battlefield_permanents_named(0, "Wurm Token");
+            assert_eq!(tokens.len(), 3);
+            for token in tokens {
+                let face = s.game().characteristics(token);
+                assert_eq!(face.pt(), (5, 5));
+                assert_eq!(face.colors, [Color::Green].into());
+                assert!(face.keywords.has(Keyword::Trample));
+            }
+            shuffled
+        });
+        assert_ne!(left, right);
+    }
+
+    #[test]
+    fn two_milled_copies_each_trigger_once_in_an_empty_graveyard() {
+        let mut s = five_color_setup(&[WURM, "Crow of Dark Tidings"]);
+        let copies = pin_top(&mut s, &[WURM, WURM]);
+        cast(&mut s, "Crow of Dark Tidings");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        pass_until(&mut s, ActionSpaceKind::OrderTriggers);
+        s.step_action(0);
+        pass_until(&mut s, ActionSpaceKind::Priority);
+        assert_eq!(s.game().state.stack_objects.len(), 2);
+        resolve_top(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+        settle(&mut s);
+        for copy in copies {
+            assert_eq!(zone_of(&s, copy), Some(ZoneType::Library));
+        }
+        assert!(s.battlefield_permanents_named(0, "Wurm Token").is_empty());
+    }
+
+    #[test]
+    fn countered_spell_shuffles_without_dying() {
+        let mut s = five_color_setup(&[WURM, "Counterspell"]);
+        s.set_player_mana_pool(0, "8GGG");
+        let card = cast(&mut s, WURM);
+        let spell = top_spell(&s).object;
+        s.set_player_mana_pool(0, "UU");
+        cast(&mut s, "Counterspell");
+        assert!(s.choose_target(Target::StackSpell(spell)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+        assert!(s.battlefield_permanents_named(0, "Wurm Token").is_empty());
+    }
+
+    #[test]
+    fn discard_shuffles_only_wurm_but_emrakul_the_aeons_torn_includes_the_resolving_spell() {
+        for (name, expected) in [(WURM, ZoneType::Graveyard), (EMRAKUL, ZoneType::Library)] {
+            let mut s = five_color_setup(&[name, "Romantic Rendezvous"]);
+            let card = force_new_card_in_hand(&mut s, 0, name);
+            let spell = cast(&mut s, "Romantic Rendezvous");
+            spend_colorless(&mut s);
+            resolve_top(&mut s);
+            select_card(&mut s, card);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+            assert_eq!(zone_of(&s, spell), Some(expected));
+        }
+    }
+
+    #[test]
+    fn rest_in_peace_prevents_both_arrival_and_death() {
+        for name in [WURM, EMRAKUL] {
+            let mut s = five_color_setup(&[name, "Rest in Peace"]);
+            s.force_permanent_on_battlefield(0, "Rest in Peace");
+            let creature = s.force_permanent_on_battlefield(0, name);
+            let card = card_of(&s, creature);
+            let before = library(&s, 0);
+            move_and_settle(&mut s, card, ZoneType::Graveyard);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            assert_eq!(library(&s, 0), before);
+            assert!(s.battlefield_permanents_named(0, "Wurm Token").is_empty());
+        }
+    }
+
+    /// CR 701.24c: the specified object has left the graveyard, but its owner still shuffles.
+    #[test]
+    fn exile_in_response_still_shuffles_and_emrakul_the_aeons_torn_takes_the_rest() {
+        for (name, expected) in [(WURM, ZoneType::Graveyard), (EMRAKUL, ZoneType::Library)] {
+            let mut s = five_color_setup(&[name, "Scavenging Ooze", "Gray Ogre"]);
+            let ooze = s.force_permanent_on_battlefield(1, "Scavenging Ooze");
+            let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+            let card = force_new_card_in_hand(&mut s, 0, name);
+            let arrival = move_card(&mut s, card, ZoneType::Graveyard);
+            stack_departures(&mut s);
+            assert_eq!(s.game().state.stack_objects.len(), 1);
+            activate(&mut s, ooze, 0);
+            assert!(s.choose_target(Target::GraveyardCard(arrival)));
+            resolve_top(&mut s);
+            let before = library(&s, 0);
+            settle(&mut s);
+            assert_ne!(library(&s, 0), before);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+            assert_eq!(zone_of(&s, ogre), Some(expected));
+        }
+    }
+
+    #[test]
+    fn stolen_wurm_gives_tokens_to_the_thief_after_its_owner_shuffles() {
+        let mut s = five_color_setup(&[WURM]);
+        let wurm = s.force_permanent_on_battlefield(1, WURM);
+        until_end_of_turn(&mut s, wurm, Modification::Control);
+        let card = card_of(&s, wurm);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        stack_departures(&mut s);
+        let controllers: Vec<_> = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .map(|entry| entry.controller())
+            .collect();
+        assert_eq!(controllers, [PlayerId(0), PlayerId(1)]);
+        resolve_top(&mut s);
+        assert!(library(&s, 1).contains(&crate::support::inspect::now(&s, card)));
+        assert!(s.battlefield_permanents_named(0, "Wurm Token").is_empty());
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Wurm Token").len(), 3);
+    }
+}
+
+/// A Counterspell cast at Supreme Verdict does nothing (CR 101.2): the Verdict
+/// still resolves and destroys every creature.
+#[test]
+fn supreme_verdict_survives_a_real_counterspell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast, cast_card, resolve_top},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Supreme Verdict", "Gray Ogre", "Craw Wurm", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let (a, b) = (card_of(&s, mine), card_of(&s, theirs));
+    let verdict_card = cast(&mut s, "Supreme Verdict");
+    let verdict = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(verdict)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, counter), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, verdict_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, a), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
+}

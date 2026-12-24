@@ -1,5 +1,20 @@
 [
   {
+    "key": "m20.aether_gust",
+    "scryfall_id": "783da808-6698-4e55-9fac-430a6effe2b1",
+    "name": "Aether Gust",
+    "mana_cost": "{1}{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "OwnerPutsIntoLibrary",
+        "target": {"zones": ["Battlefield", "Stack"], "colors_any": ["Red", "Green"]},
+        "top": true
+      }
+    ],
+    "text_box": "Choose target spell or permanent that's red or green. Its owner puts it on their choice of the top or bottom of their library."
+  },
+  {
     "key": "m20.agent_of_treachery",
     "scryfall_id": "cc6686e6-4535-49be-b0b3-e76464656cd2",
     "name": "Agent of Treachery",
@@ -193,6 +208,66 @@
     "text_box": "Vigilance\nWhen this creature enters, destroy up to one target nonland permanent. Its controller creates a 3/3 colorless Golem artifact creature token.\nWhen this creature dies, return target artifact or enchantment card from your graveyard to your hand."
   },
   {
+    "key": "m20.cavalier_of_thorns",
+    "scryfall_id": "e4662a9c-3cbd-41f7-8c15-d048a3826a42",
+    "name": "Cavalier of Thorns",
+    "mana_cost": "{2}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elemental", "Knight"],
+    "power": 5,
+    "toughness": 6,
+    "keywords": ["reach"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "Reveal", "what": {"LibraryTop": 5}},
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 5},
+              "predicate": {"card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield"},
+                {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+              ],
+              "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Graveyard"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}},
+                "min": 1,
+                "max": 1,
+                "another": true
+              },
+              "effects": [
+                {"effect": "May", "effects": [{"effect": "Move", "what": "This", "to": "Exile"}]},
+                {
+                  "effect": "If",
+                  "condition": "Moved",
+                  "then": [
+                    {"effect": "Move", "library_end": "Top", "what": "Target", "to": "Library"}
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Reach\nWhen this creature enters, reveal the top five cards of your library. Put a land card from among them onto the battlefield and the rest into your graveyard.\nWhen this creature dies, you may exile it. If you do, put another target card from your graveyard on top of your library."
+  },
+  {
     "key": "m20.colossus_hammer",
     "scryfall_id": "fa35b2b5-3e91-4a6c-90b1-8581b4ecaf8b",
     "name": "Colossus Hammer",
@@ -343,6 +418,58 @@
     "text_box": "Flying\nWhenever Drakuseth attacks, Drakuseth deals 4 damage to any target and 3 damage to each of up to two other targets."
   },
   {
+    "key": "m20.elvish_reclaimer",
+    "scryfall_id": "39c431d7-d94b-46c4-bb89-f3db56214ab4",
+    "name": "Elvish Reclaimer",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Land"}}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"card_type": "Land"},
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Objects",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"}
+            }
+          },
+          "op": "Ge",
+          "right": 3
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "This creature gets +2/+2 as long as there are three or more land cards in your graveyard.\n{2}, {T}, Sacrifice a land: Search your library for a land card, put it onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "m20.empyrean_eagle",
     "scryfall_id": "ac555709-c7cc-4c64-8a6f-8fe2bc149fcd",
     "name": "Empyrean Eagle",
@@ -366,6 +493,33 @@
       }
     ],
     "text_box": "Flying\nOther creatures you control with flying get +1/+1."
+  },
+  {
+    "key": "m20.field_of_the_dead",
+    "scryfall_id": "470ca3f4-29aa-4c4c-8ff2-8cdd70c69943",
+    "name": "Field of the Dead",
+    "types": ["Land"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"card_type": "Land"}}
+            }
+          },
+          "intervening_if": {
+            "if": "ControlsDistinctNamesAtLeast",
+            "count": 7,
+            "predicate": {"card_type": "Land"}
+          },
+          "program": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 1}]
+        }
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
+    "text_box": "This land enters tapped.\n{T}: Add {C}.\nWhenever this land or another land you control enters, if you control seven or more lands with different names, create a 2/2 black Zombie creature token."
   },
   {
     "key": "m20.gnarlback_rhino",
@@ -529,6 +683,85 @@
     ],
     "replacement_effects": [{"replace": "EntersTapped", "on": "This"}],
     "text_box": "Hexproof\nThis land enters tapped.\nWhen this land enters, sacrifice two lands.\n{T}: Add three mana of any one color."
+  },
+  {
+    "key": "m20.manifold_key",
+    "scryfall_id": "715e637a-dfd8-45a0-b1ea-53e4abd29307",
+    "name": "Manifold Key",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Artifact"},
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [{"effect": "Untap", "what": "Target"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{3}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "Target",
+                "modification": {"Restriction": "CantBeBlocked"},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}, {T}: Untap another target artifact.\n{3}, {T}: Target creature can't be blocked this turn."
+  },
+  {
+    "key": "m20.mystic_forge",
+    "scryfall_id": "924a24e7-91b8-4ceb-a136-7a765d98c994",
+    "name": "Mystic Forge",
+    "mana_cost": "{4}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "Move", "what": {"LibraryTop": 1}, "to": "Exile"}]
+      }
+    ],
+    "statics": [
+      "LookAtLibraryTop",
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "LibraryTop", "owner": "You"},
+        "who": "You",
+        "terms": {
+          "predicate": {
+            "any_of": [
+              {"card_type": "Artifact"},
+              {"none_of": [{"colors_any": ["White", "Blue", "Black", "Red", "Green"]}]}
+            ]
+          }
+        }
+      }
+    ],
+    "text_box": "You may look at the top card of your library any time.\nYou may cast artifact spells and colorless spells from the top of your library.\n{T}, Pay 1 life: Exile the top card of your library."
   },
   {
     "key": "m20.nightpack_ambusher",

@@ -27,6 +27,43 @@ thread_local! {
     pub(crate) static FAIL_CONSTRUCTION: std::cell::Cell<Option<u64>> = const { std::cell::Cell::new(None) };
 }
 
+impl super::game::SealedPackState {
+    fn new(source: std::sync::Arc<crate::state::player::SealedPacks>) -> Result<Self, AgentError> {
+        use crate::{cards::content_pack::DefinitionKind, state::player::SealedPacks};
+        let content = default_content_pack();
+        let validate = |pack: &[String]| {
+            if pack.is_empty() {
+                return Err(AgentError("empty sealed pack or cube pool".into()));
+            }
+            for name in pack {
+                let row = content.definition_id(name).and_then(|id| content.row(id));
+                if !row.is_some_and(|row| {
+                    row.kind == DefinitionKind::Card
+                        && !row.fixture
+                        && !row.definition.types.is_conspiracy()
+                }) {
+                    return Err(AgentError(format!("ineligible sealed pack card {name:?}")));
+                }
+            }
+            Ok(())
+        };
+        match source.as_ref() {
+            SealedPacks::Cube { pool } => validate(pool)?,
+            SealedPacks::Packs { seats } => {
+                for pack in seats.iter().flatten() {
+                    validate(pack)?;
+                }
+            }
+        }
+        Ok(Self {
+            source,
+            opened: [0; 2],
+            open: Vec::new(),
+            picks: Default::default(),
+        })
+    }
+}
+
 impl Game {
     /// A match on the catalog. Panics when a deck submitted to the world fails
     /// admission; [`crate::agent::env::Env::reset`] checks that first.
@@ -131,7 +168,7 @@ impl Game {
                 .ok_or_else(|| AgentError(format!("missing starting permanent {name}")))?;
             self.state
                 .place_object(object, player, ZoneType::Battlefield);
-            self.install_permanent(object, player, Default::default(), 0, false);
+            self.install_permanent(object, player, Default::default(), 0, false, false);
         }
         for key in &start.tokens {
             if default_content_pack().token_id(key).is_none() {
@@ -142,7 +179,7 @@ impl Game {
                 .ok_or_else(|| AgentError(format!("cannot create starting token {key}")))?;
             self.state
                 .place_object(object, player, ZoneType::Battlefield);
-            self.install_permanent(object, player, Default::default(), 0, false);
+            self.install_permanent(object, player, Default::default(), 0, false, false);
         }
         while let Some(object) = self.state.zones.top(ZoneType::Library, player) {
             self.state.place_object(object, player, ZoneType::Hand);
@@ -243,9 +280,18 @@ impl Game {
             }
             reads
         } else {
-            HistoryReads::ALL
+            let closed_order = player_configs.closed_graveyard_order
+                || player_configs
+                    .sealed_packs
+                    .as_deref()
+                    .is_some_and(HistoryReads::sealed_cube_reads_graveyard_order);
+            HistoryReads::closed(closed_order)
         };
 
+        let pool_has_rooms = !disclosure.is_open()
+            || objects
+                .iter()
+                .any(|object| object.retained_definition().1.is_room_card());
         let pool_morph_or_suspend = !disclosure.is_open()
             || objects.iter().any(|object| {
                 let (_, printed) = object.retained_definition();
@@ -292,6 +338,7 @@ impl Game {
         Ok(Self {
             pool_history_reads,
             pool_morph_or_suspend,
+            pool_has_rooms,
             derived: Default::default(),
             payment_cache: Default::default(),
             staged_announced: Default::default(),
@@ -306,11 +353,24 @@ impl Game {
                 players,
                 disclosure,
                 minimum_deck_size: player_configs.minimum_deck_size,
+                created_cards: player_configs
+                    .sealed_packs
+                    .as_ref()
+                    .map(|source| {
+                        super::game::SealedPackState::new(source.clone()).map(|packs| {
+                            Box::new(super::game::CreatedCards {
+                                sealed_packs: Some(packs),
+                                conjured: None,
+                            })
+                        })
+                    })
+                    .transpose()?,
                 format: player_configs.format.clone(),
                 zones,
                 library_order_pins: Default::default(),
                 library_top_exposure: None,
                 library_top_announcement: None,
+                monarch: None,
                 turn: TurnState::new(PlayerId(0)),
                 priority: PriorityState::default(),
                 stack_objects: Vec::new(),
@@ -322,6 +382,8 @@ impl Game {
                 trigger_placement: None,
                 delayed_triggers: Vec::new(),
                 exile_links: Vec::new(),
+                madness_fallbacks: None,
+                graveyard_static_entries: None,
                 object_counters: Default::default(),
                 effects: crate::state::effect::EffectRecords::default(),
                 cast_permissions: Default::default(),

@@ -93,6 +93,108 @@
     "text_box": "Escalate—Discard a card. (Pay this cost for each mode chosen beyond the first.)\nChoose one or more —\n• Target opponent reveals their hand. You choose an instant or sorcery card from it. That player discards that card.\n• Target creature gets -2/-2 until end of turn.\n• Target opponent loses 2 life and you gain 2 life."
   },
   {
+    "key": "emn.cryptbreaker",
+    "scryfall_id": "629e37d1-c0f3-44f2-926e-41eb3687c1d9",
+    "name": "Cryptbreaker",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Zombie"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, "Discard"],
+        "mana_cost": "{1}{B}",
+        "effects": [{"effect": "CreateToken", "token": "token.zombie_2_2_b", "count": 1}]
+      },
+      {
+        "costs": [{"Tap": [{"predicate": {"subtype": "Zombie"}, "count": 3}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "LoseLife", "player": "You", "amount": 1}
+        ]
+      }
+    ],
+    "text_box": "{1}{B}, {T}, Discard a card: Create a 2/2 black Zombie creature token.\nTap three untapped Zombies you control: You draw a card and lose 1 life."
+  },
+  {
+    "key": "emn.eldritch_evolution",
+    "scryfall_id": "efcb00e5-2caa-45c8-ad19-05d45c683d16",
+    "name": "Eldritch Evolution",
+    "mana_cost": "{1}{G}{G}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Creature"}}}],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max_mana_value": {
+          "value": "Arithmetic",
+          "op": "Add",
+          "left": {"value": "Property", "of": {"Paid": "Sacrificed"}, "property": "ManaValue"},
+          "right": 2
+        },
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}, "ShuffleLibrary"],
+        "if_declined": ["ShuffleLibrary"]
+      },
+      {"effect": "Move", "what": "This", "to": "Exile"}
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nSearch your library for a creature card with mana value X or less, where X is 2 plus the sacrificed creature's mana value. Put that card onto the battlefield, then shuffle. Exile Eldritch Evolution."
+  },
+  {
+    "key": "emn.emrakul_the_promised_end",
+    "scryfall_id": "8d74a469-c71d-4773-99d3-5456b31df424",
+    "name": "Emrakul, the Promised End",
+    "mana_cost": "{13}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Eldrazi"],
+    "power": 13,
+    "toughness": 13,
+    "keywords": ["flying", "trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": "YouCastThis",
+          "program": [
+            {
+              "effect": "ControlPlayer",
+              "player": {"Target": {"players": "Opponent"}},
+              "duration": "NextTurn",
+              "extra_turn_after": true
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {
+              "Generic": {
+                "value": "Property",
+                "of": {
+                  "select": "Each",
+                  "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                },
+                "property": "CardTypes",
+                "aggregate": "Distinct"
+              }
+            }
+          }
+        }
+      },
+      {"Protection": {"CardType": "Instant"}}
+    ],
+    "text_box": "This spell costs {1} less to cast for each card type among cards in your graveyard.\nWhen you cast this spell, you gain control of target opponent during that player's next turn. After that turn, that player takes an extra turn.\nFlying, trample, protection from instants"
+  },
+  {
     "key": "emn.graf_rats",
     "scryfall_id": "3dedaff6-bd69-4fe3-a301-f7ea7c2f2861",
     "name": "Graf Rats",
@@ -323,6 +425,39 @@
       }
     ],
     "text_box": "You may reveal this card from your opening hand. If you do, at the beginning of the first upkeep, your life total becomes 26.\nYour life total becomes 26."
+  },
+  {
+    "key": "emn.selfless_spirit",
+    "scryfall_id": "a4624976-3773-4a1e-b725-5f6efce147a5",
+    "name": "Selfless Spirit",
+    "mana_cost": "{1}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit", "Cleric"],
+    "power": 2,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nSacrifice this creature: Creatures you control gain indestructible until end of turn."
   },
   {
     "key": "emn.splendid_reclamation",

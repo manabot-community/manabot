@@ -150,6 +150,68 @@
     "text_box": "Return target nonland permanent you don't control to its owner's hand.\nOverload {6}{U} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
   },
   {
+    "key": "rtr.deathrite_shaman",
+    "scryfall_id": "70496f16-c4c0-4c03-beef-454eb4824cd1",
+    "name": "Deathrite Shaman",
+    "mana_cost": "{B/G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Shaman"],
+    "power": 1,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Land"},
+            "to": "Exile"
+          },
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "card_types_any": ["Instant", "Sorcery"]
+            },
+            "to": "Exile"
+          },
+          {"effect": "LoseLife", "player": "EachOpponent", "amount": 2}
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Graveyard"], "card_type": "Creature"},
+            "to": "Exile"
+          },
+          {"effect": "GainLife", "amount": 2}
+        ]
+      }
+    ],
+    "text_box": "{T}: Exile target land card from a graveyard. Add one mana of any color. (Activate only as an instant.)\n{B}, {T}: Exile target instant or sorcery card from a graveyard. Each opponent loses 2 life.\n{G}, {T}: Exile target creature card from a graveyard. You gain 2 life."
+  },
+  {
     "key": "rtr.desecration_demon",
     "scryfall_id": "8242fade-754c-4404-b3fb-f3cccf84b3b6",
     "name": "Desecration Demon",
@@ -462,5 +524,49 @@
       }
     ],
     "text_box": "Destroy target artifact or enchantment, then populate. (Create a token that's a copy of a creature token you control.)"
+  },
+  {
+    "key": "rtr.supreme_verdict",
+    "scryfall_id": "4e9648f9-7a67-4717-bca1-861d1f7fed43",
+    "name": "Supreme Verdict",
+    "mana_cost": "{1}{W}{W}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nDestroy all creatures."
+  },
+  {
+    "key": "rtr.worldspine_wurm",
+    "scryfall_id": "543d55cb-3a6b-4620-af25-10ae74ed32c4",
+    "name": "Worldspine Wurm",
+    "mana_cost": "{8}{G}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Wurm"],
+    "power": 15,
+    "toughness": 15,
+    "keywords": ["trample"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.wurm_5_5_g_trample", "count": 3}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "InGraveyard",
+            "condition": {"when": "PutIntoGraveyard", "predicate": {"source_relation": "This"}}
+          },
+          "program": [{"effect": "ShuffleIntoLibrary", "player": "SourceOwner", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "Trample\nWhen this creature dies, create three 5/5 green Wurm creature tokens with trample.\nWhen Worldspine Wurm is put into a graveyard from anywhere, shuffle it into its owner's library."
   }
 ]

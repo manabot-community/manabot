@@ -1,5 +1,34 @@
 [
   {
+    "key": "sth.bandage",
+    "scryfall_id": "79ed559a-9a88-43d2-85d1-4bbec038f71e",
+    "name": "Bandage",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        },
+        "modification": {
+          "Replacement": {
+            "replace": "ModifyDamage",
+            "source": {"Matching": {}},
+            "recipient": "This",
+            "transform": {"PreventNextAmount": 1}
+          }
+        },
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Prevent the next 1 damage that would be dealt to any target this turn.\nDraw a card."
+  },
+  {
     "key": "sth.burgeoning",
     "scryfall_id": "fa9af8e5-bc97-4704-ae5c-e3d2d5b72586",
     "name": "Burgeoning",
@@ -24,6 +53,23 @@
     "text_box": "Whenever an opponent plays a land, you may put a land card from your hand onto the battlefield."
   },
   {
+    "key": "sth.dream_halls",
+    "scryfall_id": "ff4a22d9-007b-4eb7-af9e-b5c2cae36238",
+    "name": "Dream Halls",
+    "mana_cost": "{3}{U}{U}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "SpellsHaveAlternative",
+        "who": "AnyPlayer",
+        "cost": {
+          "Pay": {"cost": {"cost": "DiscardMatching", "source_relation": "SharesColorWithSource"}}
+        }
+      }
+    ],
+    "text_box": "Rather than pay the mana cost for a spell, its controller may discard a card that shares a color with that spell."
+  },
+  {
     "key": "sth.fling",
     "scryfall_id": "6b144452-2e91-4e46-abe9-ed76b39f8314",
     "name": "Fling",
@@ -43,6 +89,33 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, sacrifice a creature.\nFling deals damage equal to the sacrificed creature's power to any target."
+  },
+  {
+    "key": "sth.hermit_druid",
+    "scryfall_id": "3efc0622-ac2c-4722-ba05-961cc98c5940",
+    "name": "Hermit Druid",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Druid"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "RevealUntil",
+            "predicate": {"supertype": "basic", "card_type": "Land"},
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{G}, {T}: Reveal cards from the top of your library until you reveal a basic land card. Put that card into your hand and all other cards revealed this way into your graveyard."
   },
   {
     "key": "sth.horn_of_greed",
@@ -116,6 +189,39 @@
     "text_box": "Counter target spell unless its controller pays {3}."
   },
   {
+    "key": "sth.mox_diamond",
+    "scryfall_id": "28028830-83ed-45e2-b495-3b9ad9d3e988",
+    "name": "Mox Diamond",
+    "mana_cost": "{0}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "EnterOrZone",
+        "cost": {"cost": "DiscardMatching", "card_type": "Land"},
+        "otherwise": "Graveyard"
+      }
+    ],
+    "text_box": "If this artifact would enter, you may discard a land card instead. If you do, put this artifact onto the battlefield. If you don't, put it into its owner's graveyard.\n{T}: Add one mana of any color."
+  },
+  {
     "key": "sth.mulch",
     "scryfall_id": "4cf9e9a9-325a-4010-acb8-1406adcaeca9",
     "name": "Mulch",
@@ -141,6 +247,51 @@
     "text_box": "Reveal the top four cards of your library. Put all land cards revealed this way into your hand and the rest into your graveyard."
   },
   {
+    "key": "sth.nomads_en_kor",
+    "scryfall_id": "b3a03c68-0ebe-488a-8e6c-7cbf7a448416",
+    "name": "Nomads en-Kor",
+    "mana_cost": "{W}",
+    "types": ["Creature"],
+    "subtypes": ["Kor", "Nomad", "Soldier"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "Replacement": {
+                    "replace": "ModifyDamage",
+                    "source": {"Matching": {}},
+                    "recipient": "This",
+                    "transform": {"RedirectNext": {"amount": 1, "to": "Selected"}}
+                  }
+                },
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "{0}: The next 1 damage that would be dealt to this creature this turn is dealt to target creature you control instead."
+  },
+  {
     "key": "sth.shock",
     "scryfall_id": "f9b2ff2a-6dfe-4635-8da2-22d525e82b94",
     "name": "Shock",
@@ -159,6 +310,32 @@
       }
     ],
     "text_box": "Shock deals 2 damage to any target."
+  },
+  {
+    "key": "sth.tortured_existence",
+    "scryfall_id": "1754b92b-d6f9-4503-af01-dee03f72a048",
+    "name": "Tortured Existence",
+    "mana_cost": "{B}",
+    "types": ["Enchantment"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "DiscardMatching", "card_type": "Creature"}],
+        "mana_cost": "{B}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {
+              "select": "Target",
+              "zones": ["Graveyard"],
+              "whose": {"owned_by": "You"},
+              "card_type": "Creature"
+            },
+            "to": "Hand"
+          }
+        ]
+      }
+    ],
+    "text_box": "{B}, Discard a creature card: Return target creature card from your graveyard to your hand."
   },
   {
     "key": "sth.wall_of_tears",

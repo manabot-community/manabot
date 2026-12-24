@@ -38,7 +38,8 @@ use crate::{
     },
     inspect::{
         can_cast, card_of, find_object_action_index, find_owned_card, has_action, library,
-        library_card, now, offered_cards, permanent_named, tapped, top_spell, zone_of,
+        library_card, now, offered_cards, permanent_named, permanent_of, tapped, top_spell,
+        zone_of,
     },
 };
 
@@ -300,9 +301,48 @@ impl Scenario {
     }
 }
 
+/// Attack whenever possible, recording forced and optional attackers once
+/// per creature, regardless of how many defenders it can attack.
+pub fn attack_requirements(s: &mut Scenario) -> (Vec<PermanentId>, Vec<PermanentId>) {
+    let (mut forced, mut optional) = (Vec::new(), Vec::new());
+    while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+        let actions = &s.action_space().actions;
+        let attacker = actions.iter().find_map(|action| match action {
+            Action::DeclareAttacker {
+                permanent,
+                attack: Some(_),
+                ..
+            } => Some(*permanent),
+            _ => None,
+        });
+        let Some(attacker) = attacker else {
+            s.decline_attack();
+            continue;
+        };
+        if actions
+            .iter()
+            .any(|action| matches!(action, Action::DeclareAttacker { attack: None, .. }))
+        {
+            optional.push(attacker);
+        } else {
+            forced.push(attacker);
+        }
+        s.declare_attack();
+    }
+    (forced, optional)
+}
+
 /// Attack with `attacker` and decline every other offered attacker.
 pub fn attack_with(s: &mut Scenario, attacker: PermanentId) {
     attack_with_group(s, &[attacker]);
+}
+
+pub fn hand_gain_after_attack(s: &mut Scenario, attackers: &[PermanentId]) -> usize {
+    let before = s.zone_size(0, ZoneType::Hand);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(s, attackers);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    s.zone_size(0, ZoneType::Hand) - before
 }
 
 /// Declare every requested attacker and decline the others.
@@ -351,6 +391,32 @@ pub fn choose_mode(s: &mut Scenario, wanted: usize) {
         .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == wanted))
         .unwrap();
     s.step_action(index);
+}
+
+/// Drive the stack to rest, answering each "you may" (Modal) offer with `accept`.
+pub fn settle_answering_may(s: &mut Scenario, accept: bool) {
+    for _ in 0..60 {
+        match s.action_space().kind {
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                return
+            }
+            ActionSpaceKind::Modal => choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("stack did not settle");
+}
+
+/// Use fixed sources for an already committed manual resolution payment.
+/// Scenarios with trivial skipping off expose even a lone PayCost.
+pub fn pay_committed(s: &mut Scenario) {
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert!(!has_action(s, |a| matches!(a, Action::Decline { .. })));
+    choose(s, |a| matches!(a, Action::PayCost { .. }));
 }
 
 /// Follow the published labels through a grouped name or creature-type decision.
@@ -479,6 +545,19 @@ pub fn select_card(s: &mut Scenario, object: ObjectId) {
         |a| matches!(a, Action::SelectCard { .. }),
     );
     s.step_action(i);
+}
+
+/// Select the first offered card until a payment that chooses cards (discard,
+/// sacrifice, exile from a graveyard) has been paid in full.
+pub fn select_cost_cards(s: &mut Scenario) {
+    while s
+        .action_space()
+        .actions
+        .first()
+        .is_some_and(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        s.step_action(0);
+    }
 }
 
 /// Bind the exact object and revision for a published card selection.
@@ -1317,7 +1396,7 @@ pub fn shockland_put_tapped_stays_tapped_when_paid(name: &str) {
     }
 }
 
-fn pay_or_decline(s: &mut Scenario, pay: bool) {
+pub fn pay_or_decline(s: &mut Scenario, pay: bool) {
     assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
     choose(s, |a| {
         if pay {
@@ -1451,4 +1530,266 @@ pub fn next_precombat_main_of(s: &mut Scenario, player: usize) {
         format!("failed to reach player {player}'s next precombat main"),
     );
     settle(s);
+}
+
+/// CR 614.1c counts only lands already under this player's control.
+pub fn check_fastland(name: &str, colors: &str) {
+    check_fastland_up_to(name, 2);
+    check_dual_mana(name, colors, 0);
+}
+
+/// A land that enters tapped when you control more than `max_untapped` other lands.
+pub fn check_fastland_up_to(name: &str, max_untapped: usize) {
+    for (mine, theirs) in [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (0, 3)] {
+        let mut s = five_color_setup(&[name]);
+        force_lands(&mut s, 0, "Forest", mine);
+        force_lands(&mut s, 1, "Plains", theirs);
+        let land = play_land(&mut s, name);
+        assert_eq!(
+            tapped(&s, land),
+            mine > max_untapped,
+            "{name}: {mine} mine, {theirs} theirs"
+        );
+    }
+}
+
+/// CR 614.12 counts the battlefield before Genesis Wave puts the lands in together.
+pub fn check_simultaneous_fastlands(names: &[&str]) {
+    check_simultaneous_fastlands_up_to(names, 2);
+}
+
+pub fn check_simultaneous_fastlands_up_to(names: &[&str], max_untapped: usize) {
+    use crate::game::pin_top;
+
+    let mut deck = names.to_vec();
+    deck.push("Genesis Wave");
+    for existing in [0, max_untapped, max_untapped + 1] {
+        let mut s = five_color_setup(&deck);
+        force_lands(&mut s, 0, "Forest", existing);
+        s.set_player_mana_pool(0, &format!("{}GGG", names.len()));
+        let top = pin_top(&mut s, names);
+        let wave = move_to_hand(&mut s, "Genesis Wave");
+        cast_card(&mut s, wave);
+        choose_mode(&mut s, names.len());
+        spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        for card in top {
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        for &name in names {
+            let entered = s.battlefield_permanents_named(0, name);
+            assert_eq!(entered.len(), names.iter().filter(|&&n| n == name).count());
+            for land in entered {
+                assert_eq!(
+                    tapped(&s, land),
+                    existing > max_untapped,
+                    "{name} with {existing}"
+                );
+            }
+        }
+    }
+}
+
+pub fn check_horizon_land(name: &str, colors: &str) {
+    check_dual_mana(name, colors, 1);
+    horizon_land_cost_edges(name);
+
+    let mut s = five_color_setup(&[name]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, land, 1);
+    settle(&mut s);
+    s.assert_zone_size(0, ZoneType::Hand, hand + 1);
+    assert!(s.game().state.permanents[land].is_none());
+    s.assert_life(0, 20);
+}
+
+fn check_dual_mana(name: &str, colors: &str, life_cost: i32) {
+    use managym::state::mana::Mana;
+    for (mode, color) in colors.chars().enumerate() {
+        let mut s = five_color_unfunded_setup(&[name]);
+        s.allow_priority_floats();
+        let land = play_land(&mut s, name);
+        activate(&mut s, land, 0);
+        choose_mode(&mut s, mode);
+        assert_eq!(
+            s.game().state.players[0].mana_pool,
+            Mana::parse(&color.to_string())
+        );
+        s.assert_life(0, 20 - life_cost);
+    }
+
+    for (color, spell, basic) in [
+        ('W', "Healer's Hawk", "Plains"),
+        ('U', "Spectral Sailor", "Island"),
+        ('B', "Typhoid Rats", "Swamp"),
+        ('R', "Raging Goblin", "Mountain"),
+        ('G', "Llanowar Elves", "Forest"),
+    ] {
+        let mut s = five_color_unfunded_setup(&[name, spell]);
+        let land = s.force_permanent_on_battlefield(0, name);
+        let id = move_to_hand(&mut s, spell);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        assert_eq!(
+            castable(&mut s, id),
+            colors.contains(color),
+            "{name} for {color}"
+        );
+        if !colors.contains(color) {
+            continue;
+        }
+        let mut alone = s.clone();
+        cast_card(&mut alone, id);
+        settle(&mut alone);
+        assert!(tapped(&alone, land), "{name} pays {color}");
+        alone.assert_life(0, 20 - life_cost);
+
+        if life_cost == 0 {
+            continue;
+        }
+        // Automatic payment saves life. Manual payment keeps both choices.
+        let basic_land = s.force_permanent_on_battlefield(0, basic);
+        let mut auto = s.clone();
+        cast_card(&mut auto, id);
+        settle(&mut auto);
+        assert!(tapped(&auto, basic_land), "auto prefers {basic}");
+        assert!(!tapped(&auto, land));
+        auto.assert_life(0, 20);
+
+        s.game_mut().mana_payment[0] = ManaPayment::Manual;
+        cast_card(&mut s, id);
+        for source in [land, basic_land] {
+            assert!(
+                has_action(&s, |a| matches!(
+                    a,
+                    Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. }
+                        if *permanent == source
+                )),
+                "manual payment offers {source:?} for {color}"
+            );
+        }
+    }
+}
+
+/// Horizon-land edge cases: `{T}, Pay 1 life` needs 1 life to spare (CR 119.4,
+/// 119.8: Platinum Angel keeps its controller in the game at 0), and
+/// `{1}, {T}, Sacrifice` cannot be paid by the land itself.
+fn horizon_land_cost_edges(name: &str) {
+    let mut s = five_color_unfunded_setup(&[name, "Platinum Angel"]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.allow_priority_floats();
+    s.game_mut().state.players[0].life = 1;
+    assert!(offers_ability(&mut s, land, 0), "{name} at 1 life");
+    activate(&mut s, land, 0);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    assert_eq!(s.life(0), 0);
+    assert!(!s.game().is_game_over());
+
+    let mut s = five_color_unfunded_setup(&[name, "Platinum Angel"]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    s.force_permanent_on_battlefield(0, "Platinum Angel");
+    s.allow_priority_floats();
+    s.game_mut().state.players[0].life = 0;
+    assert!(!offers_ability(&mut s, land, 0), "{name} at 0 life");
+
+    let mut s = five_color_unfunded_setup(&[name, "Mountain"]);
+    let land = s.force_permanent_on_battlefield(0, name);
+    assert!(
+        !offers_ability(&mut s, land, 1),
+        "{name} cannot pay {{1}} itself"
+    );
+    s.force_permanent_on_battlefield(0, "Mountain");
+    assert!(
+        offers_ability(&mut s, land, 1),
+        "{name} with another source"
+    );
+}
+
+/// Copy the creature spell on top with Choreographed Sparks' second mode.
+pub fn copy_creature_spell(s: &mut Scenario, spell: ObjectId) {
+    cast(s, "Choreographed Sparks");
+    choose_mode(s, 1);
+    if s.action_space().kind == ActionSpaceKind::Modal {
+        choose(s, |action| matches!(action, Action::Decline { .. }));
+    }
+    assert!(s.choose_target(Target::StackSpell(now(s, spell))));
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+/// Choose at most one card from a library search and return the ordered offers.
+pub fn search_select(s: &mut Scenario, pick: impl Fn(&str) -> bool) -> Vec<String> {
+    pass_until(s, ActionSpaceKind::LookAndSelect);
+    let cards = offered_cards(s);
+    let names: Vec<_> = cards
+        .iter()
+        .map(|c| s.game().state[*c].name.clone())
+        .collect();
+    if let Some(i) = names.iter().position(|name| pick(name)) {
+        select_card(s, cards[i]);
+    } else {
+        choose(s, |a| matches!(a, Action::Decline { .. }));
+    }
+    settle(s);
+    names
+}
+
+/// Give `saga` the lore counter that makes `chapter` trigger, resolving the
+/// instant that adds it and leaving the chapter ability on the stack.
+pub fn reach_chapter(s: &mut Scenario, saga: PermanentId, chapter: i32) {
+    use managym::state::{ability::TargetRequirement, predicate::CardPredicate};
+    set_counters(s, saga, CounterKind::Lore, chapter - 1);
+    let instant = force_new_card_in_hand(s, 0, "Lightning Bolt");
+    s.game_mut().state[instant].spell_effects = vec![
+        Effect::declare_target(TargetRequirement::one(TargetSpec::permanent(
+            CardPredicate::default(),
+        ))),
+        Effect::put_counters(ObjectSelector::Target(None), CounterKind::Lore, 1),
+    ]
+    .into();
+    if s.action_space().player != Some(PlayerId(0)) {
+        s.pass_priority();
+    }
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(s, instant);
+    assert!(s.choose_target(Target::Permanent(saga)));
+    spend_colorless(s);
+    resolve_top(s);
+}
+
+/// Tap `permanent` outside any cost.
+pub fn tap(s: &mut Scenario, permanent: PermanentId) {
+    s.game_mut().state.permanents[permanent]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+}
+
+/// The attacks offered to the creature now asked to declare, `None` being the
+/// decline.
+pub fn attack_offers(s: &Scenario) -> Vec<Option<managym::flow::combat::AttackTarget>> {
+    s.action_space()
+        .actions
+        .iter()
+        .filter_map(|action| match action {
+            Action::DeclareAttacker { attack, .. } => Some(*attack),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Cast an Aura from player 0's library onto `target`, funded by `mana`, and
+/// settle its resolution (and any entry trigger with a single legal target).
+/// Returns its permanent.
+pub fn enchant_with(s: &mut Scenario, name: &str, mana: &str, target: PermanentId) -> PermanentId {
+    s.set_player_mana_pool(0, mana);
+    let aura = cast(s, name);
+    pass_until(s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(target)));
+    settle(s);
+    permanent_of(s, aura).expect("aura entered")
 }

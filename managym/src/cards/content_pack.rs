@@ -59,6 +59,8 @@ pub struct ContentPackManifest {
 pub enum DefinitionKind {
     Card,
     BackFace,
+    /// The back face of a transforming token (CR 111.10i).
+    TokenBackFace,
     MeldResult,
     Token,
     Emblem,
@@ -85,6 +87,7 @@ pub struct ContentPack {
     names: OnceLock<Arc<NameVocabulary>>,
     digest: OnceLock<String>,
     public_definitions: OnceLock<Vec<serde_json::Value>>,
+    watched_cast_names: OnceLock<std::collections::BTreeSet<Box<str>>>,
 }
 
 static DEFAULT_CONTENT_PACK: OnceLock<ContentPack> = OnceLock::new();
@@ -236,7 +239,9 @@ impl ContentPack {
                     // Retain fixture back faces to preserve recorded name-choice indices.
                     DefinitionKind::BackFace => true,
                     DefinitionKind::Card | DefinitionKind::MeldResult => !row.fixture,
-                    DefinitionKind::Token | DefinitionKind::Emblem => false,
+                    DefinitionKind::Token
+                    | DefinitionKind::TokenBackFace
+                    | DefinitionKind::Emblem => false,
                 };
                 // Preserve name indices. CR 315.3 keeps conspiracies out of
                 // every zone where the chosen name can match.
@@ -431,6 +436,7 @@ impl Default for ContentPack {
             names: OnceLock::new(),
             digest: OnceLock::new(),
             public_definitions: OnceLock::new(),
+            watched_cast_names: OnceLock::new(),
             rows: Vec::with_capacity(rows.len()),
             definition_digests: Vec::with_capacity(rows.len()),
         };
@@ -508,6 +514,13 @@ impl ContentPack {
     /// Append `token`'s object definition as the next row, found by its key.
     pub fn register_token(&mut self, token: &TokenDefinition) {
         self.register(ObjectDefinition::token(token), DefinitionKind::Token, false);
+        if let Some(back_face) = token.back_face.as_deref() {
+            self.register(
+                ObjectDefinition::token_face(back_face.clone()),
+                DefinitionKind::TokenBackFace,
+                false,
+            );
+        }
     }
 
     fn register_emblem(&mut self, emblem: &EmblemDefinition) {
@@ -548,6 +561,7 @@ impl ContentPack {
         );
         let (object_kind, keys) = match kind {
             DefinitionKind::Token => (ObjectKind::Token, Some(&mut self.tokens_by_key)),
+            DefinitionKind::TokenBackFace => (ObjectKind::Token, None),
             DefinitionKind::Emblem => (ObjectKind::Emblem, Some(&mut self.emblems_by_key)),
             DefinitionKind::Card | DefinitionKind::BackFace | DefinitionKind::MeldResult => {
                 (ObjectKind::Card, None)
@@ -605,10 +619,8 @@ impl ContentPack {
             if object.is_transformed() {
                 return Some((object.definition_id, object.copiable_face()));
             }
-            return object
-                .casts_back_face()
-                .then(|| self.back_face_row(object.definition_id))
-                .flatten()
+            return self
+                .back_face_row(object.definition_id)
                 .map(|(id, row)| (id, &row.printed));
         }
         object
@@ -641,6 +653,35 @@ impl ContentPack {
                 .back_face_row(definition)
                 .map_or(printing, |(_, back)| &back.printed),
         }
+    }
+
+    /// Whether some card asks if a spell with this name was cast earlier
+    /// (CR 601.2i). Only these names are kept in the cast history, so games
+    /// without such a card record and project nothing extra.
+    pub fn watches_cast_name(&self, name: &str) -> bool {
+        self.watched_cast_names
+            .get_or_init(|| {
+                use crate::state::{
+                    ability::Condition,
+                    walk::{Visitor, Walk},
+                };
+                struct Names(std::collections::BTreeSet<Box<str>>);
+                impl Visitor for Names {
+                    fn node(&mut self, node: &dyn std::any::Any) {
+                        if let Some(Condition::CastAnotherNamedThisGame { named }) =
+                            node.downcast_ref()
+                        {
+                            self.0.insert(named.clone());
+                        }
+                    }
+                }
+                let mut names = Names(Default::default());
+                for definition in self.definitions() {
+                    definition.printed.walk(&mut names);
+                }
+                names.0
+            })
+            .contains(name)
     }
 
     /// Iterate every registered definition in catalog order.
@@ -693,7 +734,14 @@ impl ContentPack {
     /// before it; any other row is its own card.
     pub fn card_of_face(&self, id: CardDefId) -> CardDefId {
         match self.row(id) {
-            Some(row) if row.kind == DefinitionKind::BackFace => CardDefId(id.0 - 1),
+            Some(row)
+                if matches!(
+                    row.kind,
+                    DefinitionKind::BackFace | DefinitionKind::TokenBackFace
+                ) =>
+            {
+                CardDefId(id.0 - 1)
+            }
             _ => id,
         }
     }
@@ -718,10 +766,13 @@ impl ContentPack {
                             "power": card.power,
                             "toughness": card.toughness, "kicker": card.optional_cost(),
                             "ward": card.ward().and_then(PaymentCost::mana),
-                            "is_token": row.kind == DefinitionKind::Token,
+                            "is_token": matches!(row.kind, DefinitionKind::Token | DefinitionKind::TokenBackFace),
                         });
                         if let Some(loyalty) = card.loyalty {
                             public["printed_loyalty"] = loyalty.into();
+                        }
+                        if let Some(defense) = card.defense {
+                            public["printed_defense"] = defense.into();
                         }
                         // A ward with a life component states it here; the key
                         // is absent when the ward costs no life.
@@ -797,25 +848,15 @@ impl ContentPack {
         })
     }
 
-    /// The object's copiable characteristics and kind, as serialized in copy
-    /// records and canonical state. A copy covering both faces hides the back.
+    /// Runtime rows carry the shown characteristics. Transforming faces live separately.
     pub fn object_row(&self, object: &Object) -> ObjectDefinition {
-        Self::object_row_with_faces(object, self.transforming_faces(object).as_ref())
-    }
-
-    fn object_row_with_faces(
-        object: &Object,
-        faces: Option<&TransformingFaces>,
-    ) -> ObjectDefinition {
         ObjectDefinition {
             key: "",
             label: None,
             scryfall_id: None,
             printed: object.copiable_definition(),
             kind: object.kind(),
-            back_face: faces
-                .filter(|faces| !faces.back_up && !object.copy_overrides_faces())
-                .map(|faces| faces.back.1.name.clone()),
+            back_face: None,
         }
     }
 
@@ -833,7 +874,7 @@ impl ContentPack {
         };
         CopiableValues {
             definition_id: object.definition_id.catalog_id(),
-            definition: Self::object_row_with_faces(object, faces.as_ref()),
+            definition: self.object_row(object),
             faces,
             copy_overrides_faces,
             copy: object.copy().cloned(),
@@ -852,10 +893,18 @@ impl ContentPack {
                 let Some(row) = self.row(id) else {
                     return false;
                 };
-                // A catalog back face and a single-faced copy of it both
-                // lack a back_face field, but only the former has another face.
-                if row.definition.back_face != values.definition.back_face
-                    || (values.faces.is_none() && row.kind == DefinitionKind::BackFace)
+                // A single-faced copy of either face cannot transform (CR 712.7).
+                if values.faces.is_none()
+                    && (row.definition.back_face.is_some()
+                        || matches!(
+                            row.kind,
+                            DefinitionKind::BackFace | DefinitionKind::TokenBackFace
+                        ))
+                {
+                    return false;
+                }
+                if !values.copy_overrides_faces
+                    && values.exposed_back_face() != self.back_face_row(id).map(|(back, _)| back)
                 {
                     return false;
                 }
@@ -890,10 +939,11 @@ impl ContentPack {
         if let Some(values) = lki.copiable.as_deref() {
             return values.clone();
         }
-        let definition = self
+        let mut definition = self
             .definition(lki.definition_id)
             .expect("catalog copy source")
             .clone();
+        definition.back_face = None;
         CopiableValues {
             definition_id: Some(lki.definition_id),
             faces: self.catalog_faces(lki.definition_id, &definition.printed),
@@ -933,13 +983,16 @@ impl ContentPack {
         object_id: PublicId,
     ) -> Option<Object> {
         let row = self.definition(definition_id)?;
-        Some(Object::from_definition(
+        let mut object = Object::from_definition(
             object_id,
             owner,
             definition_id,
             Arc::clone(&row.printed),
             row.kind,
-        ))
+        );
+        // A new card starts in a deck, outside the battlefield (CR 113.6b).
+        object.show_zone_face(crate::state::zone::ZoneType::Library);
+        Some(object)
     }
 }
 

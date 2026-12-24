@@ -828,6 +828,30 @@ fn slickshot_show_off_plot_is_public_and_uses_no_stack() {
     assert_eq!(s.game().characteristics(permanent).power, 3);
 }
 
+/// Plotting Outcaster Trailblazer is a special action; on a later turn it is
+/// cast from exile without paying its mana cost and its enters trigger runs.
+#[test]
+fn outcaster_trailblazer_plots_then_casts_free_on_a_later_turn() {
+    let mut s = five_color_unfunded_setup(&["Outcaster Trailblazer"]);
+    let card = in_hand(&mut s, 0, "Outcaster Trailblazer");
+    s.set_player_mana_pool(0, "2G");
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::choose(
+        &mut s,
+        |a| matches!(a, Action::Plot { object, .. } if *object == card),
+    );
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    assert!(!castable(&mut s, card), "not on the turn it was plotted");
+    next_main(&mut s);
+    assert!(castable(&mut s, card));
+    cast_card(&mut s, card);
+    assert_eq!(pool(&s, 0), 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
 /// Resolve the real ETB against an already-cast spell, with the opponent
 /// taking priority and casting Aven Interrupter in response.
 fn aven_interrupt(s: &mut Scenario, spell: Target) {
@@ -1505,4 +1529,991 @@ fn caustic_bronco_reads_x_as_zero_and_split_cards_as_both_halves() {
         assert_eq!(zone_of(&s, top), Some(ZoneType::Hand), "{card}");
         assert_eq!(s.life(0), 20 - mana_value, "{card}");
     }
+}
+
+/// CR 702.170a, 116.2k, 118.7b: Doc Aurlock reduces only the generic part of
+/// a plot cost, and plotting stays a special action.
+#[test]
+fn doc_aurlock_reduces_the_generic_part_of_a_plot_cost() {
+    use crate::support::inspect::offer_labels;
+    let mut s = five_color_unfunded_setup(&["Doc Aurlock, Grizzled Genius", "Slickshot Show-Off"]);
+    let bird = in_hand(&mut s, 0, "Slickshot Show-Off");
+    let mana_value = s.game().state[bird].mana_value_with_x(0);
+    let plottable = |s: &mut Scenario, mana: &str| {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        offer_labels(s)
+            .iter()
+            .any(|label| label.starts_with("Plot"))
+    };
+    assert!(
+        !plottable(&mut s, "R"),
+        "Plot {{1}}{{R}} costs two without Doc"
+    );
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    assert!(!plottable(&mut s, "R"), "plot requires main phase timing");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    assert!(!plottable(&mut s, "1"), "colored mana is not reduced");
+    assert!(plottable(&mut s, "R"));
+    assert!(offer_labels(&s)
+        .iter()
+        .any(|label| label == "Plot Slickshot Show-Off {R}"));
+    crate::support::play::choose(
+        &mut s,
+        |action| matches!(action, Action::Plot { object, .. } if *object == bird),
+    );
+    assert_eq!(pool(&s, 0), 0);
+    assert!(s.game().state.stack_objects.is_empty());
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Exile));
+    assert_eq!(
+        s.game().state[now(&s, bird)].mana_value_with_x(0),
+        mana_value
+    );
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let plotted = now(&s, bird);
+    cast_card(&mut s, plotted);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Battlefield));
+}
+
+/// Doc Aurlock's first ability reduces only the generic part of a spell cast
+/// from a graveyard, and never a spell cast from hand.
+#[test]
+fn doc_aurlock_reduces_graveyard_casts_but_not_hand_casts() {
+    use crate::support::{
+        game::{move_to_hand, plant_in_graveyard},
+        play::castable_with_pool,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Doc Aurlock, Grizzled Genius", "Bulk Up", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    let hand_copy = move_to_hand(&mut s, "Bulk Up");
+    assert!(
+        !castable_with_pool(&mut s, "R", hand_copy),
+        "hand: {{1}}{{R}}"
+    );
+    assert!(castable_with_pool(&mut s, "1R", hand_copy));
+    let flashback = plant_in_graveyard(&mut s, 0, "Bulk Up");
+    assert!(
+        !castable_with_pool(&mut s, "1RR", flashback),
+        "{{2}}{{R}}{{R}} is four"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "2R", flashback),
+        "colored mana is not reduced"
+    );
+    assert!(castable_with_pool(&mut s, "2RR", flashback));
+}
+
+/// Doc Aurlock's first ability covers spells cast from exile too: an airbent
+/// creature costs {2}, so Doc makes it free, and without Doc it costs {2}.
+#[test]
+fn doc_aurlock_reduces_spells_cast_from_exile() {
+    use crate::support::{
+        inspect::card_of,
+        play::{cast, castable_with_pool, settle},
+    };
+    use managym::state::game_object::Target;
+    for doc in [false, true] {
+        let mut s = five_color_setup(&[
+            "Doc Aurlock, Grizzled Genius",
+            "Airbending Lesson",
+            "Gray Ogre",
+        ]);
+        if doc {
+            s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+        }
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let card = card_of(&s, ogre);
+        cast(&mut s, "Airbending Lesson");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Exile));
+        s.set_player_mana_pool(0, "");
+        let card = now(&s, card);
+        assert_eq!(castable_with_pool(&mut s, "", card), doc, "doc={doc}");
+        assert!(castable_with_pool(&mut s, "2", card));
+    }
+}
+
+/// CR 702.170b: plotting is a special action, not an activated ability, so
+/// Zirda's activation reduction never touches a plot cost, with or without Doc.
+#[test]
+fn activation_cost_reducers_do_not_reduce_plot_costs() {
+    use crate::support::inspect::offer_labels;
+    let mut s = five_color_unfunded_setup(&[
+        "Doc Aurlock, Grizzled Genius",
+        "Zirda, the Dawnwaker",
+        "Slickshot Show-Off",
+    ]);
+    in_hand(&mut s, 0, "Slickshot Show-Off");
+    s.force_permanent_on_battlefield(0, "Zirda, the Dawnwaker");
+    let plottable = |s: &mut Scenario, mana: &str| {
+        s.set_player_mana_pool(0, mana);
+        s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Auto;
+        s.game_mut().scenario_refresh_priority().unwrap();
+        offer_labels(s)
+            .iter()
+            .any(|label| label.starts_with("Plot"))
+    };
+    assert!(
+        !plottable(&mut s, "R"),
+        "Zirda leaves Plot {{1}}{{R}} at two"
+    );
+    assert!(plottable(&mut s, "1R"));
+    s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    assert!(plottable(&mut s, "R"), "Doc still takes off {{2}}");
+    assert!(
+        !plottable(&mut s, ""),
+        "Zirda adds no further reduction to a plot cost"
+    );
+}
+
+/// Outlaw is not a creature type, so no effect can choose it.
+#[test]
+fn outlaw_is_no_creature_type() {
+    use managym::state::subtype::{is_creature_type, subtype_category};
+    assert!(subtype_category("Outlaw").is_none());
+    for outlaw in ["Assassin", "Mercenary", "Pirate", "Rogue", "Warlock"] {
+        assert!(is_creature_type(outlaw));
+    }
+}
+
+/// Shoot the Sheriff destroys any creature that is not an Assassin, Mercenary,
+/// Pirate, Rogue or Warlock; a creature with one such type (even beside other
+/// types) is no legal target.
+#[test]
+fn shoot_the_sheriff_spares_outlaws_and_destroys_everyone_else() {
+    use crate::support::cards::check_targeted_removal;
+    use managym::state::zone::ZoneType;
+
+    for outlaw in [
+        "Vein Ripper",
+        "Endrider Spikespitter",
+        "Treasure Dredger",
+        "Goblin Boarders",
+        "Infestation Sage",
+    ] {
+        check_targeted_removal(
+            "Shoot the Sheriff",
+            "Gray Ogre",
+            outlaw,
+            ZoneType::Graveyard,
+        );
+    }
+}
+
+/// Nurturing Pixie returns a non-Faerie nonland permanent, tokens included,
+/// and only then grows; it never offers Faeries or lands.
+#[test]
+fn nurturing_pixie_grows_only_when_a_permanent_was_returned() {
+    let mut s = five_color_setup(&["Nurturing Pixie", "Gray Ogre", "Forest"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Forest");
+    s.force_permanent_on_battlefield(0, "Nurturing Pixie");
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::ChooseTarget { .. }))
+        },
+        "the copy choice is offered".into(),
+    );
+    let offered = offered_targets(&s);
+    assert_eq!(
+        offered.len(),
+        1,
+        "only the non-Faerie nonland permanent: {offered:?}"
+    );
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    let ogre = s.zone_size(0, ZoneType::Hand);
+    assert!(ogre >= 1);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 2);
+    assert!(new_pixie.iter().any(|p| counters(&s, *p) == 1));
+}
+
+/// "Up to one" may be declined even when a legal permanent exists: nothing
+/// is returned, so the Pixie does not grow.
+#[test]
+fn nurturing_pixie_may_decline_a_legal_target() {
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Nurturing Pixie", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    assert!(!offered_targets(&s).is_empty(), "a legal target exists");
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert!(s.game().state.permanents[ogre].is_some(), "the Ogre stays");
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 1);
+    assert_eq!(counters(&s, new_pixie[0]), 0);
+}
+
+/// With nothing to return the "up to one" target is skipped and the Pixie
+/// stays 1/1; a returned token (which then ceases to exist) still grows it.
+#[test]
+fn nurturing_pixie_grows_for_a_returned_token_and_not_with_no_target() {
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    settle(&mut s);
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(new_pixie.len(), 1);
+    assert_eq!(counters(&s, new_pixie[0]), 0);
+
+    let mut s = five_color_setup(&["Nurturing Pixie"]);
+    s.game_mut()
+        .create_token("token.fish", PlayerId(0))
+        .unwrap();
+    let pixie = force_new_card_in_hand(&mut s, 0, "Nurturing Pixie");
+    s.set_player_mana_pool(0, "W");
+    cast_card(&mut s, pixie);
+    crate::support::play::resolve_top(&mut s);
+    s.choose_target_named("Fish Token");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Fish Token").is_empty());
+    let new_pixie = s.battlefield_permanents_named(0, "Nurturing Pixie");
+    assert_eq!(counters(&s, new_pixie[0]), 1);
+}
+
+/// The equipped Wurm gets +1/+0 and haste. With only {R} available,
+/// the opponent can cast Lightning Bolt but cannot pay ward {1}.
+#[test]
+fn lavaspur_boots_grant_power_haste_and_ward() {
+    use crate::support::{game::move_from_library, inspect::permanent, play::pay_rest};
+    use managym::{flow::turn::StepKind, state::card::Keyword};
+    for equip in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Lavaspur Boots", "Craw Wurm", "Lightning Bolt"]);
+        let boots = s.force_permanent_on_battlefield(0, "Lavaspur Boots");
+        let wurm = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        if equip {
+            s.set_player_mana_pool(0, "R");
+            activate(&mut s, boots, 0);
+            assert!(s.choose_target(Target::Permanent(wurm)));
+            pay_rest(&mut s);
+            settle(&mut s);
+        }
+        let view = s.game().characteristics(wurm);
+        assert_eq!(view.pt(), (6 + i32::from(equip), 4));
+        assert_eq!(view.keywords.has(Keyword::Haste), equip);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "R");
+        let bolt = move_from_library(&mut s, 1, "Lightning Bolt", ZoneType::Hand);
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+        assert_eq!(permanent(&s, wurm).damage, if equip { 0 } else { 3 });
+    }
+}
+
+/// Forsaken Miner can't block, and when its controller commits a crime it may
+/// pay {B} to return itself from the graveyard to the battlefield.
+#[test]
+fn forsaken_miner_returns_from_the_graveyard_for_b_when_you_commit_a_crime() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{pass_until, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Forsaken Miner", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let miner = plant_in_graveyard(&mut s, 0, "Forsaken Miner");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    assert_eq!(zone_of(&declined, miner), Some(ZoneType::Graveyard));
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    assert_eq!(
+        zone_of(&s, miner),
+        Some(ZoneType::Battlefield),
+        "payment and return happen inside resolution, before anyone can respond"
+    );
+    settle(&mut s);
+    assert_eq!(zone_of(&s, miner), Some(ZoneType::Battlefield));
+}
+
+/// Duelist of the Mind's power is the number of cards its controller has drawn
+/// this turn; its first crime each turn may loot, and only the first.
+#[test]
+fn duelist_of_the_mind_loots_once_per_turn_on_a_crime_and_grows_with_draws() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{choose_mode, pass_until, select_card, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Duelist of the Mind", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let duelist = s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    let power = |s: &Scenario| s.game().characteristics(duelist).power;
+    let base = power(&s);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    if s.action_space().kind == ActionSpaceKind::Discard {
+        let card = hand(&s, 0)[0];
+        select_card(&mut s, card);
+    }
+    settle(&mut s);
+    assert_eq!(power(&s), base + 1, "one card drawn this turn");
+    assert_eq!(hand(&s, 0).len(), 0, "the drawn card was discarded");
+    let second_bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let library_before = library(&s, 0).len();
+    cast_card(&mut s, second_bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 0).len(),
+        library_before,
+        "no second loot this turn"
+    );
+    assert_eq!(power(&s), base + 1);
+}
+
+/// CR 208.2a, 613.1g: Duelist of the Mind's toughness is printed, so losing
+/// all abilities removes only its power-setting characteristic-defining
+/// ability and leaves a 0/3 rather than a 0/0 that dies.
+#[test]
+fn duelist_of_the_mind_losing_abilities_keeps_its_printed_toughness() {
+    use crate::support::game::until_end_of_turn;
+    use managym::state::effect::Modification;
+
+    let mut s = five_color_setup(&["Duelist of the Mind"]);
+    let duelist = s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    until_end_of_turn(&mut s, duelist, Modification::LoseAllAbilities);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(duelist).pt(), (0, 3));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Duelist of the Mind")
+            .len(),
+        1
+    );
+}
+
+/// CR 604.3: Duelist of the Mind's power-defining ability works in every zone,
+/// so a copy in hand or the graveyard reads the controller's draws this turn.
+#[test]
+fn duelist_of_the_mind_power_counts_draws_in_hand_and_graveyard() {
+    use crate::support::game::{force_new_card_in_hand, plant_in_graveyard};
+    let mut s = five_color_setup(&["Duelist of the Mind", "Gray Ogre"]);
+    let in_hand = force_new_card_in_hand(&mut s, 0, "Duelist of the Mind");
+    let in_graveyard = plant_in_graveyard(&mut s, 0, "Duelist of the Mind");
+    let base = s.game().object_pt(in_hand).0;
+    assert_eq!(s.game().object_pt(in_graveyard), (base, 3));
+    s.game_mut().draw_cards(PlayerId(0), 2);
+    assert_eq!(s.game().object_pt(in_hand), (base + 2, 3));
+    assert_eq!(s.game().object_pt(in_graveyard), (base + 2, 3));
+}
+
+/// Declining the optional loot on the first crime still consumes the
+/// once-each-turn trigger, so a second crime does not offer it again.
+#[test]
+fn duelist_of_the_mind_declining_the_loot_still_spends_the_once_each_turn_trigger() {
+    use crate::support::{
+        inspect::{hand, library},
+        play::{choose_mode, pass_until, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Duelist of the Mind", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    s.force_permanent_on_battlefield(0, "Duelist of the Mind");
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let second_bolt = crate::support::game::move_to_hand(&mut s, "Lightning Bolt");
+    let library_before = library(&s, 0).len();
+    let hand_before = hand(&s, 0).len() - 1;
+    cast_card(&mut s, second_bolt);
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 0).len(),
+        library_before,
+        "declined the first loot"
+    );
+    assert_eq!(hand(&s, 0).len(), hand_before, "second crime does not loot");
+}
+
+#[test]
+fn pillage_the_bog_looks_at_twice_the_lands_and_bottoms_the_rest() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{library_top, now, zone_of},
+        play::{cast, resolve_top, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Pillage the Bog",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Serra Angel",
+    ]);
+    s.force_permanent_on_battlefield(0, "Swamp");
+    s.force_permanent_on_battlefield(0, "Forest");
+    let top = pin_top(
+        &mut s,
+        &["Gray Ogre", "Hill Giant", "Craw Wurm", "Serra Angel"],
+    );
+    let hand = s.zone_size(0, ZoneType::Hand);
+    cast(&mut s, "Pillage the Bog");
+    resolve_top(&mut s);
+    select_card(&mut s, top[2]);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(zone_of(&s, now(&s, top[2])), Some(ZoneType::Hand));
+    for unchosen in [top[0], top[1], top[3]] {
+        assert_eq!(zone_of(&s, now(&s, unchosen)), Some(ZoneType::Library));
+    }
+    assert!(![top[0], top[1], top[3]].contains(&library_top(&s, 0)));
+}
+
+/// Forsaken Miner can't block, and its crime trigger works only from the
+/// graveyard: committing a crime while it is on the battlefield offers no payment.
+#[test]
+fn forsaken_miner_cannot_block_and_its_trigger_ignores_the_battlefield() {
+    use crate::support::{cards, play::spend_colorless};
+    let mut s = five_color_setup(&["Forsaken Miner", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let miner = s.force_permanent_on_battlefield(0, "Forsaken Miner");
+    assert_eq!(cards::cant_block_sources(&s, miner), [None]);
+    cast(&mut s, "Lightning Bolt");
+    target(&mut s, &[Target::Player(PlayerId(1))]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::PayOrNot,
+        "no payment is offered for a Miner on the battlefield"
+    );
+}
+
+/// Getaway Glamer's destroy mode checks the greatest power as it resolves
+/// (ties count), after the exile mode ahead of it has already resolved: with
+/// both chosen, exiling the 5/5 first lets the 2/2 be destroyed; alone, the
+/// 2/2 stays because the 5/5 has greater power.
+#[test]
+fn getaway_glamer_destroy_mode_reads_greatest_power_after_the_exile_mode() {
+    for both in [false, true] {
+        let mut s = five_color_unfunded_setup(&[
+            "Getaway Glamer",
+            "Gray Ogre",
+            "Shivan Dragon",
+            "Bear Cub",
+        ]);
+        let dragon = s.force_permanent_on_battlefield(1, "Shivan Dragon");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Bear Cub");
+        s.set_player_mana_pool(0, "3W");
+        cast(&mut s, "Getaway Glamer");
+        if both {
+            choose_modes(&mut s, &[0, 1]);
+            target(
+                &mut s,
+                &[Target::Permanent(dragon), Target::Permanent(ogre)],
+            );
+        } else {
+            choose_modes(&mut s, &[1]);
+            target(&mut s, &[Target::Permanent(ogre)]);
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.permanents[ogre].is_none(), both);
+        assert_eq!(s.game().state.permanents[dragon].is_none(), both);
+    }
+}
+
+/// Getaway Glamer's exile mode returns the creature at the beginning of the
+/// next end step under its owner's control (CR 610.3 / 603.7), and never
+/// offers a token as the target.
+#[test]
+fn getaway_glamer_exile_mode_returns_the_creature_at_end_step_and_skips_tokens() {
+    let mut s = five_color_unfunded_setup(&["Getaway Glamer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let token = s.game_mut().create_token("token.boo", PlayerId(1)).unwrap();
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Getaway Glamer");
+    choose_modes(&mut s, &[0]);
+    let offered = crate::support::inspect::offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(ogre)));
+    assert!(!offered.contains(&Target::Permanent(token)));
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent_of(&s, ogre_card).is_none());
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    let back = crate::support::inspect::permanent_of(&s, ogre_card).expect("returned");
+    assert_eq!(
+        s.game().state.permanents[back].as_ref().unwrap().controller,
+        PlayerId(1)
+    );
+}
+
+/// Getaway Glamer exiles a creature its owner's opponent stole; at the next
+/// end step it returns under its owner's control, not the thief's (CR 610.3).
+#[test]
+fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
+    let mut s = five_color_unfunded_setup(&["Getaway Glamer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().state.permanents[ogre]
+        .as_mut()
+        .unwrap()
+        .controller = PlayerId(0);
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    s.set_player_mana_pool(0, "1W");
+    cast(&mut s, "Getaway Glamer");
+    choose_modes(&mut s, &[0]);
+    target(&mut s, &[Target::Permanent(ogre)]);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(crate::support::inspect::permanent_of(&s, ogre_card).is_none());
+    s.advance_to_step(managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    let back = crate::support::inspect::permanent_of(&s, ogre_card).expect("returned");
+    assert_eq!(
+        s.game().state.permanents[back].as_ref().unwrap().controller,
+        PlayerId(1)
+    );
+}
+
+mod this_town_ain_t_big_enough {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Targeting a permanent you control makes it cost {1}{U}; two targets
+    /// return both to their owners' hands.
+    #[test]
+    fn costs_three_less_when_targeting_your_own_permanent() {
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (mine_card, theirs_card) = (card_of(&s, mine), card_of(&s, theirs));
+        s.set_player_mana_pool(0, "UU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Hand));
+    }
+
+    /// Finishing with no target would cost {4}{U}, which {U}{U} cannot pay;
+    /// the offer keeps the discounted choice and withholds the empty one.
+    #[test]
+    fn cannot_finish_without_a_target_when_only_the_discount_is_funded() {
+        use managym::agent::action::Action;
+        let declines = |s: &crate::support::game::Scenario| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. }))
+        };
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "UU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(!declines(&s), "no target leaves the full price unpaid");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(
+            declines(&s),
+            "one own target already paid the discounted price"
+        );
+
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUUUU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(declines(&s), "full price is funded");
+    }
+
+    fn pool_total(s: &crate::support::game::Scenario) -> u16 {
+        s.game().state.players[0].mana_pool.mana().total()
+    }
+
+    /// Targeting only the opponent's permanent pays the full {4}{U}.
+    #[test]
+    fn costs_full_price_when_targeting_only_their_permanent() {
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUUUU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        pay_rest(&mut s);
+        assert_eq!(pool_total(&s), 1, "paid {{4}}{{U}} out of six mana");
+    }
+}
+
+/// Assimilation Aegis (XMage flow): the entry trigger exiles a creature; each
+/// time the Aegis becomes attached, the host copies it for as long as it stays
+/// attached. Re-equipping reverts the old host and copies on the new one, and
+/// destroying the Aegis returns the exiled creature.
+#[test]
+fn assimilation_aegis_copies_exiled_creature_while_attached() {
+    use crate::support::{game::five_color_setup, inspect::observed, play::enter_until_target};
+    let mut s = five_color_setup(&[
+        "Assimilation Aegis",
+        "Gray Ogre",
+        "Hill Giant",
+        "Craw Wurm",
+        "Disenchant",
+    ]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Craw Wurm").is_empty());
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(observed(&s, ogre).power, 6, "Gray Ogre became a Craw Wurm");
+
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    settle(&mut s);
+    assert_eq!(observed(&s, ogre).power, 2, "old host reverts");
+    assert_eq!(observed(&s, giant).power, 6, "new host copies");
+
+    let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+    s.set_player_mana_pool(0, "1W");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, disenchant);
+    assert!(s.choose_target(Target::Permanent(aegis)));
+    settle(&mut s);
+    assert_eq!(
+        observed(&s, giant).power,
+        3,
+        "host reverts when the Aegis dies"
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(1, "Craw Wurm").len(),
+        1,
+        "exiled creature returns under its owner's control"
+    );
+}
+
+/// Outcaster Trailblazer's mana comes from a triggered ability (2024-04-12
+/// ruling): it waits on the stack and can be responded to.
+#[test]
+fn outcaster_trailblazer_mana_uses_the_stack() {
+    use crate::support::game::{enter_battlefield, five_color_setup};
+    use crate::support::play::settle;
+    let mut s = five_color_setup(&["Outcaster Trailblazer"]);
+    let pool = s.game().state.players[0].mana_pool.mana().total();
+    enter_battlefield(&mut s, "Outcaster Trailblazer");
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "the trigger is placed on the stack".into(),
+    );
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        1,
+        "the trigger is on the stack"
+    );
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), pool);
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), pool + 1);
+}
+
+/// Static abilities that change an entering creature's power count when
+/// deciding whether the draw triggers.
+#[test]
+fn outcaster_trailblazer_counts_static_power_changes_on_entering_creatures() {
+    use crate::support::{game::five_color_setup, inspect::hand, play::enter_and_settle};
+    for anthem in [false, true] {
+        let mut s =
+            five_color_setup(&["Outcaster Trailblazer", "Anthem of Champions", "Hill Giant"]);
+        enter_and_settle(&mut s, "Outcaster Trailblazer");
+        if anthem {
+            s.force_permanent_on_battlefield(0, "Anthem of Champions");
+        }
+        let before = hand(&s, 0).len();
+        enter_and_settle(&mut s, "Hill Giant");
+        assert_eq!(
+            hand(&s, 0).len(),
+            before + usize::from(anthem),
+            "a 3/3 Giant is 4 power only under the anthem"
+        );
+    }
+}
+
+/// Once the draw has triggered, the creature leaving does not stop it.
+#[test]
+fn outcaster_trailblazer_draws_even_if_the_big_creature_leaves_in_response() {
+    use crate::support::{
+        game::{enter_battlefield, five_color_setup},
+        inspect::hand,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Outcaster Trailblazer", "Serra Angel"]);
+    enter_and_settle(&mut s, "Outcaster Trailblazer");
+    let before = hand(&s, 0).len();
+    let angel = enter_battlefield(&mut s, "Serra Angel");
+    s.advance_until(
+        |s| !s.game().state.stack_objects.is_empty(),
+        "the trigger is placed on the stack".into(),
+    );
+    let card = crate::support::inspect::card_of(&s, angel);
+    crate::support::game::move_card(&mut s, card, managym::state::zone::ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
+/// Outcaster Trailblazer adds a mana when it enters, and draws when another
+/// creature with power 4 or greater enters under its controller.
+#[test]
+fn outcaster_trailblazer_adds_mana_and_draws_for_big_creatures() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&[
+        "Outcaster Trailblazer",
+        "Gray Ogre",
+        "Serra Angel",
+        "Forest",
+    ]);
+    let pool = s.game().state.players[0].mana_pool.mana().total();
+    enter_and_settle(&mut s, "Outcaster Trailblazer");
+    assert_eq!(s.game().state.players[0].mana_pool.mana().total(), pool + 1);
+    let before = hand(&s, 0).len();
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(hand(&s, 0).len(), before, "2-power Ogre draws nothing");
+    enter_and_settle(&mut s, "Serra Angel");
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "4-power Angel draws");
+}
+
+/// Assimilation Aegis leaving before its entry trigger resolves exiles nothing.
+#[test]
+fn assimilation_aegis_leaving_before_its_trigger_resolves_exiles_nothing() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        play::{enter_until_target, resolve_top},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Assimilation Aegis", "Craw Wurm"]);
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    let object = s.game().permanent_object(aegis).expect("aegis object");
+    move_card(&mut s, object, ZoneType::Graveyard);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Craw Wurm").len(), 1);
+}
+
+/// Plant a second card in Assimilation Aegis's exile link (as if a later
+/// trigger had exiled it) and return the exiled card's object.
+fn link_exiled_to_aegis(s: &mut Scenario, card: &str) -> managym::state::game_object::ObjectId {
+    use crate::support::game::{force_new_card_in_hand, move_card};
+    use managym::state::zone::ZoneType;
+    let hand = force_new_card_in_hand(s, 0, card);
+    let exiled = move_card(s, hand, ZoneType::Exile);
+    let mut link = s.game().state.exile_links[0].clone();
+    link.exiled_object = exiled;
+    s.game_mut().state.exile_links.push(link);
+    exiled
+}
+
+/// With several exiled creature cards the host's controller chooses one each
+/// time (2024-04-12 ruling); a noncreature exiled card is not an option.
+#[test]
+fn assimilation_aegis_chooses_among_exiled_creature_cards() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::observed,
+        play::{enter_until_target, select_card},
+    };
+    let mut s = five_color_setup(&[
+        "Assimilation Aegis",
+        "Craw Wurm",
+        "Gray Ogre",
+        "Forest",
+        "Hill Giant",
+    ]);
+    let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target(&mut s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    settle(&mut s);
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    let ogre = link_exiled_to_aegis(&mut s, "Gray Ogre");
+    link_exiled_to_aegis(&mut s, "Forest");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    s.advance_until(
+        |s| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { .. }))
+        },
+        "the copy choice is offered".into(),
+    );
+    let offered = s
+        .action_space()
+        .actions
+        .iter()
+        .filter(|a| matches!(a, Action::SelectCard { .. }))
+        .count();
+    assert_eq!(offered, 2, "the exiled Forest is not a copy candidate");
+    select_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(observed(&s, host).power, 2, "Hill Giant became Gray Ogre");
+}
+
+/// With no exiled creature card, the host becomes no copy (2024-04-12 ruling).
+#[test]
+fn assimilation_aegis_without_an_exiled_creature_copies_nothing() {
+    use crate::support::{game::five_color_setup, inspect::observed};
+    let mut s = five_color_setup(&["Assimilation Aegis", "Hill Giant"]);
+    let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(0, "Assimilation Aegis");
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    assert_eq!(observed(&s, host).power, 3, "Hill Giant stays itself");
+}
+
+/// The host copies only the printed exiled creature, keeps its own counters, and
+/// never leaves the battlefield, so it is the same permanent afterwards
+/// (2024-04-12 rulings).
+#[test]
+fn assimilation_aegis_copy_keeps_counters_and_the_same_permanent() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::observed,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Assimilation Aegis", "Craw Wurm", "Hill Giant"]);
+    let host = s.force_permanent_on_battlefield(0, "Hill Giant");
+    s.force_permanent_on_battlefield(1, "Craw Wurm");
+    enter_until_target_aegis(&mut s);
+    set_counters(&mut s, host, CounterKind::PlusOnePlusOne, 1);
+    let aegis = s.battlefield_permanents_named(0, "Assimilation Aegis")[0];
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, aegis, 0);
+    assert!(s.choose_target(Target::Permanent(host)));
+    settle(&mut s);
+    assert_eq!(
+        observed(&s, host).power,
+        7,
+        "printed 6 plus the host's counter"
+    );
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Hill Giant")[0],
+        host,
+        "same permanent: no zone change"
+    );
+}
+
+fn enter_until_target_aegis(s: &mut Scenario) {
+    crate::support::play::enter_until_target(s, "Assimilation Aegis");
+    s.choose_target_named("Craw Wurm");
+    settle(s);
+}
+
+/// Gisa, the Hellraiser: a crime makes two tapped Zombie Rogues once each
+/// turn, and her lord ability pumps them (2/2 base, +1/+1 as Zombies).
+#[test]
+fn gisa_the_hellraiser_makes_two_pumped_zombies_once_per_turn() {
+    let mut s = five_color_setup(&["Gisa, the Hellraiser", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Gisa, the Hellraiser");
+    let rings = [
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+    ];
+    for victim in rings {
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(victim)]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    let zombies = s.battlefield_permanents_named(0, "Zombie Rogue Token");
+    assert_eq!(zombies.len(), 2);
+    for z in zombies {
+        assert!(crate::support::inspect::tapped(&s, z));
+        let c = s.game().characteristics(z);
+        assert_eq!((c.power, c.toughness), (3, 3));
+    }
+}
+
+/// Gisa has Ward—{2}, Pay 2 life herself, and the Zombies she pumps gain menace.
+#[test]
+fn gisa_the_hellraiser_has_ward_and_gives_zombies_menace() {
+    use managym::state::card::{Keyword, StaticAbility};
+    let mut s = five_color_setup(&["Gisa, the Hellraiser", "Hungry Ghoul"]);
+    let gisa = s.force_permanent_on_battlefield(0, "Gisa, the Hellraiser");
+    assert!(s
+        .game()
+        .characteristics(gisa)
+        .static_abilities
+        .iter()
+        .any(|a| matches!(a, StaticAbility::Ward(_))));
+    assert!(!crate::support::inspect::keywords(&s, gisa).has(Keyword::Menace));
+    let zombie = s.force_permanent_on_battlefield(0, "Hungry Ghoul");
+    assert!(crate::support::inspect::keywords(&s, zombie).has(Keyword::Menace));
+}
+
+/// Scorching Shot deals five to a creature and offers no player target.
+#[test]
+fn scorching_shot_deals_five_to_a_creature_only() {
+    use crate::support::inspect::card_of;
+    let mut s = five_color_setup(&["Scorching Shot", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = card_of(&s, wurm);
+    cast(&mut s, "Scorching Shot");
+    assert!(!s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }

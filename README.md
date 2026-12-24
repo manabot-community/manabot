@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-Manabot is an open-source research stack and building-block library for **Magic: The Gathering** agents — released as two paired Python packages (`0.4.0`, CPython 3.12–3.13, MIT):
+Manabot is an open-source research stack and building-block library for **Magic: The Gathering** agents — released as two paired Python packages (`0.4.1`, CPython 3.12–3.13, MIT):
 
 - **`managym`** — a deterministic Rust rules engine (`1,569` playable cards across real Limited sets, typed card rules-program tokens, viewer-safe graph policy inputs, exact BLAKE3 replay) and the local **Academy** browser UI. Importing `managym` does not import PyTorch, Gymnasium, or initialize CUDA — independent agents like [jace](https://github.com/ryansaxe/jace) build directly on it.
 - **`manabot`** — the reference self-play RL stack, belief and search modules, crossed-paired-deal evaluator, and open [experiment ledger](experiments/ledger.tsv) (every promoted win and rejected detour recorded in the open).
@@ -109,7 +109,7 @@ Scored evaluations run crossed 4-leg paired deals (swapping seats and decks on i
 | Surface | Current state |
 | --- | --- |
 | **Card coverage** | `1,569` playable cards (`1,726` total definitions across `142` set files): **TLA** (`347` Limited), **FDN** (`517` + `16` SPG), **FRA** (`285` + `10` SPG), **VOW** (`179`, in progress) |
-| **Comprehensive Rules ledger** | `278` worked examples from the 2026-11-06 CR ([`cr_examples.jsonl`](managym/tests/fixtures/cr_examples.jsonl)): `151` tested, `71` needing cards or mechanics, `56` out of scope |
+| **Comprehensive Rules ledger** | `278` worked examples from the 2026-11-06 CR ([`cr_examples.jsonl`](managym/tests/fixtures/cr_examples.jsonl)): `159` tested, `63` needing cards or mechanics, `56` out of scope |
 | **Standing anchor (`tla-v1`, `w160l8`)** | `2,000` updates (~514k games, `95.5M` decisions, `$7.76` on 2-slot L4): **`65.6%`** vs. `native-v4` (`4.4 µs`), **`89.0%`** vs. `native-v3` |
 | **Aligned `bf16` (`tla-v2`, `w160l8`)** | Beat `tla-v1` `54.69% ± 3.23` at `u400` in `1.38` fewer active L4 hours (`8.85 h` vs. `10.23 h`) |
 | **Standing recipe (`tla-v4`, `W384L12_P6`)** | Program Transformer + graph attention (`width=384`, `heads=6`, `depth=12`, `program_depth=6`, RMSNorm + SwiGLU, `bf16`, 1 epoch, EMA checkpoints); direct equal-time check vs. `tla-v2` pending ([promotion ledger](manabot/recipes/tla_trophy.md)) |

@@ -6,10 +6,14 @@ use super::{
 use crate::{
     agent::{action::Action, observation::visit_visible_cards},
     cards::content_pack::{accesses_outside_game, default_content_pack},
-    flow::decision::{Decision, SelectionOrigin},
+    flow::{
+        decision::{Decision, SelectionOrigin},
+        trigger::ExileReturn,
+    },
     state::{
+        ability::LinkedExile,
         card::{CardDefId, Keywords, PrintedCharacteristics},
-        game_object::{Object, ObjectId, ObjectKind, PlayerId},
+        game_object::{Object, ObjectId, ObjectKind, PlayerId, Target},
         permanent::CounterKind,
         zone::ZoneType,
     },
@@ -88,15 +92,61 @@ impl Projection<'_> {
                 self.nodes[node].programs.push(program(&counter)?);
             }
         }
-        for link in &game.state.exile_links {
-            if game.state.zones.zone_of(link.exiled_object) == Some(ZoneType::Exile) {
-                if let Some(&holder) = self.cards.get(&link.source) {
-                    self.object_edge(
-                        holder,
-                        link.exiled_object,
-                        answer(AnswerLabel::ExiledObject),
-                    );
+        if !game.state.exile_links.is_empty() {
+            let emblems: Vec<(ObjectId, ObjectId)> = (0..2)
+                .flat_map(|seat| {
+                    game.state
+                        .zones
+                        .zone_objects(ZoneType::Command, PlayerId(seat))
+                        .iter()
+                })
+                .filter_map(|&emblem| match game.state[emblem].chosen_value() {
+                    Some(crate::state::permanent::ValueChoice::Objects(named)) => {
+                        Some(named.iter().map(move |&n| (emblem, n)))
+                    }
+                    _ => None,
+                })
+                .flatten()
+                .collect();
+            for link in &game.state.exile_links {
+                if game.state.zones.zone_of(link.exiled_object) != Some(ZoneType::Exile) {
+                    continue;
                 }
+                let holder = match link.returns {
+                    ExileReturn::UntilOpponentBecomesMonarch { holder, .. } => {
+                        let Some(&node) = self.cards.get(&link.exiled_object) else {
+                            continue;
+                        };
+                        self.nodes[node]
+                            .programs
+                            .push(program(&LinkedExile::UntilOpponentBecomesMonarch)?);
+                        self.targets[&Target::Player(holder)]
+                    }
+                    ExileReturn::Never | ExileReturn::UntilSourceLeaves { .. } => {
+                        // CR 114.4: an emblem naming the source reads what it
+                        // exiled, even after the source has left.
+                        for &(emblem, named) in &emblems {
+                            if named == link.source {
+                                if let Some(&node) = self.cards.get(&emblem) {
+                                    self.object_edge(
+                                        node,
+                                        link.exiled_object,
+                                        answer(AnswerLabel::ExiledObject),
+                                    );
+                                }
+                            }
+                        }
+                        let Some(&node) = self.cards.get(&link.source) else {
+                            continue;
+                        };
+                        node
+                    }
+                };
+                self.object_edge(
+                    holder,
+                    link.exiled_object,
+                    answer(AnswerLabel::ExiledObject),
+                );
             }
         }
         for (node, object, source) in preparations {
@@ -107,6 +157,14 @@ impl Projection<'_> {
         }
 
         for (seat, [mut hand, exile, command]) in seats.into_iter().zip(concealed) {
+            if self.reads.reads(super::HistoryReads::GRAVEYARD_ORDER) {
+                for (object, rank) in game.graveyard_ranks(seat) {
+                    let node = self.card(object)?;
+                    if let NodeData::Object(data) = &mut self.nodes[node].data {
+                        data.rank = rank;
+                    }
+                }
+            }
             let mut ranked = HashSet::new();
             let mut library = game.library_from_top(seat).enumerate();
             for (position, definition) in game.library_facts(seat, self.viewer) {
@@ -262,7 +320,10 @@ impl Projection<'_> {
             .filter(|_| self.card_frames)
             .and_then(|id| default_content_pack().definition(id))
             .map_or_else(ObjectNode::default, |card| {
-                let face = &card.printed;
+                // CR 113.6b: library, hand and sideboard counts show the card's
+                // other-zone face.
+                let printed = card.printed.face_in(ZoneType::Library);
+                let face = printed.as_ref().unwrap_or(&card.printed);
                 self.printed_frame(face, seat, || {
                     face.mana_cost.as_ref().map_or(0, |cost| cost.mana_value)
                 })

@@ -7834,6 +7834,7 @@ fn the_aetherspark_attached_mid_combat_stays_attacked() {
             }),
             what: ObjectSelector::each_you_control(CardPredicate::creature()),
             optional: false,
+            to_player: None,
         }],
     );
     s.advance_to_phase(PhaseKind::PostcombatMain);
@@ -8258,6 +8259,7 @@ fn oviya_counts_the_permanent_that_arrives_not_the_card() {
                     condition: None,
                     modifications: vec![Modification::AddTypes(vec![CardType::Artifact])],
                     characteristic_defining: false,
+                    in_zone: None,
                 }));
         }
         let card = move_to_hand(&mut s, OGRE);

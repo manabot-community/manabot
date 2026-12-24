@@ -1,3 +1,6 @@
 tmp.ancient_tomb
+tmp.dismiss
 tmp.goblin_bombardment
+tmp.lotus_petal
 tmp.root_maze
+tmp.wasteland

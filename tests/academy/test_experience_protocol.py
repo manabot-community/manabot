@@ -17,8 +17,13 @@ from managym.experience import (
     LegacyPermanentView,
     PresentationEvent,
     ProtocolV1ConformanceBundle,
+    StackEntryView,
 )
-from managym.experience_projection import decision_surface_view, serialize_observation
+from managym.experience_projection import (
+    decision_surface_view,
+    serialize_observation,
+    stack_entries,
+)
 from tests.fixtures.representation import advance_to_next_turn, sylvan_library_draw_root
 
 PROTOCOL_DIR = Path(__file__).parents[2] / "protocol"
@@ -38,6 +43,7 @@ STRUCT_MODELS = (
     "DeckNames",
     "ExperienceFrame",
     "ScheduleView",
+    "SkippedTurnActionView",
     "CombatView",
     "DecisionContextView",
     "RetargetView",
@@ -108,6 +114,8 @@ UNION_VARIANTS = {
         "LostPresentation",
         "LifePresentation",
         "ExiledPresentation",
+        "MonarchPresentation",
+        "VotedPresentation",
         "DayNightPresentation",
         "TokenCreatedPresentation",
         "PtChangedPresentation",
@@ -375,6 +383,13 @@ def test_optional_fields_may_be_absent_or_round_trip_when_present():
     agent["turn_history"] = {"exhaust_abilities_activated": 1}
     agent["spells_cast_last_turn"] = 2
     frame["projection"]["turn"]["last_turn_player_id"] = 0
+    frame["projection"]["schedule"] = {
+        "extra_turns": [],
+        "additional_combats": [],
+        "skipped_turn_actions": [
+            {"player_index": 1, "source_id": 32, "description": "Untap this artifact"}
+        ],
+    }
 
     enriched["recovery"]["presentation_tail"][0]["labels"] = {
         "objects": {"31:0": "Lightning Bolt", "32:1": "Chameleon, Master of Disguise"},
@@ -575,3 +590,23 @@ def test_granted_mana_details_preserve_the_grantor_only_on_the_land():
             "source": "Chromatic Lantern",
         }
     ]
+
+
+def test_stack_entries_projects_every_stack_entry_view_field():
+    env = priority_root(("Lightning Bolt",), ("Mountain",))
+    choose(env, "Lightning Bolt")
+    choose(env, "Target Opponent")
+    pay(env)
+    viewer = env.current_agent_index()
+    observation = env._decision_board(viewer)
+    names = {
+        row["card_def_id"]: row["registry_name"]
+        for row in env.content_pack_manifest()["definitions"]
+    }
+    (raw,) = stack_entries(env, observation, names)
+    # `_effective_colors` omits empty color overrides; every other StackEntryView
+    # field must be projected explicitly so new schema fields cannot silently drop.
+    assert set(raw) | {"colors", "color_sources"} == set(StackEntryView.model_fields)
+    (projected,) = decision_surface_view(env, viewer)["stack_objects"]
+    RUST_VALIDATOR.evolve(schema={"$ref": "#/$defs/StackEntryView"}).validate(projected)
+    assert StackEntryView.model_validate(projected).model_dump(mode="json") == projected

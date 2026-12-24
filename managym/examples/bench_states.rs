@@ -95,6 +95,18 @@ const STATES: &[(&str, &str)] = &[
     ("herald-healthy", "Same battlefield as herald-statics, with both seats at starting life"),
     ("herald-statics", "One Herald of Eternal Dawn per seat among a growing cycle of static abilities; protection checks during combat"),
     ("duplicate-tokens", "Ally tokens on both sides; observation and combat rows"),
+    ("reservoir-chain", "Mystic Forge chains N Mox Sapphires under Aetherflux Reservoir at 51 life facing N creatures"),
+    ("walker-thopters", "N Thopters after Hangarback Walker dies beside Altar of Dementia and Oni-Cult Anvil"),
+    ("pod-search", "Birthing Pod with N sacrifice candidates and N library creatures per eligible mana value"),
+    ("karn-upkeep", "Karn, Legacy Reforged counts N artifacts for persistent restricted mana"),
+    ("amulet-payment", "One empty Jeweled Amulet beside N charged copies and N basic lands"),
+    ("pentad-prisms", "N Pentad Prisms with 2–5 charge counters, Wizard's Rockets and Cosmic Spider-Man"),
+    ("academy-lotus-order", "Tolarian Academy counts N Mox Sapphire, Lotus Petal and Black Lotus sources before sacrifice for Madame Web"),
+    ("cradle-creatures", "Gaea's Cradle counts N Llanowar Elves for Maro"),
+    ("rofellos-lumberjack", "Rofellos and Orcish Lumberjack share N Forests for Hill Giant"),
+    ("relic-lumberjack-combos", "N Relics of Sauron and N Forests with Orcish Lumberjack for manual payment"),
+    ("relic-lumberjack-auto", "Same Relic and Lumberjack sources with automatic payment"),
+    ("workshop-fast-mana", "N Workshops alongside Talismans, Moxen and Mana Crypt for artifact and nonartifact spells"),
     ("diverse-mana", "cycle of seven modal/fixed/filter/restricted sources; diversity saturates at seven. Avoids counted-tap scans on ordinary activations; residual nested-filter branches need an exact bound accounting for upfront spending purposes and saved outputs"),
     ("restricted-filter", "Tea Shop, Hideout, Herbalist + Prism; expensive nested filters; defaults 2,3,4. Repeats three restrictions. Residual branch pruning must keep restricted mana that can fund a filter but not the parent; subtracting fees from gross output is not a safe bound"),
     ("distinct-restrictions", "2/3/4 pairwise-distinct restrictions + paid Prism: Powerstone, Tea Shop, Hideout, Herbalist. Catalog maximum four; cannot construct arbitrary N or claim 2^(N+1) growth. Nested filters retain the same pruning limitation as restricted-filter"),
@@ -1120,6 +1132,96 @@ fn inline_seats(name: &str, size: usize, seats: &mut [Seat; 2]) {
                 seats[0].battlefield.extend(medics);
             }
         }
+        "reservoir-chain" => {
+            seats[0].add("Aetherflux Reservoir", 1);
+            seats[0].add("Mystic Forge", 1);
+            seats[0].library_top = vec!["Mox Sapphire".into(); size];
+            seats[1].add("Gray Ogre", size);
+        }
+        "walker-thopters" => {
+            seats[0].add("Altar of Dementia", 1);
+            seats[0].add("Oni-Cult Anvil", 1);
+            seats[0].graveyard.push("Hangarback Walker".into());
+            seats[0].cycle(&["token.thopter_1_1_c_flying"], size);
+        }
+        "pod-search" => {
+            seats[0].add("Birthing Pod", 1);
+            seats[0].add("Forest", 2);
+            let creatures = [
+                "Savannah Lions",
+                "Runeclaw Bear",
+                "Gray Ogre",
+                "Hill Giant",
+                "Serra Angel",
+                "Shivan Dragon",
+            ];
+            seats[0].cycle(&creatures[..5], size);
+            // Keep the opening hand land-rich so trivial skipping stops in our first main phase.
+            seats[0]
+                .library_top
+                .extend(std::iter::repeat_n("Plains".into(), size * 6));
+            for name in &creatures[1..] {
+                seats[0]
+                    .library_top
+                    .extend(std::iter::repeat_n(name.to_string(), size));
+            }
+        }
+        "karn-upkeep" => {
+            seats[0].add("Karn, Legacy Reforged", 1);
+            seats[0].cycle(&["Mox Sapphire", "Solemn Simulacrum"], size);
+            seats[0]
+                .hand
+                .extend(["Mystic Forge".into(), "Gray Ogre".into()]);
+            seats[0].add("Mountain", 1);
+        }
+        "amulet-payment" => {
+            seats[0].add("Jeweled Amulet", size + 1);
+            seats[0].cycle(
+                &["Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"],
+                size,
+            );
+        }
+        "pentad-prisms" => {
+            seats[0].add("Pentad Prism", size);
+            seats[0].add("Wizard's Rockets", 1);
+            seats[0].hand.push("Cosmic Spider-Man".into());
+        }
+        "academy-lotus-order" => {
+            seats[0].add("Tolarian Academy", 1);
+            seats[0].cycle(&["Mox Sapphire", "Lotus Petal", "Black Lotus"], size);
+            seats[0].hand.push("Madame Web, Clairvoyant".into());
+        }
+        "cradle-creatures" => {
+            seats[0].add("Gaea's Cradle", 1);
+            seats[0].add("Llanowar Elves", size);
+            seats[0].hand.push("Maro".into());
+        }
+        "rofellos-lumberjack" | "relic-lumberjack-combos" | "relic-lumberjack-auto" => {
+            if name == "rofellos-lumberjack" {
+                seats[0].add("Rofellos, Llanowar Emissary", 1);
+            } else {
+                seats[0].add("Relic of Sauron", size);
+                seats[0].hand.push("Madame Web, Clairvoyant".into());
+            }
+            seats[0].add("Orcish Lumberjack", 1);
+            seats[0].add("Forest", size);
+            seats[0].hand.push("Hill Giant".into());
+        }
+        "workshop-fast-mana" => {
+            seats[0].add("Mishra's Workshop", size);
+            seats[0].cycle(
+                &[
+                    "Talisman of Conviction",
+                    "Talisman of Creativity",
+                    "Talisman of Progress",
+                ],
+                size,
+            );
+            seats[0].cycle(&["Mox Ruby", "Mox Sapphire", "Mana Crypt"], 3);
+            seats[0]
+                .hand
+                .extend(["Prophetic Prism".into(), "Hill Giant".into()]);
+        }
         "diverse-mana" | "restricted-filter" | "distinct-restrictions" | "float-origins" => {
             let names = if matches!(name, "diverse-mana" | "float-origins") {
                 MANA
@@ -1354,6 +1456,9 @@ fn recipe(name: &str, size: usize) -> Recipe {
             | "return-auras"
             | "hall-of-echoes"
             | "karn-batch-entry"
+            | "pod-search"
+            | "karn-upkeep"
+            | "reservoir-chain"
             | "fiend-artisan-search"
             | "tutelage-mill-chain"
             | "dominating-vampire"
@@ -1401,6 +1506,12 @@ fn build(recipe: &Recipe) -> Env {
         })
         .collect();
     let mut setup = GameSetup::from(players);
+    if recipe.state == "pentad-prisms" {
+        setup.mana_floats[0] = ManaFloats::Usable;
+    }
+    if recipe.state == "relic-lumberjack-auto" {
+        setup.mana_payment[0] = managym::state::player::ManaPayment::Auto;
+    }
     if matches!(
         recipe.state.as_str(),
         "bolgs-company-goblin-payment"
@@ -1523,6 +1634,16 @@ fn build(recipe: &Recipe) -> Env {
                 .as_mut()
                 .unwrap()
                 .without_continuous_control = false;
+        }
+    }
+    if recipe.state == "pentad-prisms" {
+        let game = env.fixture_game_mut();
+        let state = &mut *game.state;
+        let mut charges = (2..=5).cycle();
+        for permanent in state.permanents.iter_mut().flatten() {
+            if state.objects[permanent.object.slot()].name == "Pentad Prism" {
+                permanent.change_counters(CounterKind::Charge, charges.next().unwrap());
+            }
         }
     }
     if recipe.state == "web-slinging-payment" {
@@ -1769,6 +1890,23 @@ fn build(recipe: &Recipe) -> Env {
             }
         }
         state.players[1].counters.change(CounterKind::Poison, 1);
+    }
+    if recipe.state == "reservoir-chain" {
+        env.fixture_game_mut().state.players[0].life = 51;
+    }
+    if recipe.state == "amulet-payment" {
+        let state = &mut *env.fixture_game_mut().state;
+        for (i, permanent) in state
+            .permanents
+            .iter_mut()
+            .flatten()
+            .filter(|p| state.objects[p.object.slot()].name == "Jeweled Amulet")
+            .skip(1)
+            .enumerate()
+        {
+            permanent.change_counters(CounterKind::Charge, 1);
+            permanent.noted_mana_types = managym::state::mana::ManaTypeSet::bit(i % 6);
+        }
     }
     if recipe.state == "herald-statics" {
         env.fixture_game_mut().state.players[0].life = 0;
@@ -2600,6 +2738,42 @@ fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
             }
             panic!("expected defender choices for two copies and one reanimated creature");
         }
+        "reservoir-chain" => {
+            let mut chain = root.fork().unwrap();
+            for _ in 0..recipe.size {
+                chain = settle(follow(&chain, &[("cast", 0)]));
+            }
+            result.push(("after-chain".into(), chain));
+            return result;
+        }
+        "amulet-payment" => {
+            result.push(("payment".into(), follow(root, &[("activate", 0)])));
+            return result;
+        }
+        "pod-search" => {
+            let cost = follow(root, &[("activate", 0)]);
+            let resolution = before_resolution(cost.fork().unwrap(), false);
+            let search = follow(&resolution, &[("resolve", 0)]);
+            assert_eq!(
+                search.action_space_kind(),
+                Some(ActionSpaceKind::LookAndSelect)
+            );
+            result.extend([
+                ("cost".into(), cost),
+                ("resolution".into(), resolution),
+                ("search-library".into(), search),
+            ]);
+            return result;
+        }
+        "karn-upkeep" => {
+            let upkeep = reach(root, "upkeep-triggers");
+            let pool = until(upkeep.fork().unwrap(), "Karn main phase", |env| {
+                env.fixture_game_mut().state.turn.current_step_kind() == StepKind::Main
+                    && env.current_agent_index() == Some(0)
+            });
+            result.extend([("upkeep".into(), upkeep), ("pool".into(), pool)]);
+            return result;
+        }
         "fiend-artisan-search" => {
             let mut x_choice = follow(root, &[("activate", 0)]);
             assert_eq!(x_choice.action_space_kind(), Some(ActionSpaceKind::Modal));
@@ -3131,16 +3305,26 @@ fn run(
         {
             continue;
         }
+        let selection = elemental_selection::STATES
+            .iter()
+            .any(|s| s.name == recipe.state);
         let private = matches!(
             (recipe.state.as_str(), checkpoint),
             ("taste-exile" | "jar-hands", "settled")
+                | ("courier-return", "priority")
+                | ("alpha-library", "result")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");
+        let both_layouts = split
+            || selection
+            || matches!(
+                recipe.state.as_str(),
+                "trawler-triggers" | "valiant-history"
+            );
         if layer == "hypothesize" && !private && !split
             || layer == "policy-viewers"
                 && !private
-                && !split
-                && recipe.state != "trawler-triggers"
+                && !both_layouts
                 && (recipe.state.as_str(), checkpoint) != ("granted-wish", "outside-game")
         {
             continue;
@@ -3170,17 +3354,25 @@ fn run(
                         | "resolve-scry-one"
                         | "resolution-trigger"
                         | "resolution-entry"
+                        | "resolve-batch"
                         | "resolution-wipe"
                 ))
             || (layer == "step:land"
                 && !recipe.state.starts_with("kuruk-waterbend")
-                && recipe.state != "fin_exile_play_grants")
+                && !matches!(
+                    recipe.state.as_str(),
+                    "fin_exile_play_grants" | "explore-lands"
+                ))
         {
             continue;
         }
         let mut probe = root.fork().unwrap();
         let index = match (recipe.state.as_str(), checkpoint, layer) {
-            ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
+            ("ruins-mine", "x", "step:choice") => actions(&mut probe).iter().position(
+                |a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size + 1),
+            ),
+            ("field-wave" | "rage-lands", "last-land", "step:choice")
+            | ("yorion-blink", "first" | "last", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
             (
@@ -3190,7 +3382,8 @@ fn run(
             ) => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseTarget { .. })),
-            ("dft-speed-board", "last-engine-entry", "step:choice") => actions(&mut probe)
+            ("dft-speed-board", "last-engine-entry", "step:choice")
+            | ("verge-fastland-mana", "last-land", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::SelectCard { .. })),
             ("hawkeye-payment", "choose-x", "step:choice") => actions(&mut probe)
@@ -3240,7 +3433,8 @@ fn run(
                     )
                 })
             }
-            ("mariner-targets", "second-target", "step:choice") => {
+            ("quandrix-shuffle", "owner", "step:choice")
+            | ("mariner-targets", "second-target", "step:choice") => {
                 actions(&mut probe).iter().position(|a| {
                     matches!(
                         a,
@@ -3251,8 +3445,32 @@ fn run(
                     )
                 })
             }
+            ("pentad-prisms", "priority", "step:activate") => {
+                let offered = actions(&mut probe);
+                let game = probe.fixture_game_mut();
+                offered.iter().position(|a| {
+                    matches!(a, Action::ActivateAbility { permanent, .. }
+                    if game.characteristics(*permanent).name == "Wizard's Rockets")
+                })
+            }
+            ("quandrix-shuffle", "second-mode", "step:choice") => actions(&mut probe)
+                .iter()
+                .position(|a| matches!(a, Action::ChooseMode { mode: 3, .. })),
+            ("quandrix-shuffle", "grave-0" | "grave-1" | "grave-2", "step:choice") => {
+                actions(&mut probe).iter().position(|a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::GraveyardCard(_),
+                            ..
+                        }
+                    )
+                })
+            }
+            ("wrath-energy", "payment", "step:choice") => Some(recipe.size),
             ("burglars-plot", _, "step:cast") => first_action(&mut probe, "adventure"),
-            ("otter-division", "choose-x", "step:choice") => actions(&mut probe)
+            ("squad-entries" | "chalice-count" | "infiltrator-count", "count", "step:choice")
+            | ("otter-division", "choose-x", "step:choice") => actions(&mut probe)
                 .iter()
                 .position(|a| matches!(a, Action::ChooseMode { mode, .. } if *mode == recipe.size)),
             ("otter-division" | "clover-division", "finish-targets", "step:choice") => {
@@ -3274,6 +3492,32 @@ fn run(
         if layer.starts_with("step:") && index.is_none() {
             continue;
         }
+        let batch = (checkpoint == "resolve-batch" && layer == "step:resolve").then(|| {
+            if recipe.state == "pact-singletons" {
+                let mut path = vec![index.unwrap() as i64];
+                path.extend(std::iter::repeat_n(1, recipe.size));
+                path
+            } else {
+                cube_wheels::resolution_path(&mut root.fork().unwrap(), |_| {})
+            }
+        });
+        // The reset deck omits cards created during play. Supply the actual
+        // candidate deck to the sampler, outside the measured operation.
+        let decks = (layer == "hypothesize" && recipe.state == "alpha-library").then(|| {
+            let mut configs = root.player_configs().to_vec();
+            let state = &probe.fixture_game_mut().state;
+            for (seat, config) in configs.iter_mut().enumerate() {
+                let main = &mut config.deck.main;
+                main.clear();
+                for &id in state.players[seat].deck.iter() {
+                    let def = default_content_pack()
+                        .definition(state.cards[id].definition)
+                        .unwrap();
+                    *main.entry(def.name.clone()).or_default() += 1;
+                }
+            }
+            configs
+        });
         let mut times = Vec::new();
         let mut work = Value::Null;
         let mut clone_bytes = None;
@@ -3303,6 +3547,13 @@ fn run(
             }
             let start = Instant::now();
             let output = match layer {
+                "step:resolve" if batch.is_some() => {
+                    let path = batch.as_ref().unwrap();
+                    for &index in path {
+                        env.step(index).unwrap();
+                    }
+                    Output::Steps { steps: path.len() }
+                }
                 "actions" => Output::Actions {
                     actions: if cast_targets {
                         benchmark_layers::cast_targets(env.fixture_game_mut())
@@ -3341,6 +3592,7 @@ fn run(
                                 controller: PlayerId(actor),
                                 face_down: false,
                                 discarded: false,
+                                madness_fallback: false,
                                 public_source: false,
                                 visible: true,
                             },
@@ -3360,7 +3612,7 @@ fn run(
                 }
                 #[cfg(feature = "python")]
                 "policy-viewers" => {
-                    let layouts: &[bool] = if split || recipe.state == "trawler-triggers" {
+                    let layouts: &[bool] = if both_layouts {
                         &[false, true]
                     } else {
                         &[true]
@@ -3380,7 +3632,9 @@ fn run(
                         black_box(
                             env.hypothesize_decklist(
                                 &known,
-                                &env.player_configs()[1 - viewer].deck,
+                                &decks.as_deref().unwrap_or_else(|| env.player_configs())
+                                    [1 - viewer]
+                                    .deck,
                                 23,
                             )
                             .unwrap(),
@@ -3409,7 +3663,10 @@ fn run(
                         scores: scores.scores,
                     }
                 }
-                "step:choice" if recipe.state == "relic-charges" && checkpoint == "colors" => {
+                "step:choice"
+                    if matches!(recipe.state.as_str(), "relic-charges" | "rockets-split")
+                        && checkpoint == "colors" =>
+                {
                     for _ in 0..recipe.size {
                         env.step(0).unwrap();
                     }
@@ -3664,6 +3921,38 @@ mod tests {
     }
 
     #[test]
+    fn meathook_visits_only_the_departing_hero_for_each_move() {
+        for size in [4, 16] {
+            let recipe = recipe("meathook-deaths", size);
+            let (_, mut env) = checkpoints(&build(&recipe), &recipe)
+                .into_iter()
+                .find(|(label, _)| label == "resolution-entry")
+                .unwrap();
+            let resolve = first_action(&mut env, "resolve").unwrap();
+            benchmark_layers::reset();
+            env.step(resolve as i64).unwrap();
+            let counts = benchmark_layers::snapshot();
+            assert_eq!(counts.triggers_found, 2 * size as u64);
+            // Three visits per move, the full death batch and one batch observer.
+            assert_eq!(counts.trigger_sources, 4 * size as u64 + 2);
+            for (player, count) in [(PlayerId(0), size + size / 2), (PlayerId(1), size / 2)] {
+                let offered = actions(&mut env);
+                assert_eq!(offered.len(), count);
+                for chosen in 0..count - 1 {
+                    assert_eq!(
+                        env.action_space_kind(),
+                        Some(ActionSpaceKind::OrderTriggers)
+                    );
+                    let space = env.fixture_game_mut().action_space().unwrap();
+                    assert_eq!(space.player, Some(player));
+                    assert_eq!(space.actions, offered[chosen..]);
+                    env.step(0).unwrap();
+                }
+            }
+        }
+    }
+
+    #[test]
     fn station_visits_only_the_chosen_contributors_tap_trigger() {
         let recipe = recipe("eoe-loot", 4);
         let (_, mut root) = checkpoints(&build(&recipe), &recipe)
@@ -3871,6 +4160,27 @@ mod tests {
             for (label, env) in &points {
                 assert!(env.action_count().unwrap() > 1, "{name} {label} at {size}");
             }
+        }
+    }
+
+    #[test]
+    fn room_unlock_visits_only_the_chosen_room() {
+        let mut env = build(&recipe("room-sieges", 16));
+        let index = first_action(&mut env, "choice").unwrap();
+        assert!(matches!(
+            actions(&mut env)[index],
+            Action::UnlockDoor { .. }
+        ));
+        benchmark_layers::reset();
+        env.step(index as i64).unwrap();
+        let counts = benchmark_layers::snapshot();
+        assert_eq!((counts.trigger_sources, counts.triggers_found), (1, 1));
+    }
+
+    #[test]
+    fn cube_staple_choices() {
+        for state in cube::STATES {
+            assert_choices_at_every_size(state.name);
         }
     }
 

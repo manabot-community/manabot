@@ -421,3 +421,240 @@ fn bone_miser_discard_cost_triggers_above_the_spell_and_is_not_a_mana_ability() 
     settle(&mut s);
     assert_eq!(s.game().state.players[0].mana_pool.total(), 2);
 }
+
+/// Anje's Ravager: attacking discards the whole hand and then draws three,
+/// even when the hand was empty.
+#[test]
+fn anjes_ravager_discards_its_hand_then_draws_three() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, force_new_card_in_hand},
+        inspect::hand,
+        play::{attack_with, settle},
+    };
+    use managym::flow::turn::StepKind;
+
+    for held in [2, 0] {
+        let mut s = five_color_setup(&["Anje's Ravager", "Gray Ogre"]);
+        let ravager = s.force_permanent_on_battlefield(0, "Anje's Ravager");
+        clear_summoning_sickness(&mut s, ravager);
+        for _ in 0..held {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ravager);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 3, "held {held}");
+    }
+}
+
+/// Anje's Ravager's own attack trigger discards a madness card: the three
+/// cards are drawn before the madness cast is offered (CR 702.35a, 117.3).
+#[test]
+fn anjes_ravager_draws_three_before_the_madness_cast_is_offered() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        inspect::{hand, offer_labels},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Anje's Ravager", "Fiery Temper", "Gray Ogre"]);
+    let ravager = s.force_permanent_on_battlefield(0, "Anje's Ravager");
+    clear_summoning_sickness(&mut s, ravager);
+    let temper = force_new_card_in_hand(&mut s, 0, "Fiery Temper");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    s.set_player_mana_pool(0, "R");
+    attack_with(&mut s, ravager);
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), 3, "three cards drawn before the offer");
+    assert_eq!(zone_of(&s, temper), Some(ZoneType::Exile));
+    resolve_top(&mut s);
+    assert!(
+        offer_labels(&s)
+            .iter()
+            .any(|l| l.contains("Fiery Temper") && l.contains("madness")),
+        "{:?}",
+        offer_labels(&s)
+    );
+}
+
+/// Anje's Ravager attacks each combat if able; a summoning-sick or tapped
+/// Ravager cannot attack, so the requirement is ignored and no attack is offered.
+#[test]
+fn anjes_ravager_requirement_is_ignored_when_it_cannot_attack() {
+    use crate::support::play::attack_requirements;
+
+    let mut ready = five_color_setup(&["Anje's Ravager"]);
+    let ravager = ready.force_permanent_on_battlefield(0, "Anje's Ravager");
+    clear_summoning_sickness(&mut ready, ravager);
+    ready.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut ready);
+    assert!(forced.contains(&ravager) && !optional.contains(&ravager));
+
+    let mut sick = five_color_setup(&["Anje's Ravager"]);
+    let ravager = sick.force_permanent_on_battlefield(0, "Anje's Ravager");
+    sick.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut sick);
+    assert!(!forced.contains(&ravager) && !optional.contains(&ravager));
+
+    let mut tapped = five_color_setup(&["Anje's Ravager"]);
+    let ravager = tapped.force_permanent_on_battlefield(0, "Anje's Ravager");
+    clear_summoning_sickness(&mut tapped, ravager);
+    tapped.game_mut().state.permanents[ravager]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    tapped.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let (forced, optional) = attack_requirements(&mut tapped);
+    assert!(!forced.contains(&ravager) && !optional.contains(&ravager));
+}
+
+/// Anje's Ravager discarded to Thrill of Possibility goes to exile and may be
+/// cast for its madness cost {1}{R}; declining puts it into the graveyard.
+#[test]
+fn anjes_ravager_madness_casts_for_its_madness_cost_or_falls_to_the_graveyard() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{offer_labels, zone_of},
+        play::{cast, choose, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::{agent::action::Action, state::zone::ZoneType};
+
+    for decline in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Anje's Ravager", "Thrill of Possibility"]);
+        let card = force_new_card_in_hand(&mut s, 0, "Anje's Ravager");
+        s.set_player_mana_pool(0, "3RR");
+        cast(&mut s, "Thrill of Possibility");
+        select_card(&mut s, card);
+        spend_colorless(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        resolve_top(&mut s);
+        assert!(offer_labels(&s)
+            .iter()
+            .any(|l| l.contains("Anje's Ravager") && l.contains("madness")));
+        if decline {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        } else {
+            select_card(&mut s, card);
+            resolve_top(&mut s);
+            settle(&mut s);
+            assert_eq!(s.battlefield_permanents_named(0, "Anje's Ravager").len(), 1);
+        }
+    }
+}
+
+/// Sevinne's Reclamation: cast from hand it returns one permanent card with
+/// mana value 3 or less and offers no copy; flashed back, it offers a copy
+/// (which was not cast, so it never copies again).
+#[test]
+fn sevinnes_reclamation_copies_only_when_cast_from_a_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        play::{choose_mode, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Sevinne's Reclamation",
+        "Gray Ogre",
+        "Savannah Lions",
+        "Llanowar Elves",
+    ]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let elves = plant_in_graveyard(&mut s, 0, "Llanowar Elves");
+    let spell = cast(&mut s, "Sevinne's Reclamation");
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(lions)));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0); // copy it
+    assert!(s.choose_target(Target::GraveyardCard(elves)));
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, elves), Some(ZoneType::Battlefield));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+/// Cast from the graveyard, Sevinne's Reclamation whose target has left does
+/// not resolve, so it makes no copy and is still exiled by flashback.
+#[test]
+fn sevinnes_reclamation_with_an_illegal_target_makes_no_copy() {
+    use crate::support::{
+        game::{move_card, plant_in_graveyard},
+        play::resolve_everything,
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Sevinne's Reclamation", "Gray Ogre", "Savannah Lions"]);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let spell = crate::support::game::plant_in_graveyard(&mut s, 0, "Sevinne's Reclamation");
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(ogre)));
+    let ogre = move_card(&mut s, ogre, ZoneType::Exile);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Exile));
+}
+
+/// The returned permanent's enters trigger goes on the stack after the copy's
+/// target is chosen, so it resolves first (CR 603.3b): Wall of Omens draws
+/// while the copy still waits with Savannah Lions in the graveyard.
+#[test]
+fn sevinnes_reclamation_returned_permanents_trigger_resolves_before_the_copy() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::hand,
+        play::{choose_mode, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    let mut s = five_color_setup(&[
+        "Sevinne's Reclamation",
+        "Wall of Omens",
+        "Savannah Lions",
+        "Gray Ogre",
+    ]);
+    let wall = plant_in_graveyard(&mut s, 0, "Wall of Omens");
+    let lions = plant_in_graveyard(&mut s, 0, "Savannah Lions");
+    let spell = plant_in_graveyard(&mut s, 0, "Sevinne's Reclamation");
+    s.set_player_mana_pool(0, "4W");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::GraveyardCard(wall)));
+    resolve_top(&mut s);
+    choose_mode(&mut s, 0); // copy it
+    assert!(s.choose_target(Target::GraveyardCard(lions)));
+    let before = hand(&s, 0).len();
+    // The first resolution is Wall of Omens' trigger, not the copy.
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Graveyard));
+    assert_eq!(hand(&s, 0).len(), before + 1);
+    resolve_everything(&mut s);
+    assert_eq!(zone_of(&s, lions), Some(ZoneType::Battlefield));
+}
+
+/// A graveyard card's {X} counts as 0 (CR 107.3b), so Sevinne's Reclamation
+/// may target Walking Ballista (mana value 0) and returns it.
+#[test]
+fn sevinnes_reclamation_treats_a_graveyard_x_card_as_mana_value_zero() {
+    use crate::support::{game::plant_in_graveyard, play::resolve_everything};
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Sevinne's Reclamation", "Walking Ballista"]);
+    let ballista = plant_in_graveyard(&mut s, 0, "Walking Ballista");
+    let spell = cast(&mut s, "Sevinne's Reclamation");
+    assert!(s.choose_target(Target::GraveyardCard(ballista)));
+    resolve_everything(&mut s);
+    // Targeting succeeded and the spell resolved (it is in the graveyard).
+    assert_eq!(
+        zone_of(&s, spell),
+        Some(managym::state::zone::ZoneType::Graveyard)
+    );
+}

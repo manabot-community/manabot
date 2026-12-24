@@ -1,5 +1,79 @@
 [
   {
+    "key": "mh1.archmages_charm",
+    "scryfall_id": "57b852b6-4388-4a41-a5c0-bba37a5c1451",
+    "name": "Archmage's Charm",
+    "mana_cost": "{U}{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Stack"]}, "min": 1, "max": 1},
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "Target",
+                  "effects": [{"effect": "DrawCards", "count": 2}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "none_of": [{"card_type": "Land"}],
+                  "max_mana_value": 1
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "Indefinite"
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Counter target spell.\n• Target player draws two cards.\n• Gain control of target nonland permanent with mana value 1 or less."
+  },
+  {
+    "key": "mh1.collector_ouphe",
+    "scryfall_id": "085107a2-c1ec-473c-81d8-23e5a7197776",
+    "name": "Collector Ouphe",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ouphe"],
+    "power": 2,
+    "toughness": 2,
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"card_type": "Artifact"}}},
+        "kind": "CantActivateAbilities"
+      }
+    ],
+    "text_box": "Activated abilities of artifacts can't be activated."
+  },
+  {
     "key": "mh1.deep_forest_hermit",
     "scryfall_id": "3287775f-7bec-4e8f-bb8d-daf5ce92e4a8",
     "name": "Deep Forest Hermit",
@@ -147,6 +221,36 @@
       }
     ],
     "text_box": "Ninjutsu {2}{U}{B} ({2}{U}{B}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhenever this creature deals combat damage to a player, that player exiles the top two cards of their library. Until end of turn, you may play those cards without paying their mana costs."
+  },
+  {
+    "key": "mh1.fiery_islet",
+    "scryfall_id": "a3aab13c-9d9d-4507-ae5d-da979990ae1b",
+    "name": "Fiery Islet",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life: Add {U} or {R}.\n{1}, {T}, Sacrifice this land: Draw a card."
   },
   {
     "key": "mh1.fists_of_flame",
@@ -332,6 +436,67 @@
     "text_box": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. If that creature is a Goat, it also gets +3/+0 until end of turn."
   },
   {
+    "key": "mh1.goblin_engineer",
+    "scryfall_id": "a55c4d47-5252-40af-961d-c08bc688028a",
+    "name": "Goblin Engineer",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Goblin", "Artificer"],
+    "power": 1,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Library"},
+                  "predicate": {"card_type": "Artifact"},
+                  "max": 1,
+                  "effects": [
+                    {"effect": "Move", "what": "Selected", "to": "Graveyard"},
+                    "ShuffleLibrary"
+                  ],
+                  "if_declined": ["ShuffleLibrary"]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}
+        ],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Graveyard"],
+                "whose": {"owned_by": "You"},
+                "card_type": "Artifact",
+                "max_mana_value": 3
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, you may search your library for an artifact card, put it into your graveyard, then shuffle.\n{R}, {T}, Sacrifice an artifact: Return target artifact card with mana value 3 or less from your graveyard to the battlefield."
+  },
+  {
     "key": "mh1.goblin_oriflamme",
     "scryfall_id": "33ec7cbe-16a0-4dbb-91fe-7e445a5268c8",
     "name": "Goblin Oriflamme",
@@ -421,6 +586,82 @@
       }
     ],
     "text_box": "Changeling (This card is every creature type.)\nWhen this creature enters, you may return target creature card from your graveyard to your hand."
+  },
+  {
+    "key": "mh1.hexdrinker",
+    "scryfall_id": "89f5cc05-5d9d-4709-b3c5-a6249c294acc",
+    "name": "Hexdrinker",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Snake"],
+    "power": 2,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [{"effect": "PutCounters", "on": "This", "kind": "level", "amount": 1}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "AllOf": [
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "level"}},
+              "op": "Ge",
+              "right": 3
+            },
+            {
+              "if": "Compare",
+              "left": {"value": "Property", "of": "This", "property": {"Counters": "level"}},
+              "op": "Le",
+              "right": 7
+            }
+          ]
+        },
+        "modifications": [
+          {"SetBasePt": {"power": 4, "toughness": 4}},
+          {"GrantStatic": {"Protection": {"CardType": "Instant"}}}
+        ]
+      },
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Property", "of": "This", "property": {"Counters": "level"}},
+          "op": "Ge",
+          "right": 8
+        },
+        "modifications": [
+          {"SetBasePt": {"power": 6, "toughness": 6}},
+          {"GrantStatic": {"Protection": "Everything"}}
+        ]
+      }
+    ],
+    "text_box": "Level up {1} ({1}: Put a level counter on this. Level up only as a sorcery.)\nLEVEL 3-7\n4/4\nProtection from instants\nLEVEL 8+\n6/6\nProtection from everything"
+  },
+  {
+    "key": "mh1.hogaak_arisen_necropolis",
+    "scryfall_id": "0049e68d-0caf-474f-9523-dad343f1250a",
+    "name": "Hogaak, Arisen Necropolis",
+    "mana_cost": "{5}{B/G}{B/G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Avatar"],
+    "power": 8,
+    "toughness": 8,
+    "keywords": ["trample"],
+    "mana_assists": ["Convoke", "Delve"],
+    "statics": [
+      "CantSpendManaToCast",
+      {"static": "PlayPermission", "from": {"ThisCard": "Graveyard"}, "who": "You"}
+    ],
+    "text_box": "You can't spend mana to cast this spell.\nConvoke, delve (Each creature you tap while casting this spell pays for {1} or one mana of that creature's color. Each card you exile from your graveyard pays for {1}.)\nYou may cast this card from your graveyard.\nTrample"
   },
   {
     "key": "mh1.kayas_guile",
@@ -514,6 +755,61 @@
       }
     ],
     "text_box": "As an additional cost to cast this spell, discard a card.\n{4}: This creature deals 1 damage to target creature.\nPersist (When this creature dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.)"
+  },
+  {
+    "key": "mh1.nurturing_peatland",
+    "scryfall_id": "2744ac83-a79f-4042-8720-688b5adda382",
+    "name": "Nurturing Peatland",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life: Add {B} or {G}.\n{1}, {T}, Sacrifice this land: Draw a card."
+  },
+  {
+    "key": "mh1.plague_engineer",
+    "scryfall_id": "8f32b0e9-5eb2-4b26-8c06-5d4561f0295d",
+    "name": "Plague Engineer",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Phyrexian", "Carrier"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["deathtouch"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "Opponent"},
+            "predicate": {"source_relation": "ChosenSubtype", "card_type": "Creature"}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": -1, "toughness": -1}}]
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": "CreatureType"}],
+    "text_box": "Deathtouch\nAs this creature enters, choose a creature type.\nCreatures of the chosen type your opponents control get -1/-1."
   },
   {
     "key": "mh1.prismatic_vista",
@@ -751,6 +1047,36 @@
     "text_box": "When this creature enters, discard two cards, then draw two cards. For each nonland card discarded this way, create a 1/1 red Elemental creature token.\n{3}{R}{R}, Exile this card from your graveyard: Create two 1/1 red Elemental creature tokens."
   },
   {
+    "key": "mh1.silent_clearing",
+    "scryfall_id": "ac07e230-0297-4e1d-bdfe-119010e0ad8e",
+    "name": "Silent Clearing",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life: Add {W} or {B}.\n{1}, {T}, Sacrifice this land: Draw a card."
+  },
+  {
     "key": "mh1.sisay_weatherlight_captain",
     "scryfall_id": "5a293c45-1e73-4527-be2f-2dcd5c47b610",
     "name": "Sisay, Weatherlight Captain",
@@ -978,6 +1304,131 @@
     "text_box": "Equipped creature gets +2/+2 and has protection from black and from red.\nWhenever equipped creature deals combat damage to a player, destroy up to one target planeswalker and up to one target artifact.\nEquip {2}"
   },
   {
+    "key": "mh1.talisman_of_conviction",
+    "scryfall_id": "71148fd3-0c2c-459e-b8f5-735a0a8dd87f",
+    "name": "Talisman of Conviction",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {R} or {W}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mh1.talisman_of_creativity",
+    "scryfall_id": "4d9dbadd-c1b6-44fe-92ac-6f69d7178342",
+    "name": "Talisman of Creativity",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{U}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {U} or {R}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mh1.talisman_of_curiosity",
+    "scryfall_id": "fd52688a-39fd-430f-b950-cb56e0004396",
+    "name": "Talisman of Curiosity",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {U}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mh1.talisman_of_hierarchy",
+    "scryfall_id": "826f99c7-f534-4183-8f0d-efe1609808ac",
+    "name": "Talisman of Hierarchy",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{B}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {W} or {B}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mh1.talisman_of_resilience",
+    "scryfall_id": "cc25a254-edd2-4817-ab80-7373239da7d2",
+    "name": "Talisman of Resilience",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {B} or {G}. This artifact deals 1 damage to you."
+  },
+  {
     "key": "mh1.unsettled_mariner",
     "scryfall_id": "eaea2e54-ee50-47b9-a2a5-e3353831248c",
     "name": "Unsettled Mariner",
@@ -1045,6 +1496,36 @@
       }
     ],
     "text_box": "When Urza enters, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\"\nTap an untapped artifact you control: Add {U}.\n{5}: Shuffle your library, then exile the top card. Until end of turn, you may play that card without paying its mana cost."
+  },
+  {
+    "key": "mh1.waterlogged_grove",
+    "scryfall_id": "0ab6bfbd-d2e1-4c4c-9f91-6f69c5b8e3bb",
+    "name": "Waterlogged Grove",
+    "types": ["Land"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}, {"Life": 1}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          }
+        ]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{T}, Pay 1 life: Add {G} or {U}.\n{1}, {T}, Sacrifice this land: Draw a card."
   },
   {
     "key": "mh1.winds_of_abandon",
@@ -1135,6 +1616,54 @@
       }
     },
     "text_box": "Exile target creature you don't control. For each creature exiled this way, its controller searches their library for a basic land card. Those players put those cards onto the battlefield tapped, then shuffle.\nOverload {4}{W}{W} (You may cast this spell for its overload cost. If you do, change \"target\" in its text to \"each.\")"
+  },
+  {
+    "key": "mh1.wrenn_and_six",
+    "scryfall_id": "4a706ecf-3277-40e3-871c-4ba4ead16e20",
+    "name": "Wrenn and Six",
+    "mana_cost": "{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Wrenn"],
+    "loyalty": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}, "card_type": "Land"},
+              "max": 1
+            },
+            "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 1,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateEmblem", "key": "emblem.wrenn_and_six"}]
+      }
+    ],
+    "text_box": "+1: Return up to one target land card from your graveyard to your hand.\n−1: Wrenn and Six deals 1 damage to any target.\n−7: You get an emblem with \"Instant and sorcery cards in your graveyard have retrace.\""
   },
   {
     "key": "mh1.yawgmoth_thran_physician",

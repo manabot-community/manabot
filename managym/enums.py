@@ -96,6 +96,7 @@ class EventTypeEnum(IntEnum):
     TURN_STARTED = 11
     CARD_REVEALED = 12
     ABILITY_COUNTERED = 13
+    VOTED = 14
 
 
 class EventEntityKindEnum(IntEnum):

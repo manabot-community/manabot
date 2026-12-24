@@ -12,8 +12,14 @@ use std::path::Path;
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
 use managym::state::{
-    card::{AdditionalCost, InsetSpell, Keyword, PrintedCharacteristics, StaticAbility},
+    ability::{Effect, EffectValue, ObjectSelector},
+    card::{
+        AdditionalCost, AlternativeCost, InsetSpell, Keyword, PrintedCharacteristics,
+        StaticAbility, StaticScope,
+    },
+    effect::Modification,
     mana::ManaCost,
+    permanent::CounterKind,
 };
 
 /// Registered rules fixtures that are not real Magic cards
@@ -91,6 +97,27 @@ fn fixture() -> HashMap<String, FixturePrinting> {
         }
     }
     printings
+}
+
+/// Printing IDs whose Scryfall name differs from the engine name, from the
+/// `scryfall_exceptions.json` that `check_scryfall.py` also reads. Maps the
+/// printing to `(engine name, Scryfall name)`.
+fn name_exceptions() -> HashMap<String, (String, String)> {
+    let path = Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/scryfall_exceptions.json"
+    ));
+    let text =
+        std::fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let all: HashMap<String, serde_json::Value> =
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    all.into_iter()
+        .filter_map(|(id, fields)| {
+            let name = fields.get("name")?;
+            let get = |key: &str| name[key].as_str().map(str::to_owned);
+            Some((id, (get("engine")?, get("scryfall")?)))
+        })
+        .collect()
 }
 
 /// Strip reminder text and normalize whitespace; see module docs.
@@ -192,8 +219,14 @@ fn check_face(
         .statics
         .iter()
         .any(|a| matches!(a, StaticAbility::HexproofFrom(_)));
+    macro_rules! printed {
+        ($field:ident, $ty:ident::$keyword:ident $($args:tt)*) => {
+            (stringify!($keyword), def.$field.iter().any(|item| matches!(item, $ty::$keyword $($args)*)))
+        };
+    }
     let checks = [
         ("Changeling", def.keywords.has(Keyword::Changeling)),
+        ("Compleated", def.keywords.has(Keyword::Compleated)),
         ("Flying", def.keywords.has(Keyword::Flying)),
         ("Reach", def.keywords.has(Keyword::Reach)),
         ("Fear", def.keywords.has(Keyword::Fear)),
@@ -226,16 +259,52 @@ fn check_face(
         ("Hexproof from", qualified_hexproof),
         (
             "Protection",
-            def.statics
-                .iter()
-                .any(|a| matches!(a, StaticAbility::Protection(_))),
+            def.statics.iter().any(|ability| match ability {
+                StaticAbility::Protection(_) => true,
+                // Level symbols grant their printed protection to the leveler itself.
+                StaticAbility::Continuous(effect) if matches!(effect.scope, StaticScope::This) => {
+                    effect.modifications.iter().any(|change| {
+                        matches!(change, Modification::GrantStatic(grant)
+                            if matches!(grant.as_ref(), StaticAbility::Protection(_)))
+                    })
+                }
+                _ => false,
+            }),
         ),
         ("Ward", def.ward().is_some()),
+        ("Madness", def.madness_cost().is_some()),
+        ("Miracle", def.miracle_costs().next().is_some()),
+        printed!(additional_costs, AdditionalCost::Kicker(_)),
+        printed!(additional_costs, AdditionalCost::Buyback(_)),
+        printed!(additional_costs, AdditionalCost::Multikicker(_)),
+        printed!(additional_costs, AdditionalCost::Squad(_)),
+        printed!(additional_costs, AdditionalCost::Casualty { .. }),
+        printed!(additional_costs, AdditionalCost::Gift(_)),
+        printed!(additional_costs, AdditionalCost::Replicate(_)),
+        printed!(additional_costs, AdditionalCost::Entwine(_)),
+        printed!(additional_costs, AdditionalCost::Offspring(_)),
+        printed!(additional_costs, AdditionalCost::Bargain),
+        printed!(alternative_costs, AlternativeCost::Blitz(_)),
+        printed!(alternative_costs, AlternativeCost::Emerge { .. }),
+        printed!(alternative_costs, AlternativeCost::Bestow(_)),
+        printed!(statics, StaticAbility::Fading(_)),
+        printed!(statics, StaticAbility::Splice { .. }),
+        printed!(statics, StaticAbility::Toxic(_)),
         (
-            "Kicker",
-            def.additional_costs
-                .iter()
-                .any(|cost| matches!(cost, AdditionalCost::Kicker(_))),
+            "Level Up",
+            def.activated_abilities.iter().any(|ability| {
+                ability.restrictions.sorcery_timing
+                    && ability.effects.all_effects().any(|effect| {
+                        matches!(
+                            effect,
+                            Effect::PutCounters {
+                                on: ObjectSelector::This,
+                                kind: CounterKind::Level,
+                                amount: EffectValue::Fixed(1)
+                            }
+                        )
+                    })
+            }),
         ),
     ];
     for (keyword, has) in checks {
@@ -298,6 +367,7 @@ fn check_prototype(
 fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
     let registry = default_content_pack();
     let fixture = fixture();
+    let name_exceptions = name_exceptions();
     let mut failures = Vec::new();
 
     for (id, row) in registry.rows() {
@@ -309,7 +379,11 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
         let card = registry
             .definition(registry.card_of_face(id))
             .expect("registered card");
-        if row.kind == DefinitionKind::Token && card.scryfall_id.is_none() {
+        if matches!(
+            row.kind,
+            DefinitionKind::Token | DefinitionKind::TokenBackFace
+        ) && card.scryfall_id.is_none()
+        {
             continue;
         }
         let Some(printing) = card.scryfall_id.and_then(|id| fixture.get(id)) else {
@@ -321,8 +395,12 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
         };
         let faces = printing.faces();
         let face = if row.kind == DefinitionKind::Token {
+            let renamed = name_exceptions.get(&printing.id);
             let mut matches = faces.iter().filter(|face| {
-                face.name == name || name.strip_suffix(" Token") == Some(face.name.as_str())
+                face.name == name
+                    || name.strip_suffix(" Token") == Some(face.name.as_str())
+                    || renamed
+                        .is_some_and(|(engine, scryfall)| engine == name && *scryfall == face.name)
             });
             let face = matches.next();
             if matches.next().is_some() {
@@ -334,8 +412,15 @@ fn every_registered_printed_face_matches_scryfall_text_and_keywords() {
             }
             face
         } else {
-            let index = usize::from(row.kind == DefinitionKind::BackFace);
-            faces.get(index).filter(|face| face.name == name)
+            let index = usize::from(matches!(
+                row.kind,
+                DefinitionKind::BackFace | DefinitionKind::TokenBackFace
+            ));
+            faces.get(index).filter(|face| {
+                face.name == name
+                    || (row.kind == DefinitionKind::TokenBackFace
+                        && name.strip_suffix(" Token") == Some(face.name.as_str()))
+            })
         };
         if let Some((left, right)) = def.split_halves() {
             for (index, half) in [left, right].into_iter().enumerate() {

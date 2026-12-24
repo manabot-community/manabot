@@ -74,6 +74,13 @@ pub enum How {
     Unattached,
 }
 
+impl How {
+    /// When paid with a permanent, this consumes its battlefield appearance.
+    pub fn leaves_battlefield(self) -> bool {
+        matches!(self, Self::Sacrificed | Self::Exiled | Self::Returned)
+    }
+}
+
 /// The part of the cost an object paid.
 #[derive(
     managym_state_derive::Authoring,
@@ -131,6 +138,8 @@ pub enum Toward {
     Ninjutsu,
     /// The permanent sacrificed to emerge (CR 702.119a).
     Emerge,
+    /// Printed hand exile awaiting the announced cost batch (CR 601.2h).
+    HandExile,
 }
 
 impl Toward {
@@ -175,9 +184,17 @@ struct Paid {
     contributions: Vec<Contribution>,
     #[serde(skip_serializing_if = "crate::is_zero")]
     life: u32,
+    /// Symbols paid with life on spells with Compleated or an entry
+    /// copy choice that can supply it (CR 702.150a).
+    #[serde(skip_serializing_if = "crate::is_zero")]
+    phyrexian_paid_with_life: u8,
     /// The play permission whose keyword cost paid for the cast (mayhem).
     #[serde(skip_serializing_if = "Option::is_none")]
     cast_with: Option<crate::permission::PlayKeyword>,
+    /// An entry trigger may ask where its source was cast after it has left.
+    /// Same distinction as SpellEntry::cast_origin, including outside the game.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cast_origin: Option<Option<crate::zone::ZoneType>>,
     /// The creature type chosen while paying (CR 601.2b).
     #[serde(skip_serializing_if = "Option::is_none")]
     creature_type: Option<String>,
@@ -190,7 +207,9 @@ static NOTHING: Paid = Paid {
     mana: Vec::new(),
     contributions: Vec::new(),
     life: 0,
+    phyrexian_paid_with_life: 0,
     cast_with: None,
+    cast_origin: None,
     creature_type: None,
     attack_target: None,
 };
@@ -208,6 +227,14 @@ static NOTHING: Paid = Paid {
 pub struct PaymentReceipt(Option<Arc<Paid>>);
 
 impl PaymentReceipt {
+    pub fn record_cast_origin(&mut self, from: Option<crate::zone::ZoneType>) {
+        Arc::make_mut(self.0.get_or_insert_with(Default::default)).cast_origin = Some(from);
+    }
+
+    pub fn cast_origin(&self) -> Option<Option<crate::zone::ZoneType>> {
+        self.paid().cast_origin
+    }
+
     /// Nothing was spent.
     pub const NONE: Self = Self(None);
 
@@ -232,7 +259,9 @@ impl PaymentReceipt {
             mana,
             contributions,
             life: _,
+            phyrexian_paid_with_life: _,
             cast_with: _,
+            cast_origin: _,
             creature_type: _,
             attack_target: _,
         } = paid;
@@ -272,6 +301,7 @@ impl PaymentReceipt {
     }
 
     /// CR 707.10: a spell copy carries the original's contributing objects
+    /// (not its Delve exiles: it exiled nothing to be cast)
     /// and whether its mayhem cost was paid, but was never cast, so it keeps
     /// neither the original's mana nor its web-slinging payment.
     pub fn without_mana(&self) -> Self {
@@ -279,7 +309,7 @@ impl PaymentReceipt {
         for paid in self.contributions().iter().filter(|paid| {
             !matches!(
                 paid.toward,
-                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile
+                Toward::Alternative | Toward::BeamMeUp | Toward::LinkedExile | Toward::Delve
             )
         }) {
             receipt.contribute(paid.object, paid.how, paid.toward);
@@ -362,6 +392,33 @@ impl PaymentReceipt {
             .map(|paid| paid.object)
     }
 
+    /// Hand-exile receipts name the arrival. Permanent exile costs keep
+    /// their departed identity for last known information.
+    pub fn finish_hand_exiles(&mut self, successor: impl Fn(ObjectId) -> Option<ObjectId>) {
+        if self.reserved_hand_exiles().next().is_none() {
+            return;
+        }
+        if let Some(data) = &mut self.0 {
+            for paid in &mut Arc::make_mut(data).contributions {
+                if paid.is_hand_exile() {
+                    if let Some(arrival) = successor(paid.object) {
+                        paid.object = arrival;
+                    }
+                    if paid.toward == Toward::HandExile {
+                        paid.toward = Toward::Printed;
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn reserved_hand_exiles(&self) -> impl Iterator<Item = ObjectId> + '_ {
+        self.contributions()
+            .iter()
+            .filter(|paid| paid.is_hand_exile())
+            .map(|paid| paid.object)
+    }
+
     /// Whether any object paid toward `toward`.
     pub fn paid_toward(&self, toward: Toward) -> bool {
         self.contributions()
@@ -439,6 +496,17 @@ impl PaymentReceipt {
         if life > 0 {
             Arc::make_mut(self.0.get_or_insert_with(Default::default)).life += life;
         }
+    }
+
+    /// Phyrexian mana symbols paid with life, each 2 life (CR 702.150a).
+    pub fn phyrexian_paid_with_life(&self) -> u8 {
+        self.paid().phyrexian_paid_with_life
+    }
+
+    /// Record one Phyrexian mana symbol paid with life.
+    pub fn pay_phyrexian_with_life(&mut self) {
+        let paid = Arc::make_mut(self.0.get_or_insert_with(Default::default));
+        paid.phyrexian_paid_with_life = paid.phyrexian_paid_with_life.saturating_add(1);
     }
 
     /// "The amount of mana spent to cast" it.
@@ -529,5 +597,11 @@ impl crate::walk::Walk for PaymentReceipt {
     fn walk(&self, v: &mut dyn crate::walk::Visitor) {
         v.node(self);
         self.paid().walk(v);
+    }
+}
+
+impl Contribution {
+    fn is_hand_exile(&self) -> bool {
+        self.how == How::Exiled && matches!(self.toward, Toward::HandExile | Toward::Alternative)
     }
 }

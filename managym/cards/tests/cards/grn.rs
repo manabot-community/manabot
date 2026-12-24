@@ -684,3 +684,338 @@ fn nullhide_ferox_keeps_abilities_gained_after_losing_them() {
     assert!(after.keywords.has(Keyword::Flying));
     assert!(!after.keywords.has(Keyword::Hexproof));
 }
+
+mod conclave_tribunal {
+    use crate::support::{
+        game::{five_color_setup, five_color_unfunded_setup, move_to_hand},
+        inspect::{can_cast, card_of, zone_of},
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    #[test]
+    fn four_creatures_convoke_it_without_any_mana() {
+        let mut s = five_color_unfunded_setup(&["Conclave Tribunal", "Gray Ogre", "Serra Angel"]);
+        let tribunal = move_to_hand(&mut s, "Conclave Tribunal");
+        for _ in 0..3 {
+            s.force_permanent_on_battlefield(0, "Gray Ogre");
+        }
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, tribunal), "three creatures pay only {{3}}");
+        s.force_permanent_on_battlefield(0, "Serra Angel");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            can_cast(&s, tribunal),
+            "four creatures including a white one pay all of it"
+        );
+    }
+
+    #[test]
+    fn the_exile_ends_when_it_leaves_the_battlefield() {
+        let mut s = five_color_setup(&["Conclave Tribunal", "Gray Ogre"]);
+        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, target);
+        let tribunal = enter_and_settle(&mut s, "Conclave Tribunal");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        crate::support::game::move_card(&mut s, tribunal, ZoneType::Graveyard);
+        settle(&mut s);
+        let back = crate::support::inspect::now(&s, card);
+        assert_eq!(zone_of(&s, back), Some(ZoneType::Battlefield));
+    }
+
+    /// Ruling 2018-10-05: exiling the permanent puts attached Auras into the
+    /// graveyard, unattaches Equipment and erases counters; the card returns as
+    /// a new object.
+    #[test]
+    fn exiling_sheds_auras_equipment_and_counters_and_returns_a_new_object() {
+        use managym::state::{game_object::AttachmentTarget, permanent::CounterKind};
+        let mut s = five_color_setup(&[
+            "Conclave Tribunal",
+            "Pacifism",
+            "Hard-Won Jitte",
+            "Hill Giant",
+        ]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        let pacifism = s.force_permanent_on_battlefield(1, "Pacifism");
+        let pacifism_card = card_of(&s, pacifism);
+        let jitte = s.force_permanent_on_battlefield(1, "Hard-Won Jitte");
+        for attached in [pacifism, jitte] {
+            s.game_mut().state.permanents[attached]
+                .as_mut()
+                .unwrap()
+                .attached_to = Some(AttachmentTarget::Permanent(giant_card));
+        }
+        crate::support::game::set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+        crate::support::play::enter_until_target(&mut s, "Conclave Tribunal");
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, giant_card), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, pacifism_card), Some(ZoneType::Graveyard));
+        assert!(
+            s.game().state.permanents[jitte]
+                .as_ref()
+                .unwrap()
+                .attached_to
+                .is_none(),
+            "the Equipment stays on the battlefield unattached"
+        );
+        let tribunal = s.battlefield_permanents_named(0, "Conclave Tribunal")[0];
+        let tribunal_card = card_of(&s, tribunal);
+        crate::support::game::move_card(&mut s, tribunal_card, ZoneType::Graveyard);
+        settle(&mut s);
+        let back = s.battlefield_permanents_named(1, "Hill Giant");
+        assert_eq!(back.len(), 1);
+        assert_ne!(
+            back[0], giant,
+            "a new object with no connection to the old one"
+        );
+        assert_eq!(
+            crate::support::inspect::counters_of(&s, back[0], CounterKind::PlusOnePlusOne),
+            0
+        );
+    }
+
+    /// Ruling 2018-10-05: an exiled token ceases to exist and never returns.
+    #[test]
+    fn an_exiled_token_does_not_come_back() {
+        let mut s = five_color_setup(&["Conclave Tribunal", "Gilded Goose"]);
+        let goose = crate::support::inspect::library_card(&s, 1, "Gilded Goose");
+        crate::support::game::move_card(&mut s, goose, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        settle(&mut s);
+        let food = s.battlefield_permanents_named(1, "Food Token")[0];
+        crate::support::play::enter_until_target(&mut s, "Conclave Tribunal");
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(food)));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
+        let tribunal = s.battlefield_permanents_named(0, "Conclave Tribunal")[0];
+        let tribunal_card = card_of(&s, tribunal);
+        crate::support::game::move_card(&mut s, tribunal_card, ZoneType::Graveyard);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Food Token").is_empty());
+    }
+
+    /// Ruling 2018-10-05: if the Tribunal leaves before its trigger resolves, the
+    /// target is never exiled.
+    #[test]
+    fn nothing_is_exiled_if_the_tribunal_leaves_before_its_trigger_resolves() {
+        let mut s = five_color_setup(&["Conclave Tribunal", "Gray Ogre"]);
+        let target = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = card_of(&s, target);
+        let tribunal = crate::support::play::enter_until_target(&mut s, "Conclave Tribunal");
+        assert!(s.choose_target(managym::state::game_object::Target::Permanent(target)));
+        crate::support::game::move_card(&mut s, tribunal, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(
+            zone_of(&s, crate::support::inspect::now(&s, card)),
+            Some(ZoneType::Battlefield)
+        );
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+}
+
+fn pelt_collector_with(
+    extra: &str,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::PermanentId,
+) {
+    let mut s = five_color_setup(&["Pelt Collector", extra, "Lightning Bolt"]);
+    let pelt = s.force_permanent_on_battlefield(0, "Pelt Collector");
+    (s, pelt)
+}
+
+/// Whenever another creature you control enters with greater power, it grows;
+/// an equal-power creature leaves it alone (CR 603.4 intervening if).
+#[test]
+fn pelt_collector_grows_only_for_strictly_greater_power() {
+    use crate::support::{inspect::counters_of, play::enter_and_settle};
+    use managym::state::permanent::CounterKind;
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    let opposing = s.force_permanent_on_battlefield(1, "Pelt Collector");
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+    enter_and_settle(&mut s, "Gray Ogre");
+    // Pelt is now 2/2: a second 2-power Ogre is not greater.
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().characteristics(opposing).pt(), (1, 1));
+    assert!(!s
+        .game()
+        .characteristics(pelt)
+        .keywords
+        .has(managym::state::card::Keyword::Trample));
+}
+
+#[test]
+fn pelt_collector_compares_both_creatures_after_an_anthem() {
+    use crate::support::{game::static_over, play::enter_and_settle};
+    use managym::state::{effect::Modification, predicate::CardPredicate};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    static_over(&mut s, CardPredicate::creature(), Modification::pump(1, 1));
+    enter_and_settle(&mut s, "Gray Ogre");
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    for id in [pelt, ogre] {
+        assert_eq!(s.game().characteristics(id).pt(), (3, 3));
+    }
+}
+
+#[test]
+fn pelt_collector_compares_entry_and_dying_power_separately() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{bolt, choose_mode, enter_and_settle},
+    };
+    use managym::state::permanent::CounterKind::PlusOnePlusOne;
+    for (name, expected) in [
+        ("Gray Ogre", 1),
+        ("Hill Giant", 2),
+        ("Stonecoil Serpent", 2),
+    ] {
+        let (mut s, pelt) = pelt_collector_with(name);
+        if name == "Stonecoil Serpent" {
+            s.set_player_mana_pool(0, "3");
+            cast(&mut s, name);
+            choose_mode(&mut s, 3);
+            settle(&mut s);
+        } else {
+            enter_and_settle(&mut s, name);
+        }
+        assert_eq!(counters_of(&s, pelt, PlusOnePlusOne), 1);
+        let creature = s.battlefield_permanents_named(0, name)[0];
+        bolt(&mut s, creature);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, name).is_empty());
+        assert_eq!(counters_of(&s, pelt, PlusOnePlusOne), expected, "{name}");
+    }
+}
+
+/// Last-known power counts when another creature dies, and three counters
+/// grant trample.
+#[test]
+fn pelt_collector_counts_dying_power_and_gains_trample_at_three_counters() {
+    use crate::support::{
+        inspect::{counters_of, keywords},
+        play::bolt,
+    };
+    use managym::state::{card::Keyword, permanent::CounterKind};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, pelt, CounterKind::PlusOnePlusOne, 0);
+    assert!(!keywords(&s, pelt).has(Keyword::Trample));
+    bolt(&mut s, ogre);
+    crate::support::play::settle(&mut s);
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+    crate::support::game::set_counters(&mut s, pelt, CounterKind::PlusOnePlusOne, 3);
+    assert!(keywords(&s, pelt).has(Keyword::Trample));
+}
+
+/// Ruling 2018-10-05: lethal damage to Pelt Collector and a larger creature you
+/// control destroys them at the same time, so Pelt Collector never sees the
+/// Ogre die (CR 704.3) and gains no counter.
+#[test]
+fn pelt_collector_and_a_larger_creature_die_to_lethal_damage_together() {
+    use crate::support::play::{cast, settle};
+    let mut s = five_color_setup(&["Pelt Collector", "Gray Ogre", "Pyroclasm"]);
+    s.force_permanent_on_battlefield(0, "Pelt Collector");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Pyroclasm");
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Pelt Collector")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+}
+
+/// Put an Ogre onto the battlefield and stop with Pelt Collector's trigger on
+/// the stack. Returns the Ogre's library appearance.
+fn ogre_enters_with_pelt_trigger_on_stack(
+    s: &mut crate::support::game::Scenario,
+) -> managym::state::game_object::ObjectId {
+    let ogre = crate::support::inspect::library_card(s, 0, "Gray Ogre");
+    crate::support::game::move_card(s, ogre, managym::state::zone::ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    ogre
+}
+
+/// Ruling 2018-10-05: the entering creature's power is read after static
+/// abilities. An Ogre printed at 2 equals a 2/2 Pelt Collector, but +1/+0 from
+/// a static ability makes it greater.
+#[test]
+fn pelt_collector_reads_entering_power_after_static_abilities() {
+    use crate::support::{
+        game::{set_counters, static_over},
+        inspect::counters_of,
+        play::enter_and_settle,
+    };
+    use managym::state::{effect::Modification, permanent::CounterKind, predicate::CardPredicate};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    set_counters(&mut s, pelt, CounterKind::PlusOnePlusOne, 1);
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+    static_over(
+        &mut s,
+        CardPredicate::subtype("Ogre"),
+        Modification::pump(1, 0),
+    );
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 2);
+}
+
+/// Ruling 2018-10-05: the condition is checked again as the ability resolves;
+/// raising Pelt Collector's power above the entering creature's removes the
+/// counter.
+#[test]
+fn pelt_collector_rechecks_power_on_resolution() {
+    use crate::support::{game::until_end_of_turn, inspect::counters_of, play::settle};
+    use managym::state::{effect::Modification, permanent::CounterKind};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    ogre_enters_with_pelt_trigger_on_stack(&mut s);
+    let mut weakened = s.clone();
+    let ogre = weakened.battlefield_permanents_named(0, "Gray Ogre")[0];
+    until_end_of_turn(&mut weakened, ogre, Modification::pump(-1, -1));
+    settle(&mut weakened);
+    assert_eq!(counters_of(&weakened, pelt, CounterKind::PlusOnePlusOne), 0);
+    until_end_of_turn(&mut s, pelt, Modification::pump(3, 3));
+    settle(&mut s);
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// Ruling 2018-10-05: if the entering creature leaves while the ability is on
+/// the stack, its last-known power decides whether Pelt Collector grows.
+#[test]
+fn pelt_collector_uses_entering_creatures_last_known_power() {
+    use crate::support::{inspect::counters_of, play::settle};
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    let ogre = ogre_enters_with_pelt_trigger_on_stack(&mut s);
+    crate::support::game::move_card(&mut s, ogre, ZoneType::Hand);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+}
+
+/// Ruling 2018-10-05: with Pelt Collector's power below zero, a 0-power
+/// creature is still greater and triggers it.
+#[test]
+fn pelt_collector_with_negative_power_grows_for_a_zero_power_creature() {
+    use crate::support::{
+        game::{static_over, until_end_of_turn},
+        inspect::counters_of,
+        play::enter_and_settle,
+    };
+    use managym::state::{effect::Modification, permanent::CounterKind, predicate::CardPredicate};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    until_end_of_turn(&mut s, pelt, Modification::pump(-2, 5));
+    static_over(
+        &mut s,
+        CardPredicate::subtype("Ogre"),
+        Modification::pump(-2, 0),
+    );
+    enter_and_settle(&mut s, "Gray Ogre");
+    assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+}

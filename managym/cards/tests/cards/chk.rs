@@ -964,3 +964,527 @@ fn glimpse_of_nature_and_its_spell_copy_each_draw() {
     settle(&mut s);
     s.assert_zone_size(0, ZoneType::Hand, 2);
 }
+
+const BREACH: &str = "Through the Breach";
+const VENGEANCE: &str = "Goryo's Vengeance";
+const AZUSA: &str = "Azusa, Lost but Seeking";
+
+#[test]
+fn through_the_breach_and_goryos_vengeance_splice_ordered_reveal_payment() {
+    use crate::support::{
+        game::move_card,
+        inspect::{offered_cards, permanent_of, top_spell},
+        play::{pay_rest, select_card},
+    };
+    use managym::state::player::ManaPayment;
+
+    for payment in [ManaPayment::Auto, ManaPayment::Manual] {
+        for lose_target in [false, true] {
+            let mut s = five_color_unfunded_setup(&[
+                "Otherworldly Journey",
+                BREACH,
+                VENGEANCE,
+                AZUSA,
+                "Gray Ogre",
+                "Hill Giant",
+            ]);
+            s.game_mut().mana_payment[0] = payment;
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let original = card_of(&s, ogre);
+            let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+            let legend = plant_in_graveyard(&mut s, 0, AZUSA);
+            let vengeance = force_new_card_in_hand(&mut s, 0, VENGEANCE);
+            let breach = force_new_card_in_hand(&mut s, 0, BREACH);
+            let known = |s: &Scenario, id: ObjectId| {
+                s.game().state.players[0].known_hand.contains_key(
+                    &s.game().state[crate::support::inspect::now(s, id)].definition_id,
+                )
+            };
+            s.set_player_mana_pool(0, "5WRRB");
+            cast(&mut s, "Otherworldly Journey");
+            select_card(&mut s, breach);
+            assert!(!known(&s, breach));
+            assert_eq!(offered_cards(&s), [vengeance]);
+            select_card(&mut s, vengeance);
+            assert!(known(&s, breach) && known(&s, vengeance) && !known(&s, giant));
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            assert!(s.choose_target(Target::GraveyardCard(legend)));
+            if payment == ManaPayment::Manual {
+                pay_rest(&mut s);
+            }
+            assert_eq!(pool(&s, 0).total(), 0);
+            assert_eq!(
+                top_spell(&s)
+                    .announced_costs
+                    .spliced()
+                    .filter_map(|(_, id)| id)
+                    .collect::<Vec<_>>(),
+                [breach, vengeance]
+            );
+            move_card(&mut s, vengeance, ZoneType::Graveyard);
+            assert!(!known(&s, vengeance));
+            if lose_target {
+                move_card(&mut s, legend, ZoneType::Hand);
+            }
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, original), Some(ZoneType::Exile));
+            assert_eq!(
+                zone_of(&s, legend),
+                Some(if lose_target {
+                    ZoneType::Hand
+                } else {
+                    ZoneType::Graveyard
+                })
+            );
+            select_card(&mut s, giant);
+            settle(&mut s);
+            assert_eq!(
+                s.game().state.delayed_triggers.len(),
+                if lose_target { 2 } else { 3 }
+            );
+            for card in [giant, legend]
+                .into_iter()
+                .take(if lose_target { 1 } else { 2 })
+            {
+                assert!(s
+                    .game()
+                    .characteristics(permanent_of(&s, card).unwrap())
+                    .keywords
+                    .has(Keyword::Haste));
+            }
+            assert_eq!(zone_of(&s, breach), Some(ZoneType::Hand));
+            s.advance_to_active_step(1, StepKind::Upkeep);
+            assert_eq!(zone_of(&s, original), Some(ZoneType::Battlefield));
+            assert_eq!(zone_of(&s, giant), Some(ZoneType::Graveyard));
+            assert_eq!(
+                zone_of(&s, legend),
+                Some(if lose_target {
+                    ZoneType::Hand
+                } else {
+                    ZoneType::Exile
+                })
+            );
+        }
+    }
+}
+
+#[test]
+fn through_the_breach_can_decline_splice_and_creature_or_put_a_creature_that_reenters() {
+    use crate::support::{game::move_card, inspect::offered_cards, play::select_card};
+    for put in [true, false] {
+        let mut s = five_color_setup(&[BREACH, "Gray Ogre"]);
+        let other = force_new_card_in_hand(&mut s, 0, BREACH);
+        let creature = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let main = force_new_card_in_hand(&mut s, 0, BREACH);
+        cast_card(&mut s, main);
+        let remaining = [other, main]
+            .into_iter()
+            .filter(|&id| zone_of(&s, id) == Some(ZoneType::Hand))
+            .collect::<Vec<_>>();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(offered_cards(&s), remaining);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(offered_cards(&s), [creature]);
+        if put {
+            select_card(&mut s, creature);
+            settle(&mut s);
+            assert_eq!(s.game().state.delayed_triggers.len(), 1);
+            let bounced = move_card(&mut s, creature, ZoneType::Hand);
+            move_card(&mut s, bounced, ZoneType::Battlefield);
+            s.advance_to_active_step(1, StepKind::Upkeep);
+            assert_eq!(zone_of(&s, creature), Some(ZoneType::Battlefield));
+        } else {
+            choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            settle(&mut s);
+            assert!(s.game().state.delayed_triggers.is_empty());
+            assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
+        }
+    }
+}
+
+#[test]
+fn spliced_through_the_breach_declined_leaves_only_journeys_delayed_trigger() {
+    use crate::support::play::select_card;
+    use managym::state::player::ManaPayment;
+    let mut s =
+        five_color_unfunded_setup(&["Otherworldly Journey", BREACH, "Gray Ogre", "Hill Giant"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let giant = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+    let breach = force_new_card_in_hand(&mut s, 0, BREACH);
+    s.set_player_mana_pool(0, "3WRR");
+    cast(&mut s, "Otherworldly Journey");
+    select_card(&mut s, breach);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    assert_eq!(s.game().state.delayed_triggers.len(), 1);
+    assert_eq!(zone_of(&s, giant), Some(ZoneType::Hand));
+
+    // CR 702.47a: revealing the card to splice leaves that same card castable.
+    assert_eq!(zone_of(&s, breach), Some(ZoneType::Hand));
+    s.set_player_mana_pool(0, "4R");
+    crate::support::play::cast_card(&mut s, breach);
+    assert_eq!(zone_of(&s, breach), Some(ZoneType::Stack));
+}
+
+#[test]
+fn through_the_breach_splice_requires_arcane_and_legal_targets() {
+    use crate::support::{game::move_card, inspect::offered_cards, play::select_card};
+    let mut s = five_color_setup(&[BREACH, VENGEANCE, AZUSA, "Gray Ogre", "Lightning Bolt"]);
+    let breach = force_new_card_in_hand(&mut s, 0, BREACH);
+    let vengeance = force_new_card_in_hand(&mut s, 0, VENGEANCE);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 1, AZUSA);
+    assert!(!castable(&mut s, vengeance));
+    cast(&mut s, "Lightning Bolt");
+    assert!(offered_cards(&s).is_empty());
+    target_opponent(&mut s);
+    settle(&mut s);
+    let creature = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, breach);
+    assert!(offered_cards(&s).is_empty());
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut s);
+    let legend = plant_in_graveyard(&mut s, 0, AZUSA);
+    cast(&mut s, BREACH);
+    select_card(&mut s, vengeance);
+    assert!(s.choose_target(Target::GraveyardCard(legend)));
+    spend_colorless(&mut s);
+    move_card(&mut s, legend, ZoneType::Exile);
+    resolve_top(&mut s);
+    assert!(offered_cards(&s).is_empty());
+    assert_eq!(zone_of(&s, creature), Some(ZoneType::Hand));
+    assert!(s.game().state.delayed_triggers.is_empty());
+}
+
+/// Sensei's Divining Top: `{1}` orders the top three cards (CR 701.20-style
+/// look then rearrange), and the second ability draws then puts the Top itself
+/// on top of its owner's library, even above the cards it just looked at.
+#[test]
+fn senseis_divining_top_orders_the_top_three_then_draws_and_returns_itself() {
+    use crate::support::{
+        game::pin_top,
+        inspect::{hand, library_top},
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Gray Ogre", "Hill Giant"]);
+    let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+    let [first, second, third] = pin_top(&mut s, &["Island", "Gray Ogre", "Hill Giant"])
+        .try_into()
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, top, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    order_top(&mut s, &[third, first, second]);
+    settle(&mut s);
+    assert_eq!(
+        library_top(&s, 0),
+        third,
+        "the chosen order puts Hill Giant first"
+    );
+
+    let hand_before = hand(&s, 0).len();
+    activate(&mut s, top, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), hand_before + 1);
+    assert!(
+        hand(&s, 0).contains(&third)
+            || hand(&s, 0)
+                .iter()
+                .any(|c| s.game().state[*c].name == "Hill Giant")
+    );
+    let on_top = library_top(&s, 0);
+    assert_eq!(s.game().state[on_top].name, "Sensei's Divining Top");
+    assert!(s.game().state.permanents[top].is_none());
+}
+
+mod kiki_jiki_mirror_breaker {
+    use super::*;
+
+    const KIKI: &str = "Kiki-Jiki, Mirror Breaker";
+
+    fn ogre_copy(s: &Scenario, original: PermanentId) -> PermanentId {
+        s.battlefield_permanents_named(0, "Gray Ogre")
+            .into_iter()
+            .find(|&id| id != original)
+            .expect("token copy")
+    }
+
+    /// The token copy has haste and is sacrificed at the next end step.
+    #[test]
+    fn copies_a_nonlegendary_creature_with_haste_and_sacrifices_it_at_end_step() {
+        let mut s = five_color_setup(&[KIKI, "Gray Ogre"]);
+        let kiki = s.force_permanent_on_battlefield(0, KIKI);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        activate(&mut s, kiki, 0);
+        assert!(
+            !s.choose_target(Target::Permanent(theirs)),
+            "opponent's creature"
+        );
+        assert!(!s.choose_target(Target::Permanent(kiki)), "legendary");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let token = ogre_copy(&s, ogre);
+        assert!(crate::support::inspect::keywords(&s, token).has(Keyword::Haste));
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
+    }
+
+    /// The end-step sacrifice still happens after Kiki-Jiki has left.
+    #[test]
+    fn sacrifice_trigger_survives_kiki_jiki_leaving() {
+        let mut s = five_color_setup(&[KIKI, "Gray Ogre"]);
+        let kiki = s.force_permanent_on_battlefield(0, KIKI);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        activate(&mut s, kiki, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let kiki_card = card_of(&s, kiki);
+        crate::support::game::move_card(&mut s, kiki_card, ZoneType::Graveyard);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
+    }
+
+    /// The copy takes the copiable values only: counters on the original do
+    /// not carry over.
+    #[test]
+    fn the_token_copy_does_not_copy_counters() {
+        use crate::support::{game::set_counters, inspect::counters};
+        let mut s = five_color_setup(&[KIKI, "Gray Ogre"]);
+        let kiki = s.force_permanent_on_battlefield(0, KIKI);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        set_counters(
+            &mut s,
+            ogre,
+            managym::state::permanent::CounterKind::PlusOnePlusOne,
+            2,
+        );
+        activate(&mut s, kiki, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let token = ogre_copy(&s, ogre);
+        assert_eq!(counters(&s, token), 0);
+        assert_eq!(s.game().characteristics(token).pt(), (2, 2));
+    }
+
+    /// Doubling Season doubles the token; each one is sacrificed.
+    #[test]
+    fn every_token_made_with_doubling_season_is_sacrificed() {
+        let mut s = five_color_setup(&[KIKI, "Gray Ogre", "Doubling Season"]);
+        let kiki = s.force_permanent_on_battlefield(0, KIKI);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Doubling Season");
+        activate(&mut s, kiki, 0);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), vec![ogre]);
+    }
+}
+
+/// The draw-and-return ability can answer the look ability, and if the Top
+/// has left the battlefield by then the card is drawn and the Top stays put.
+#[test]
+fn senseis_divining_top_second_ability_in_response_and_after_leaving() {
+    use crate::support::{
+        game::move_card,
+        inspect::{hand, library_top},
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Gray Ogre"]);
+    let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+    let top_card = card_of(&s, top);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let mut left = s.clone();
+
+    activate(&mut s, top, 0);
+    spend_colorless(&mut s);
+    activate(&mut s, top, 1);
+    let before = hand(&s, 0).len();
+    resolve_top(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "drew in response");
+    assert_eq!(
+        s.game().state[library_top(&s, 0)].name,
+        "Sensei's Divining Top"
+    );
+    // Ruling fda2462c10ad: the look ability resolves after the Top went back,
+    // so the Top is one of the three cards it rearranges.
+    resolve_top(&mut s);
+    let seen = top_cards(&s, 3);
+    assert!(
+        seen.iter()
+            .any(|&card| s.game().state[card].name == "Sensei's Divining Top"),
+        "the Top is among the top three"
+    );
+    order_top(&mut s, &[seen[2], seen[1], seen[0]]);
+    settle(&mut s);
+    assert_eq!(library_top(&s, 0), seen[2]);
+    assert_eq!(zone_of(&s, top_card), Some(ZoneType::Library));
+
+    activate(&mut left, top, 1);
+    move_card(&mut left, top_card, ZoneType::Graveyard);
+    let before = hand(&left, 0).len();
+    resolve_top(&mut left);
+    settle(&mut left);
+    assert_eq!(hand(&left, 0).len(), before + 1, "still draws");
+    assert_eq!(zone_of(&left, top_card), Some(ZoneType::Graveyard));
+}
+
+/// The top `n` cards of player 0's library, top first.
+fn top_cards(s: &Scenario, n: usize) -> Vec<ObjectId> {
+    crate::support::inspect::library(s, 0)
+        .into_iter()
+        .rev()
+        .take(n)
+        .collect()
+}
+
+/// Answer the Top's pending `OrderLibrary` decision, first listed on top.
+fn order_top(s: &mut Scenario, order: &[ObjectId]) {
+    let order = order
+        .iter()
+        .map(|&object| managym::experience::ObjectRenderId {
+            entity: s.game().state[object].id.0,
+            incarnation: object.generation(),
+        })
+        .collect();
+    s.game_mut()
+        .submit(
+            None,
+            &managym::flow::decision_group::DecisionChoice::OrderLibrary { order },
+        )
+        .unwrap();
+}
+
+/// CR 400.3: a stolen Top returns to its owner's library, while its
+/// controller draws from their own.
+#[test]
+fn senseis_divining_top_goes_to_its_owners_library_when_controlled_by_another() {
+    use crate::support::game::{enter_battlefield, put_onto_battlefield};
+    use crate::support::{
+        inspect::{hand, library, library_top},
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Zealous Conscripts"]);
+    let top = put_onto_battlefield(&mut s, 1, "Sensei's Divining Top");
+    enter_battlefield(&mut s, "Zealous Conscripts");
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(top)));
+    settle(&mut s);
+    assert_eq!(
+        s.game().state.permanents[top].as_ref().unwrap().controller,
+        PlayerId(0)
+    );
+    let mine = library(&s, 0).len();
+    let theirs = library(&s, 1).len();
+    let before = hand(&s, 0).len();
+    activate(&mut s, top, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1, "the controller draws");
+    assert_eq!(library(&s, 0).len(), mine - 1);
+    assert_eq!(
+        library(&s, 1).len(),
+        theirs + 1,
+        "the Top goes to its owner"
+    );
+    assert_eq!(
+        s.game().state[library_top(&s, 1)].name,
+        "Sensei's Divining Top"
+    );
+}
+
+/// `{1}` looks at as many cards as the library has, up to three: an empty or
+/// one-card library has nothing to rearrange, and two cards can swap.
+#[test]
+fn senseis_divining_top_look_with_a_short_library() {
+    use crate::support::{
+        game::shorten_library,
+        play::{activate, resolve_top},
+    };
+    for left in [0usize, 1, 2] {
+        let mut s = five_color_setup(&["Sensei's Divining Top"]);
+        let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+        shorten_library(&mut s, 0, left);
+        let kept = top_cards(&s, 3);
+        assert_eq!(kept.len(), left);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, top, 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let mut expected = kept.clone();
+        if left == 2 {
+            expected.reverse();
+            order_top(&mut s, &expected);
+        }
+        settle(&mut s);
+        assert_eq!(top_cards(&s, 3), expected, "{left} cards left");
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+}
+
+/// The cards the Top shows are known to its controller alone.
+#[test]
+fn senseis_divining_top_look_is_concealed_from_the_opponent() {
+    use crate::support::{
+        game::pin_top,
+        play::{activate, resolve_top},
+    };
+    use managym::agent::observation::Observation;
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Gray Ogre", "Hill Giant"]);
+    let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+    let pinned = pin_top(&mut s, &["Island", "Gray Ogre", "Hill Giant"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, top, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    order_top(&mut s, &[pinned[2], pinned[1], pinned[0]]);
+    settle(&mut s);
+    let mine = Observation::for_player(s.game(), PlayerId(0));
+    let theirs = Observation::for_player(s.game(), PlayerId(1));
+    assert!(
+        !mine.agent.known_library.is_empty(),
+        "the controller knows what they ordered"
+    );
+    assert!(
+        theirs.opponent.known_library.is_empty(),
+        "the opponent learns nothing"
+    );
+}
+
+/// Hullbreacher replaces the Top's draw with a Treasure for its controller,
+/// but the rest of the ability still puts the Top on top of the library.
+#[test]
+fn senseis_divining_top_still_goes_on_top_when_hullbreacher_replaces_the_draw() {
+    use crate::support::{
+        inspect::{hand, library_top},
+        play::{activate, resolve_top},
+    };
+    let mut s = five_color_setup(&["Sensei's Divining Top", "Hullbreacher"]);
+    let top = s.force_permanent_on_battlefield(0, "Sensei's Divining Top");
+    s.force_permanent_on_battlefield(1, "Hullbreacher");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let before = hand(&s, 0).len();
+    activate(&mut s, top, 1);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before, "the draw was replaced");
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
+    assert_eq!(
+        s.game().state[library_top(&s, 0)].name,
+        "Sensei's Divining Top"
+    );
+}

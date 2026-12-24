@@ -1164,3 +1164,165 @@ fn hidden_command_zone_sampling_control_without_command_cards() {
     let viewer = env.current_agent_index().unwrap();
     check_sampling_allowed(&env, viewer);
 }
+
+#[test]
+fn custom_pool_checks_both_seats_and_single_face_names() {
+    use pitfight::{catalog_card, CardPool, FightOptions};
+    assert!(CardPool::new(Vec::<String>::new()).is_err());
+    for invalid in [
+        "Nonexistent Test Card",
+        "Immediate Action",
+        "Stomp",
+        "Insectile Aberration",
+        "00000000-0000-0000-0000-000000000000",
+    ] {
+        assert!(CardPool::new(["Shock", invalid]).is_err(), "{invalid}");
+    }
+    let delver = catalog_card("Delver of Secrets").unwrap();
+    let combined = "Delver of Secrets // Insectile Aberration";
+    let pool = CardPool::new([
+        combined,
+        delver.oracle_id,
+        "Shock",
+        "Giant Growth",
+        "Bloomvine Regent",
+    ])
+    .unwrap();
+    assert_eq!(pool.len(), 4);
+    assert_eq!(pool.resolve(delver.name), Some(delver));
+    assert_eq!(
+        delver.faces().collect::<Vec<_>>(),
+        ["Delver of Secrets", "Insectile Aberration"]
+    );
+    let mut f = fight();
+    for build in &mut f.builds {
+        build.hand = [delver.oracle_id, "Shock", "Giant Growth"]
+            .map(String::from)
+            .into();
+        build.sideboard = vec!["Bloomvine Regent".into()];
+        build.upgrades = vec![agenda(UpgradeKind::ImmediateAction, "Claim Territory")];
+        assert!(build.admit(3).is_err());
+        build.admit_with(3, &pool).unwrap();
+    }
+    let options = FightOptions {
+        pool,
+        ..Default::default()
+    };
+    let mut env = Env::new(7, true, false);
+    env.reset(f.setup_with(&options).unwrap()).unwrap();
+    for seat in 0..2 {
+        for name in [combined, "Stomp"] {
+            let mut bad = f.clone();
+            bad.builds[seat].upgrades[0].chosen_name = name.into();
+            assert!(bad.setup_with(&options).is_err());
+        }
+        for name in [combined, "Lightning Bolt"] {
+            let mut bad = f.clone();
+            bad.builds[seat].sideboard[0] = name.into();
+            assert!(bad.setup_with(&options).is_err());
+        }
+        let mut bad = f.clone();
+        bad.builds[seat].hand[1] = "Lightning Bolt".into();
+        assert!(bad.setup_with(&options).is_err());
+    }
+}
+
+#[test]
+fn custom_pool_replays_disclosure_and_distinguishes_a_basic_in_hand() {
+    use pitfight::{
+        build_list, submitted_slots, CardPool, DecklistDisclosure, FightOptions, Section,
+    };
+    let mut f = fight();
+    for build in &mut f.builds {
+        build.hand = ["Mountain", "Shock", "Delver of Secrets"]
+            .map(String::from)
+            .into();
+        build.basics = [Mountain; 3];
+        build.sideboard = vec!["Llanowar Elves".into()];
+        build.upgrades = vec![agenda(UpgradeKind::ImmediateAction, "Insectile Aberration")];
+    }
+    for decklists in [DecklistDisclosure::Closed, DecklistDisclosure::Open] {
+        let options = FightOptions {
+            pool: CardPool::new(["Mountain", "Shock", "Delver of Secrets", "Llanowar Elves"])
+                .unwrap(),
+            decklists,
+        };
+        let mut env = Env::new(7, true, false);
+        env.reset(f.setup_with(&options).unwrap()).unwrap();
+        let restored = replay(&env).restore(RestoreOptions::exact(None)).unwrap();
+        assert!(build_list(&env, 2, 0).is_none());
+        assert!(build_list(&env, 0, 2).is_none());
+        for seat in 0..2 {
+            let own = build_list(&env, seat, seat).unwrap();
+            assert_eq!(
+                own.main
+                    .iter()
+                    .map(|e| (e.name, e.count))
+                    .collect::<Vec<_>>(),
+                [("Delver of Secrets", 1), ("Mountain", 4), ("Shock", 1)]
+            );
+            assert_eq!(own.sideboard[0].name, "Llanowar Elves");
+            let shown = build_list(&env, seat, 1 - seat);
+            assert_eq!(shown.as_ref(), decklists.is_open().then_some(&own));
+            assert_eq!(shown, build_list(&restored, seat, 1 - seat));
+            let board = env.observation_for_player(seat).unwrap();
+            assert_eq!(board.opponent.main_counts.is_some(), decklists.is_open());
+            let slots = submitted_slots(&env, seat);
+            for card in board
+                .agent_cards
+                .iter()
+                .filter(|c| c.zone == ZoneType::Hand)
+            {
+                let slot = slots[&card.id];
+                assert_eq!(slot.section, Section::Hand);
+                assert_eq!(f.builds[seat].hand[slot.index], card.characteristics.name);
+            }
+            assert!(slots
+                .values()
+                .all(|slot| slot.seat == seat || slot.section == Section::Basic));
+        }
+    }
+}
+
+#[test]
+fn catalog_aliases_identify_one_card() {
+    for &card in pitfight::CardPool::catalog().cards() {
+        let combined = card.faces().collect::<Vec<_>>().join(" // ");
+        for entry in [card.oracle_id, card.name, &combined] {
+            assert_eq!(pitfight::catalog_card(entry), Some(card), "{entry}");
+        }
+    }
+}
+
+#[test]
+fn booster_tutor_uses_the_fight_pool_only_when_submitted() {
+    use managym::state::player::SealedPacks;
+    use pitfight::{CardPool, FightOptions};
+    let mut f = fight();
+    let mut options = FightOptions {
+        pool: CardPool::catalog(),
+        ..Default::default()
+    };
+    assert!(f.setup_with(&options).unwrap().sealed_packs.is_none());
+    f.builds[1].sideboard.push("Booster Tutor".into());
+    options.pool = CardPool::new(
+        f.builds
+            .iter()
+            .flat_map(|b| b.hand.iter().chain(&b.sideboard)),
+    )
+    .unwrap();
+    let setup = f.setup_with(&options).unwrap();
+    let Some(SealedPacks::Cube { pool }) = setup.sealed_packs.as_deref() else {
+        panic!("missing cube")
+    };
+    assert_eq!(
+        *pool,
+        options
+            .pool
+            .cards()
+            .iter()
+            .map(|card| card.name)
+            .collect::<Vec<_>>()
+    );
+    Env::new(7, true, false).reset(setup).unwrap();
+}

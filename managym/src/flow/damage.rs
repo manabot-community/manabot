@@ -13,7 +13,7 @@ use crate::{
     state::{
         ability::{DelayedExpiry, Whose},
         card::{Keyword, Keywords, StaticAbility},
-        effect::{Affected, Modification},
+        effect::Modification,
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
         predicate::CardPredicate,
@@ -64,24 +64,31 @@ impl Game {
                             .lookup_current_permanent(target)
                             .is_ok_and(|id| self.layer_view(id).is_creature()) =>
                 {
-                    Some((Affected::Object(target), CounterKind::MinusOneMinusOne))
+                    Some(CounterKind::MinusOneMinusOne)
                 }
-                ProposedDamageTarget::Player(player) if keywords.has(Keyword::Infect) => {
-                    Some((Affected::Player(player), CounterKind::Poison))
+                ProposedDamageTarget::Player(_) if keywords.has(Keyword::Infect) => {
+                    Some(CounterKind::Poison)
                 }
                 _ => None,
             };
-            if let Some((recipient, kind)) = placed {
-                // CR 120.3: the source's controller places them.
-                if let Some(mut placement) = self
-                    .source_controller(source)
-                    .and_then(|by| ProposedEvent::put_counters(recipient, kind, amount, by))
-                {
-                    if let (true, ProposedEvent::CounterChange { provenance, .. }) =
-                        (combat, &mut placement)
-                    {
-                        provenance.cause = super::proposed_event::EventCause::TurnAction;
+            // CR 120.3g / 702.164c: combat damage to a player also gives
+            // poison counters equal to the source's total toxic value.
+            if combat && matches!(target, ProposedDamageTarget::Player(_)) {
+                let toxic = self.source_toxic_value(source);
+                if toxic > 0 {
+                    if let Some(placement) = self.source_controller(source).and_then(|by| {
+                        ProposedEvent::damage_counters(target, CounterKind::Poison, toxic, by, true)
+                    }) {
+                        counters.push(placement);
                     }
+                }
+            }
+            if let Some(kind) = placed {
+                // CR 120.3: the source's controller places them.
+                if let Some(placement) = self
+                    .source_controller(source)
+                    .and_then(|by| ProposedEvent::damage_counters(target, kind, amount, by, combat))
+                {
                     counters.push(placement);
                 }
             }
@@ -300,6 +307,14 @@ impl Game {
                 let event_target = self.object_event_ref(object_ref);
                 if let Some(source) = source {
                     self.state.damage_history_mut().record(source, object_ref);
+                    if self
+                        .pool_history_reads
+                        .reads(HistoryReads::DAMAGE_CONTROLLERS)
+                    {
+                        if let Some(controller) = self.source_controller(source) {
+                            self.state.record_damage_controller(controller, object_ref);
+                        }
+                    }
                 }
                 if view.is_creature() && deals_damage_as_counters(keywords) {
                     self.state
@@ -403,6 +418,17 @@ impl Game {
                 continue;
             }
             self.state.clear_damage(permanent_id);
+        }
+    }
+
+    /// Effective total toxic value (CR 702.164b), falling back to LKI if the
+    /// source left the battlefield.
+    fn source_toxic_value(&self, source: ObjectId) -> i32 {
+        match self.lookup_current_permanent(source) {
+            Ok(id) => self.with_layer_view(id, |v| v.toxic_value()),
+            Err(_) => self
+                .object_lki(source)
+                .map_or(0, |lki| i32::from(lki.battlefield.toxic)),
         }
     }
 

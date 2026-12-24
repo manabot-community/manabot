@@ -18,6 +18,7 @@ pub(crate) mod slabs;
 pub(crate) mod tests;
 mod words;
 
+use crate::flow::spell_program::SpellProgram;
 use words::{AnswerLabel, AskTerm, TextTerm};
 
 #[cfg(feature = "python")]
@@ -37,18 +38,24 @@ use crate::{
     },
     cards::{
         content_pack::default_content_pack,
-        tokens::{definition_tokens_unchecked, name_value, rules_tokens_unchecked, TokenKind},
+        tokens::{
+            copiable_definition_tokens_unchecked, name_value, rules_tokens_unchecked, TokenKind,
+        },
     },
     flow::{
-        cast_permission::PlayGrant, decision::Decision, game::PendingChoice,
-        history_reads::HistoryReads, resolution::stacked_trigger_rule, statics::Characteristics,
+        cast_permission::PlayGrant,
+        decision::Decision,
+        game::PendingChoice,
+        history_reads::HistoryReads,
+        resolution::stacked_trigger_rule,
+        statics::{toxic_value, Characteristics},
     },
     permanent_details::projected_activations,
     state::{
         ability::Effect,
         card::{
-            CardDefId, DamageSource, PrintedCharacteristics, ReplacementEffect, Restriction,
-            SpellProfile, StaticAbility,
+            CardDefId, DamageSource, DamageTransform, PrintedCharacteristics, RedirectTarget,
+            ReplacementEffect, Restriction, SpellProfile, StaticAbility,
         },
         effect::{Affected, EffectDuration, Modification},
         game_object::{
@@ -352,6 +359,11 @@ fn designation_term(designation: crate::state::permanent::Designation) -> TextTe
         Designation::Harnessed => TextTerm::Harnessed,
         Designation::Suspected => TextTerm::Suspected,
         Designation::Prepared => TextTerm::Prepared,
+        Designation::Monstrous => TextTerm::Monstrous,
+        Designation::RingBearer => TextTerm::RingBearer,
+        Designation::Solved => TextTerm::Solved,
+        Designation::LeftDoorUnlocked => TextTerm::LeftDoorUnlocked,
+        Designation::RightDoorUnlocked => TextTerm::RightDoorUnlocked,
     }
 }
 
@@ -611,8 +623,10 @@ impl Projection<'_> {
             None => match game.pending_choice.as_ref() {
                 Some(
                     PendingChoice::Pay { player, .. }
+                    | PendingChoice::AnnounceAdditionalCount { player, .. }
                     | PendingChoice::FreeCastChoice { player, .. }
                     | PendingChoice::CastCostChoice { player, .. }
+                    | PendingChoice::Splice { player, .. }
                     | PendingChoice::HarmonizeTap { player, .. }
                     | PendingChoice::EmergeSacrifice { player, .. },
                 ) => Some(*player),
@@ -735,6 +749,17 @@ impl Projection<'_> {
                 }
                 self.nodes[node].programs.push(put);
             }
+            // CR 115.1: seats whose spells or abilities targeted this appearance
+            // this turn; `false` marks a seat other than its controller.
+            for seat in [perm.controller, PlayerId(1 - perm.controller.0)] {
+                if game.state.turn.targeted_by(perm.object, seat) {
+                    let mut targeted = vec![TextTerm::TargetedThisTurn.word()];
+                    if seat != perm.controller {
+                        targeted.extend(program(&false)?);
+                    }
+                    self.nodes[node].programs.push(targeted);
+                }
+            }
             if perm.entered_this_turn(game.state.turn.turn_number) {
                 self.nodes[node]
                     .programs
@@ -756,6 +781,12 @@ impl Projection<'_> {
             for designation in perm.designations.iter() {
                 let term = designation_term(designation);
                 self.nodes[node].programs.push(vec![term.word()]);
+            }
+            for index in perm.noted_mana_types.iter() {
+                let color = program(&Color::COLORS_OR_COLORLESS[index])?;
+                let mut fact = vec![TextTerm::NotedManaType.word()];
+                fact.extend(color);
+                self.nodes[node].programs.push(fact);
             }
             if perm.class_level > 0 {
                 self.nodes[node].programs.push(vec![
@@ -825,6 +856,26 @@ impl Projection<'_> {
             let node = self.targets[&item.as_target()];
             self.stack_links(node, item, &Instructions::stack(game, item, None))?;
         }
+        for control in game.state.turn.player_controls.iter() {
+            let mut text = program(&Effect::ControlPlayer {
+                player: crate::state::ability::PlayerSelector::Target(None),
+                duration: control.duration,
+                extra_turn_after: control.extra_turn_after,
+            })?;
+            if control.active {
+                text.push(TextTerm::PlayerControlActive.word());
+            }
+            let node = self.node(
+                NodeData::Effect(EffectNode {
+                    viewer_controls: (control.controller == self.viewer).into(),
+                    ..EffectNode::default()
+                }),
+                None,
+                text,
+            );
+            let affected = self.target(Target::Player(control.player));
+            self.edge(node, affected, (EdgeKind::Affects, None));
+        }
         for effect in game.state.effects.iter() {
             let affected = match effect.affected {
                 Affected::Object(object) => self.cards.get(&object).copied(),
@@ -839,7 +890,7 @@ impl Projection<'_> {
                 Modification::Copy(values) => {
                     let mut text = vec![TextTerm::Copy.word()];
                     text.extend(
-                        definition_tokens_unchecked(&values.definition, default_content_pack())
+                        copiable_definition_tokens_unchecked(values, default_content_pack())
                             .map_err(|error| PolicyInputError::projection(error.to_string()))?
                             .into_iter()
                             .map(|(kind, value)| (kind as u16, value)),
@@ -853,25 +904,10 @@ impl Projection<'_> {
                     )),
                     effect.duration,
                 ))?,
-                Modification::Replacement(replacement)
-                    if chosen_damage_source(replacement).is_some() =>
-                {
-                    // The chosen object is an edge, not a text literal.
-                    let mut shown = replacement.clone();
-                    if let ReplacementEffect::ModifyDamage { source, .. } = &mut *shown {
-                        *source = DamageSource::Selected;
-                    }
-                    program(&(Modification::<i32>::Replacement(shown), effect.duration))?
-                }
-                Modification::SetEnchant(_) => program(&(
-                    Modification::<i32>::SetEnchant(Box::new(
-                        crate::state::effect::EnchantCreature::Selected(
-                            crate::state::ability::ObjectSelector::Moved,
-                        ),
-                    )),
+                modification => program(&(
+                    crate::cards::tokens::public_modification(modification).as_ref(),
                     effect.duration,
                 ))?,
-                modification => program(&(modification, effect.duration))?,
             };
             if let Some(selector) = effect.affected.next_spell_selector() {
                 text.extend(program(&selector)?);
@@ -894,6 +930,14 @@ impl Projection<'_> {
                     _ => source,
                 };
                 self.object_edge(node, source, (EdgeKind::Source, None));
+            }
+            if let Some(subject) = effect
+                .modification
+                .required_defender()
+                .and_then(|target| game.attack_target_subject(target))
+            {
+                let target = self.target(subject);
+                self.edge(node, target, (EdgeKind::Attacks, None));
             }
             if let Modification::SetEnchant(enchant) = &effect.modification {
                 if let crate::state::effect::EnchantCreature::Exact(Some(host)) = enchant.as_ref() {
@@ -956,6 +1000,12 @@ impl Projection<'_> {
                 TextTerm::GrantedFirebending,
                 number(view.firebending.into()),
             ));
+        }
+        let printed_toxic = printed_abilities.map_or(0, |face| toxic_value(&face.statics));
+        let toxic = view.toxic_value();
+        if toxic != printed_toxic {
+            let n = u8::try_from(toxic).unwrap_or(u8::MAX);
+            programs.push(program(&StaticAbility::Toxic(n))?);
         }
         if self.game.cant_be_blocked(permanent) {
             programs.push(program(&Restriction::CantBeBlocked)?);
@@ -1041,9 +1091,29 @@ impl Projection<'_> {
                         card.definition_id
                     },
                     s.profile,
-                    &card.spell_effects_for_modes(&s.chosen_modes),
+                    &SpellProgram::new(card, &s.chosen_modes, &s.announced_costs).effects(),
                     s.leave_stack,
                 )?;
+                for (definition, _) in s.announced_costs.spliced() {
+                    self.nodes[node].programs.push(vec![
+                        TextTerm::Revealed.word(),
+                        (TokenKind::DefinitionRef as u16, definition.0 as i32),
+                    ]);
+                }
+                if s.announced_costs.was_buyback_paid() {
+                    self.nodes[node].programs.push(fact(
+                        TextTerm::CastWith,
+                        program(&crate::state::stack_object::AnnouncedPrintedCost::Buyback)?,
+                    ));
+                }
+                if s.announced_costs.was_evidence_collected() {
+                    self.nodes[node].programs.push(fact(
+                        TextTerm::CastWith,
+                        program(
+                            &crate::state::stack_object::AnnouncedPrintedCost::CollectEvidence,
+                        )?,
+                    ));
+                }
                 if s.flash_cleanup_sacrifice {
                     self.nodes[node].programs.push(fact(
                         TextTerm::CastWith,
@@ -1175,6 +1245,14 @@ impl Projection<'_> {
                         AnswerLabel::Damaged,
                     );
                 }
+                if self.reads.reads(HistoryReads::DAMAGE_CONTROLLERS) {
+                    for &(by, hit) in turn.damage_controllers() {
+                        if hit == permanent.object {
+                            let player = self.targets[&Target::Player(by)];
+                            self.edge(source, player, answer(AnswerLabel::DamagedByController));
+                        }
+                    }
+                }
                 if self.reads.reads(HistoryReads::CREWED) && !turn.crewed_this_turn.is_empty() {
                     self.permanent_edges(
                         source,
@@ -1240,8 +1318,7 @@ impl Projection<'_> {
                 How::Discarded if !self.cards.contains_key(&paid.object) => self
                     .game
                     .state
-                    .zones
-                    .successor(paid.object)
+                    .paid_discard(paid.object)
                     .unwrap_or(paid.object),
                 _ => paid.object,
             };
@@ -1265,10 +1342,13 @@ impl Projection<'_> {
         if let Some(&node) = self.targets.get(&target) {
             return node;
         }
-        if let Target::GraveyardCard(object) | Target::ExiledCard(object) = target {
-            if let Some(&node) = self.cards.get(&object) {
-                return node;
-            }
+        let card = match target {
+            Target::GraveyardCard(object) => Some(object),
+            Target::ExiledCard(object) => self.game.state.discarded_card_now(object),
+            _ => None,
+        };
+        if let Some(&node) = card.and_then(|object| self.cards.get(&object)) {
+            return node;
         }
         // A reference can outlast the appearance it names.
         let reference = self.game.target_reference(target, self.viewer);
@@ -1562,13 +1642,24 @@ fn project_view(
     view.turn = view.node(NodeData::Turn(turn), None, day_night);
     if let Some((space, _)) = decision {
         view.decision(space.kind, actions)?;
+    } else if let Some(Decision::ManaUpfront { activation, .. }) =
+        game.state.suspended_decision.as_ref().map(|s| &s.decision)
+    {
+        // X is public. The waiting seat sees neither the available values
+        // nor the payer's ways to fund the announced cost.
+        if activation.needs_x() || activation.announced_x.is_some() {
+            view.ask_term = Some(AskTerm::X);
+            if let Some(x) = activation.announced_x {
+                view.ask_text = number(i32::from(x));
+            }
+        }
     }
     // Split progress is public even when this viewer has no offered actions.
     if let Some(split) = game
         .state
         .suspended_decision
         .as_ref()
-        .and_then(|suspended| suspended.frame.mana_split.as_deref())
+        .and_then(|suspended| suspended.mana_split())
     {
         view.ask_term = Some(AskTerm::AddMana);
         view.ask_text = program(&split.chosen_mana())?;
@@ -1576,6 +1667,17 @@ fn project_view(
     }
     let holder = view.holder.unwrap_or(view.turn);
     view.link_resolving_ability(holder);
+    // The ballot is public, even when only the other seat has offers.
+    let ballot = game.state.suspended_decision.as_ref().map(|s| &s.decision);
+    if let Some(Decision::Vote { player, .. }) = ballot {
+        view.ask_term = Some(AskTerm::Vote);
+        let chooser = view.target(Target::Player(*player));
+        view.context.push((answer(AnswerLabel::Player), chooser));
+    } else if let Some(delegation) = game.delegation().filter(|d| d.chooser == viewer) {
+        // Even a pass-only priority ask must identify whose resources are in play.
+        let owner = view.target(Target::Player(delegation.player));
+        view.context.push((answer(AnswerLabel::Player), owner));
+    }
     let span = if let Some(span) = view.ask_span.take() {
         span
     } else {
@@ -1605,6 +1707,14 @@ fn project_view(
         let edge = view.edge(holder, target, relation);
         if holder != target {
             edge.span = Some(span);
+        }
+    }
+    if let Some(Decision::Vote { votes, .. }) = ballot {
+        for (slot, vote) in votes.iter().enumerate() {
+            let voter = view.target(Target::Player(vote.voter));
+            let object = view.card(vote.object)?;
+            view.instruction_edge(holder, span, answer(AnswerLabel::By), voter, slot);
+            view.instruction_edge(holder, span, answer(AnswerLabel::Voted), object, slot);
         }
     }
     let offers = std::mem::take(&mut view.offers);
@@ -1740,13 +1850,23 @@ fn append_term(text: &mut Program, part: Program) {
     text.extend(part);
 }
 
-/// The object a "source of your choice" replacement was pinned to (CR 609.7a).
+/// The object a "source of your choice" replacement was pinned to (CR 609.7a)
+/// or a redirection sends damage to.
 fn chosen_damage_source(replacement: &ReplacementEffect) -> Option<ObjectId> {
     match replacement {
         ReplacementEffect::ModifyDamage {
             source: DamageSource::Exact(chosen),
             ..
         } => Some(*chosen),
+        // A redirection's destination is as public as a chosen source (CR 614.9).
+        ReplacementEffect::ModifyDamage {
+            transform:
+                DamageTransform::RedirectNext {
+                    to: RedirectTarget::Exact(dest),
+                    ..
+                },
+            ..
+        } => Some(*dest),
         _ => None,
     }
 }

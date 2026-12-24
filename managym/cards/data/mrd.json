@@ -1,5 +1,66 @@
 [
   {
+    "key": "mrd.aether_spellbomb",
+    "scryfall_id": "f3792e8b-4ad7-4e2d-994c-c4eaac0fa55f",
+    "name": "Aether Spellbomb",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{U}",
+        "effects": [
+          {
+            "effect": "Move",
+            "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "to": "Hand"
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{U}, Sacrifice this artifact: Return target creature to its owner's hand.\n{1}, Sacrifice this artifact: Draw a card."
+  },
+  {
+    "key": "mrd.bonesplitter",
+    "scryfall_id": "465a7990-c9f9-4716-a833-fd41458b9cee",
+    "name": "Bonesplitter",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0.\nEquip {1}"
+  },
+  {
     "key": "mrd.chrome_mox",
     "scryfall_id": "6a058e68-70af-4a64-859c-c881e5578368",
     "notes": [
@@ -110,6 +171,41 @@
     "text_box": "Flying"
   },
   {
+    "key": "mrd.lightning_greaves",
+    "scryfall_id": "61a28870-cf78-4323-9d82-cee764067764",
+    "name": "Lightning Greaves",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{0}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"AddKeywords": ["haste", "shroud"]}]
+      }
+    ],
+    "text_box": "Equipped creature has haste and shroud. (It can't be the target of spells or abilities.)\nEquip {0}"
+  },
+  {
     "key": "mrd.myr_retriever",
     "scryfall_id": "ee766f7b-4e9c-442d-bf53-31c204646449",
     "name": "Myr Retriever",
@@ -157,6 +253,37 @@
     "text_box": "Flying\nYou can't lose the game and your opponents can't win the game."
   },
   {
+    "key": "mrd.pyrite_spellbomb",
+    "scryfall_id": "97b9bab9-12ee-4da5-9d53-d0b82d9279cd",
+    "name": "Pyrite Spellbomb",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{R}",
+        "effects": [
+          {
+            "effect": "DealDamage",
+            "amount": 2,
+            "what": {
+              "select": "Target",
+              "players": "AnyPlayer",
+              "zones": ["Battlefield"],
+              "card_types_any": ["Creature", "Planeswalker", "Battle"]
+            }
+          }
+        ]
+      },
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{1}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "{R}, Sacrifice this artifact: It deals 2 damage to any target.\n{1}, Sacrifice this artifact: Draw a card."
+  },
+  {
     "key": "mrd.seething_song",
     "scryfall_id": "9213d580-7953-455f-abbe-99d3db2705cf",
     "name": "Seething Song",
@@ -164,6 +291,27 @@
     "types": ["Instant"],
     "spell_effects": [{"effect": "AddMana", "mana": "{R}{R}{R}{R}{R}"}],
     "text_box": "Add {R}{R}{R}{R}{R}."
+  },
+  {
+    "key": "mrd.shrapnel_blast",
+    "scryfall_id": "056affab-4e2a-4b68-b864-d879becd3c45",
+    "name": "Shrapnel Blast",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}}],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {
+          "select": "Target",
+          "players": "AnyPlayer",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker", "Battle"]
+        }
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact.\nShrapnel Blast deals 5 damage to any target."
   },
   {
     "key": "mrd.solemn_simulacrum",
@@ -208,6 +356,28 @@
     "text_box": "When this creature enters, you may search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.\nWhen this creature dies, you may draw a card."
   },
   {
+    "key": "mrd.sylvan_scrying",
+    "scryfall_id": "b4ff07b6-be9f-498f-9f36-cbd64f1b10cc",
+    "name": "Sylvan Scrying",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a land card, reveal it, put it into your hand, then shuffle."
+  },
+  {
     "key": "mrd.talisman_of_dominance",
     "scryfall_id": "991037a2-fea2-49f5-8ace-ebbf9f678cff",
     "name": "Talisman of Dominance",
@@ -231,6 +401,106 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}: Add {U} or {B}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mrd.talisman_of_impulse",
+    "scryfall_id": "a00b65f7-70d0-4bbd-ac13-be24cc3374ee",
+    "name": "Talisman of Impulse",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{R}"}],
+              [{"effect": "AddMana", "mana": "{G}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {R} or {G}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mrd.talisman_of_indulgence",
+    "scryfall_id": "e14011b3-56ce-4b93-833f-d8403809159c",
+    "name": "Talisman of Indulgence",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{B}"}],
+              [{"effect": "AddMana", "mana": "{R}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {B} or {R}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mrd.talisman_of_progress",
+    "scryfall_id": "41ff849e-2439-4690-8aa4-769039b6da4c",
+    "name": "Talisman of Progress",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}"}],
+              [{"effect": "AddMana", "mana": "{U}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {W} or {U}. This artifact deals 1 damage to you."
+  },
+  {
+    "key": "mrd.talisman_of_unity",
+    "scryfall_id": "d6cc8a5a-b98b-4758-a168-bf2ef738fb05",
+    "name": "Talisman of Unity",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{G}"}],
+              [{"effect": "AddMana", "mana": "{W}"}]
+            ]
+          },
+          {"effect": "DealDamage", "amount": 1, "what": {"Players": "You"}}
+        ]
+      }
+    ],
+    "mana_abilities": [{"mana": "{C}"}],
+    "text_box": "{T}: Add {C}.\n{T}: Add {G} or {W}. This artifact deals 1 damage to you."
   },
   {
     "key": "mrd.thirst_for_knowledge",
@@ -279,6 +549,27 @@
       }
     ],
     "text_box": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nDraw two cards."
+  },
+  {
+    "key": "mrd.trash_for_treasure",
+    "scryfall_id": "ec59ed99-ce40-489a-b776-8874bec60393",
+    "name": "Trash for Treasure",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "additional_costs": [{"Pay": {"cost": "Sacrifice", "predicate": {"card_type": "Artifact"}}}],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Graveyard"],
+          "whose": {"owned_by": "You"},
+          "card_type": "Artifact"
+        },
+        "to": "Battlefield"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice an artifact.\nReturn target artifact card from your graveyard to the battlefield."
   },
   {
     "key": "mrd.viridian_joiner",

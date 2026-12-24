@@ -160,6 +160,8 @@ pub struct Player {
     /// Speed (CR 702.179): `0` is no speed, otherwise `1..=4`.
     #[serde(skip_serializing_if = "is_zero_speed")]
     pub speed: u8,
+    #[serde(skip_serializing_if = "managym_state::is_zero")]
+    pub ring_temptations: u32,
     /// Venture marker and completed dungeons (CR 309, 701.49).
     #[serde(skip_serializing_if = "crate::state::dungeon::PlayerDungeon::is_empty")]
     pub dungeon: crate::state::dungeon::PlayerDungeon,
@@ -185,6 +187,7 @@ impl Player {
             drew_when_empty: false,
             enduring_story: false,
             citys_blessing: false,
+            ring_temptations: 0,
             speed: 0,
             dungeon: Default::default(),
             mana_pool: ManaPool::default(),
@@ -321,9 +324,18 @@ pub struct StartingCommandCard {
     pub face_down: bool,
 }
 
+/// Host-provided boosters. Literal contents are private until opened.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum SealedPacks {
+    Packs { seats: [Vec<Vec<String>>; 2] },
+    Cube { pool: Vec<String> },
+}
+
 /// Complete root setup; disclosure belongs to the game, never a seat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GameSetup {
+    pub sealed_packs: Option<Arc<SealedPacks>>,
     pub format: Option<Arc<FormatRules>>,
     pub players: Vec<PlayerConfig>,
     pub decklists: DecklistMode,
@@ -332,16 +344,27 @@ pub struct GameSetup {
     /// Smallest main deck the event allows: 40 for Limited, 60 for Constructed.
     /// Companion deck-size conditions (Yorion) read it.
     pub minimum_deck_size: u16,
+    /// Public deck-independent rule enabling CR 404.3 graveyard ordering in closed matches.
+    pub closed_graveyard_order: bool,
+}
+
+impl GameSetup {
+    pub fn with_sealed_packs(mut self, source: SealedPacks) -> Self {
+        self.sealed_packs = Some(Arc::new(source));
+        self
+    }
 }
 
 impl From<Vec<PlayerConfig>> for GameSetup {
     fn from(players: Vec<PlayerConfig>) -> Self {
         Self {
             players,
+            sealed_packs: None,
             format: None,
             decklists: DecklistMode::Open,
             mana_floats: [ManaFloats::Off; 2],
             mana_payment: [ManaPayment::Manual; 2],
+            closed_graveyard_order: false,
             minimum_deck_size: crate::format::constructed::CONSTRUCTED_MIN_CARDS as u16,
         }
     }

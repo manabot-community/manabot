@@ -299,6 +299,8 @@ pub struct SuspendedDecision {
     pub chosen_object_action: Option<ChosenObjectAction>,
     /// `Scry`: cards already kept on top, in selection order.
     pub kept_on_top: Vec<i32>,
+    /// Visible permanent IDs in voting order.
+    pub voted_for: Vec<i32>,
     /// Visible object IDs and amounts assigned before counters are placed.
     pub pending_counters: Vec<(i32, i32)>,
     /// `SelectObjects`: each player chooses in turn.
@@ -393,6 +395,8 @@ pub enum WaitingEvent {
     YourEndStep,
     YourNextEndStep,
     TapForMana,
+    /// Any player taps a matching permanent for mana (CR 605.1b).
+    AnyPlayerTapForMana,
     /// Any other `TriggerCondition`.
     Condition,
 }
@@ -414,8 +418,12 @@ impl WaitingEvent {
 
     /// The watchers that cards print most are told apart.
     fn watching(condition: &TriggerCondition) -> Self {
-        if condition.mana_tap().is_some() {
-            return Self::TapForMana;
+        if let Some((who, _)) = condition.mana_tap() {
+            return match who {
+                Actor::You => Self::TapForMana,
+                Actor::AnyPlayer => Self::AnyPlayerTapForMana,
+                Actor::Opponent => Self::Condition,
+            };
         }
         match condition {
             TriggerCondition::Dies {
@@ -583,11 +591,12 @@ impl Game {
     ) -> Result<(), AgentError> {
         // The source of the previous suspended part, which a payment with no
         // source of its own is paying for.
+        let visible = self.visible_objects(viewer);
         let mut parent_source = None;
         let caller = self.state.cast_caller.as_deref();
         if let Some(suspended) = caller {
             for part in suspended.continuation() {
-                parent_source = self.read_suspended(part, viewer, holder, parent_source);
+                parent_source = self.read_suspended(part, &visible, holder, parent_source);
             }
         }
 
@@ -601,7 +610,7 @@ impl Game {
 
         if let Some(suspended) = &self.state.suspended_decision {
             for part in suspended.continuation() {
-                parent_source = self.read_suspended(part, viewer, holder, parent_source);
+                parent_source = self.read_suspended(part, &visible, holder, parent_source);
             }
         }
 
@@ -625,13 +634,21 @@ impl Game {
     fn read_suspended(
         &self,
         part: ResolutionRef<'_>,
-        viewer: PlayerId,
+        visible: &crate::flow::selection_sampling::VisibleObjects<'_>,
         holder: &mut DecisionHolder,
         parent_source: Option<i32>,
     ) -> Option<i32> {
+        let viewer = visible.viewer;
         match part {
             ResolutionRef::Frame(effect) => {
-                let program = self.effect_program(effect, viewer);
+                let program = self.effect_program(
+                    effect,
+                    viewer,
+                    visible.frame_references(
+                        effect,
+                        holder.programs.last().map(|p| p.remembered.as_slice()),
+                    ),
+                );
                 let source = program.source.object;
                 holder.programs.push(program);
                 source
@@ -662,6 +679,7 @@ impl Game {
             kind: decision.kind(),
             chosen_object_action: None,
             kept_on_top: Vec::new(),
+            voted_for: Vec::new(),
             pending_counters: Vec::new(),
             each_player: decision.walks_each_player(),
             ordered_end: None,
@@ -676,9 +694,13 @@ impl Game {
             mana_outputs: Vec::new(),
         };
         match decision {
-            Decision::ChoosePaymentX { .. }
-            | Decision::Proliferate { .. }
-            | Decision::EachPlayerMay { .. } => suspended.can_decline = true,
+            Decision::ChoosePaymentX { unit, .. } => {
+                suspended.cost = unit.clone();
+                suspended.can_decline = true;
+            }
+            Decision::Proliferate { .. } | Decision::EachPlayerMay { .. } => {
+                suspended.can_decline = true
+            }
             Decision::SearchNamed {
                 owner,
                 name,
@@ -737,7 +759,8 @@ impl Game {
                 // triggered mana ability's type choice names that ability's
                 // source, with the permanent tapped for mana as context.
                 match production {
-                    ManaProduction::Output { source, .. } => {
+                    ManaProduction::Output { source, .. }
+                    | ManaProduction::Split { source, .. } => {
                         if let Some(source) = source {
                             suspended.source = self.visible_reference(*source, viewer);
                         }
@@ -746,6 +769,9 @@ impl Game {
                         suspended.source = self.visible_reference(*source, viewer);
                         suspended.context = Some(self.visible_reference(*tapped, viewer));
                     }
+                }
+                if let ManaProduction::Split { split, .. } = production {
+                    suspended.count = Some(usize::from(split.remaining));
                 }
                 suspended.mana_outputs = choices
                     .iter()
@@ -776,6 +802,13 @@ impl Game {
                 suspended.kept_on_top = top
                     .iter()
                     .filter_map(|&object| self.visible_reference(object, viewer).object)
+                    .collect();
+            }
+            Decision::Vote { votes, .. } => {
+                suspended.count = Some(1);
+                suspended.voted_for = votes
+                    .iter()
+                    .filter_map(|vote| self.visible_reference(vote.object, viewer).object)
                     .collect();
             }
             Decision::SelectObjects {
@@ -966,7 +999,7 @@ impl Game {
         current.into_iter().chain(queued).collect()
     }
 
-    fn delegation(&self) -> Option<Delegation> {
+    pub(crate) fn delegation(&self) -> Option<Delegation> {
         if self.is_game_over() {
             return None;
         }
@@ -976,7 +1009,12 @@ impl Game {
         (player != chooser).then_some(Delegation { chooser, player })
     }
 
-    pub(crate) fn effect_program(&self, effect: &EffectFrame, viewer: PlayerId) -> DecisionProgram {
+    pub(crate) fn effect_program(
+        &self,
+        effect: &EffectFrame,
+        viewer: PlayerId,
+        remembered: Vec<VisibleReference>,
+    ) -> DecisionProgram {
         let mut program =
             DecisionProgram::new(ProgramHolder::Resolution, effect.controller, viewer);
         program.source = self.effect_source_reference(effect, viewer);
@@ -1001,7 +1039,7 @@ impl Game {
                 division: slot.division,
             })
             .collect();
-        program.remembered = self.remembered_references(&effect.remembered, viewer);
+        program.remembered = remembered;
         program.context = effect.context.map(|t| self.target_reference(t, viewer));
         program
     }
@@ -1156,10 +1194,12 @@ impl Game {
                     .map(|(cost, _)| AnnouncedMana { cost, payer: None });
             }
             PendingChoice::AdditionalCost { object, cast, .. }
+            | PendingChoice::Splice { object, cast, .. }
             | PendingChoice::HarmonizeTap { object, cast, .. }
             | PendingChoice::EmergeSacrifice { object, cast, .. }
             | PendingChoice::FreeCastChoice { object, cast, .. }
             | PendingChoice::CastCostChoice { object, cast, .. }
+            | PendingChoice::AnnounceAdditionalCount { object, cast, .. }
             | PendingChoice::AnnounceX { object, cast, .. } => {
                 program.source = self.object_reference(*object, viewer);
                 program.spell_profile = spell_profile_code(cast.profile);

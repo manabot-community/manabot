@@ -78,6 +78,39 @@
     "text_box": "Search your library for up to two basic land cards and/or Gate cards, put them onto the battlefield tapped, then shuffle."
   },
   {
+    "key": "grn.conclave_tribunal",
+    "scryfall_id": "9d9fda5d-df8f-45d6-b8f0-33f903c4bf83",
+    "name": "Conclave Tribunal",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "mana_assists": ["Convoke"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "none_of": [{"card_type": "Land"}]
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nWhen this enchantment enters, exile target nonland permanent an opponent controls until this enchantment leaves the battlefield."
+  },
+  {
     "key": "grn.healer_s_hawk",
     "scryfall_id": "3313bd5c-b657-47a3-822a-dd0d9165492a",
     "name": "Healer's Hawk",
@@ -177,6 +210,73 @@
     ],
     "replacement_effects": [{"replace": "DiscardedInstead", "by": "Opponent", "to": "Battlefield"}],
     "text_box": "Hexproof\nYou can't cast noncreature spells.\n{2}: This creature loses all abilities until end of turn. Any player may activate this ability.\nIf a spell or ability an opponent controls causes you to discard this card, put it onto the battlefield instead of putting it into your graveyard."
+  },
+  {
+    "key": "grn.pelt_collector",
+    "scryfall_id": "bee125cb-12b9-4f78-8e1d-6018d9c52275",
+    "name": "Pelt Collector",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"},
+                    "another": true
+                  }
+                }
+              },
+              {
+                "when": "Dies",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"},
+                    "another": true
+                  }
+                }
+              }
+            ]
+          },
+          "intervening_if": {
+            "if": "Compare",
+            "left": {"value": "Property", "of": "Triggering", "property": "Power"},
+            "op": "Gt",
+            "right": {"value": "Property", "of": "This", "property": "Power"}
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": "This",
+            "property": {"Counters": "plus_one_plus_one"}
+          },
+          "op": "Ge",
+          "right": 3
+        },
+        "modifications": [{"AddKeywords": ["trample"]}]
+      }
+    ],
+    "text_box": "Whenever another creature you control enters or dies, if that creature's power is greater than this creature's, put a +1/+1 counter on this creature.\nAs long as this creature has three or more +1/+1 counters on it, it has trample."
   },
   {
     "key": "grn.swiftblade_vindicator",
