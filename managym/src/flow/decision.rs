@@ -5036,6 +5036,8 @@ impl Game {
             }
             (
                 Decision::AssignCombatDamage {
+                    attacker,
+                    blocker,
                     pass,
                     minimum,
                     remaining,
@@ -5051,9 +5053,13 @@ impl Game {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal combat damage assignment".into()));
                 };
-                let mut amounts = assigned.clone();
-                amounts.push(amount);
-                self.assign_combat_damage(suspended.frame, *pass, amounts);
+                assigned.push(amount);
+                self.assign_combat_damage(
+                    suspended.frame,
+                    *pass,
+                    std::mem::take(assigned),
+                    blocker.is_none().then_some(*attacker),
+                );
                 Ok(())
             }
             (Decision::OrderEntryChoices { questions, .. }, Action::ChooseMode { mode, .. }) => {
