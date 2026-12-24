@@ -1886,6 +1886,12 @@ pub enum Decision {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         rest: Option<(PlayerId, Vec<ObjectId>)>,
     },
+    /// CR 709.5e. The controller of a Room with both doors locked picks which
+    /// one an unlock instruction opens; each entry is a Room and a locked door.
+    ChooseRoomDoor {
+        player: PlayerId,
+        doors: Vec<(ObjectId, crate::state::permanent::RoomDoor)>,
+    },
 }
 
 /// The branch a retained instruction can run on when its choice completes.
@@ -2035,6 +2041,7 @@ impl Decision {
             | Decision::Surveil { player, .. }
             | Decision::OrderLibrary { player, .. }
             | Decision::OrderGraveyard { player, .. }
+            | Decision::ChooseRoomDoor { player, .. }
             | Decision::OrderSpellCopies { player, .. }
             | Decision::ChooseOption { player, .. }
             | Decision::Learn { player }
@@ -2122,6 +2129,7 @@ impl Decision {
             | Self::OpponentSplitsRevealed { .. }
             | Self::OrderMeldedCards { .. }
             | Self::OrderGraveyard { .. }
+            | Self::ChooseRoomDoor { .. }
             | Self::OrderSpellCopies { .. }
             | Self::AssignCombatDamage { .. }
             | Self::OrderReplacement { .. }
@@ -4560,6 +4568,19 @@ impl Game {
                     .collect(),
                 focus: source_focus(),
             },
+            Decision::ChooseRoomDoor { player, doors } => ActionSpace {
+                player: Some(*player),
+                kind: ActionSpaceKind::Modal,
+                actions: doors
+                    .iter()
+                    .map(|&(object, door)| Action::UnlockDoor {
+                        player: *player,
+                        object,
+                        door,
+                    })
+                    .collect(),
+                focus: self.object_focus(&doors.iter().map(|&(object, _)| object).take(1).collect::<Vec<_>>()),
+            },
             Decision::LegendRule { player, groups, .. } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::LegendRule,
@@ -6366,6 +6387,26 @@ impl Game {
                             question.object,
                             ValueChoice::CardName(candidate.name.clone()),
                         );
+                    }
+                }
+                self.run_frame(suspended.frame);
+                Ok(())
+            }
+            (
+                Decision::ChooseRoomDoor { doors, .. },
+                Action::UnlockDoor { object, door, .. },
+            ) => {
+                if !doors.contains(&(*object, *door)) {
+                    *self.state.suspended_decision_mut() = Some(suspended);
+                    return Err(AgentError("that door is not an offered locked door".into()));
+                }
+                match self.state.permanent_of(*object) {
+                    Some(id) => {
+                        self.unlock_door(id, *door);
+                    }
+                    None => {
+                        *self.state.suspended_decision_mut() = Some(suspended);
+                        return Err(AgentError("that Room left the battlefield".into()));
                     }
                 }
                 self.run_frame(suspended.frame);

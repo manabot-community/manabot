@@ -4453,17 +4453,21 @@ mod ghostly_dancers {
             // The branch, the Room, then the door within it.
             choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
             choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
-            let offered = s
-                .action_space()
-                .actions
-                .iter()
-                .filter(|a| matches!(a, Action::ChooseMode { .. }))
-                .count();
-            assert_eq!(offered, 2, "both locked doors are offered");
-            choose(
-                &mut s,
-                |a| matches!(a, Action::ChooseMode { mode: m, .. } if *m == mode),
+            let observation = Observation::for_player(s.game(), PlayerId(0));
+            let offers = &observation.action_space.actions;
+            assert_eq!(offers.len(), 2, "both locked doors are offered");
+            let names: Vec<_> = offers.iter().map(|o| o.description.as_deref()).collect();
+            assert_eq!(
+                names,
+                [Some("Unlock Unholy Annex"), Some("Unlock Ritual Chamber")]
             );
+            let room_id = offers[0].focus[0];
+            assert!(observation.agent_permanents.iter().any(|p| p.id == room_id));
+            assert!(offers.iter().all(|o| o.focus == [room_id]));
+            choose(&mut s, |a| {
+                matches!(a, Action::UnlockDoor { door, .. }
+                    if (*door == RoomDoor::Right) == (mode == 1))
+            });
             settle(&mut s);
             let permanent = s.game().state.permanents[room].as_ref().unwrap();
             assert_eq!(

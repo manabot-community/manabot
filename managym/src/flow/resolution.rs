@@ -4499,14 +4499,13 @@ impl Game {
                 }
                 None
             }
-            Effect::UnlockDoor { what, door } => {
+            Effect::UnlockDoor { what } => {
                 let rooms = self.selected_permanents(what, frame);
                 for &id in &rooms {
                     let permanent = self.live_permanent(id);
                     let locked: Vec<RoomDoor> = [RoomDoor::Left, RoomDoor::Right]
                         .into_iter()
                         .filter(|d| !permanent.has_designation(d.designation()))
-                        .filter(|d| door.is_none_or(|chosen| chosen == *d))
                         .collect();
                     match locked[..] {
                         [] => {}
@@ -4516,17 +4515,10 @@ impl Game {
                         // CR 709.5e: the controller picks among two locked
                         // doors; a lone selected Room asks.
                         [left, right] if rooms.len() == 1 => {
-                            let options = [left, right]
-                                .map(|d| {
-                                    vec![Effect::UnlockDoor {
-                                        what: what.clone(),
-                                        door: Some(d),
-                                    }]
-                                })
-                                .to_vec();
-                            return Some(Decision::ChooseOption {
+                            let object = permanent.object;
+                            return Some(Decision::ChooseRoomDoor {
                                 player: frame.controller,
-                                options,
+                                doors: vec![(object, left), (object, right)],
                             });
                         }
                         [left, ..] => {

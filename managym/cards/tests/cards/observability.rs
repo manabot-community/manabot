@@ -1260,7 +1260,6 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::UnlockDoor {
             what: ObjectSelector::This,
-            door: None,
         },
         Effect::Monstrosity {
             what: ObjectSelector::This,

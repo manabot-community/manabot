@@ -5294,12 +5294,9 @@ pub enum Effect {
     /// unlock triggers. A Room reaches the battlefield with a door unlocked
     /// (CR 709.5a), so a locked Room has one locked door; one with neither
     /// unlocked offers its controller the door to unlock. A fully unlocked Room
-    /// stays so. `door` is the one chosen while resolving; `None` is the
-    /// instruction as printed.
+    /// stays so.
     UnlockDoor {
         what: ObjectSelector,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        door: Option<crate::permanent::RoomDoor>,
     },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.

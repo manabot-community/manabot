@@ -553,6 +553,13 @@ impl Game {
             Action::UnlockDoor { object, door, .. } => {
                 let (left, right) = self.state[*object].copiable_face().split_halves()?;
                 let half = if *door == RoomDoor::Left { left } else { right };
+                // An unlock instruction opens the door without paying its cost.
+                if matches!(
+                    self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                    Some(Decision::ChooseRoomDoor { .. })
+                ) {
+                    return Some(format!("Unlock {}", half.name));
+                }
                 Some(format!(
                     "Unlock {} for {}",
                     half.name,
@@ -1454,12 +1461,6 @@ impl Game {
             Some(Decision::ChooseOption { options, .. }) => match options.get(mode)?.as_slice() {
                 [] => Some("Decline".into()),
                 [Effect::AddMana { mana, .. }] => mana_label(mana),
-                [Effect::UnlockDoor {
-                    door: Some(door), ..
-                }] => Some(match door {
-                    RoomDoor::Left => "Unlock the left door".into(),
-                    RoomDoor::Right => "Unlock the right door".into(),
-                }),
                 // "Put N +1/+1 counters on [it]" names the exact object (endure).
                 [Effect::PutCounters {
                     on: crate::state::ability::ObjectSelector::Remembered,
@@ -2933,6 +2934,9 @@ impl Game {
                     super::knowledge::Announcement::TurnFaceUp,
                     FrameCompletion::TurnFaceUp(*object),
                 )
+            }
+            Action::UnlockDoor { .. } if self.state.suspended_decision.is_some() => {
+                self.execute_decision_action(action)
             }
             Action::UnlockDoor {
                 player,

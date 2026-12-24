@@ -2887,6 +2887,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             out.field(field::ORDERED_PREFIX, next);
             out.field(field::LIBRARY_END, end);
         }
+        Decision::ChooseRoomDoor { doors, .. } => {
+            let mut rooms: Vec<ObjectId> = doors.iter().map(|&(room, _)| room).collect();
+            rooms.dedup();
+            out.object_ids(field::UNLOCK_DOOR, &rooms);
+        }
         Decision::OrderGraveyard {
             object_ids,
             next,

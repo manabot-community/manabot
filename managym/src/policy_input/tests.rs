@@ -13017,6 +13017,68 @@ fn room_door_states() {
     }
 }
 
+/// CR 709.5e: an unlock instruction's door choice names the Room and each
+/// locked door, and pays no mana.
+#[test]
+fn room_door_choice_projects_room_and_doors_without_cost() {
+    use crate::state::permanent::RoomDoor::{Left, Right};
+    const ROOM: &str = "Unholy Annex // Ritual Chamber";
+    let mut env = replay_position(
+        DecklistMode::Open,
+        &["Ghostly Dancers"],
+        &[ROOM],
+        "Plains",
+        8,
+    );
+    take_offer(&mut env, |a| matches!(a, Action::CastSpell { .. }));
+    for _ in 0..64 {
+        let actions = &env.game.as_ref().unwrap().action_space().unwrap().actions;
+        if actions.iter().any(|a| matches!(a, Action::UnlockDoor { .. })) {
+            break;
+        }
+        let slot = actions
+            .iter()
+            .position(|a| matches!(a, Action::ChooseMode { .. }))
+            .or_else(|| actions.iter().position(|a| matches!(a, Action::SelectCard { .. })))
+            .or_else(|| actions.iter().position(pass_priority))
+            .unwrap_or_else(|| panic!("{actions:?}"));
+        env.step(slot as i64).unwrap();
+    }
+    let game = env.game.as_ref().unwrap();
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(crate::flow::decision::Decision::ChooseRoomDoor { .. })
+    ));
+    let observed = env.observation_for_player(0).unwrap();
+    let room = observed.action_space.actions[0].focus[0];
+    assert!(observed.agent_permanents.iter().any(|p| p.id == room));
+    let labels: Vec<_> = observed
+        .action_space
+        .actions
+        .iter()
+        .map(|a| {
+            assert_eq!(a.focus, [room]);
+            a.description.clone().unwrap()
+        })
+        .collect();
+    assert_eq!(labels, ["Unlock Unholy Annex", "Unlock Ritual Chamber"]);
+    let id = default_content_pack().definition_id(ROOM).unwrap().0;
+    check_cold_views(&env, |input| {
+        if input.viewer != PlayerId(0) {
+            return;
+        }
+        let doors: Vec<_> = offers(input).collect();
+        assert_eq!(doors.len(), 2);
+        for (edge, door) in doors.iter().zip([Left, Right]) {
+            assert!(edge.literal.contains(&TextTerm::UnlockDoor.word()));
+            assert!(edge.literal.contains(&designation_term(door.designation()).word()));
+            // A paid unlock would add one pip per mana symbol of the half's cost.
+            assert_eq!(edge.literal.len(), 3, "{:?}", edge.literal);
+            assert_eq!(input.nodes[edge.target].definition, Some(id));
+        }
+    });
+}
+
 #[test]
 fn battle_siege_projects() {
     use crate::{flow::combat::AttackTarget, state::card::SpellProfile};

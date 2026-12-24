@@ -2281,6 +2281,11 @@ impl<'a> ReferenceCensus<'a> {
                     self.mark_object(object);
                 }
             }
+            Decision::ChooseRoomDoor { doors, .. } => {
+                for &(room, _) in doors {
+                    self.mark_object(room);
+                }
+            }
             Decision::OrderGraveyard {
                 object_ids, rest, ..
             } => {
@@ -3637,6 +3642,7 @@ impl Game {
             | Decision::Surveil { .. }
             | Decision::OrderLibrary { .. }
             | Decision::OrderGraveyard { .. }
+            | Decision::ChooseRoomDoor { .. }
             | Decision::OrderSpellCopies { .. }
             | Decision::PartitionPiles { .. }
             | Decision::ChoosePile { .. }
