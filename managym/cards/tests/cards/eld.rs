@@ -4572,3 +4572,26 @@ fn glass_casket_exiles_small_creatures_until_it_leaves() {
     move_and_settle(&mut s, casket, ZoneType::Graveyard);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+/// Ruling 2019-10-04: if Glass Casket leaves before its trigger resolves, the
+/// target is not exiled.
+#[test]
+fn glass_casket_exiles_nothing_when_it_leaves_before_its_trigger_resolves() {
+    use crate::support::{
+        inspect::card_of,
+        game::move_card,
+        play::spend_colorless,
+    };
+    let mut s = five_color_setup(&["Glass Casket", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast(&mut s, "Glass Casket");
+    spend_colorless(&mut s);
+    s.pass_priority();
+    s.pass_priority();
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    let casket = card_of(&s, permanent_named(&s, "Glass Casket"));
+    move_card(&mut s, casket, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+

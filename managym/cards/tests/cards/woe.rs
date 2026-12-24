@@ -4150,6 +4150,45 @@ mod burn_together {
 }
 
 /// Sagas that need chapter-by-chapter turns, cast on the first turn.
+/// Ruling 2023-09-01: an Aura whose target is illegal on resolution goes to
+/// the graveyard from the stack, so its dies trigger never happens.
+#[test]
+fn bitter_chill_with_an_illegal_target_never_triggers_its_graveyard_ability() {
+    use crate::support::{game::five_color_setup, inspect::card_of};
+    let mut s = five_color_setup(&["Bitter Chill", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_at(&mut s, 0, "Bitter Chill", ogre);
+    let ogre_card = card_of(&s, ogre);
+    crate::support::game::move_card(&mut s, ogre_card, ZoneType::Graveyard);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Bitter Chill").is_empty());
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Priority);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 0);
+}
+
+/// Ruling 2023-09-01: the draw applies to any nontoken creature entering from
+/// exile, not only one cast with the first ability.
+#[test]
+fn extraordinary_journey_draws_for_any_nontoken_creature_entering_from_exile() {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{hand, library_card},
+    };
+    let mut s = five_color_setup(&["Extraordinary Journey", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Extraordinary Journey");
+    let ogre = library_card(&s, 0, "Gray Ogre");
+    move_card(&mut s, ogre, ZoneType::Exile);
+    let before = hand(&s, 0).len();
+    let exiled = crate::support::inspect::now(&s, ogre);
+    move_card(&mut s, exiled, ZoneType::Battlefield);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if !s.game().state.pending_triggers.is_empty() {
+        s.pass_priority();
+    }
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 1);
+}
+
 mod sagas {
     use super::*;
     use crate::support::{
