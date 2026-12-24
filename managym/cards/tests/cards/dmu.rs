@@ -2209,6 +2209,26 @@ mod guardian_of_new_benalia {
         assert_eq!(observed(&s, guardian).power, 2);
     }
 
+    /// CR 702.154a + CR 302.6: a creature with haste that came under control
+    /// this turn can be enlisted; its power joins the attacker.
+    #[test]
+    fn a_hasty_new_creature_may_be_enlisted() {
+        let mut s = five_color_setup(&["Guardian of New Benalia", "Raging Goblin"]);
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        clear_summoning_sickness(&mut s, guardian);
+        let goblin = s.force_permanent_on_battlefield(0, "Raging Goblin");
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, guardian);
+        let pick = enlist_offers(&s)
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .expect("haste lets a new creature enlist");
+        s.step_action(pick);
+        resolve_triggers(&mut s);
+        assert!(tapped(&s, goblin));
+        assert_eq!(observed(&s, guardian).power, 3);
+    }
+
     /// Ruling 2022-09-09: tapping another creature for enlist triggers
     /// "whenever this creature enlists a creature" (scry 2).
     #[test]

@@ -91,4 +91,26 @@ mod jet_collector {
         to_next_second_main(&mut s);
         assert_eq!(mox_jets(&s), 2);
     }
+
+    /// `{X}{B}` returns a creature card with mana value exactly X, carrying a
+    /// finality counter, and only at sorcery timing.
+    #[test]
+    fn reanimates_a_creature_with_mana_value_x_and_a_finality_counter() {
+        use crate::support::{
+            game::plant_in_graveyard,
+            inspect::{counters_of, permanent_named},
+            play::{activate, choose_mode},
+        };
+        use managym::state::{game_object::Target, permanent::CounterKind};
+        let mut s = five_color_setup(&["Jet Collector", "Gray Ogre"]);
+        let collector = s.force_permanent_on_battlefield(0, "Jet Collector");
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        s.advance_to_step(StepKind::Main);
+        activate(&mut s, collector, 0);
+        choose_mode(&mut s, 3);
+        assert!(s.choose_target(Target::GraveyardCard(ogre)));
+        settle(&mut s);
+        let returned = permanent_named(&s, "Gray Ogre");
+        assert_eq!(counters_of(&s, returned, CounterKind::Finality), 1);
+    }
 }

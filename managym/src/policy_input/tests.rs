@@ -13522,3 +13522,36 @@ fn a_twice_cast_name_repeats_in_the_player_programs() {
     Arc::make_mut(&mut game.state.turn.casts).record_name(seat, "Island");
     assert_eq!(cast_named(&game), 2, "the count saturates at two");
 }
+
+/// CR 603.2h: a spent "triggers only once" ability reaches the policy input
+/// as one `spent_trigger` fact on its source, and only once it is spent.
+#[test]
+fn spent_once_trigger_reaches_the_policy_input() {
+    use crate::state::ability::{AbilitySet, AbilitySlot};
+    let mut game = priority_fixture(&["Jet Collector"]);
+    let collector = game
+        .scenario_force_battlefield(PlayerId(0), "Jet Collector", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let object = game.permanent_object(collector).unwrap();
+    let face = game.state[object].definition_id;
+    let spent_facts = |game: &Game, card_frames: bool| {
+        let input = admitted_input(game, card_frames);
+        input
+            .nodes
+            .iter()
+            .flat_map(|node| &node.programs)
+            .filter(|entry| entry.first() == Some(&TextTerm::SpentTrigger.word()))
+            .count()
+    };
+    for card_frames in [false, true] {
+        assert_eq!(spent_facts(&game, card_frames), 0);
+    }
+    game.state.permanents[collector]
+        .as_mut()
+        .unwrap()
+        .spend_trigger((AbilitySet::Printed(face), AbilitySlot::Triggered(0)));
+    for card_frames in [false, true] {
+        assert_eq!(spent_facts(&game, card_frames), 1);
+    }
+}
