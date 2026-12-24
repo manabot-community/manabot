@@ -5690,6 +5690,85 @@ mod cube_rooms {
         assert_eq!(zone_of_card(&s, bolt), Some(ZoneType::Exile));
     }
 
+    fn open_cellar(s: &mut Scenario) {
+        let card = move_to_hand(s, CLOSET);
+        cast_profile(s, card, SpellProfile::SplitRight);
+        pay_rest(s);
+        settle(s);
+    }
+
+    /// Ruling 2024-09-20: Walk-In Closet doesn't change when a land may be
+    /// played, so a graveyard land waits for an empty stack like any land.
+    #[test]
+    fn walk_in_closet_land_play_keeps_its_timing() {
+        use crate::support::{game::plant_in_graveyard, inspect::can_play_land};
+        let mut s = five_color_setup(&[CLOSET, "Forest", "Lightning Bolt"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!s.game().state.stack_objects.is_empty());
+        assert!(!can_play_land(&s, forest), "no land play with a spell on the stack");
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, forest), "no land play outside a main phase");
+    }
+
+    /// Ruling 2024-09-20: Walk-In Closet allows playing graveyard lands, not
+    /// activating their abilities.
+    #[test]
+    fn walk_in_closet_gives_graveyard_lands_no_activated_abilities() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&[CLOSET, "Indatha Triome"]);
+        let triome = plant_in_graveyard(&mut s, 0, "Indatha Triome");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let triome = crate::support::inspect::now(&s, triome);
+        let offered = s.action_space().actions.iter().any(|a| {
+            matches!(a, Action::ActivateCardAbility { object, .. } if *object == triome)
+        });
+        assert!(!offered, "cycling is not offered from the graveyard");
+    }
+
+    /// Ruling 2024-09-20: Forgotten Cellar pays full costs for graveyard
+    /// casts and leaves tokens going to the graveyard as usual.
+    #[test]
+    fn forgotten_cellar_graveyard_casts_cost_mana_and_tokens_still_cease() {
+        let mut s = five_color_setup(&[CLOSET, "Gray Ogre", "Dragon Fodder", "Lightning Bolt"]);
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Graveyard);
+        open_cellar(&mut s);
+        assert!(!crate::support::play::castable_with_pool(&mut s, "", ogre));
+        assert!(crate::support::play::castable_with_pool(&mut s, "2R", ogre));
+        let fodder = move_to_hand(&mut s, "Dragon Fodder");
+        s.set_player_mana_pool(0, "1R");
+        assert!(crate::support::play::castable(&mut s, fodder));
+        cast_card(&mut s, fodder);
+        settle(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Goblin Token");
+        assert_eq!(tokens.len(), 2);
+        let exiled = s.zone_size(0, ZoneType::Exile);
+        let token = s.game().permanent_object(tokens[0]).unwrap();
+        s.game_mut().move_object(token, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), exiled, "a token is not exiled");
+    }
+
     fn zone_of_card(s: &Scenario, id: managym::state::game_object::ObjectId) -> Option<ZoneType> {
         crate::support::inspect::zone_of(s, id)
     }
