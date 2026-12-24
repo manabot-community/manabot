@@ -2987,6 +2987,7 @@ fn describe_selector(
                 }
                 Some(BoundController::ChosenPlayer) => " the chosen player controls",
                 Some(BoundController::TargetPlayer) => " target player controls",
+                Some(BoundController::AffectedPlayer) => " that player controls",
                 Some(BoundController::TriggeringPlayer) => " the triggering player controls",
             };
             let mut choices = Vec::new();

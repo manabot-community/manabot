@@ -5184,3 +5184,117 @@ fn ral_gains_loyalty_for_noncreature_spells_only() {
     settle(&mut s);
     assert_eq!(crate::support::inspect::counters_of(&s, ral, CounterKind::Loyalty), start + 1);
 }
+
+mod sunspine_lynx {
+    use crate::support::{
+        game::{five_color_setup, protection, until_end_of_turn},
+        play::{cast, resolve_top, settle},
+    };
+    use managym::state::{card::SourceQuality, mana::Color};
+
+    const NAME: &str = "Sunspine Lynx";
+
+    /// CR 608.2c: each player's damage counts only the nonbasic lands that
+    /// player controls, and both amounts are read before either is dealt.
+    #[test]
+    fn deals_each_player_damage_equal_to_their_own_nonbasic_lands() {
+        let mut s = five_color_setup(&[NAME, "Evolving Wilds"]);
+        s.force_permanent_on_battlefield(0, "Evolving Wilds");
+        s.force_permanent_on_battlefield(1, "Evolving Wilds");
+        s.force_permanent_on_battlefield(1, "Evolving Wilds");
+        let (mine, theirs) = (s.life(0), s.life(1));
+        cast(&mut s, NAME);
+        settle(&mut s);
+        assert_eq!(s.life(0), mine - 1, "one nonbasic land");
+        assert_eq!(s.life(1), theirs - 2, "two nonbasic lands");
+    }
+
+    /// Players can't gain life while the Lynx is on the battlefield; a spell
+    /// that also does something else still does it.
+    #[test]
+    fn stops_life_gain_but_not_the_rest_of_the_spell() {
+        for lynx in [false, true] {
+            let mut s = five_color_setup(&[NAME, "Moment of Craving", "Gray Ogre"]);
+            if lynx {
+                s.force_permanent_on_battlefield(1, NAME);
+            }
+            let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let card = s.game().permanent_object(ogre).unwrap();
+            let mine = s.life(0);
+            s.set_player_mana_pool(0, "1B");
+            cast(&mut s, "Moment of Craving");
+            assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+            resolve_top(&mut s);
+            assert_eq!(
+                s.life(0),
+                if lynx { mine } else { mine + 2 },
+                "lynx: {lynx}"
+            );
+            assert!(
+                s.game().lookup_current_permanent(card).is_err(),
+                "the Ogre still dies"
+            );
+        }
+    }
+
+    /// Rulings `8a1510f24e75`: Providence sets life to 26; under the Lynx a
+    /// total below 26 cannot rise, while one above 26 still falls.
+    #[test]
+    fn setting_life_higher_is_stopped_but_setting_it_lower_is_not() {
+        use managym::state::game_object::PlayerId;
+        for (start, end) in [(20, 20), (28, 26)] {
+            let mut s = five_color_setup(&[NAME, "Providence"]);
+            s.force_permanent_on_battlefield(1, NAME);
+            s.game_mut().scenario_set_life(PlayerId(0), start);
+            cast(&mut s, "Providence");
+            crate::support::play::spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(s.life(0), end, "from {start}");
+        }
+    }
+
+    /// Rulings `1578dd9f4d27`: the Lynx stops only prevention; Ancient
+    /// Adamantoise's redirection of damage still applies.
+    #[test]
+    fn damage_redirection_is_not_prevention() {
+        use managym::state::game_object::{PlayerId, Target};
+        let mut s = five_color_setup(&[NAME, "Ancient Adamantoise", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(1, NAME);
+        let turtle = s.force_permanent_on_battlefield(0, "Ancient Adamantoise");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        resolve_top(&mut s);
+        s.assert_life(0, 20);
+        assert_eq!(crate::support::inspect::permanent(&s, turtle).damage, 3);
+    }
+
+    #[test]
+    fn basic_lands_deal_nothing() {
+        let mut s = five_color_setup(&[NAME]);
+        let (mine, theirs) = (s.life(0), s.life(1));
+        cast(&mut s, NAME);
+        settle(&mut s);
+        assert_eq!((s.life(0), s.life(1)), (mine, theirs));
+    }
+
+    /// "Damage can't be prevented" stops protection's prevention (CR 615.12)
+    /// while the Lynx is on the battlefield.
+    #[test]
+    fn stops_protection_from_preventing_damage() {
+        for lynx in [false, true] {
+            let mut s = five_color_setup(&[NAME, "Pyroclasm", "Gray Ogre"]);
+            if lynx {
+                s.force_permanent_on_battlefield(1, NAME);
+            }
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let card = s.game().permanent_object(ogre).unwrap();
+            until_end_of_turn(&mut s, ogre, protection(SourceQuality::Color(Color::Red)));
+            s.set_player_mana_pool(0, "2R");
+            cast(&mut s, "Pyroclasm");
+            resolve_top(&mut s);
+            let alive = s.game().lookup_current_permanent(card).is_ok();
+            assert_eq!(alive, !lynx, "lynx on battlefield: {lynx}");
+        }
+    }
+}

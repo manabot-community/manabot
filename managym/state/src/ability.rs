@@ -4449,6 +4449,10 @@ pub enum BoundController {
     DamagedBySourceInCombat,
     /// The event-fixed player of the trigger.
     TriggeringPlayer,
+    /// The recipient player of the instruction's current per-recipient
+    /// evaluation (CR 608.2c): "each player ... equal to the number of
+    /// nonbasic lands that player controls".
+    AffectedPlayer,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -7490,6 +7494,7 @@ impl ObjectSelector {
             } => {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
+                    Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
                     Some(BoundController::TargetPlayer) => Needs::FRAME,
                     Some(BoundController::TriggeringPlayer) => {
                         Needs::FRAME.union(Needs::TRIGGERING)
@@ -7617,7 +7622,7 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 read == ContextRead::SourceRecordedState
             }
-            Self::TargetPlayer => false,
+            Self::TargetPlayer | Self::AffectedPlayer => false,
             Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
         }
     }

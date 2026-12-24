@@ -643,7 +643,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
         This,
         Matching { players: Some(Actor::You), whose, permanents: Some(predicate()), another: true },
     );
-    witnesses!(out, BoundController; TargetPlayer, ChosenPlayer, DamagedBySourceInCombat, TriggeringPlayer);
+    witnesses!(out, BoundController; TargetPlayer, ChosenPlayer, DamagedBySourceInCombat, TriggeringPlayer, AffectedPlayer);
     witnesses!(out, StackAbilityKind; Activated, Triggered);
     register_rules(
         out,
