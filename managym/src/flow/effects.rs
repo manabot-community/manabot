@@ -898,6 +898,13 @@ impl Game {
                 .state
                 .zone_cards(crate::state::zone::ZoneType::Graveyard, player)
                 .count() as u32,
+            library_for_life: self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife).then(
+                || {
+                    self.state
+                        .zones
+                        .size(crate::state::zone::ZoneType::Library, player) as u32
+                },
+            ),
         }
     }
 
@@ -937,7 +944,7 @@ impl Game {
         }
     }
 
-    fn exiles_library_for_life(&self, player: PlayerId, life: u32) -> bool {
+    pub(super) fn exiles_library_for_life(&self, player: PlayerId, life: u32) -> bool {
         self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
             && self
                 .state

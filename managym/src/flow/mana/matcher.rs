@@ -1223,7 +1223,7 @@ impl<'a> Demand<'a> {
 
     fn life_capacity(&self, budget: CostBudget) -> u32 {
         self.life_eligible
-            .min(budget.most_payable() / LifePayment::LIFE)
+            .min(budget.payments_of(LifePayment::LIFE))
     }
 
     /// No mana may be activated to make an otherwise unpaid life-only cost

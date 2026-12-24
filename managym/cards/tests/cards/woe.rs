@@ -4615,6 +4615,25 @@ fn life_payment_without_ashiok_still_costs_life() {
     assert_eq!(s.zone_size(0, ZoneType::Exile), before);
 }
 
+/// Ashiok replaces how a life payment is made, not whether it may be offered:
+/// each 2-life Phyrexian payment still needs 2 life, however full the library
+/// (CR 119.4, 118.11).
+#[test]
+fn ashiok_never_offers_a_life_payment_above_the_life_total() {
+    use crate::support::game::{enter_battlefield, shorten_library};
+    for (life, offered) in [(1, false), (2, true)] {
+        let mut s = five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Dismember", "Gray Ogre"]);
+        enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = force_new_card_in_hand(&mut s, 0, "Dismember");
+        shorten_library(&mut s, 0, 10);
+        s.game_mut().scenario_set_life(PlayerId(0), life);
+        s.set_player_mana_pool(0, "1");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(castable(&mut s, card), offered, "life {life}");
+    }
+}
+
 /// Ashiok's Nightmares grow at your beginning of combat only when a card was
 /// put into exile this turn.
 #[test]

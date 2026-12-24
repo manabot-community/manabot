@@ -1645,6 +1645,13 @@ impl CoupledSearch<'_, '_> {
                     return None;
                 }
                 game.life_budget(player).pay(amount.amount)?;
+                if game.exiles_library_for_life(player, amount.amount) {
+                    // CR 614.1a, 118.11: the payment exiles cards, which a
+                    // field restore cannot undo, so pay on a fork.
+                    let mut fork = Some(fork_for_payment(game));
+                    fork.as_mut()?.pay_life(player, amount.amount);
+                    return self.visit_board(&mut fork, tail, None);
+                }
                 // Life loss changes only these two memo fields. On failure
                 // this fork only unwinds through Exile and zero-cost tails,
                 // which need the pre-payment values for their own records.

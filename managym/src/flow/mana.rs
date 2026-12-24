@@ -661,6 +661,11 @@ pub(super) struct CostBudget {
     pub(super) life: i32,
     pub(super) cant_change: bool,
     pub(super) graveyard: u32,
+    /// Library size while "if you would pay life while your library has at
+    /// least that many cards, exile that many cards instead" applies
+    /// (CR 614.1a, 118.11). A payment of `n` still needs `n` life to be offered
+    /// but exiles `n` cards instead of spending it when `library >= n`.
+    pub(super) library_for_life: Option<u32>,
 }
 
 impl CostBudget {
@@ -668,12 +673,31 @@ impl CostBudget {
         amount <= self.most_payable()
     }
 
-    /// The most life this budget can pay (CR 119.4, 119.8).
+    /// The largest single payment this budget can offer: never more than the
+    /// life total (CR 119.4), even when exile pays it.
     pub(super) fn most_payable(self) -> u32 {
         if self.cant_change {
             0
         } else {
             self.life.max(0) as u32
+        }
+    }
+
+    /// How many sequential payments of `unit` this budget can make: each needs
+    /// `unit` life to be offered, but is paid by exile while the library holds
+    /// `unit` cards, so exiled payments leave the life total intact.
+    pub(super) fn payments_of(self, unit: u32) -> u32 {
+        if !self.can_pay(unit) {
+            return 0;
+        }
+        self.most_payable() / unit + self.library_for_life.unwrap_or(0) / unit
+    }
+
+    /// Whether `total` can be paid as sequential `LifePayment::LIFE` payments.
+    fn can_pay_total(self, total: u32) -> bool {
+        match self.library_for_life {
+            None => self.can_pay(total),
+            Some(_) => total <= self.payments_of(LifePayment::LIFE) * LifePayment::LIFE,
         }
     }
 
@@ -684,7 +708,7 @@ impl CostBudget {
         owed: u32,
     ) -> impl Iterator<Item = LifePayment> + '_ {
         let can_substitute = (cost.has_phyrexian() || colors != 0)
-            && self.can_pay(owed.saturating_add(LifePayment::LIFE));
+            && self.can_pay_total(owed.saturating_add(LifePayment::LIFE));
         can_substitute
             .then_some(cost)
             .into_iter()
@@ -728,9 +752,18 @@ impl CostBudget {
     }
 
     fn pay(self, amount: u32) -> Option<Self> {
-        self.can_pay(amount).then(|| Self {
-            life: self.life - amount as i32,
-            ..self
+        if !self.can_pay(amount) {
+            return None;
+        }
+        Some(match self.library_for_life {
+            Some(library) if library >= amount => Self {
+                library_for_life: Some(library - amount),
+                ..self
+            },
+            _ => Self {
+                life: self.life - amount as i32,
+                ..self
+            },
         })
     }
 
