@@ -1398,22 +1398,29 @@ mod omenpath_journey {
     use crate::support::{
         game::{five_color_setup, move_card},
         inspect::library_card,
-        play::{select_cost_cards, settle},
+        play::{pass_until, select_card, settle},
     };
-    use managym::state::zone::ZoneType;
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
 
     #[test]
-    #[ignore = "big.omenpath_journey: ETB library search exiles nothing in the harness; investigate selection prompt (see plan Pass 4)"]
     fn exiles_distinct_lands_on_entering() {
         let mut s = five_color_setup(&["Omenpath Journey"]);
-        let id = library_card(&mut s, 0, "Omenpath Journey");
+        let id = library_card(&s, 0, "Omenpath Journey");
         move_card(&mut s, id, ZoneType::Battlefield);
         s.game_mut().scenario_refresh_priority().unwrap();
-        s.pass_priority();
-        s.pass_priority();
-        select_cost_cards(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let land = s
+            .action_space()
+            .actions
+            .iter()
+            .find_map(|a| match a {
+                managym::agent::action::Action::SelectCard { object, .. } => Some(*object),
+                _ => None,
+            })
+            .unwrap();
+        select_card(&mut s, land);
         settle(&mut s);
-        assert!(s.zone_size(0, ZoneType::Exile) >= 1);
-        assert!(s.zone_size(0, ZoneType::Exile) <= 5);
+        let exiled = s.zone_size(0, ZoneType::Exile);
+        assert!((1..=5).contains(&exiled));
     }
 }
