@@ -1635,6 +1635,22 @@ impl<'game> Projection<'game> {
                     self.ask_term = Some(AskTerm::ChooseOne);
                     return Ok(());
                 }
+                Decision::ChooseRoomDoor { .. } => {
+                    self.resolving_choice(&suspended.frame, &suspended.decision)?;
+                    self.ask_term = Some(AskTerm::ChooseOne);
+                    return self.offers(actions, |view, action| {
+                        let Action::UnlockDoor { object, door, .. } = action else {
+                            return Err(unsupported(action));
+                        };
+                        Ok((
+                            literal(
+                                Some(TextTerm::UnlockDoor.word()),
+                                vec![super::designation_term(door.designation()).word()],
+                            ),
+                            Some(view.card(*object)?),
+                        ))
+                    });
+                }
                 Decision::Retarget { object, chosen, .. } => {
                     let node = self.resolving_node(&suspended.frame, &suspended.decision)?;
                     self.context.push((answer(AnswerLabel::Resolving), node));

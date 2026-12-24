@@ -2428,6 +2428,79 @@ fn cavalier_of_thorns_may_decline_to_exile_itself() {
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
 }
 
+/// Knight of the Ebon Legion pumps +3/+3 with deathtouch until end of turn.
+#[test]
+fn knight_of_the_ebon_legion_pump_grants_deathtouch() {
+    use crate::support::{
+        inspect::{keywords, pt_modifications},
+        play::{activate, resolve_everything},
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Knight of the Ebon Legion"]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of the Ebon Legion");
+    activate(&mut s, knight, 0);
+    resolve_everything(&mut s);
+    assert_eq!(pt_modifications(&s, knight), (3, 3));
+    assert!(keywords(&s, knight).has(Keyword::Deathtouch));
+}
+
+/// Rulings 2019-07-12: the Knight sums every life loss in the turn (paying
+/// life counts), and life gained afterward does not undo it.
+#[test]
+fn knight_of_the_ebon_legion_sums_life_lost_across_the_turn() {
+    use crate::support::{
+        inspect::counters,
+        play::{activate, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    // (bolts at the opponent, pay life with Griselbrand, counter expected)
+    for (bolts, pays_life, counter) in [(1, false, 0), (2, false, 1), (0, true, 1)] {
+        let mut s =
+            five_color_setup(&["Knight of the Ebon Legion", "Lightning Bolt", "Griselbrand"]);
+        let knight = s.force_permanent_on_battlefield(0, "Knight of the Ebon Legion");
+        for _ in 0..bolts {
+            s.set_player_mana_pool(0, "R");
+            cast(&mut s, "Lightning Bolt");
+            assert!(s.choose_target(Target::Player(PlayerId(1))));
+            settle(&mut s);
+            s.game_mut().state.players[1].life += 6;
+        }
+        if pays_life {
+            let g = s.force_permanent_on_battlefield(0, "Griselbrand");
+            activate(&mut s, g, 0);
+            settle(&mut s);
+            s.game_mut().state.players[0].life += 7;
+        }
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(
+            counters(&s, knight),
+            counter,
+            "{bolts} bolts, pay {pays_life}"
+        );
+    }
+}
+
+/// The Knight's end-step trigger needs one player to have lost 4 life, not
+/// the total across players: a 2 + 2 split puts no counter on it.
+#[test]
+fn knight_of_the_ebon_legion_ignores_life_lost_split_across_players() {
+    use crate::support::{inspect::counters, play::settle};
+    use managym::{flow::turn::StepKind, state::game_object::PlayerId};
+    let mut s = five_color_setup(&["Knight of the Ebon Legion", "Shock"]);
+    let knight = s.force_permanent_on_battlefield(0, "Knight of the Ebon Legion");
+    for player in [0, 1] {
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Shock");
+        assert!(s.choose_target(Target::Player(PlayerId(player))));
+        settle(&mut s);
+    }
+    assert_eq!((s.life(0), s.life(1)), (18, 18));
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters(&s, knight), 0);
+}
+
 /// Mystic Forge casts only artifact and colorless spells from the top of the
 /// library, and `{T}`, pay 1 life exiles the top card.
 #[test]

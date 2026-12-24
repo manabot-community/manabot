@@ -5,6 +5,7 @@
   "token.ballistic_boulder": "Ballistic Boulder",
   "token.boo": "Boo",
   "token.cadet": "Cadet",
+  "token.cursed_role": "Cursed",
   "token.darkstar": "Darkstar",
   "token.doombot": "Doombot",
   "token.galactus": "Galactus",
@@ -36,6 +37,7 @@
   "token.the_void": "The Void",
   "token.virtuous_role": "Virtuous",
   "token.voja_friend_to_elves": "Voja, Friend to Elves",
+  "token.wicked_role": "Wicked",
   "token.zabu": "Zabu",
   "token.zeppelin": "Zeppelin"
 }

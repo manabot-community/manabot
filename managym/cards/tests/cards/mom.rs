@@ -381,6 +381,37 @@ fn ozolith_adds_one_to_each_counter_placement_on_your_artifacts_and_creatures_on
     assert_eq!(counters(&s, ozolith), 0, "does not count itself");
 }
 
+/// Ruling 2023-04-14 (8fe46ca0caa1): an Ozolith that enters with +1/+1
+/// counters does not add its own bonus to them.
+#[test]
+fn ozolith_entering_with_counters_does_not_add_to_itself() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{counters, permanent_named},
+        play::{cast_card, pay_rest, settle},
+    };
+    use managym::state::{
+        card::{EntryScope, ReplacementEffect},
+        permanent::CounterKind,
+    };
+    let mut s = five_color_setup(&["Ozolith, the Shattered Spire"]);
+    let card = force_new_card_in_hand(&mut s, 0, "Ozolith, the Shattered Spire");
+    s.game_mut().state[card]
+        .replacement_effects
+        .push(ReplacementEffect::EntersWithCounters {
+            tapped_if: None,
+            on: EntryScope::This,
+            count: 1.into(),
+            condition: None,
+            kind: CounterKind::PlusOnePlusOne,
+        });
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let ozolith = permanent_named(&s, "Ozolith, the Shattered Spire");
+    assert_eq!(counters(&s, ozolith), 1, "its own bonus is not added");
+}
+
 #[test]
 fn an_opponents_ozolith_does_not_add_to_your_counter_placements() {
     use crate::support::{
@@ -1190,7 +1221,7 @@ mod invasion_of_gobakhan {
         ));
     }
 
-    fn attack_siege(s: &mut Scenario, siege_object: ObjectId, creature: &str) {
+    pub(super) fn attack_siege(s: &mut Scenario, siege_object: ObjectId, creature: &str) {
         let attacker = s.force_permanent_on_battlefield(0, creature);
         clear_summoning_sickness(s, attacker);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -1978,5 +2009,854 @@ mod deeproot_wayfinder {
         choose(&mut s, |a| matches!(a, Action::Decline { .. }));
         settle(&mut s);
         assert_eq!(zone_of(&s, forest), Some(ZoneType::Graveyard));
+    }
+}
+
+/// CR 712.14: Vorinclex returns transformed as The Grand Evolution, a Saga whose
+/// chapter I mills ten cards.
+#[test]
+fn vorinclex_transforms_into_the_grand_evolution() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::enter_and_settle,
+    };
+    let mut s = five_color_setup(&["Vorinclex"]);
+    enter_and_settle(&mut s, "Vorinclex");
+    let permanent = permanent_named(&s, "Vorinclex");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    assert_eq!(
+        s.game().state[card_of(&s, permanent)].name,
+        "The Grand Evolution"
+    );
+}
+
+/// CR 712.14: Heliod transforms into Heliod, the Warped Eclipse, a 4/6 blue and
+/// white God.
+#[test]
+fn heliod_the_radiant_dawn_transforms_into_the_warped_eclipse() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::enter_and_settle,
+    };
+    let mut s = five_color_setup(&["Heliod, the Radiant Dawn"]);
+    enter_and_settle(&mut s, "Heliod, the Radiant Dawn");
+    let permanent = permanent_named(&s, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    assert_eq!(
+        s.game().state[card_of(&s, permanent)].name,
+        "Heliod, the Warped Eclipse"
+    );
+    assert_eq!(s.game().characteristics(permanent).pt(), (4, 6));
+}
+
+/// CR 712.14: Rona transforms into Rona, Tolarian Obliterator, a 5/5 trampler.
+#[test]
+fn rona_herald_of_invasion_transforms_into_the_obliterator() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, keywords, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Rona, Herald of Invasion"]);
+    enter_and_settle(&mut s, "Rona, Herald of Invasion");
+    let permanent = permanent_named(&s, "Rona, Herald of Invasion");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    assert_eq!(
+        s.game().state[card_of(&s, permanent)].name,
+        "Rona, Tolarian Obliterator"
+    );
+    assert_eq!(s.game().characteristics(permanent).pt(), (5, 5));
+    assert!(keywords(&s, permanent).has(Keyword::Trample));
+}
+
+/// Invasion of Amonkhet: each player mills three, then each opponent discards
+/// a card and you draw a card.
+#[test]
+fn invasion_of_amonkhet_mills_both_players_then_discards_and_draws() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Invasion of Amonkhet", "Gray Ogre"]);
+    s.force_card_in_hand(1, "Gray Ogre");
+    let library = s.zone_size(1, ZoneType::Library);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Invasion of Amonkhet");
+    assert_eq!(s.zone_size(1, ZoneType::Library), library - 3);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 3);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 3 + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Invasion of Amonkhet resolves in order: the mill comes first, so the card
+/// the opponent then discards lands on top of the milled cards.
+#[test]
+fn invasion_of_amonkhet_mills_before_the_discard() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Invasion of Amonkhet", "Gray Ogre"]);
+    s.force_card_in_hand(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Invasion of Amonkhet");
+    let graveyard: Vec<String> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(1))
+        .iter()
+        .map(|id| s.game().state[*id].name.to_string())
+        .collect();
+    assert_eq!(graveyard.len(), 4);
+    assert_eq!(graveyard.last().map(String::as_str), Some("Gray Ogre"));
+}
+
+/// Invasion of Amonkhet // Lazotep Convert: the defeated Siege is cast
+/// transformed and enters as a copy of a creature card in a graveyard.
+mod lazotep_convert {
+    use super::invasion_of_gobakhan::attack_siege;
+    use crate::support::{
+        game::{combat_priority_setup, plant_in_graveyard, Scenario},
+        play::{choose, enter_and_settle, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{ObjectId, Target},
+    };
+
+    const SIEGE: &str = "Invasion of Amonkhet";
+
+    /// Casts the defeated Siege transformed and lets it resolve, stopping at
+    /// the copy choice.
+    fn cast_back_face(s: &mut Scenario) {
+        choose(s, |a| {
+            matches!(
+                a,
+                managym::agent::action::Action::CastSpell {
+                    profile: managym::state::card::SpellProfile::BackFace,
+                    ..
+                }
+            )
+        });
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+    }
+
+    /// Defeats the Siege, casts Lazotep Convert, and has it enter as a copy of
+    /// the creature card planted in the controller's graveyard.
+    fn lazotep_copying(creature: &str) -> (Scenario, ObjectId) {
+        let mut s = combat_priority_setup(&[SIEGE, "Serra Angel", creature]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let card = plant_in_graveyard(&mut s, 0, creature);
+        attack_siege(&mut s, siege_object, "Serra Angel");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        cast_back_face(&mut s);
+        assert!(
+            s.choose_target(Target::GraveyardCard(card)),
+            "copy the graveyard card"
+        );
+        settle(&mut s);
+        (s, card)
+    }
+
+    /// Ruling 2023-04-14 (4740561a120e): Lazotep Convert copies exactly what
+    /// was printed on the creature card (name, ability), except it is a 4/4
+    /// and a black Zombie in addition to its other colors and types.
+    #[test]
+    fn lazotep_convert_copies_the_printed_card_with_its_exceptions() {
+        let (s, _) = lazotep_copying("Mindful Biomancer");
+        let copy = s.battlefield_permanents_named(0, "Mindful Biomancer");
+        assert_eq!(copy.len(), 1, "entered as the copied card");
+        assert!(s
+            .battlefield_permanents_named(0, "Lazotep Convert")
+            .is_empty());
+        let c = s.game().characteristics(copy[0]);
+        assert_eq!(c.pt(), (4, 4));
+        assert!(c.has_subtype("Zombie"));
+        assert!(c.has_subtype("Dryad"));
+        assert!(c.colors.contains(&managym::state::mana::Color::Black));
+        assert!(c.colors.contains(&managym::state::mana::Color::Green));
+        assert!(!c.colors.contains(&managym::state::mana::Color::Blue));
+    }
+
+    /// Ruling 2023-04-14 (d6a3e880b66b): the copied card's enters-the-battlefield
+    /// abilities trigger as Lazotep Convert enters.
+    #[test]
+    fn lazotep_convert_triggers_the_copied_enters_ability() {
+        let mut s = combat_priority_setup(&[SIEGE, "Serra Angel", "Cauldron Familiar"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let card = plant_in_graveyard(&mut s, 0, "Cauldron Familiar");
+        attack_siege(&mut s, siege_object, "Serra Angel");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let life = s.game().state.players[0].life;
+        cast_back_face(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[0].life,
+            life + 1,
+            "copied ETB gained life"
+        );
+    }
+}
+
+/// Zilortha, Apex of Ikoria (CR 510.1c): a blocked non-Human creature may
+/// assign its combat damage as though it weren't blocked, all or nothing;
+/// the blocker still deals its own damage. Humans are not offered the choice.
+mod zilortha_unblocked_damage {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup, Scenario},
+        play::{attack_with, choose_mode},
+    };
+    use managym::{
+        flow::{decision::Decision, turn::StepKind},
+        state::game_object::PlayerId,
+    };
+
+    fn blocked_attack(attacker: &str) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut s = combat_priority_setup(&[attacker, "Glory Seeker", "Zilortha, Apex of Ikoria"]);
+        s.force_permanent_on_battlefield(0, "Zilortha, Apex of Ikoria");
+        let creature = s.force_permanent_on_battlefield(0, attacker);
+        let blocker = s.force_permanent_on_battlefield(1, "Glory Seeker");
+        clear_summoning_sickness(&mut s, creature);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, creature);
+        s.advance_to_step(StepKind::DeclareBlockers);
+        s.declare_block();
+        s.advance_to_step(StepKind::CombatDamage);
+        (s, blocker)
+    }
+
+    fn asks_unblocked(s: &Scenario) -> bool {
+        matches!(
+            s.game()
+                .state
+                .suspended_decision
+                .as_ref()
+                .map(|d| &d.decision),
+            Some(Decision::AssignCombatDamage { blocker: None, .. })
+        )
+    }
+
+    #[test]
+    fn a_blocked_non_human_may_assign_all_its_damage_to_the_defender() {
+        let (mut s, blocker) = blocked_attack("Gray Ogre");
+        assert!(asks_unblocked(&s));
+        assert_eq!(s.action_space().player, Some(PlayerId(0)));
+        let life = s.life(1);
+        choose_mode(&mut s, 1);
+        assert_eq!(s.life(1), life - 2);
+        assert_eq!(
+            s.game().state.permanents[blocker]
+                .as_ref()
+                .map(|p| p.damage),
+            Some(0)
+        );
+    }
+
+    #[test]
+    fn declining_assigns_damage_to_the_blocker_as_usual() {
+        let (mut s, blocker) = blocked_attack("Gray Ogre");
+        let life = s.life(1);
+        choose_mode(&mut s, 0);
+        assert_eq!(s.life(1), life);
+        assert!(s.game().state.permanents[blocker].is_none());
+    }
+
+    #[test]
+    fn the_choice_comes_before_damage_and_the_blocker_still_deals_its_own() {
+        let (mut s, blocker) = blocked_attack("Gray Ogre");
+        let life = s.life(1);
+        assert!(asks_unblocked(&s), "asked just before damage is dealt");
+        assert_eq!(s.life(1), life);
+        assert_eq!(
+            s.game().state.permanents[blocker]
+                .as_ref()
+                .map(|p| p.damage),
+            Some(0)
+        );
+        choose_mode(&mut s, 1);
+        assert_eq!(s.life(1), life - 2, "all damage went to the defender");
+        assert!(
+            s.battlefield_permanents_named(0, "Gray Ogre").is_empty(),
+            "the blocker's damage still killed the attacker"
+        );
+    }
+
+    #[test]
+    fn the_choice_offers_only_decline_or_all_and_carries_the_real_damage() {
+        use managym::agent::action::Action;
+        let (s, _) = blocked_attack("Gray Ogre");
+        let modes: Vec<_> = s
+            .action_space()
+            .actions
+            .iter()
+            .map(|action| match action {
+                Action::ChooseMode { mode, .. } => *mode,
+                other => panic!("unexpected {other:?}"),
+            })
+            .collect();
+        assert_eq!(modes, vec![0, 1], "never one offer per point of damage");
+        let Some(Decision::AssignCombatDamage {
+            remaining,
+            blocker: None,
+            ..
+        }) = s
+            .game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision)
+        else {
+            panic!("expected the unblocked choice");
+        };
+        assert_eq!(*remaining, 2, "Gray Ogre's real damage");
+        let context = s.game().decision_context(PlayerId(0)).unwrap();
+        assert_eq!(context.stage, "assign_combat_damage");
+        assert!(context.instruction.contains("as though it weren't blocked"));
+    }
+
+    #[test]
+    fn a_forked_game_answers_the_choice_independently() {
+        let (mut s, _) = blocked_attack("Gray Ogre");
+        let fork = s.game().clone();
+        let life = s.life(1);
+        choose_mode(&mut s, 1);
+        assert_eq!(s.life(1), life - 2);
+        assert!(matches!(
+            fork.state.suspended_decision.as_ref().map(|d| &d.decision),
+            Some(Decision::AssignCombatDamage { blocker: None, .. })
+        ));
+        assert_eq!(fork.state.players[1].life, life);
+    }
+
+    #[test]
+    fn a_blocked_human_is_not_offered_the_choice() {
+        let (s, _) = blocked_attack("Glory Seeker");
+        assert!(!asks_unblocked(&s));
+    }
+}
+
+/// Invasion of Ikoria searches for a non-Human creature with mana value X or
+/// less; a Human is never found, and X below the mana value finds nothing.
+#[test]
+fn invasion_of_ikoria_searches_for_a_non_human_creature_with_mana_value_x_or_less() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose, choose_mode, resolve_top, settle},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+    let run = |x: usize, creature: &str| {
+        let mut s = five_color_unfunded_setup(&["Invasion of Ikoria", creature]);
+        let card = force_new_card_in_hand(&mut s, 0, "Invasion of Ikoria");
+        s.set_player_mana_pool(0, &format!("{x}GG"));
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, card);
+        choose_mode(&mut s, x);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            } else if s.action_space().kind != ActionSpaceKind::Priority {
+                choose_mode(&mut s, 1);
+            }
+        }
+        settle(&mut s);
+        s.battlefield_permanents_named(0, creature).len()
+    };
+    assert_eq!(run(3, "Gray Ogre"), 1, "Ogre, mana value 3");
+    assert_eq!(run(2, "Gray Ogre"), 0, "mana value 3 is above X = 2");
+    assert_eq!(run(3, "Glory Seeker"), 0, "Human is excluded");
+}
+
+/// Heliod, the Warped Eclipse: spells cost {1} less for each card opponents
+/// drew this turn. The reduction is generic only and never changes the
+/// spell's mana cost or mana value.
+#[test]
+fn heliod_the_warped_eclipse_reduces_only_generic_cost_per_opponent_draw() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Gray Ogre"]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    s.game_mut().draw_cards(PlayerId(1), 3);
+    crate::support::play::settle(&mut s);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    // Gray Ogre costs {2}{R}: three draws remove both generic but not the R.
+    assert_eq!(
+        crate::support::inspect::observed(&s, heliod).mana_value(),
+        4,
+        "the reduction never changes a mana value"
+    );
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(
+        !s.action_space().actions.iter().any(|a| matches!(a, managym::agent::action::Action::CastSpell { object, .. } if *object == ogre)),
+        "the colored {{R}} is never reduced"
+    );
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    let on_stack = s.game().state.stack_objects.len();
+    assert_eq!(on_stack, 1, "cast for {{R}} alone");
+}
+
+/// Heliod, the Warped Eclipse never changes the mana cost or mana value of the
+/// spell it makes cheaper: Gray Ogre cast for {R} alone is still mana value 3.
+#[test]
+fn heliod_the_warped_eclipse_leaves_the_cast_spells_mana_value_unchanged() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Gray Ogre"]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    s.game_mut().draw_cards(PlayerId(1), 2);
+    crate::support::play::settle(&mut s);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(observation.stack_objects[0].effective_mana_value(), Some(3));
+}
+
+/// Ruling 2023-04-14: cost increases (here Thalia's {1} on a noncreature
+/// spell) apply before Heliod's reduction (CR 601.2f). With one opposing
+/// draw, Lightning Bolt costs {R}{1} then {R}, not {R} then {R}{1}.
+#[test]
+fn heliod_the_warped_eclipse_reduces_after_cost_increases() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable_with_pool,
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&[
+        "Heliod, the Radiant Dawn",
+        "Thalia, Guardian of Thraben",
+        "Lightning Bolt",
+    ]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(
+        !castable_with_pool(&mut s, "R", bolt),
+        "taxed to {{1}}{{R}}"
+    );
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    crate::support::play::settle(&mut s);
+    assert!(
+        castable_with_pool(&mut s, "R", bolt),
+        "reduced after the tax"
+    );
+}
+
+/// Ruling 2023-04-14: Heliod's flash applies only to casting spells, so on the
+/// opponent's turn a creature spell is castable but a land is not playable.
+#[test]
+fn heliod_the_warped_eclipse_grants_flash_only_to_spells() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::castable_with_pool,
+    };
+    use managym::flow::turn::StepKind;
+    for with_heliod in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Gray Ogre", "Dryad Arbor"]);
+        if with_heliod {
+            let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+            s.game_mut()
+                .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let arbor = force_new_card_in_hand(&mut s, 0, "Dryad Arbor");
+        s.pass_priority();
+        assert_eq!(castable_with_pool(&mut s, "2R", ogre), with_heliod);
+        assert!(!can_play_land(&s, arbor));
+    }
+}
+
+/// Ruling 2023-04-14: the reduction applies to a flashback cost. Faithless
+/// Looting's {2}{R} flashback costs {R} after two opposing draws.
+#[test]
+fn heliod_the_warped_eclipse_reduces_a_flashback_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable_with_pool, settle},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Faithless Looting"]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    let looting = force_new_card_in_hand(&mut s, 0, "Faithless Looting");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, looting);
+    settle(&mut s);
+    assert!(
+        !castable_with_pool(&mut s, "R", looting),
+        "flashback is {{2}}{{R}}"
+    );
+    s.game_mut().draw_cards(PlayerId(1), 2);
+    settle(&mut s);
+    assert!(castable_with_pool(&mut s, "R", looting), "reduced to {{R}}");
+}
+
+/// Ruling 2023-04-14: X is chosen before the total cost is calculated, so one
+/// opposing draw turns Mind Twist's X = 2 cost {2}{B} into {1}{B}, while the
+/// spell's mana value still counts X.
+#[test]
+fn heliod_the_warped_eclipse_reduces_the_total_cost_after_x_is_chosen() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Mind Twist"]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    let twist = force_new_card_in_hand(&mut s, 0, "Mind Twist");
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, twist);
+    choose_mode(&mut s, 2);
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(observation.stack_objects[0].effective_mana_value(), Some(3));
+}
+
+mod rona_herald_of_invasion {
+    use crate::support::{
+        game::{clear_hand, five_color_setup, force_new_card_in_hand, Scenario},
+        inspect::{counters_of, now as now_card, permanent_named, tapped, zone_of},
+        play::{
+            cast_card, enter_and_settle, pay_rest, play_land, resolve_top, select_card, settle,
+            tap, target_opponent,
+        },
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        flow::zones::TransformCause,
+        state::{permanent::CounterKind, zone::ZoneType},
+    };
+
+    const RONA: &str = "Rona, Herald of Invasion";
+
+    fn tapped_rona(extra: &[&str]) -> (Scenario, managym::state::game_object::PermanentId) {
+        let mut names = vec![RONA];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        enter_and_settle(&mut s, RONA);
+        let rona = permanent_named(&s, RONA);
+        tap(&mut s, rona);
+        (s, rona)
+    }
+
+    /// Ruling 2023-04-14 (1d2ce18950eb): the untap trigger goes on the stack
+    /// above the legendary spell, so it resolves first; a nonlegendary spell
+    /// causes no trigger.
+    #[test]
+    fn untap_trigger_resolves_before_the_legendary_spell() {
+        let (mut s, rona) = tapped_rona(&["Vorinclex", "Gray Ogre"]);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        cast_card(&mut s, ogre);
+        settle(&mut s);
+        assert!(tapped(&s, rona), "a nonlegendary spell does not untap Rona");
+        let vorinclex = force_new_card_in_hand(&mut s, 0, "Vorinclex");
+        cast_card(&mut s, vorinclex);
+        pay_rest(&mut s);
+        assert_eq!(s.game().state.stack_objects.len(), 2, "spell and trigger");
+        resolve_top(&mut s);
+        assert!(!tapped(&s, rona), "the trigger resolved first");
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "the legendary spell is still on the stack"
+        );
+        assert_ne!(zone_of(&s, vorinclex), Some(ZoneType::Battlefield));
+    }
+
+    /// Ruling 2023-04-14 (6db379c77654): playing a legendary land is not
+    /// casting a spell.
+    #[test]
+    fn playing_a_legendary_land_does_not_untap() {
+        let (mut s, rona) = tapped_rona(&["Karakas"]);
+        force_new_card_in_hand(&mut s, 0, "Karakas");
+        play_land(&mut s, "Karakas");
+        settle(&mut s);
+        assert!(s.game().state.stack_objects.is_empty());
+        assert!(tapped(&s, rona));
+    }
+
+    /// A transformed Rona whose damage trigger casts `spell` from the
+    /// controller's hand (the only card left) after a Lightning Bolt hits it.
+    fn bolted_obliterator(
+        spell: &str,
+        extra: &[&str],
+    ) -> (Scenario, managym::state::game_object::ObjectId) {
+        let mut names = vec![RONA, spell, "Lightning Bolt"];
+        names.extend_from_slice(extra);
+        let mut s = five_color_setup(&names);
+        enter_and_settle(&mut s, RONA);
+        let rona = permanent_named(&s, RONA);
+        s.game_mut()
+            .transform_permanent(rona, TransformCause::Instruction);
+        clear_hand(&mut s, 0);
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        crate::support::play::bolt(&mut s, rona);
+        (s, card)
+    }
+
+    /// Ruling 2023-04-14 (8697b2bdb4e8, 1abd98e24db7): the exiled nonland card
+    /// is cast during the trigger's resolution, and an {X} spell has X = 0.
+    #[test]
+    fn free_cast_happens_during_resolution_with_x_zero() {
+        let (mut s, card) = bolted_obliterator("Mind Twist", &[]);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let hand = s.zone_size(1, ZoneType::Hand);
+        select_card(&mut s, card);
+        if s.action_space().kind != ActionSpaceKind::Priority {
+            target_opponent(&mut s);
+        }
+        assert_eq!(
+            crate::support::inspect::stack_spell_card(&s, "Mind Twist"),
+            now_card(&s, card),
+            "the spell is on the stack while the trigger is still resolving"
+        );
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.zone_size(1, ZoneType::Hand),
+            hand,
+            "X = 0 discards nothing"
+        );
+    }
+
+    /// Ruling 2023-04-14 (6c3c36d17c26): a free cast offers no alternative
+    /// cost, so an impending Overlord enters as a creature with no time counters.
+    #[test]
+    fn free_cast_offers_no_alternative_cost() {
+        let (mut s, card) = bolted_obliterator("Overlord of the Balemurk", &[]);
+        resolve_top(&mut s);
+        select_card(&mut s, card);
+        settle(&mut s);
+        let overlord = permanent_named(&s, "Overlord of the Balemurk");
+        assert_eq!(counters_of(&s, overlord, CounterKind::Time), 0);
+        assert_eq!(s.game().characteristics(overlord).pt(), (5, 5));
+    }
+
+    /// A random land card may be put onto the battlefield under your control.
+    #[test]
+    fn a_random_land_may_be_put_onto_the_battlefield() {
+        let (mut s, card) = bolted_obliterator("Forest", &[]);
+        resolve_top(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+}
+
+mod vorinclex_the_grand_evolution {
+    use crate::support::{
+        game::{five_color_setup, Scenario},
+        inspect::{counters_of, hand, library_card},
+        play::{choose_mode, reach_chapter, resolve_top, search_select, settle},
+    };
+    use managym::{
+        agent::action::ActionType,
+        flow::zones::TransformCause,
+        state::{
+            game_object::{PermanentId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    /// A transformed Vorinclex (The Grand Evolution) with two of its
+    /// controller's creatures.
+    fn saga_with_two_ogres() -> (Scenario, PermanentId, [PermanentId; 2]) {
+        let mut s = five_color_setup(&["Vorinclex", "Lightning Bolt", "Gray Ogre"]);
+        let saga = s.force_permanent_on_battlefield(0, "Vorinclex");
+        s.game_mut()
+            .transform_permanent(saga, TransformCause::Instruction);
+        let ogres = [
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+            s.force_permanent_on_battlefield(0, "Gray Ogre"),
+        ];
+        (s, saga, ogres)
+    }
+
+    /// Ruling 2023-04-14 (3a483618c6df): any land with the Forest type may
+    /// be found, not just cards named Forest.
+    #[test]
+    fn the_search_finds_any_land_with_the_forest_type() {
+        let mut s = five_color_setup(&["Vorinclex", "Breeding Pool", "Forest"]);
+        let vorinclex = library_card(&s, 0, "Vorinclex");
+        crate::support::game::move_card(
+            &mut s,
+            vorinclex,
+            managym::state::zone::ZoneType::Battlefield,
+        );
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let offered = search_select(&mut s, |name| name == "Breeding Pool");
+        assert!(offered.iter().any(|n| n == "Breeding Pool"));
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|c| s.game().state[*c].name == "Breeding Pool"));
+    }
+
+    /// Ruling 2023-04-14 (4fdb8dabe9e5): the creatures gaining the fight
+    /// ability are fixed as chapter III resolves; a later arrival lacks it.
+    #[test]
+    fn chapter_three_fixes_its_affected_creatures_as_it_resolves() {
+        let (mut s, saga, ogres) = saga_with_two_ogres();
+        reach_chapter(&mut s, saga, 3);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let granted =
+            |s: &Scenario, p: PermanentId| s.game().characteristics(p).activated_abilities.len();
+        assert!(granted(&s, ogres[0]) > granted(&s, late));
+        assert_eq!(granted(&s, ogres[0]), granted(&s, ogres[1]));
+    }
+
+    fn chapter_two_on_stack() -> (Scenario, [PermanentId; 2]) {
+        let (mut s, saga, ogres) = saga_with_two_ogres();
+        reach_chapter(&mut s, saga, 2);
+        for ogre in ogres {
+            assert!(s.choose_target(Target::Permanent(ogre)));
+        }
+        let _ = s.take_action_by_type(ActionType::DeclineChoice);
+        choose_mode(&mut s, 5);
+        (s, ogres)
+    }
+
+    /// Ruling 2023-04-14 (5cc738a7d645): targets and distribution are chosen
+    /// as the ability goes on the stack, before it resolves.
+    #[test]
+    fn chapter_two_chooses_targets_and_distribution_on_the_stack() {
+        let (mut s, ogres) = chapter_two_on_stack();
+        assert_eq!(s.game().state.stack_objects.len(), 1);
+        assert_eq!(counters_of(&s, ogres[0], CounterKind::PlusOnePlusOne), 0);
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, ogres[0], CounterKind::PlusOnePlusOne), 5);
+        assert_eq!(counters_of(&s, ogres[1], CounterKind::PlusOnePlusOne), 2);
+    }
+
+    /// Ruling 2023-04-14 (ed4eeb177e50): an illegal target's share is lost;
+    /// the other keeps its original share.
+    #[test]
+    fn chapter_two_keeps_its_distribution_when_a_target_is_illegal() {
+        use crate::support::{game::move_card, inspect::card_of};
+        let (mut s, ogres) = chapter_two_on_stack();
+        let gone = card_of(&s, ogres[1]);
+        move_card(&mut s, gone, managym::state::zone::ZoneType::Graveyard);
+        resolve_top(&mut s);
+        assert_eq!(counters_of(&s, ogres[0], CounterKind::PlusOnePlusOne), 5);
+    }
+}
+
+mod hoarding_broodlord {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_card, zone_of},
+        play::{castable, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    fn exiled_by_broodlord() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+        managym::state::game_object::ObjectId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_unfunded_setup(&[
+            "Hoarding Broodlord",
+            "Gray Ogre",
+            "Hill Giant",
+            "Act of Treason",
+        ]);
+        let helpers: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        for helper in helpers {
+            crate::support::game::clear_summoning_sickness(&mut s, helper);
+        }
+        let ogre_in_hand = {
+            let card = library_card(&s, 0, "Gray Ogre");
+            crate::support::game::move_card(&mut s, card, ZoneType::Hand)
+        };
+        let broodlord = library_card(&s, 0, "Hoarding Broodlord");
+        let broodlord = crate::support::game::move_card(&mut s, broodlord, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        let giant = library_card(&s, 0, "Hill Giant");
+        select_card(&mut s, giant);
+        settle(&mut s);
+        let exiled = crate::support::inspect::now(&s, giant);
+        let permanent = s.game().state.permanent_of(broodlord).unwrap();
+        (s, exiled, ogre_in_hand, permanent)
+    }
+
+    #[test]
+    fn it_exiles_a_searched_card_that_can_be_cast_with_convoke() {
+        let (mut s, exiled, ogre_in_hand, _) = exiled_by_broodlord();
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert!(
+            castable(&mut s, exiled),
+            "convoke pays for the exiled spell"
+        );
+        assert!(
+            !castable(&mut s, ogre_in_hand),
+            "spells cast from hand have no convoke"
+        );
+    }
+
+    /// Ruling 2023-04-14: a control change does not change who may play the
+    /// exiled card, so the Broodlord's new controller cannot.
+    #[test]
+    fn a_control_change_does_not_let_the_new_controller_play_it() {
+        use crate::support::play::{cast_card, resolve_everything};
+        use managym::{flow::turn::StepKind, state::game_object::Target};
+        let (mut s, exiled, _, broodlord) = exiled_by_broodlord();
+        let treason = crate::support::game::force_new_card_in_hand(&mut s, 1, "Act of Treason");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "2R");
+        cast_card(&mut s, treason);
+        assert!(s.choose_target(Target::Permanent(broodlord)));
+        resolve_everything(&mut s);
+        s.set_player_mana_pool(1, "3R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::inspect::can_cast(&s, exiled));
+    }
+
+    /// Ruling 2023-04-14: the exiler keeps access after the Broodlord leaves.
+    #[test]
+    fn the_card_stays_playable_after_the_broodlord_leaves() {
+        let (mut s, exiled, _, broodlord) = exiled_by_broodlord();
+        let card = crate::support::inspect::card_of(&s, broodlord);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        assert!(crate::support::play::castable_with_pool(
+            &mut s, "3R", exiled
+        ));
     }
 }

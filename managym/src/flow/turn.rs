@@ -559,6 +559,18 @@ pub struct CombatHitSource {
     pub source: crate::state::game_object::PermanentLki,
 }
 
+/// A source's damage as it was dealt (CR 120.2). "Red sources you controlled
+/// dealt 4 or more damage this turn" asks the source's controller and colors
+/// then, not what it has become or where it has gone (CR 608.2h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct RecordedDamageDealt {
+    pub controller: PlayerId,
+    pub combat: bool,
+    pub amount: u32,
+    /// Bit set over [`Color::bit`] of the source when it dealt the damage.
+    pub colors: u8,
+}
+
 /// One cast this turn: the spell's stack appearance and the printed profile
 /// it was cast as. The profile outlives the appearance: once an Adventure,
 /// Omen or back face leaves the stack, the card shows its front again, but
@@ -737,6 +749,12 @@ pub struct TurnState {
     /// player this turn, in the order dealt.
     #[serde(skip_serializing_if = "EcoVec::is_empty")]
     pub combat_hit_sources: EcoVec<CombatHitSource>,
+    /// Each positive damage event a source dealt this turn, in the order
+    /// dealt (CR 120.2). Written only for matches whose cards read it.
+    /// Shared via `Option<Arc<Vec<_>>>` (8 bytes inline, CoW on fork) to stay
+    /// within `TrackedState`'s inline footprint ceiling.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_dealt_this_turn: Option<Arc<Vec<RecordedDamageDealt>>>,
     /// Sorted by exact battlefield appearance, incremented only at declaration commit.
     #[serde(
         skip_serializing_if = "EcoVec::is_empty",
@@ -958,6 +976,22 @@ impl TurnState {
         })
     }
 
+    /// Public damage totals in stable (combat, source colors) order.
+    pub(crate) fn damage_totals(&self, player: PlayerId) -> impl Iterator<Item = (bool, u8, u32)> {
+        // The combat bit sorts above the five source color bits.
+        const MASKS: usize = 1 << crate::state::mana::Color::COLORS.len();
+        let mut totals = [0u32; 2 * MASKS];
+        for damage in self.damage_dealt_this_turn() {
+            if damage.controller == player {
+                totals[usize::from(damage.combat) * MASKS + usize::from(damage.colors)] +=
+                    damage.amount;
+            }
+        }
+        totals.into_iter().enumerate().filter_map(|(key, amount)| {
+            (amount != 0).then_some((key >= MASKS, (key % MASKS) as u8, amount))
+        })
+    }
+
     pub fn noncombat_damage_taken_last_turn(&self, player: PlayerId) -> u32 {
         self.histories(HistoryTurn::LastTurn)
             .map_or(0, |histories| histories[player.0].noncombat_damage_taken)
@@ -1098,6 +1132,7 @@ impl TurnState {
             damage_pairs: Default::default(),
             damage_controllers: None,
             combat_hit_sources: EcoVec::new(),
+            damage_dealt_this_turn: None,
             history: Default::default(),
             graveyard_arrivals: EcoVec::new(),
             drawn_this_turn: EcoVec::new(),
@@ -1193,6 +1228,20 @@ impl TurnState {
         self.damage_controllers
             .as_deref()
             .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_dealt_this_turn(&self) -> &[RecordedDamageDealt] {
+        self.damage_dealt_this_turn
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn push_damage_dealt(&mut self, damage: RecordedDamageDealt) {
+        Arc::make_mut(
+            self.damage_dealt_this_turn
+                .get_or_insert_with(|| Arc::new(Vec::new())),
+        )
+        .push(damage);
     }
 
     /// Current combat includes ordinary combat so an
@@ -1459,6 +1508,7 @@ impl TurnState {
         self.damage_pairs.0.clear();
         self.damage_controllers = None;
         self.combat_hit_sources.clear();
+        self.damage_dealt_this_turn = None;
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();
@@ -1551,6 +1601,30 @@ mod schedule_tests {
         card::CardType,
         zone::{ZoneManager, ZoneType},
     };
+
+    #[test]
+    fn damage_dealt_totals_group_by_player_combat_and_color_mask() {
+        let mut turn = TurnState::new(PlayerId(0));
+        for (seat, combat, colors, amount) in [
+            (0, true, 31, 2),
+            (0, false, 9, 4),
+            (1, false, 9, 8),
+            (0, false, 0, 1),
+            (0, true, 0, 3),
+            (0, false, 9, 5),
+        ] {
+            turn.push_damage_dealt(RecordedDamageDealt {
+                controller: PlayerId(seat),
+                combat,
+                colors,
+                amount,
+            });
+        }
+        assert_eq!(
+            turn.damage_totals(PlayerId(0)).collect::<Vec<_>>(),
+            [(false, 0, 1), (false, 9, 9), (true, 0, 3), (true, 31, 2)]
+        );
+    }
 
     #[test]
     fn graveyard_arrival_tracks_each_origin_until_untap() {

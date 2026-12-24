@@ -303,6 +303,22 @@
     "text_box": "Equipped creature has hexproof and haste. (It can't be the target of spells or abilities your opponents control. It can attack and {T} no matter when it came under your control.)\nEquip {1} ({1}: Attach to target creature you control. Equip only as a sorcery.)"
   },
   {
+    "key": "m12.titanic_growth",
+    "scryfall_id": "db3c8982-e1c2-48be-8094-683d00c2e52b",
+    "name": "Titanic Growth",
+    "mana_cost": "{1}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 4, "toughness": 4}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature gets +4/+4 until end of turn."
+  },
+  {
     "key": "m12.visions_of_beyond",
     "scryfall_id": "75657d26-b0f8-4892-8684-533c103c921d",
     "notes": ["The condition is read once, before any card is drawn."],

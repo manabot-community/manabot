@@ -210,6 +210,7 @@ _STAGES = frozenset(
         "order_library_bottom",
         "order_library_top",
         "order_graveyard",
+        "choose_room_door",
         "order_spell_copies",
         "choose_conniver",
         "choose_damage_source",
@@ -320,6 +321,7 @@ _OBLIGATIONS = (
     "choose next conniver",
     "vote",
     "order graveyard",
+    "choose room door",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (
@@ -1329,6 +1331,18 @@ class _Renderer:
                     f"Dealt combat damage this turn by {source}"
                     f" ({'legendary' if legendary else 'nonlegendary'} then)."
                 )
+            for combat, colors, amount in player.damage_dealt_this_turn:
+                names = [
+                    name
+                    for bit, name in enumerate(
+                        ("white", "blue", "black", "red", "green")
+                    )
+                    if colors & (1 << bit)
+                ]
+                lines.append(
+                    f"Sources dealt {amount} {'combat' if combat else 'noncombat'}"
+                    f" damage this turn ({' '.join(names) or 'colorless'} then)."
+                )
             if player.hand_only_until is not None:
                 lines.append(
                     "Can cast spells only from hand, overriding permissions to cast "
@@ -1631,6 +1645,10 @@ class _Renderer:
                 further = permanent.further_loyalty_activations_this_turn
                 noun = "ability" if further == 1 else "abilities"
                 optional += f"; activated {further} further loyalty {noun} this turn"
+            if permanent.once_triggers_used:
+                optional += (
+                    f"; once-only triggers used {permanent.once_triggers_used}"
+                )
             if permanent.once_each_turn_used:
                 optional += (
                     "; once-each-turn abilities used this turn "
@@ -2027,6 +2045,8 @@ class _Renderer:
                 details.append("buyback paid")
             if item.evidence_collected:
                 details.append("evidence collected")
+            if item.cast_condition_met:
+                details.append("cast condition held")
             if count := item.additional_cost_count:
                 label = "kicked" if item.kicked else "squad"
                 details.append(f"{label} {count}")

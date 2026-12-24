@@ -1549,7 +1549,7 @@ fn build(recipe: &Recipe) -> Env {
     }
     if matches!(
         recipe.state.as_str(),
-        "guildpact-lands" | "chancellor-swarm"
+        "guildpact-lands" | "chancellor-swarm" | "leyline-retarget"
     ) && env.action_space_kind() == Some(ActionSpaceKind::LookAndSelect)
     {
         msh::choose(&mut env, |a| matches!(a, Action::Decline { .. }));
@@ -3312,6 +3312,7 @@ fn run(
             (recipe.state.as_str(), checkpoint),
             ("taste-exile" | "jar-hands", "settled")
                 | ("courier-return", "priority")
+                | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");

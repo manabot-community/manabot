@@ -16,3 +16,5 @@ xln.treasure_map	0b55eac6-a745-4bf4-8926-5ce83bc38d7d	lci plst pxln pxtc	lci xln
 xln.hostage_taker	c5c2d209-e3ef-4b0d-85f5-e7402dcf09eb	2x2 afc lcc ltc mb2 otc prm pxln	2x2 xln
 xln.kitesail_freebooter	8aa1bbc9-b047-4d68-93f4-728e40dafc5e	m21	m21 xln
 xln.rampaging_ferocidon	3e5ca524-8dd1-4f7f-a467-5210d768b8a1	dsc pxln sld spg	xln
+xln.legions_landing	f7d8b91b-6541-4d3e-af51-7e000eac69c1	plst pxln pxtc	xln
+xln.search_for_azcanta	f74c4d96-bc4a-4d32-9519-a753d192144e	plst pxln pxtc sld	xln

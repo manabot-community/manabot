@@ -1168,6 +1168,11 @@ pub enum DamageTransform {
     Double,
     /// "It deals triple that damage instead" (CR 614.1a).
     Triple,
+    /// "If a source would deal less than [value] damage, it deals that much
+    /// instead" (CR 614.1a): replaces only damage that is dealt (CR 120.8)
+    /// and is below the floor, so it does not commute with other damage
+    /// replacements (CR 616.1 rechecks applicability after each).
+    AtLeast(Box<EffectValue>),
     Add(Box<EffectValue>),
     Prevent(u32),
     PreventAll,
@@ -1259,6 +1264,10 @@ impl DamageTransform {
         Self::Add(Box::new(amount))
     }
 
+    pub fn at_least(floor: EffectValue) -> Self {
+        Self::AtLeast(Box::new(floor))
+    }
+
     /// Whether this is a prevention effect (CR 615.1), which can't apply
     /// while damage can't be prevented (CR 615.12).
     pub fn prevents(&self) -> bool {
@@ -1272,6 +1281,7 @@ impl DamageTransform {
             | Self::PreventNextAmount(_) => true,
             Self::Double
             | Self::Triple
+            | Self::AtLeast(_)
             | Self::Add(_)
             | Self::RedirectToSource
             | Self::RedirectToAttached
@@ -4005,6 +4015,10 @@ pub enum CreatureRule {
     /// "Crews Vehicles as though its power were N greater" (CR 702.122a);
     /// unlike `CrewSaddlePowerBonus`, it adds nothing toward saddling.
     CrewPowerBonus(i32),
+    /// "You may have this creature assign its combat damage as though it
+    /// weren't blocked" (CR 510.1c), chosen each time it is blocked and
+    /// would assign damage.
+    AssignDamageAsUnblocked,
 }
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with
@@ -4470,6 +4484,12 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
+    /// Enlist (CR 702.154a): as this creature attacks, its controller may tap
+    /// an untapped nonattacking creature they control that has not come
+    /// under their control since the turn began (or has haste) as an
+    /// optional attack cost. A creature enlists at most once per instance of
+    /// the ability (CR 702.154d).
+    Enlist,
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4658,6 +4678,7 @@ impl StaticAbility {
             | Self::SpellsHaveCasualty { .. }
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
+            | Self::Enlist
             | Self::Vanishing(_)
             | Self::Fading(_)
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,
@@ -6337,6 +6358,29 @@ impl PrintedCharacteristics {
     #[inline]
     pub fn is_instant_speed(&self) -> bool {
         self.types.is_instant() || self.keywords.has(Keyword::Flash)
+    }
+
+    /// The "as you cast this spell" condition the spell's effects read
+    /// (CR 601.2i), judged once as it finishes being cast.
+    pub fn as_cast_condition(&self) -> Option<crate::ability::Condition> {
+        use crate::ability::Condition;
+        use crate::walk::{Visitor, Walk};
+        struct Inner(Option<Condition>);
+        impl Visitor for Inner {
+            fn node(&mut self, node: &dyn std::any::Any) {
+                if self.0.is_none() {
+                    if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
+                        self.0 = Some((**inner).clone());
+                    }
+                }
+            }
+        }
+        if self.spell_effects.is_empty() {
+            return None;
+        }
+        let mut found = Inner(None);
+        self.spell_effects.walk(&mut found);
+        found.0
     }
 
     /// Modes are announced before targets (CR 601.2b-c).

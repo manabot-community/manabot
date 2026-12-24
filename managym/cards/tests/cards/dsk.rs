@@ -4316,6 +4316,176 @@ fn unidentified_hovership_still_exiles_the_target_after_leaving_first() {
     assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
 }
 
+/// Ghostly Dancers — enters: return an enchantment card from your graveyard to
+/// your hand or unlock a locked door of a Room you control (CR 709.5e); Eerie
+/// makes a 3/1 flying Spirit. Entity Tracker draws on the same Eerie events.
+mod ghostly_dancers {
+    use super::*;
+    use crate::support::{
+        inspect::{library_card, now, zone_of},
+        play::{cast_profile, enter_and_settle},
+    };
+    use managym::state::{
+        card::SpellProfile,
+        permanent::{Designation, RoomDoor},
+    };
+
+    const ANNEX: &str = "Unholy Annex // Ritual Chamber";
+    const DECK: [&str; 4] = [
+        "Ghostly Dancers",
+        "Entity Tracker",
+        ANNEX,
+        "Phyrexian Arena",
+    ];
+
+    fn spirits(s: &Scenario) -> usize {
+        s.battlefield_permanents_named(0, "Spirit Token").len()
+    }
+
+    /// A Room cast as its left door: the right door stays locked.
+    fn half_unlocked_room(s: &mut Scenario) -> PermanentId {
+        let card = move_to_hand(s, ANNEX);
+        cast_profile(s, card, SpellProfile::SplitLeft);
+        settle(s);
+        permanent_of(s, card).unwrap()
+    }
+
+    fn arena_in_graveyard(s: &mut Scenario) -> managym::state::game_object::ObjectId {
+        let arena = library_card(s, 0, "Phyrexian Arena");
+        s.game_mut().move_object(arena, ZoneType::Graveyard);
+        now(s, arena)
+    }
+
+    fn hand_has(s: &Scenario, name: &str) -> bool {
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Hand, PlayerId(0))
+            .any(|o| s.game().state[o].name == name)
+    }
+
+    #[test]
+    fn a_lone_locked_door_is_unlocked_and_fully_unlocking_makes_a_spirit() {
+        let mut s = five_color_setup(&DECK);
+        let room = half_unlocked_room(&mut s);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert!(permanent.has_designation(Designation::LeftDoorUnlocked));
+        assert_eq!(spirits(&s), 1, "fully unlocking a Room triggers Eerie");
+    }
+
+    #[test]
+    fn with_only_a_graveyard_enchantment_it_returns_to_hand() {
+        let mut s = five_color_setup(&DECK);
+        let arena = arena_in_graveyard(&mut s);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        assert!(hand_has(&s, "Phyrexian Arena"));
+        assert_ne!(zone_of(&s, arena), Some(ZoneType::Graveyard));
+        assert_eq!(spirits(&s), 0);
+    }
+
+    #[test]
+    fn with_neither_option_it_does_nothing() {
+        let mut s = five_color_setup(&DECK);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        assert_eq!(spirits(&s), 0);
+        assert!(!hand_has(&s, "Phyrexian Arena"));
+    }
+
+    #[test]
+    fn a_fully_unlocked_room_is_not_a_choice() {
+        let mut s = five_color_setup(&DECK);
+        let card = move_to_hand(&mut s, ANNEX);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        settle(&mut s);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        enter_and_settle(&mut s, "Ghostly Dancers");
+        // The Room's own unlock made no Spirit (Dancers was not out yet).
+        assert_eq!(spirits(&s), 0);
+    }
+
+    #[test]
+    fn with_both_options_the_controller_chooses() {
+        let mut s = five_color_setup(&DECK);
+        let room = half_unlocked_room(&mut s);
+        arena_in_graveyard(&mut s);
+        let dancers = library_card(&s, 0, "Ghostly Dancers");
+        s.game_mut().move_object(dancers, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.pass_priority();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        let modes = s
+            .action_space()
+            .actions
+            .iter()
+            .filter(|a| matches!(a, Action::ChooseMode { .. }))
+            .count();
+        assert_eq!(
+            modes, 2,
+            "graveyard return and door unlock are both offered"
+        );
+        choose(&mut s, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        settle(&mut s);
+        let permanent = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(permanent.has_designation(Designation::RightDoorUnlocked));
+        assert!(
+            !hand_has(&s, "Phyrexian Arena"),
+            "only the chosen branch ran"
+        );
+    }
+
+    #[test]
+    fn two_locked_doors_of_an_uncast_room_offer_the_controller_either() {
+        for chosen in RoomDoor::ALL {
+            let mut s = five_color_setup(&DECK);
+            let card = move_to_hand(&mut s, ANNEX);
+            s.game_mut().move_object(card, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            let room = permanent_of(&s, card).unwrap();
+            let dancers = library_card(&s, 0, "Ghostly Dancers");
+            s.game_mut().move_object(dancers, ZoneType::Battlefield);
+            s.game_mut().scenario_refresh_priority().unwrap();
+            s.pass_priority();
+            pass_until(&mut s, ActionSpaceKind::Modal);
+            // The branch, the Room, then the door within it.
+            choose(&mut s, |a| matches!(a, Action::ChooseMode { .. }));
+            choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+            choose(
+                &mut s,
+                |a| matches!(a, Action::UnlockDoor { door, .. } if *door == chosen),
+            );
+            settle(&mut s);
+            let permanent = s.game().state.permanents[room].as_ref().unwrap();
+            for door in RoomDoor::ALL {
+                assert_eq!(
+                    permanent.has_designation(door.designation()),
+                    door == chosen
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn entity_tracker_draws_for_enchantments_and_full_unlocks_and_has_flash() {
+        let mut s = five_color_setup(&DECK);
+        let tracker = s.force_permanent_on_battlefield(0, "Entity Tracker");
+        assert!(keywords(&s, tracker).has(Keyword::Flash));
+        let hand = |s: &Scenario| s.game().state.zones.size(ZoneType::Hand, PlayerId(0));
+        let before = hand(&s);
+        enter_and_settle(&mut s, "Phyrexian Arena");
+        assert_eq!(hand(&s), before + 1);
+        half_unlocked_room(&mut s);
+        let after_cast = hand(&s);
+        choose(&mut s, |a| matches!(a, Action::UnlockDoor { .. }));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s), after_cast + 1, "fully unlocking draws");
+    }
+}
+
 /// CR 700.2, 509.1b: Silent Hallcreeper can't be blocked and, on combat
 /// damage to a player, offers only the modes it can use (no copy target).
 #[test]
@@ -5415,4 +5585,433 @@ fn betrayers_bargain_exiles_a_survivor_that_dies_later_this_turn() {
     bolt(&mut s, perm);
     settle(&mut s);
     assert_eq!(zone_of(&s, target), Some(ZoneType::Exile));
+}
+
+mod standard_staples {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, observed, zone_of},
+        play::{cast, choose_mode, pay_rest, resolve_everything, settle},
+    };
+    use managym::{
+        agent::observation::Observation,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    /// Mode 2 returns two creatures you own to hand.
+    #[test]
+    fn get_out_returns_up_to_two_owned_creatures() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre", "Hill Giant"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Hill Giant").is_empty());
+    }
+
+    /// Ruling `02d968c68667`: the creature mode reaches creatures you own
+    /// that another player controls.
+    #[test]
+    fn get_out_returns_an_owned_creature_an_opponent_controls() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.game_mut().state.permanents[ogre]
+            .as_mut()
+            .unwrap()
+            .controller = PlayerId(1);
+        let ogre_card = card_of(&s, ogre);
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Hand));
+    }
+
+    /// Mode 1 counters a creature spell.
+    #[test]
+    fn get_out_counters_a_creature_spell() {
+        let mut s = five_color_setup(&["Get Out", "Gray Ogre"]);
+        let ogre = cast(&mut s, "Gray Ogre");
+        pay_rest(&mut s);
+        cast(&mut s, "Get Out");
+        choose_mode(&mut s, 0);
+        pay_rest(&mut s);
+        resolve_everything(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    }
+
+    /// Turn Inside Out pumps +3/+0 and manifests dread when the creature dies this turn.
+    #[test]
+    fn turn_inside_out_manifests_dread_when_the_creature_dies() {
+        let mut s = five_color_setup(&["Turn Inside Out", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        cast(&mut s, "Turn Inside Out");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        let power = observed(&s, ogre).characteristics.power;
+        assert_eq!(power, 5);
+        let object = card_of(&s, ogre);
+        move_card(&mut s, object, ZoneType::Graveyard);
+        resolve_everything(&mut s);
+        let view = Observation::for_player(s.game(), PlayerId(1));
+        assert_eq!(view.opponent_permanents.len(), 1);
+        assert!(view.opponent_permanents[0].face_down);
+    }
+
+    /// The original triggers prowess once. The copy is never cast.
+    #[test]
+    fn leyline_of_resonance_copies_only_single_creature_spells_you_control() {
+        for (controller, power) in [(0, 8), (1, 5)] {
+            let mut s = five_color_setup(&[
+                "Leyline of Resonance",
+                "Turn Inside Out",
+                "Gray Ogre",
+                "Emberheart Challenger",
+            ]);
+            s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+            let challenger = s.force_permanent_on_battlefield(0, "Emberheart Challenger");
+            let ogre = s.force_permanent_on_battlefield(controller, "Gray Ogre");
+            cast(&mut s, "Turn Inside Out");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            pay_rest(&mut s);
+            settle(&mut s);
+            assert_eq!(observed(&s, ogre).power, power);
+            assert_eq!(observed(&s, challenger).power, 3);
+        }
+    }
+
+    /// Rulings `5a00b6d74647`: the copy may keep the original target or take a
+    /// new legal one (CR 707.10c); here each choice leaves a different power.
+    #[test]
+    fn leyline_of_resonance_copy_keeps_or_changes_its_target() {
+        use crate::support::play::choose;
+        use managym::agent::action::Action;
+        for retarget in [false, true] {
+            let mut s = five_color_setup(&[
+                "Leyline of Resonance",
+                "Giant Growth",
+                "Gray Ogre",
+                "Hill Giant",
+            ]);
+            s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+            cast(&mut s, "Giant Growth");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            crate::support::play::resolve_top(&mut s);
+            if retarget {
+                assert!(s.choose_target(Target::Permanent(giant)));
+            } else {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+            resolve_everything(&mut s);
+            let (ogre_power, giant_power) = (
+                observed(&s, ogre).characteristics.power,
+                observed(&s, giant).characteristics.power,
+            );
+            if retarget {
+                assert_eq!((ogre_power, giant_power), (5, 6), "one pump each");
+            } else {
+                assert_eq!((ogre_power, giant_power), (8, 3), "both pumps on the ogre");
+            }
+        }
+    }
+
+    /// CR 707.10: Leyline copies only a spell whose every target is one creature
+    /// you control. Two distinct creatures or a player target never copy.
+    #[test]
+    fn leyline_of_resonance_ignores_two_creature_and_player_targets() {
+        let mut s = five_color_setup(&[
+            "Leyline of Resonance",
+            "Fancy Footwork",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+        cast(&mut s, "Fancy Footwork");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(
+            observed(&s, ogre).characteristics.power,
+            4,
+            "one pump, no copy"
+        );
+        assert_eq!(observed(&s, giant).characteristics.power, 5);
+
+        let mut s = five_color_setup(&["Leyline of Resonance", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Leyline of Resonance");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.game().state.players[1].life, 17, "one Bolt, no copy");
+    }
+}
+
+mod cube_rooms {
+    use super::*;
+    use crate::support::play::cast_profile;
+    use managym::state::{card::SpellProfile, game_object::Target, permanent::Designation};
+
+    const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
+    const CLOSET: &str = "Walk-In Closet // Forgotten Cellar";
+
+    fn hand(s: &Scenario) -> usize {
+        s.zone_size(0, ZoneType::Hand)
+    }
+
+    /// Unlocking Roaring Furnace deals damage equal to the cards in hand to
+    /// the chosen opponent creature.
+    #[test]
+    fn roaring_furnace_deals_damage_equal_to_cards_in_hand() {
+        let mut s = five_color_setup(&[FURNACE, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        let cards = hand(&s) as i32;
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).damage, cards.min(3));
+        let room = permanent_of(&s, card).unwrap();
+        let door = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(door.has_designation(Designation::LeftDoorUnlocked));
+    }
+
+    /// CR 702.? ruling: with no creature an opponent controls the door still
+    /// unlocks and the trigger leaves no stack object.
+    #[test]
+    fn roaring_furnace_without_a_target_unlocks_and_puts_nothing_on_the_stack() {
+        let mut s = five_color_setup(&[FURNACE]);
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        let door = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(door.has_designation(Designation::LeftDoorUnlocked));
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    /// Ruling 2024-09-20: Steaming Sauna's "no maximum hand size" and another
+    /// hand-size effect apply in timestamp order; the later one wins.
+    #[test]
+    fn steaming_sauna_and_a_fixed_hand_size_apply_in_timestamp_order() {
+        use crate::support::game::player_effect;
+        use managym::state::effect::{EffectDuration, MaxHandSize, Modification};
+
+        let set_maximum = |s: &mut Scenario| {
+            player_effect(
+                s,
+                0,
+                Modification::MaxHandSize(MaxHandSize::Set(2)),
+                EffectDuration::Indefinite,
+            );
+        };
+        for (set_first, maximum) in [(true, None), (false, Some(2))] {
+            let mut s = five_color_setup(&[FURNACE]);
+            if set_first {
+                set_maximum(&mut s);
+            }
+            let card = move_to_hand(&mut s, FURNACE);
+            cast_profile(&mut s, card, SpellProfile::SplitRight);
+            pay_rest(&mut s);
+            settle(&mut s);
+            if !set_first {
+                set_maximum(&mut s);
+            }
+            assert_eq!(s.game().maximum_hand_size(PlayerId(0)), maximum);
+        }
+    }
+
+    /// Ruling 2024-09-20: the maximum hand size is checked only during the
+    /// cleanup step, so an oversized hand survives to your cleanup.
+    #[test]
+    fn maximum_hand_size_is_checked_only_during_cleanup() {
+        use crate::support::game::player_effect;
+        use managym::state::effect::{EffectDuration, MaxHandSize, Modification};
+
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        player_effect(
+            &mut s,
+            0,
+            Modification::MaxHandSize(MaxHandSize::Set(2)),
+            EffectDuration::Indefinite,
+        );
+        for _ in 0..4 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        assert_eq!(hand(&s), 4);
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(hand(&s), 4, "no discard before cleanup");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(hand(&s), 2);
+    }
+
+    /// Steaming Sauna draws at the beginning of its controller's end step.
+    #[test]
+    fn steaming_sauna_draws_at_the_beginning_of_your_end_step() {
+        let mut s = five_color_setup(&[FURNACE]);
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let before = hand(&s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(hand(&s), before + 1);
+    }
+
+    /// Walk-In Closet lets its controller play lands from the graveyard.
+    #[test]
+    fn walk_in_closet_plays_lands_from_the_graveyard() {
+        use crate::support::{game::plant_in_graveyard, inspect::can_play_land};
+        let mut s = five_color_setup(&[CLOSET, "Forest"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, forest), "no permission before the Room");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+    }
+
+    /// Forgotten Cellar permits casting spells (not lands) from the graveyard
+    /// this turn and exiles cards that would be put into the graveyard.
+    #[test]
+    fn forgotten_cellar_casts_from_graveyard_and_exiles_cards_headed_there() {
+        let mut s = five_color_setup(&[CLOSET, "Forest", "Gray Ogre", "Lightning Bolt"]);
+        let forest = move_to_hand(&mut s, "Forest");
+        s.game_mut().move_object(forest, ZoneType::Graveyard);
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Graveyard);
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(castable(&mut s, ogre), "spells castable from the graveyard");
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == forest)));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of_card(&s, bolt), Some(ZoneType::Exile));
+    }
+
+    fn open_cellar(s: &mut Scenario) {
+        let card = move_to_hand(s, CLOSET);
+        cast_profile(s, card, SpellProfile::SplitRight);
+        pay_rest(s);
+        settle(s);
+    }
+
+    /// Ruling 2024-09-20: Walk-In Closet doesn't change when a land may be
+    /// played, so a graveyard land waits for an empty stack like any land.
+    #[test]
+    fn walk_in_closet_land_play_keeps_its_timing() {
+        use crate::support::{game::plant_in_graveyard, inspect::can_play_land};
+        let mut s = five_color_setup(&[CLOSET, "Forest", "Lightning Bolt"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!s.game().state.stack_objects.is_empty());
+        assert!(
+            !can_play_land(&s, forest),
+            "no land play with a spell on the stack"
+        );
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_play_land(&s, forest),
+            "no land play outside a main phase"
+        );
+    }
+
+    /// Ruling 2024-09-20: Walk-In Closet allows playing graveyard lands, not
+    /// activating their abilities.
+    #[test]
+    fn walk_in_closet_gives_graveyard_lands_no_activated_abilities() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&[CLOSET, "Indatha Triome"]);
+        let triome = plant_in_graveyard(&mut s, 0, "Indatha Triome");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let triome = crate::support::inspect::now(&s, triome);
+        let offered =
+            s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == triome),
+            );
+        assert!(!offered, "cycling is not offered from the graveyard");
+    }
+
+    /// Ruling 2024-09-20: Forgotten Cellar pays full costs for graveyard
+    /// casts and leaves tokens going to the graveyard as usual.
+    #[test]
+    fn forgotten_cellar_graveyard_casts_cost_mana_and_tokens_still_cease() {
+        let mut s = five_color_setup(&[CLOSET, "Gray Ogre", "Dragon Fodder", "Lightning Bolt"]);
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Graveyard);
+        open_cellar(&mut s);
+        assert!(!crate::support::play::castable_with_pool(&mut s, "", ogre));
+        assert!(crate::support::play::castable_with_pool(&mut s, "2R", ogre));
+        let fodder = move_to_hand(&mut s, "Dragon Fodder");
+        s.set_player_mana_pool(0, "1R");
+        assert!(crate::support::play::castable(&mut s, fodder));
+        cast_card(&mut s, fodder);
+        settle(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Goblin Token");
+        assert_eq!(tokens.len(), 2);
+        let exiled = s.zone_size(0, ZoneType::Exile);
+        let token = s.game().permanent_object(tokens[0]).unwrap();
+        s.game_mut().move_object(token, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            exiled,
+            "a token is not exiled"
+        );
+    }
+
+    fn zone_of_card(s: &Scenario, id: managym::state::game_object::ObjectId) -> Option<ZoneType> {
+        crate::support::inspect::zone_of(s, id)
+    }
 }

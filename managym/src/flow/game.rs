@@ -1888,6 +1888,16 @@ impl TrackedState {
         }
     }
 
+    /// Like declined attackers, Enlist history only affects declaration
+    /// choices. Recording it leaves layers and payment sources unchanged.
+    pub(crate) fn record_enlist_questions(&mut self, attacker: PermanentId, count: usize) {
+        if let Some(combat) = self.state.combat.as_mut() {
+            combat
+                .enlist_asked
+                .extend(std::iter::repeat_n(attacker, count));
+        }
+    }
+
     /// Queue the creatures that may answer a declaration (CR 508.1, 509.1).
     /// Like `next_declarer`, the queue is read only by declaration offers, so
     /// it is not a write; the first attacker batch also marks the prefix
@@ -1915,6 +1925,7 @@ impl TrackedState {
         let already_attacking = match role {
             DeclarationKind::Attackers => {
                 combat.attack_tax_charged = false;
+                combat.enlist_asked.clear();
                 combat.declined_attackers.clear();
                 std::mem::take(&mut combat.already_attacking)
             }
@@ -2687,6 +2698,12 @@ impl TrackedState {
             self.log_history(HistoryWrite::object(HistoryReads::COMBAT_HITS));
             self.state.turn.combat_hit_sources.push(hit);
         }
+    }
+
+    pub(crate) fn record_damage_dealt_log(&mut self, damage: super::turn::RecordedDamageDealt) {
+        self.note_turn_or_stack_write();
+        self.log_history(HistoryWrite::object(HistoryReads::DAMAGE_DEALT_LOG));
+        self.state.turn.push_damage_dealt(damage);
     }
 
     pub(crate) fn mark_damage(&mut self, permanent_id: PermanentId, amount: i32, deathtouch: bool) {

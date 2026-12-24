@@ -1660,6 +1660,7 @@ fn conjured_cards_are_known_to_the_opponent_and_exempt_from_deckbuilding_limits(
         OWNER,
         vec![Effect::Conjure {
             cards: cards.clone(),
+            zone: crate::state::zone::ZoneType::Library,
         }],
     ));
     game.tick().unwrap();
@@ -1693,6 +1694,7 @@ fn conjure_power_nine(game: &mut Game, extra: &[&str]) -> Vec<String> {
         OWNER,
         vec![Effect::Conjure {
             cards: cards.clone(),
+            zone: crate::state::zone::ZoneType::Library,
         }],
     ));
     game.tick().unwrap();
@@ -1740,6 +1742,7 @@ fn conjuring_again_raises_the_known_count() {
             OWNER,
             vec![Effect::Conjure {
                 cards: vec!["Time Walk".into()],
+                zone: crate::state::zone::ZoneType::Library,
             }],
         ));
         game.tick().unwrap();

@@ -401,6 +401,11 @@ impl TargetAnswers {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellOnStack {
+    /// CR 601.2i: the "as you cast this spell" condition held as the spell
+    /// became cast, kept for its resolution (CR 608.2h). A copy was never
+    /// cast (CR 707.10).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cast_condition_met: bool,
     /// CR 603.7a: this cast used the spell's own conditional flash permission.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,

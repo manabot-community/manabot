@@ -15,7 +15,7 @@ use crate::{
     },
     state::{
         ability::{
-            AbilitySet, AbilitySlot, Aggregate, ContextRead, EffectValue, HistoryTurn,
+            AbilitySet, AbilitySlot, Aggregate, ContextRead, DamageKind, EffectValue, HistoryTurn,
             ObjectProperty, ObjectSelector, TurnCount,
         },
         card::{CardDefId, CardType},
@@ -199,6 +199,23 @@ pub(super) fn player_programs(
             hits.insert(text);
         }
         programs.extend(hits);
+    }
+    if reads.reads(HistoryReads::DAMAGE_DEALT_LOG) {
+        for (combat, colors, amount) in turn.damage_totals(seat) {
+            let colors: crate::state::mana::Colors = crate::state::mana::Color::COLORS
+                .iter()
+                .copied()
+                .filter(|color| colors & color.bit() != 0)
+                .collect();
+            let kind = if combat {
+                DamageKind::Combat
+            } else {
+                DamageKind::Noncombat
+            };
+            let mut text = fact(TextTerm::DamageDealtThisTurn, number(amount as i32));
+            text.extend(program(&(kind, &colors))?);
+            programs.push(text);
+        }
     }
     if turn.extra_turns_begun[seat.0] > 0 {
         programs.push(fact(
@@ -512,6 +529,11 @@ pub(super) fn permanent_programs(
             }
         }
     }
+    for &(set, slot) in permanent.spent_triggers() {
+        if let Some(ability) = triggered_ability(game, permanent, view, set, slot.index()) {
+            ability_use(programs, TextTerm::SpentTrigger, 1, ability)?;
+        }
+    }
     for (term, counts) in [
         (
             TextTerm::AbilityResolved,
@@ -542,20 +564,7 @@ pub(super) fn permanent_programs(
                 continue;
             }
             let index = key.slot.index();
-            let ability = match key.set {
-                AbilitySet::Printed(face) if !game.state[permanent.object].is_face_down() => game
-                    .source_face(permanent.object, face)
-                    .and_then(|printed| printed.abilities.get(index)),
-                AbilitySet::Printed(_) => None,
-                AbilitySet::Acquired(grant) => view
-                    .triggered_abilities
-                    .iter()
-                    .find(|trigger| {
-                        trigger.acquired.is_some_and(|held| held.key == grant)
-                            && trigger.slot == index
-                    })
-                    .map(|trigger| &trigger.ability),
-            };
+            let ability = triggered_ability(game, permanent, view, key.set, index);
             if let Some(ability) = ability {
                 ability_use(programs, term, count as i32, ability)?;
             }
@@ -590,6 +599,28 @@ fn departed_source_programs(
         }
     }
     Ok(())
+}
+
+fn triggered_ability<'a>(
+    game: &'a Game,
+    permanent: &crate::state::permanent::Permanent,
+    view: &'a Characteristics,
+    set: AbilitySet,
+    index: usize,
+) -> Option<&'a impl serde::Serialize> {
+    match set {
+        AbilitySet::Printed(face) if !game.state[permanent.object].is_face_down() => game
+            .source_face(permanent.object, face)
+            .and_then(|printed| printed.abilities.get(index)),
+        AbilitySet::Printed(_) => None,
+        AbilitySet::Acquired(grant) => view
+            .triggered_abilities
+            .iter()
+            .find(|trigger| {
+                trigger.acquired.is_some_and(|held| held.key == grant) && trigger.slot == index
+            })
+            .map(|trigger| &trigger.ability),
+    }
 }
 
 fn ability_use(

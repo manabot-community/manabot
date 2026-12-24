@@ -469,6 +469,39 @@
     "text_box": "Vigilance\nCreatures you control have \"{T}: Add one mana of any color.\"\nWhen Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
   },
   {
+    "key": "dsk.entity_tracker",
+    "scryfall_id": "ae54d697-6d06-4af1-a617-8a47a6ab9c01",
+    "name": "Entity Tracker",
+    "mana_cost": "{2}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flash"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Enchantment"}
+                  }
+                }
+              },
+              {"when": "FullyUnlocksRoom", "who": "You"}
+            ]
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flash\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, draw a card."
+  },
+  {
     "key": "dsk.exorcise",
     "scryfall_id": "f49006f2-a097-417d-8eb0-b8016ff2e0d5",
     "name": "Exorcise",
@@ -631,6 +664,48 @@
     "text_box": "Flash\nVigilance\nWhen this creature enters, tap target creature an opponent controls and put a stun counter on it.\n{1}{U}, {T}: Shuffle this creature and target creature with a stun counter on it into their owners' libraries."
   },
   {
+    "key": "dsk.get_out",
+    "scryfall_id": "5d9471c8-2db9-4ce3-a1e5-42b85134cb8e",
+    "name": "Get Out",
+    "mana_cost": "{U}{U}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Stack"], "card_types_any": ["Creature", "Enchantment"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Counter", "what": "Target"}]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": ["Creature", "Enchantment"]
+                },
+                "min": 1,
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 1
+      }
+    },
+    "text_box": "Choose one —\n• Counter target creature or enchantment spell.\n• Return one or two target creatures and/or enchantments you own to your hand."
+  },
+  {
     "key": "dsk.ghost_vacuum",
     "scryfall_id": "8ac39c01-127f-4471-bc74-11a90c48e306",
     "name": "Ghost Vacuum",
@@ -675,6 +750,78 @@
       }
     ],
     "text_box": "{T}: Exile target card from a graveyard.\n{6}, {T}, Sacrifice this artifact: Put each creature card exiled with this artifact onto the battlefield under your control with a flying counter on it. Each of them is a 1/1 Spirit in addition to its other types. Activate only as a sorcery."
+  },
+  {
+    "key": "dsk.ghostly_dancers",
+    "scryfall_id": "ab38adb5-8f16-4a4a-8dbc-f6ec14ca6c9f",
+    "name": "Ghostly Dancers",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Spirit"],
+    "power": 2,
+    "toughness": 5,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "ChooseOne",
+              "options": [
+                [
+                  {
+                    "effect": "SelectCards",
+                    "from": {"Zone": "Graveyard"},
+                    "predicate": {"card_type": "Enchantment"},
+                    "min": 1,
+                    "max": 1,
+                    "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                  }
+                ],
+                [
+                  {
+                    "effect": "UnlockDoor",
+                    "what": {
+                      "select": "Chosen",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "any_of": [
+                          {"none_of": [{"designation": "left_door_unlocked"}]},
+                          {"none_of": [{"designation": "right_door_unlocked"}]}
+                        ],
+                        "subtype": "Room"
+                      }
+                    }
+                  }
+                ]
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {
+                "when": "EntersTheBattlefield",
+                "subject": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Enchantment"}
+                  }
+                }
+              },
+              {"when": "FullyUnlocksRoom", "who": "You"}
+            ]
+          },
+          "program": [{"effect": "CreateToken", "token": "token.spirit_3_1_w_flying", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhen this creature enters, return an enchantment card from your graveyard to your hand or unlock a locked door of a Room you control.\nEerie — Whenever an enchantment you control enters and whenever you fully unlock a Room, create a 3/1 white Spirit creature token with flying."
   },
   {
     "key": "dsk.gloomlake_verge",
@@ -829,6 +976,38 @@
       }
     ],
     "text_box": "Ninjutsu {1}{U}{B}\nDuring your turn, as long as Kaito has one or more loyalty counters on him, he's a 3/4 Ninja creature and has hexproof.\n+1: You get an emblem with \"Ninjas you control get +1/+1.\"\n0: Surveil 2. Then draw a card for each opponent who lost life this turn.\n−2: Tap target creature. Put two stun counters on it."
+  },
+  {
+    "key": "dsk.leyline_of_resonance",
+    "scryfall_id": "92c5f0e3-345a-40a8-9cda-565a62156692",
+    "name": "Leyline of Resonance",
+    "mana_cost": "{2}{R}{R}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]},
+            "targets": {
+              "Matches": {
+                "quantifier": "Only",
+                "permanent": {
+                  "Matching": {
+                    "whose": {"controlled_by": "You"},
+                    "predicate": {"card_type": "Creature"}
+                  }
+                }
+              }
+            }
+          },
+          "program": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+        }
+      }
+    ],
+    "statics": ["BeginOnBattlefield"],
+    "text_box": "If this card is in your opening hand, you may begin the game with it on the battlefield.\nWhenever you cast an instant or sorcery spell that targets only a single creature you control, copy that spell. You may choose new targets for the copy."
   },
   {
     "key": "dsk.manifest_dread",
@@ -1266,6 +1445,59 @@
     "text_box": "This creature has first strike during your turn.\nWhenever an opponent draws a card, this creature deals 1 damage to them."
   },
   {
+    "key": "dsk.roaring_furnace",
+    "scryfall_id": "94352ffb-d716-484d-b018-4e1c033ef2f3",
+    "name": "Roaring Furnace // Steaming Sauna",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Roaring Furnace",
+          "mana_cost": "{1}{R}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "left_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "DealDamage",
+                    "amount": {"value": "Player", "who": "You", "quantity": "CardsInHand"},
+                    "what": {
+                      "select": "Target",
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Creature"
+                    }
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, this Room deals damage equal to the number of cards in your hand to target creature an opponent controls.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Steaming Sauna",
+          "mana_cost": "{3}{U}{U}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+                "program": [{"effect": "DrawCards", "count": 1}]
+              }
+            }
+          ],
+          "statics": [{"static": "PlayerHas", "modification": {"MaxHandSize": "Unlimited"}}],
+          "text_box": "You have no maximum hand size.\nAt the beginning of your end step, draw a card.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
+  },
+  {
     "key": "dsk.screaming_nemesis",
     "scryfall_id": "ad3f4c72-ff6e-4d7f-8eb8-45a0a9605fc0",
     "name": "Screaming Nemesis",
@@ -1639,6 +1871,40 @@
       }
     ],
     "text_box": "When Toby enters, create a 4/4 white Beast creature token with \"This token can't attack or block alone.\"\nAs long as you control four or more creature tokens, creature tokens you control have flying."
+  },
+  {
+    "key": "dsk.turn_inside_out",
+    "scryfall_id": "57e2a92c-06d3-4cb5-883d-cba428a7e98e",
+    "name": "Turn Inside Out",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": 3, "toughness": 0}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "CreateDelayedTrigger",
+            "event": "Dies",
+            "frequency": "Once",
+            "expiry": "ThisTurn",
+            "remember": "Target",
+            "program": ["ManifestDread"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gets +3/+0 until end of turn. When it dies this turn, manifest dread. (Look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
   },
   {
     "key": "dsk.twitching_doll",
@@ -2121,5 +2387,71 @@
       }
     ],
     "text_box": "Target creature gets +1/+0 and gains first strike until end of turn.\nDelirium — If there are four or more card types among cards in your graveyard, that creature gains double strike until end of turn."
+  },
+  {
+    "key": "dsk.walk_in_closet",
+    "scryfall_id": "0adcd4e5-d542-4293-8774-ace2305ef820",
+    "name": "Walk-In Closet // Forgotten Cellar",
+    "types": ["Enchantment"],
+    "subtypes": ["Room"],
+    "inset": {
+      "Split": {
+        "left": {
+          "name": "Walk-In Closet",
+          "mana_cost": "{2}{G}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "statics": [
+            {
+              "static": "PlayPermission",
+              "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+              "who": "You",
+              "terms": {"predicate": {"card_type": "Land"}, "play_lands": true}
+            }
+          ],
+          "text_box": "You may play lands from your graveyard.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        },
+        "right": {
+          "name": "Forgotten Cellar",
+          "mana_cost": "{3}{G}{G}",
+          "types": ["Enchantment"],
+          "subtypes": ["Room"],
+          "abilities": [
+            {
+              "Triggered": {
+                "condition": {"when": "UnlocksDoor", "door": "right_door_unlocked"},
+                "program": [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {"Players": "You"},
+                    "modification": {
+                      "GrantStatic": {
+                        "static": "PlayPermission",
+                        "from": {"scope": "Zone", "zone": "Graveyard", "owner": "You"},
+                        "who": "You"
+                      }
+                    },
+                    "duration": "EndOfTurn"
+                  },
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {"Players": "You"},
+                    "modification": {
+                      "Replacement": {
+                        "replace": "GraveyardInstead",
+                        "what": {"Matching": {"whose": {"owned_by": "You"}}},
+                        "to": "Exile"
+                      }
+                    },
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              }
+            }
+          ],
+          "text_box": "When you unlock this door, you may cast spells from your graveyard this turn, and if a card would be put into your graveyard from anywhere this turn, exile it instead.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)"
+        }
+      }
+    }
   }
 ]

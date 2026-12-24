@@ -1,5 +1,49 @@
 [
   {
+    "key": "blc.hazels_brewmaster",
+    "scryfall_id": "52af8b70-a9c8-40d7-99da-fa51dc293688",
+    "name": "Hazel's Brewmaster",
+    "mana_cost": "{3}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Squirrel", "Warlock"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "AnyOf": [
+              {"when": "EntersTheBattlefield", "subject": "This"},
+              {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"}
+            ]
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"zones": ["Graveyard"]}, "max": 1},
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"},
+                {"effect": "CreateToken", "token": "token.food", "count": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "HasActivatedAbilitiesOf",
+        "source": "ExiledWithSource",
+        "predicate": {"card_type": "Creature"},
+        "scope": {
+          "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Food"}}
+        }
+      }
+    ],
+    "text_box": "Menace\nWhenever this creature enters or attacks, exile up to one target card from a graveyard and create a Food token.\nFoods you control have all activated abilities of all creature cards exiled with this creature."
+  },
+  {
     "key": "blc.jacked_rabbit",
     "scryfall_id": "2c695df6-6bf2-4e6b-8500-e3116137ca27",
     "name": "Jacked Rabbit",
