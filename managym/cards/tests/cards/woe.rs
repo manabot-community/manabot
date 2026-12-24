@@ -3919,6 +3919,33 @@ fn ice_out_costs_one_less_only_when_bargained() {
     assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
 }
 
+/// CR 701.21 / 702.166: a permanent that can't be sacrificed is no bargain
+/// fodder, so {U}{U} stays unaffordable until something else can be.
+#[test]
+fn ice_out_bargain_skips_permanents_that_cant_be_sacrificed() {
+    use managym::state::{
+        card::{Restriction, StaticAbility, StaticScope},
+        effect::Modification,
+    };
+    let (mut s, ice) = ice_out_setup("UU", &[]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        ogre,
+        Modification::GrantStatic(Box::new(StaticAbility::restriction(
+            StaticScope::This,
+            Restriction::CantBeSacrificed,
+        ))),
+    );
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!castable(&mut s, ice));
+    s.game_mut()
+        .create_token("token.food", PlayerId(0))
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, ice));
+}
+
 /// The bargained spell is still a mana value 3 spell on the stack (CR 202.3).
 #[test]
 fn ice_out_bargained_for_two_mana_keeps_mana_value_three() {
