@@ -347,6 +347,12 @@ impl Game {
             }
         }
 
+        if let Some(source) = source.filter(|_| {
+            self.pool_history_reads
+                .reads(HistoryReads::DAMAGE_DEALT_LOG)
+        }) {
+            self.record_damage_dealt_by(source, combat, amount as u32);
+        }
         if let Some(source) = source {
             if let Ok(permanent) = self.lookup_current_permanent(source) {
                 self.state.record_damage_dealt(permanent);
@@ -363,6 +369,21 @@ impl Game {
         }
         result.committed = true;
         result
+    }
+
+    /// Log one damage event with its source's controller and colors as dealt.
+    fn record_damage_dealt_by(&mut self, source: ObjectId, combat: bool, amount: u32) {
+        let Some(controller) = self.source_controller(source) else {
+            return;
+        };
+        let colors = self.source_color_bits(source);
+        self.state
+            .record_damage_dealt_log(super::turn::RecordedDamageDealt {
+                controller,
+                combat,
+                amount,
+                colors,
+            });
     }
 
     pub(crate) fn change_life(&mut self, player: PlayerId, delta: i32) -> bool {
