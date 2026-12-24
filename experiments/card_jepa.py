@@ -1147,6 +1147,13 @@ STAGE1_PINS: dict[tuple[str, int], tuple[str, int]] = {
     ),
     (
         "jepa-deck-dyn",
+        79201,
+    ): (
+        "ab70619307dff24dfbb0ba30c385466d3eae4412da729e03ef1ee1292714409c",
+        18_531_888,
+    ),
+    (
+        "jepa-deck-dyn",
         79202,
     ): (
         "017b8baa3d58c4afd6ca08811813e4ffa09621a49d8d89c7dd0305fe57d69240",
