@@ -660,15 +660,6 @@
     "power": 5,
     "toughness": 4,
     "keywords": ["flying"],
-    "statics": [
-      {
-        "static": "CostModification",
-        "subject": {"subject": "Spells", "predicate": {}, "origin": "Any"},
-        "who": "Opponent",
-        "target": "This",
-        "change": {"IncreaseLife": 3}
-      }
-    ],
     "abilities": [
       {
         "Triggered": {
@@ -695,6 +686,15 @@
             }
           ]
         }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "origin": "Any"},
+        "who": "Opponent",
+        "target": "This",
+        "change": {"IncreaseLife": 3}
       }
     ],
     "text_box": "Flying\nSpells your opponents cast that target this creature cost an additional 3 life to cast.\nWhenever another creature you control enters, this creature deals damage equal to that creature's power to any target."

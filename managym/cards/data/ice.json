@@ -336,8 +336,8 @@
             "what": {
               "select": "Target",
               "zones": ["Battlefield"],
-              "card_types_any": ["Creature"],
-              "source_relation": "BlockedBySource"
+              "source_relation": "BlockedBySource",
+              "card_types_any": ["Creature"]
             }
           }
         ]

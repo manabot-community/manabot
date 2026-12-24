@@ -286,7 +286,10 @@
                           {
                             "effect": "TargetClause",
                             "requirement": {
-                              "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                              "spec": {
+                                "zones": ["Battlefield"],
+                                "card_types_any": ["Artifact", "Enchantment"]
+                              },
                               "min": 1,
                               "max": 1
                             },
