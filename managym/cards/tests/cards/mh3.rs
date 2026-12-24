@@ -6984,6 +6984,71 @@ fn reckless_pyrosurfer_battle_cry_and_boost_end_with_the_turn() {
     assert_eq!(s.game().characteristics(surfer).power, 2);
 }
 
+/// Glaring Fleshraker makes a Spawn for colorless spells; the colorless Spawn then pings.
+mod glaring_fleshraker {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, resolve_everything, spend_colorless},
+    };
+
+    #[test]
+    fn a_colorless_spell_makes_a_spawn_that_pings_the_opponent() {
+        let mut s = five_color_setup(&["Glaring Fleshraker", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, "Glaring Fleshraker");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        cast_card(&mut s, ring);
+        let _ = spend_colorless;
+        resolve_everything(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+                .len(),
+            1
+        );
+        assert_eq!(s.life(1), 19);
+    }
+
+    #[test]
+    fn a_colored_spell_makes_no_spawn() {
+        let mut s = five_color_setup(&["Glaring Fleshraker", "Llanowar Elves"]);
+        s.force_permanent_on_battlefield(0, "Glaring Fleshraker");
+        let elves = force_new_card_in_hand(&mut s, 0, "Llanowar Elves");
+        cast_card(&mut s, elves);
+        resolve_everything(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Eldrazi Spawn Token")
+            .is_empty());
+        assert_eq!(s.life(1), 20);
+    }
+
+    /// Ruling 2024-06-07: the cast trigger resolves before the spell, even
+    /// if the spell is countered.
+    #[test]
+    fn the_trigger_resolves_even_when_the_spell_is_countered() {
+        use crate::support::{
+            inspect::{stack_spell_card, zone_of},
+            play::{pay_rest, settle},
+        };
+        use managym::state::{game_object::Target, zone::ZoneType};
+        let mut s = five_color_setup(&["Glaring Fleshraker", "Sol Ring", "Counterspell"]);
+        s.force_permanent_on_battlefield(0, "Glaring Fleshraker");
+        let ring = force_new_card_in_hand(&mut s, 0, "Sol Ring");
+        let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+        cast_card(&mut s, ring);
+        pay_rest(&mut s);
+        s.pass_priority();
+        cast_card(&mut s, counter);
+        assert!(s.choose_target(Target::StackSpell(stack_spell_card(&s, "Sol Ring"))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ring), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Eldrazi Spawn Token")
+                .len(),
+            1
+        );
+    }
+}
+
 mod ripples_of_undeath {
     use crate::support::{
         game::{five_color_setup, pin_top},

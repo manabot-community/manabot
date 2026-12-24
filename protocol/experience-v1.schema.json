@@ -1484,6 +1484,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "once_triggers_used": {
+          "description": "\"Triggers only once\" abilities already put on the stack (CR 603.2h).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "opponent_counters_put_this_turn": {
           "description": "Counter kinds its controller's opponent put on it this turn (CR 122.6).",
           "type": "array",

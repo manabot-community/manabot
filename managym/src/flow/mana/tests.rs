@@ -2640,6 +2640,7 @@ fn registered_mana_activations_consume_finite_payment_resources() {
         [
             "Ancient Tomb",
             "Codie, Vociferous Codex",
+            "Elves of Deep Shadow",
             "Ether",
             "Foraging Wickermaw",
             "Foreboding Statue",

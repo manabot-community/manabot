@@ -1602,6 +1602,43 @@ mod titan_of_industry {
     }
 }
 
+mod illuminator_virtuoso {
+    use super::*;
+    use crate::support::inspect::hand;
+    use crate::support::play::spend_colorless;
+    use managym::agent::action::ActionSpaceKind;
+
+    /// Targeting it with a spell you control connives: draw, then discard.
+    #[test]
+    fn own_targeting_spell_makes_it_connive() {
+        let mut s = five_color_setup(&["Illuminator Virtuoso", "Giant Growth", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Illuminator Virtuoso");
+        cast(&mut s, "Giant Growth");
+        let before = hand(&s, 0).len();
+        s.choose_target_named("Illuminator Virtuoso");
+        spend_colorless(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Discard);
+        assert_eq!(hand(&s, 0).len(), before + 1, "drew before discarding");
+        s.step_action(0);
+        assert_eq!(hand(&s, 0).len(), before);
+    }
+
+    /// An opponent's spell targeting it is not a spell you control.
+    #[test]
+    fn opponents_targeting_spell_does_not_connive() {
+        let mut s = five_color_setup(&["Illuminator Virtuoso", "Giant Growth"]);
+        s.force_permanent_on_battlefield(1, "Illuminator Virtuoso");
+        cast(&mut s, "Giant Growth");
+        let before = hand(&s, 0).len();
+        s.choose_target_named("Illuminator Virtuoso");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), before, "no draw or discard");
+    }
+}
+
 /// Hideaway 5, then the combat trigger: the +1/+1 counter lands first, so a
 /// 6-power creature reaches 7 and unlocks the free play of the hidden land.
 fn fight_rigging_at_combat(

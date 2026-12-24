@@ -2727,3 +2727,92 @@ mod vorinclex_the_grand_evolution {
         assert_eq!(counters_of(&s, ogres[0], CounterKind::PlusOnePlusOne), 5);
     }
 }
+
+mod hoarding_broodlord {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        inspect::{library_card, zone_of},
+        play::{castable, select_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    fn exiled_by_broodlord() -> (
+        crate::support::game::Scenario,
+        managym::state::game_object::ObjectId,
+        managym::state::game_object::ObjectId,
+        managym::state::game_object::PermanentId,
+    ) {
+        let mut s = five_color_unfunded_setup(&[
+            "Hoarding Broodlord",
+            "Gray Ogre",
+            "Hill Giant",
+            "Act of Treason",
+        ]);
+        let helpers: Vec<_> = (0..3)
+            .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+            .collect();
+        for helper in helpers {
+            crate::support::game::clear_summoning_sickness(&mut s, helper);
+        }
+        let ogre_in_hand = {
+            let card = library_card(&s, 0, "Gray Ogre");
+            crate::support::game::move_card(&mut s, card, ZoneType::Hand)
+        };
+        let broodlord = library_card(&s, 0, "Hoarding Broodlord");
+        let broodlord = crate::support::game::move_card(&mut s, broodlord, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
+        );
+        let giant = library_card(&s, 0, "Hill Giant");
+        select_card(&mut s, giant);
+        settle(&mut s);
+        let exiled = crate::support::inspect::now(&s, giant);
+        let permanent = s.game().state.permanent_of(broodlord).unwrap();
+        (s, exiled, ogre_in_hand, permanent)
+    }
+
+    #[test]
+    fn it_exiles_a_searched_card_that_can_be_cast_with_convoke() {
+        let (mut s, exiled, ogre_in_hand, _) = exiled_by_broodlord();
+        assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
+        assert!(
+            castable(&mut s, exiled),
+            "convoke pays for the exiled spell"
+        );
+        assert!(
+            !castable(&mut s, ogre_in_hand),
+            "spells cast from hand have no convoke"
+        );
+    }
+
+    /// Ruling 2023-04-14: a control change does not change who may play the
+    /// exiled card, so the Broodlord's new controller cannot.
+    #[test]
+    fn a_control_change_does_not_let_the_new_controller_play_it() {
+        use crate::support::play::{cast_card, resolve_everything};
+        use managym::{flow::turn::StepKind, state::game_object::Target};
+        let (mut s, exiled, _, broodlord) = exiled_by_broodlord();
+        let treason = crate::support::game::force_new_card_in_hand(&mut s, 1, "Act of Treason");
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "2R");
+        cast_card(&mut s, treason);
+        assert!(s.choose_target(Target::Permanent(broodlord)));
+        resolve_everything(&mut s);
+        s.set_player_mana_pool(1, "3R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!crate::support::inspect::can_cast(&s, exiled));
+    }
+
+    /// Ruling 2023-04-14: the exiler keeps access after the Broodlord leaves.
+    #[test]
+    fn the_card_stays_playable_after_the_broodlord_leaves() {
+        let (mut s, exiled, _, broodlord) = exiled_by_broodlord();
+        let card = crate::support::inspect::card_of(&s, broodlord);
+        crate::support::game::move_card(&mut s, card, ZoneType::Graveyard);
+        assert!(crate::support::play::castable_with_pool(
+            &mut s, "3R", exiled
+        ));
+    }
+}

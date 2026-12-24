@@ -4802,6 +4802,194 @@ mod dragonhawk_fates_tempest {
     }
 }
 
+/// Fecund Greenshell's ten-land anthem and its look-at-the-top entry trigger.
+mod fecund_greenshell {
+    use crate::support::{
+        game::{five_color_setup, force_lands, move_card, pin_library_top},
+        inspect::{hand, library_card, observed, tapped},
+        play::{choose_mode, enter_and_settle, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    #[test]
+    fn a_nonland_top_card_goes_to_hand() {
+        let mut s = five_color_setup(&["Fecund Greenshell", "Lightning Bolt"]);
+        pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+        enter_and_settle(&mut s, "Fecund Greenshell");
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Lightning Bolt"));
+    }
+
+    fn land_choice(mode: usize) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Fecund Greenshell", "Forest"]);
+        pin_library_top(&mut s, 0, &["Forest"]);
+        let id = library_card(&s, 0, "Fecund Greenshell");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        for _ in 0..4 {
+            if s.action_space().kind != ActionSpaceKind::Priority {
+                break;
+            }
+            s.pass_priority();
+        }
+        if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            s.step_action(0);
+        }
+        choose_mode(&mut s, mode);
+        settle(&mut s);
+        s
+    }
+
+    #[test]
+    fn a_land_may_enter_tapped() {
+        let s = land_choice(0);
+        let forests = s.battlefield_permanents_named(0, "Forest");
+        assert!(forests.iter().any(|&f| tapped(&s, f)));
+    }
+
+    #[test]
+    fn a_land_may_go_to_hand_instead() {
+        let s = land_choice(1);
+        assert!(hand(&s, 0)
+            .iter()
+            .any(|&o| s.game().state[o].name == "Forest"));
+    }
+
+    /// Ruling 2024-07-26: the enters check sees power and toughness as the
+    /// creature enters, effects and counters included.
+    #[test]
+    fn the_enters_check_sees_the_creature_as_it_enters() {
+        use crate::support::game::creature_static;
+        use managym::state::effect::Modification;
+        let mut s = five_color_setup(&["Fecund Greenshell", "Gray Ogre", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, "Fecund Greenshell");
+        pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert!(
+            !hand(&s, 0)
+                .iter()
+                .any(|&o| s.game().state[o].name == "Lightning Bolt"),
+            "a 2/2 has toughness equal to power"
+        );
+        creature_static(
+            &mut s,
+            Modification::ModifyPt {
+                power: managym::state::ability::EffectValue::Fixed(0),
+                toughness: managym::state::ability::EffectValue::Fixed(1),
+            },
+        );
+        pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+        let before = hand(&s, 0).len();
+        enter_and_settle(&mut s, "Gray Ogre");
+        assert_eq!(hand(&s, 0).len(), before + 1, "a 2/3 enters");
+    }
+
+    /// "This creature or another creature you control with toughness greater
+    /// than its power": the Greenshell's own entry triggers regardless of its
+    /// stats, even when a boost makes its power exceed its toughness.
+    #[test]
+    fn the_greenshell_triggers_on_its_own_entry_whatever_its_stats() {
+        use crate::support::game::creature_static;
+        use managym::state::{ability::EffectValue, effect::Modification};
+        for power in [0, 3] {
+            let mut s = five_color_setup(&["Fecund Greenshell", "Lightning Bolt"]);
+            creature_static(
+                &mut s,
+                Modification::ModifyPt {
+                    power: EffectValue::Fixed(power),
+                    toughness: EffectValue::Fixed(0),
+                },
+            );
+            pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+            let before = hand(&s, 0).len();
+            enter_and_settle(&mut s, "Fecund Greenshell");
+            let gained = hand(&s, 0).len() - before;
+            assert_eq!(gained, 1, "power boost {power}");
+        }
+    }
+
+    /// Ruling 2024-07-26: damage marked while the +2/+2 applied stays until
+    /// end of turn after it stops applying.
+    #[test]
+    fn marked_damage_stays_after_the_bonus_ends() {
+        use crate::support::{
+            inspect::permanent,
+            play::{bolt, cast},
+        };
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[
+            "Fecund Greenshell",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Unsummon",
+        ]);
+        let shell = s.force_permanent_on_battlefield(0, "Fecund Greenshell");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        force_lands(&mut s, 0, "Forest", 10);
+        assert_eq!(observed(&s, ogre).toughness, 4);
+        bolt(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(permanent(&s, ogre).damage, 3);
+        s.set_player_mana_pool(0, "U");
+        cast(&mut s, "Unsummon");
+        assert!(s.choose_target(Target::Permanent(shell)));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gray Ogre").len(),
+            0,
+            "the 2/2 Ogre carries lethal damage once the bonus ends"
+        );
+    }
+
+    #[test]
+    fn ten_lands_give_creatures_plus_two() {
+        let mut s = five_color_setup(&["Fecund Greenshell"]);
+        let g = s.force_permanent_on_battlefield(0, "Fecund Greenshell");
+        let before = observed(&s, g).power;
+        force_lands(&mut s, 0, "Forest", 10);
+        assert_eq!(observed(&s, g).power, before + 2);
+    }
+}
+
+/// Iridescent Vinelasher pings the opponent when its controller's land enters.
+#[test]
+fn iridescent_vinelasher_landfall_pings_opponent() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Iridescent Vinelasher"]);
+    s.force_permanent_on_battlefield(0, "Iridescent Vinelasher");
+    enter_and_settle(&mut s, "Forest");
+    s.assert_life(1, 19);
+    s.assert_life(0, 20);
+}
+
+/// Offspring {2}: paying it adds a 1/1 token copy; the token also pings on landfall.
+#[test]
+fn iridescent_vinelasher_offspring_adds_a_one_one_token_copy() {
+    for (pool, offspring, count) in [("2B", true, 2), ("2B", false, 1)] {
+        let mut s = five_color_unfunded_setup(&["Iridescent Vinelasher"]);
+        s.set_player_mana_pool(0, pool);
+        cast(&mut s, "Iridescent Vinelasher");
+        if offspring {
+            command(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        } else {
+            command(&mut s, |a| matches!(a, Action::Decline { .. }));
+        }
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let lashers = s.battlefield_permanents_named(0, "Iridescent Vinelasher");
+        assert_eq!(lashers.len(), count, "offspring {offspring}");
+        if offspring {
+            let mut sizes: Vec<_> = lashers
+                .iter()
+                .map(|&id| s.game().characteristics(id).pt())
+                .collect();
+            sizes.sort();
+            assert_eq!(sizes, [(1, 1), (1, 2)]);
+        }
+    }
+}
+
 /// Beza's four comparisons each look at the board as it stands when they
 /// resolve: an opponent ahead on lands, life, creatures and cards in hand
 /// pays out all four, and an even table pays out none.

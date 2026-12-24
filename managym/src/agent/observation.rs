@@ -2564,6 +2564,7 @@ impl Observation {
             chosen_modes: permanent.chosen_mode_indices().collect(),
             loyalty_activated_this_turn: permanent.loyalty_activated_this_turn,
             further_loyalty_activations_this_turn: permanent.further_loyalty_activations_this_turn,
+            once_triggers_used: permanent.spent_triggers().len() as i32,
             once_each_turn_used: if turn.ability_uses_this_turn.is_empty() {
                 0
             } else {
@@ -3383,6 +3384,7 @@ impl Observation {
             | GameEvent::LastCounterRemoved { .. }
             | GameEvent::ClassLevelGained { .. }
             | GameEvent::BecameMonstrous { .. }
+            | GameEvent::CreatureEnlisted { .. }
             | GameEvent::Scried { .. }
             | GameEvent::Proliferated { .. }
             | GameEvent::FacedDilemma { .. }

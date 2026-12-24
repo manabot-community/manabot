@@ -1323,6 +1323,7 @@ impl TargetAudit {
                 | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
                 | Effect::Solve { .. }
+                | Effect::UnlockDoor { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
@@ -1377,6 +1378,7 @@ impl TargetAudit {
                 | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::RingTemptsYou
+                | Effect::Enlist
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
                 | Effect::Amass { .. }

@@ -56,6 +56,8 @@ struct FiredTrigger<'a> {
     amount: i32,
     /// CR 603.2: "triggers only [n time(s)] each turn".
     limit: Option<u8>,
+    /// CR 603.2h: "This ability triggers only once."
+    once: bool,
     follows_departure: bool,
     source: &'a TriggerSourceSnapshot,
     ability: TriggerAbility,
@@ -616,6 +618,7 @@ fn condition_event_kinds(condition: &TriggerCondition) -> EventKinds {
         }
         TriggerCondition::BecomesClassLevel(_) => EventKinds::of(EventKind::ClassLevelGained),
         TriggerCondition::BecomesMonstrous { .. } => EventKinds::of(EventKind::BecameMonstrous),
+        TriggerCondition::Enlists { .. } => EventKinds::of(EventKind::CreatureEnlisted),
         TriggerCondition::LastCounterRemoved { .. } => {
             EventKinds::of(EventKind::LastCounterRemoved)
         }
@@ -1784,6 +1787,10 @@ impl Game {
                     continue;
                 };
                 let key = origin.key(source);
+                let once = condition.once();
+                if once && self.trigger_spent(source.object, key) {
+                    continue;
+                }
                 // A wholly optional once-per-turn ability stops triggering
                 // after its option is taken. Unlike "triggers only once,"
                 // matching the event does not itself spend the use.
@@ -1827,8 +1834,9 @@ impl Game {
                 };
                 // CR 603.2d: coverage is shared, but each occurrence has its own cause.
                 let mut counts = None;
+                let single_trigger = once || limit == Some(1);
                 let mut trigger_count = |member: &TriggerMember| {
-                    if limit == Some(1) {
+                    if single_trigger {
                         return 1;
                     }
                     let counts =
@@ -1848,7 +1856,7 @@ impl Game {
                     owner,
                     training_attackers,
                     &mut |leaf, member, cause| {
-                        if !accepts(leaf) || limit == Some(1) && emitted {
+                        if !accepts(leaf) || single_trigger && emitted {
                             return;
                         }
                         if let GameEvent::PermanentTargeted {
@@ -1910,6 +1918,7 @@ impl Game {
                                 }),
                                 amount: event_amount(event, &member),
                                 limit,
+                                once,
                                 follows_departure: self.trigger_follows_departure(
                                     leaf,
                                     source.object,
@@ -1927,6 +1936,14 @@ impl Game {
         }
 
         fired
+    }
+
+    /// CR 603.2h: whether this exact incarnation already put the ability on the stack.
+    fn trigger_spent(&self, source: ObjectId, key: AbilityKey) -> bool {
+        self.lookup_current_permanent(source)
+            .ok()
+            .and_then(|id| self.state.permanents[id].as_ref())
+            .is_some_and(|permanent| permanent.spent_triggers().contains(&(key.set, key.slot)))
     }
 
     fn trigger_follows_departure(
@@ -2065,6 +2082,7 @@ impl Game {
             player,
             amount,
             limit,
+            once,
             follows_departure,
             source,
             ability,
@@ -2087,6 +2105,17 @@ impl Game {
                     .find(|id| self.permanent_object(*id) == Some(source.object)),
                 _ => None,
             };
+            if once {
+                let key = ability.key(source);
+                if self.trigger_spent(source.object, key) {
+                    continue;
+                }
+                if let Ok(id) = self.lookup_current_permanent(source.object) {
+                    if let Some(permanent) = self.state.permanents[id].as_mut() {
+                        permanent.spend_trigger((key.set, key.slot));
+                    }
+                }
+            }
             if let Some(max) = limit {
                 let key = ability.key(source);
                 if self.once_each_turn_reached(key, max) {
@@ -4649,6 +4678,8 @@ impl Game {
                     limit = Some(limit.map_or(*max, |held| held.min(*max)));
                     (condition, true)
                 }
+                // CR 603.2h: spent by `firing_triggers` and `check_triggers_for_event`.
+                TriggerCondition::Once { condition } => (condition, true),
                 TriggerCondition::InGraveyard { .. } => return None,
                 TriggerCondition::AnyOf(_) => {
                     let any_limit = condition.once_each_turn().then_some(1);
@@ -5133,6 +5164,10 @@ impl Game {
                 TriggerCondition::BecomesMonstrous { subject },
                 GameEvent::BecameMonstrous { permanent, .. },
             ) => self.subject_matches_permanent(subject, owner, *permanent),
+            (
+                TriggerCondition::Enlists { subject },
+                GameEvent::CreatureEnlisted { attacker, .. },
+            ) => self.subject_matches_permanent(subject, owner, *attacker),
             (
                 TriggerCondition::BecomesClassLevel(level),
                 GameEvent::ClassLevelGained {
