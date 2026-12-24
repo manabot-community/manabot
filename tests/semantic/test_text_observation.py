@@ -2515,6 +2515,7 @@ _TEXT_FIELDS: dict[type, dict[str, str]] = {
         "pay_life": "paying life equal to mana value instead of the mana cost",
         "put_lore_counter_on_source": "they put a lore counter on its source this turn",
         "until_your_next_end_step": "until their next end step",
+        "until_next_turn_of": "until <player>'s next turn begins",
         "condition": "if <condition>",
         "cost_increase": "which costs <mana> more to cast",
         "lands_enter_tapped": "a land played this way enters tapped",

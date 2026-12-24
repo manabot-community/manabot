@@ -107,7 +107,7 @@ def _serialize_cast_permission(permission: managym.CastPermission) -> dict[str, 
             terms[key] = True
     if permission.condition is not None:
         terms["condition"] = str(permission.condition)
-    for key in ("after_turn", "source_permanent_id"):
+    for key in ("after_turn", "source_permanent_id", "until_next_turn_of"):
         if (value := getattr(permission, key)) is not None:
             terms[key] = int(value)
     return terms

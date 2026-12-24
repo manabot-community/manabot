@@ -396,6 +396,10 @@ pub struct CastPermissionData {
     /// Ends as the permitted player's next end step begins.
     #[serde(default)]
     pub until_your_next_end_step: bool,
+    /// Ends as this player's next turn begins (CR 502.1): the effect's
+    /// controller, who need not be the permitted player.
+    #[serde(default)]
+    pub until_next_turn_of: Option<i32>,
     /// Playing a card through this grant ends the rest of the group one
     /// instruction issued ("you may play one of them").
     #[serde(default)]

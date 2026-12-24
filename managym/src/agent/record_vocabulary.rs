@@ -1189,6 +1189,7 @@ fn register_runtime_tokens(out: &mut Vec<RuntimeToken>) {
             plotted: true,
             harmonize: true,
             adventure_only: true,
+            until_next_turn_of: Some(true),
         },
     );
     register_rules(

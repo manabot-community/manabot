@@ -1930,6 +1930,8 @@ pub struct PyCastPermission {
     #[pyo3(get)]
     pub until_your_next_end_step: bool,
     #[pyo3(get)]
+    pub until_next_turn_of: Option<i32>,
+    #[pyo3(get)]
     pub one_of: bool,
     #[pyo3(get)]
     pub condition: Option<String>,
@@ -1968,6 +1970,7 @@ impl From<CastPermissionData> for PyCastPermission {
             pay_life: value.pay_life,
             put_lore_counter_on_source: value.put_lore_counter_on_source,
             until_your_next_end_step: value.until_your_next_end_step,
+            until_next_turn_of: value.until_next_turn_of,
             one_of: value.one_of,
             condition: value.condition,
             cost_increase: value.cost_increase.map(Into::into),

@@ -254,6 +254,9 @@ class LegacyCastPermissionView(ProtocolModel):
     until_your_next_end_step: bool = Field(
         default=False, exclude_if=lambda value: not value
     )
+    until_next_turn_of: int | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     one_of: bool = Field(default=False, exclude_if=lambda value: not value)
     condition: str | None = Field(default=None, exclude_if=lambda value: value is None)
     cost_increase: str | None = Field(

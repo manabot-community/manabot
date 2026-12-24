@@ -6112,6 +6112,7 @@ fn play_grant_program_preserves_positional_tails_and_appends_adventure_only() {
         extension!(plotted);
         extension!(harmonize);
         extension!(adventure_only);
+        extension!(until_next_turn_of, Some(viewer), Some(true));
 
         let data = CastPermissionData {
             face_down: true,

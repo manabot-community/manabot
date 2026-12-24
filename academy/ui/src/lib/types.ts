@@ -94,6 +94,8 @@ export interface CastPermission {
   put_lore_counter_on_source?: boolean;
   /** Ends as the permitted player's next end step begins. */
   until_your_next_end_step?: boolean;
+  /** Ends as this player's next turn begins; the effect's controller. */
+  until_next_turn_of?: number;
   one_of?: boolean;
   /** What must hold to use it, such as "you control a Wizard". */
   condition?: string;

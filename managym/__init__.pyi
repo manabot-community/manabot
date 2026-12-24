@@ -1067,6 +1067,8 @@ class CastPermission:
     put_lore_counter_on_source: bool
     # Ends as the permitted player's next end step begins.
     until_your_next_end_step: bool
+    # Ends as this player's next turn begins.
+    until_next_turn_of: Optional[int]
     # Playing a card through this grant ends the rest of its group.
     one_of: bool
     condition: Optional[str]

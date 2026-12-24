@@ -1006,6 +1006,14 @@
           "description": "Ends in the cleanup step of the permitted player's next turn.",
           "type": "boolean"
         },
+        "until_next_turn_of": {
+          "description": "Ends as this player's next turn begins.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        },
         "until_your_next_end_step": {
           "description": "Ends as the permitted player's next end step begins.",
           "type": "boolean"
