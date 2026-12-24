@@ -15,7 +15,6 @@ use crate::{
         card::{Keyword, Keywords, StaticAbility},
         effect::Modification,
         game_object::{AbilitySource, ObjectId, PermanentId, PlayerId},
-        mana::Color,
         permanent::CounterKind,
         predicate::CardPredicate,
         stack_object::StackObject,
@@ -377,16 +376,7 @@ impl Game {
         let Some(controller) = self.source_controller(source) else {
             return;
         };
-        let colors = Color::COLORS
-            .iter()
-            .filter(|&&color| {
-                let predicate = CardPredicate {
-                    colors_any: vec![color],
-                    ..CardPredicate::default()
-                };
-                self.spell_matches_predicate(source, &predicate, Asker::Source(source))
-            })
-            .fold(0u8, |mask, color| mask | color.bit());
+        let colors = self.source_color_bits(source);
         self.state
             .record_damage_dealt_log(super::turn::RecordedDamageDealt {
                 controller,

@@ -970,15 +970,18 @@ impl TurnState {
 
     /// Public damage totals in stable (combat, source colors) order.
     pub(crate) fn damage_totals(&self, player: PlayerId) -> impl Iterator<Item = (bool, u8, u32)> {
-        let mut totals = std::collections::BTreeMap::new();
+        // The combat bit sorts above the five source color bits.
+        const MASKS: usize = 1 << crate::state::mana::Color::COLORS.len();
+        let mut totals = [0u32; 2 * MASKS];
         for damage in &self.damage_dealt_this_turn {
             if damage.controller == player {
-                *totals.entry((damage.combat, damage.colors)).or_insert(0u32) += damage.amount;
+                totals[usize::from(damage.combat) * MASKS + usize::from(damage.colors)] +=
+                    damage.amount;
             }
         }
-        totals
-            .into_iter()
-            .map(|((combat, colors), amount)| (combat, colors, amount))
+        totals.into_iter().enumerate().filter_map(|(key, amount)| {
+            (amount != 0).then_some((key >= MASKS, (key % MASKS) as u8, amount))
+        })
     }
 
     pub fn noncombat_damage_taken_last_turn(&self, player: PlayerId) -> u32 {
@@ -1576,6 +1579,30 @@ mod schedule_tests {
         card::CardType,
         zone::{ZoneManager, ZoneType},
     };
+
+    #[test]
+    fn damage_dealt_totals_group_by_player_combat_and_color_mask() {
+        let mut turn = TurnState::new(PlayerId(0));
+        for (seat, combat, colors, amount) in [
+            (0, true, 31, 2),
+            (0, false, 9, 4),
+            (1, false, 9, 8),
+            (0, false, 0, 1),
+            (0, true, 0, 3),
+            (0, false, 9, 5),
+        ] {
+            turn.damage_dealt_this_turn.push(RecordedDamageDealt {
+                controller: PlayerId(seat),
+                combat,
+                colors,
+                amount,
+            });
+        }
+        assert_eq!(
+            turn.damage_totals(PlayerId(0)).collect::<Vec<_>>(),
+            [(false, 0, 1), (false, 9, 9), (true, 0, 3), (true, 31, 2)]
+        );
+    }
 
     #[test]
     fn graveyard_arrival_tracks_each_origin_until_untap() {
