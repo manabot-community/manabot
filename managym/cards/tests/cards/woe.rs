@@ -3607,6 +3607,21 @@ fn a_role_attaches_to_a_hexproof_creature() {
     assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
 }
 
+/// Hexproof stops an opponent's Monstrous Rage from targeting the creature
+/// (CR 702.11b); the Role-attaching rule itself is not a targeting rule.
+#[test]
+fn hexproof_blocks_an_opponents_role_spell_from_targeting() {
+    use managym::state::permanent::CounterKind;
+    let mut s = crate::support::game::five_color_setup(&["Monstrous Rage", "Gray Ogre"]);
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::game::set_counters(&mut s, theirs, CounterKind::Hexproof, 1);
+    let card = force_new_card_in_hand(&mut s, 0, "Monstrous Rage");
+    // The only creature is hexproof to this caster: no legal target, no cast.
+    s.set_player_mana_pool(0, "1R");
+    assert!(!castable(&mut s, card));
+    assert!(roles_on(&s, 1, theirs).is_empty());
+}
+
 /// Bespoke Battlegarb gives +2/+0 and attaches itself at the beginning of
 /// combat after two nonland permanents entered, but not after one.
 #[test]
@@ -4759,6 +4774,28 @@ mod sagas {
                 .len(),
             3
         );
+    }
+
+    /// Ruling 2023-09-01: chapter I targeting a Clone that copies a creature
+    /// makes a token copy of the copied creature, plus the exceptions.
+    #[test]
+    fn chapter_one_targeting_a_clone_copies_what_the_clone_copies() {
+        let mut s = start(&["Gray Ogre", "Clone"], "The Apprentice's Folly", "2UR");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let clone = clone_copies(&mut s, ogre);
+        s.set_player_mana_pool(0, "2UR");
+        cast(&mut s, "The Apprentice's Folly");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(clone)));
+        settle(&mut s);
+        let ogres = s.battlefield_permanents_named(0, "Gray Ogre");
+        assert_eq!(ogres.len(), 3);
+        let reflections: Vec<_> = ogres
+            .into_iter()
+            .filter(|&p| is_reflection(&s, p))
+            .collect();
+        assert_eq!(reflections.len(), 1);
+        assert!(crate::support::inspect::keywords(&s, reflections[0]).has(Keyword::Haste));
     }
 
     /// Ruling 2023-09-01: copying a creature that is itself a copy enters as

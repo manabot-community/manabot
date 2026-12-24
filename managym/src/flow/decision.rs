@@ -2679,7 +2679,7 @@ impl Game {
             ));
             return None;
         }
-        let by_each = !walk.by_you;
+        let by_each = !walk.by_you && walk.own;
         let SelectionWalk {
             mut chosen,
             mut unchosen,
