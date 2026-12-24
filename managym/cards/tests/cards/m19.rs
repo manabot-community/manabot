@@ -728,3 +728,40 @@ fn nicol_bolas_the_ravager_transforms_into_a_planeswalker_that_draws_two() {
     settle(&mut s);
     assert_eq!(hand(&s, 0).len(), before + 2);
 }
+
+/// CR 712.8a, 712.8e, 712.9, 712.3: a double-faced card is its front face off
+/// the battlefield and as it enters; each face has its own characteristics; the
+/// back face's color comes from its indicator, and the card's mana value stays
+/// the front face's after it transforms.
+#[test]
+fn nicol_bolas_the_ravager_faces_keep_their_own_characteristics_and_the_front_mana_value() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, observed, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::{card::CardType, mana::Color};
+    let mut s = five_color_setup(&["Nicol Bolas, the Ravager"]);
+    enter_and_settle(&mut s, "Nicol Bolas, the Ravager");
+    let permanent = permanent_named(&s, "Nicol Bolas, the Ravager");
+    assert_eq!(
+        s.game().state[card_of(&s, permanent)].name,
+        "Nicol Bolas, the Ravager",
+        "enters front face up"
+    );
+    let front = s.game().characteristics(permanent);
+    assert!(front.types.types.contains(&CardType::Creature));
+    assert!(!front.types.types.contains(&CardType::Planeswalker));
+    let value = observed(&s, permanent).mana_value();
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    let back = s.game().characteristics(permanent);
+    assert!(back.types.types.contains(&CardType::Planeswalker));
+    assert!(!back.types.types.contains(&CardType::Creature));
+    assert_eq!(observed(&s, permanent).mana_value(), value);
+    assert_eq!(value, 4);
+    assert_eq!(
+        s.game().state[card_of(&s, permanent)].colors(),
+        [Color::Blue, Color::Black, Color::Red].into_iter().collect()
+    );
+}
