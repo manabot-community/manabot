@@ -1703,4 +1703,76 @@ mod memory_vessel {
         assert!(can_cast(&s, looting));
         assert!(can_cast(&s, mine[2]));
     }
+
+    /// Resolution windows obey the bar too: Brazen Bluff, cast from exile
+    /// under the Vessel, offers no hand cast for the noncreature Bolt in hand.
+    #[test]
+    fn memory_vessel_bars_resolution_time_casts_from_hand() {
+        use crate::support::{
+            game::force_new_card_in_hand,
+            play::{cast_card, choose_mode, pass_until, settle},
+        };
+        use managym::{
+            agent::action::ActionSpaceKind,
+            state::game_object::{PlayerId, Target},
+        };
+        let mut s = five_color_setup(&[
+            "Memory Vessel",
+            "Forest",
+            "Lightning Bolt",
+            "Brazen Bluff",
+            "Gray Ogre",
+        ]);
+        s.force_permanent_on_battlefield(0, "Memory Vessel");
+        let mine = pin_library_top(
+            &mut s,
+            0,
+            &[
+                "Brazen Bluff",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Forest",
+                "Gray Ogre",
+                "Gray Ogre",
+            ],
+        );
+        let theirs = pin_library_top(
+            &mut s,
+            1,
+            &[
+                "Forest",
+                "Forest",
+                "Lightning Bolt",
+                "Forest",
+                "Forest",
+                "Gray Ogre",
+                "Gray Ogre",
+            ],
+        );
+        s.advance_to_active_step(0, StepKind::Main);
+        let vessel = s.battlefield_permanents_named(0, "Memory Vessel")[0];
+        activate(&mut s, vessel, 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let in_hand = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_cast(&s, in_hand));
+        s.pass_priority();
+        cast_card(&mut s, theirs[2]);
+        assert!(s.choose_target(Target::Player(PlayerId(0))));
+        spend_colorless(&mut s);
+        s.pass_priority();
+        cast_card(&mut s, mine[0]);
+        assert!(s.choose_target(Target::StackSpell(now(&s, theirs[2]))));
+        spend_colorless(&mut s);
+        s.pass_priority();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, in_hand)), Some(ZoneType::Hand));
+    }
 }
