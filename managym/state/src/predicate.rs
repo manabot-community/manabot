@@ -166,6 +166,12 @@ pub enum SourceRelation {
     /// Mana value equal to the number the source chose (CR 607.2d, 202.3e: a
     /// spell's X counts on the stack, and cost changes never alter it).
     ManaValueEqualsChosenNumber,
+    /// Power equal to the number the source chose; only an object that has
+    /// power and toughness at all can match (CR 208.3), so a noncreature
+    /// spell never matches a chosen 0 (Talion, the Kindly Lord).
+    PowerEqualsChosenNumber,
+    /// Toughness equal to the number the source chose (CR 208.3).
+    ToughnessEqualsChosenNumber,
     /// Any object but the asking source itself ("another", CR 109.1).
     /// Candidates without an object identity (printings) are never the
     /// source.
@@ -218,6 +224,7 @@ impl SourceRelation {
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
         power: impl FnOnce() -> i32,
+        power_toughness: impl FnOnce() -> Option<(i32, i32)>,
         candidate: Option<ObjectId>,
     ) -> bool {
         match self {
@@ -257,6 +264,12 @@ impl SourceRelation {
                 Some(ValueChoice::Parity(parity)) if Parity::of(u32::from(mana_value())) == *parity),
             Self::ManaValueEqualsChosenNumber => matches!(source.chosen,
                 Some(ValueChoice::Number(number)) if u32::from(mana_value()) == *number),
+            Self::PowerEqualsChosenNumber => matches!(source.chosen,
+                Some(ValueChoice::Number(number))
+                    if power_toughness().is_some_and(|(p, _)| i64::from(p) == i64::from(*number))),
+            Self::ToughnessEqualsChosenNumber => matches!(source.chosen,
+                Some(ValueChoice::Number(number))
+                    if power_toughness().is_some_and(|(_, t)| i64::from(t) == i64::from(*number))),
             Self::ManaValueAtMostManaSpentToCast => source
                 .mana_spent
                 .is_some_and(|spent| i32::from(mana_value()) <= spent),
@@ -910,6 +923,8 @@ impl CardPredicate {
                     SourceRelation::PowerGreaterThanSource
                         | SourceRelation::PowerLessThanSource
                         | SourceRelation::PowerAtMostSource
+                        | SourceRelation::PowerEqualsChosenNumber
+                        | SourceRelation::ToughnessEqualsChosenNumber
                 )
             )
             || self.any_child(Self::reads_pt)
@@ -1001,6 +1016,7 @@ impl CardPredicate {
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
         power: impl FnOnce() -> i32,
+        power_toughness: impl FnOnce() -> Option<(i32, i32)>,
         candidate: Option<ObjectId>,
     ) -> bool {
         self.source_relation.is_none_or(|relation| {
@@ -1013,6 +1029,7 @@ impl CardPredicate {
                     has_type,
                     mana_value,
                     power,
+                    power_toughness,
                     candidate,
                 )
             })
@@ -1152,6 +1169,12 @@ impl CardPredicate {
                     has_type,
                     || mana_value,
                     || power,
+                    || {
+                        (object.power.is_some()
+                            || object.toughness.is_some()
+                            || has_type(CardType::Creature))
+                        .then_some((power, toughness))
+                    },
                     candidate,
                 )
         })

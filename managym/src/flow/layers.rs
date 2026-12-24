@@ -952,7 +952,9 @@ impl ReadSet {
             | None => 0,
             // Candidate power is read below; the source's is not layered here.
             Some(
-                SourceRelation::PowerGreaterThanSource
+                SourceRelation::PowerEqualsChosenNumber
+                | SourceRelation::ToughnessEqualsChosenNumber
+                | SourceRelation::PowerGreaterThanSource
                 | SourceRelation::PowerLessThanSource
                 | SourceRelation::PowerAtMostSource,
             ) => POWER,
@@ -5933,6 +5935,12 @@ impl CharacteristicView<'_> {
                     |t| self.types.types.contains(&t),
                     || self.derived.mana_value(),
                     || self.power,
+                    || {
+                        self.types
+                            .types
+                            .contains(&CardType::Creature)
+                            .then_some((self.power, self.toughness))
+                    },
                     self.object,
                 )
         })

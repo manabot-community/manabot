@@ -4548,5 +4548,40 @@
       }
     },
     "text_box": "When this creature enters, draw a card."
+  },
+  {
+    "key": "woe.talion_the_kindly_lord",
+    "scryfall_id": "a019e34d-00c4-4687-9d41-fe550bf1dbdc",
+    "name": "Talion, the Kindly Lord",
+    "mana_cost": "{2}{U/B}{U/B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Noble"],
+    "power": 3,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "Opponent",
+            "predicate": {
+              "any_of": [
+                {"source_relation": "ManaValueEqualsChosenNumber"},
+                {"source_relation": "PowerEqualsChosenNumber"},
+                {"source_relation": "ToughnessEqualsChosenNumber"}
+              ]
+            }
+          },
+          "program": [
+            {"effect": "LoseLife", "player": "TriggeringPlayer", "amount": 2},
+            {"effect": "DrawCards", "count": 1}
+          ]
+        }
+      }
+    ],
+    "replacement_effects": [{"replace": "AsEntersChoose", "kind": {"Number": {"min": 1, "max": 10}}}],
+    "text_box": "Flying\nAs Talion, the Kindly Lord enters, choose a number between 1 and 10.\nWhenever an opponent casts a spell with mana value, power, or toughness equal to the chosen number, that player loses 2 life and you draw a card."
   }
 ]

@@ -5629,3 +5629,43 @@ fn will_scion_of_peace_locks_x_at_resolution() {
     assert!(!castable_with_pool(&mut s, "WW", angel));
     assert!(castable_with_pool(&mut s, "111WW", angel));
 }
+
+/// Player 1 controls Talion, who chose `number`; player 0 casts into it.
+fn talion_choosing(number: u32, extra: &[&str]) -> Scenario {
+    use managym::state::permanent::ValueChoice;
+    let mut names = vec!["Talion, the Kindly Lord", "Gray Ogre", "Divination"];
+    names.extend(extra);
+    let mut s = five_color_setup(&names);
+    let talion = s.force_permanent_on_battlefield(1, "Talion, the Kindly Lord");
+    s.game_mut().state.permanents[talion]
+        .as_mut()
+        .unwrap()
+        .chosen = Some(std::sync::Arc::new(ValueChoice::Number(number)));
+    s
+}
+
+/// Player 0 casts `name`; returns (caster life lost, Talion controller cards drawn).
+fn talion_cast(s: &mut Scenario, name: &str) -> (i32, usize) {
+    use crate::support::inspect::hand;
+    let (life, cards) = (s.life(0), hand(s, 1).len());
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    settle(s);
+    (life - s.life(0), hand(s, 1).len() - cards)
+}
+
+/// A spell matches on mana value, power, or toughness alone; one trigger per spell.
+#[test]
+fn talion_triggers_on_mana_value_power_or_toughness_once_per_spell() {
+    // Gray Ogre: mana value 3, 2/2.
+    assert_eq!(talion_cast(&mut talion_choosing(3, &[]), "Gray Ogre"), (2, 1));
+    assert_eq!(talion_cast(&mut talion_choosing(2, &[]), "Gray Ogre"), (2, 1));
+    assert_eq!(talion_cast(&mut talion_choosing(4, &[]), "Gray Ogre"), (0, 0));
+}
+
+/// A noncreature spell has no power or toughness (CR 208.3), so a chosen 0 never matches it.
+#[test]
+fn talion_noncreature_spell_has_no_power_or_toughness() {
+    assert_eq!(talion_cast(&mut talion_choosing(0, &[]), "Divination"), (0, 0));
+    assert_eq!(talion_cast(&mut talion_choosing(3, &[]), "Divination"), (2, 1));
+}
