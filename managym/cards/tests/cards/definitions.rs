@@ -761,7 +761,9 @@ fn every_authored_mana_ability_pays_inline() {
                 return;
             };
             self.seen += 1;
-            if ability.is_mana_ability() != ability.pays_inline() {
+            // A hand-exile mana ability resolves inside its activation instead.
+            let inline = ability.pays_inline() || ability.hand_exile_mana().is_some();
+            if ability.is_mana_ability() != inline {
                 self.disagreeing.push(format!(
                     "{}: costs {:?}, effects {:?}",
                     self.card, ability.costs, ability.effects
@@ -2468,6 +2470,10 @@ fn unsupported_cost_modifications(definition: &PrintedCharacteristics) -> Vec<St
             return !own_ability
                 && (targeted
                     || (target.is_none() && (own || plot || spells || activated.is_some())));
+        }
+        // An additional life cost on spells that target the source (CR 118.8).
+        if change.get("IncreaseLife").is_some() {
+            return !own_ability && spells && target.is_some_and(|target| target == "This");
         }
         target.is_none()
             && !own_ability

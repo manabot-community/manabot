@@ -298,13 +298,19 @@
                         ],
                         [
                           {
-                            "effect": "Move",
-                            "what": {
-                              "select": "ZoneOf",
-                              "player": {"Target": {"players": "AnyPlayer"}},
-                              "zone": "Graveyard"
-                            },
-                            "to": "Exile"
+                            "effect": "TargetClause",
+                            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+                            "effects": [
+                              {
+                                "effect": "Move",
+                                "what": {
+                                  "select": "ZoneOf",
+                                  "player": {"TargetClause": 0},
+                                  "zone": "Graveyard"
+                                },
+                                "to": "Exile"
+                              }
+                            ]
                           }
                         ],
                         [{"effect": "GainLife", "amount": 4}]
