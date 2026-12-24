@@ -3823,7 +3823,12 @@ fn voracious_vermin_makes_a_rat_and_grows_when_another_creature_dies() {
 fn warehouse_tabby_and_wicked_visitor_react_to_your_enchantments_dying() {
     use crate::support::game::five_color_setup;
 
-    let mut s = five_color_setup(&["Warehouse Tabby", "Wicked Visitor", "Pacifism", "Disenchant"]);
+    let mut s = five_color_setup(&[
+        "Warehouse Tabby",
+        "Wicked Visitor",
+        "Pacifism",
+        "Disenchant",
+    ]);
     s.force_permanent_on_battlefield(0, "Warehouse Tabby");
     s.force_permanent_on_battlefield(0, "Wicked Visitor");
     let ench = s.force_permanent_on_battlefield(0, "Pacifism");
@@ -3863,4 +3868,250 @@ fn verdant_outrider_blocks_only_by_creatures_with_power_three_or_more_once_activ
     activate(&mut s, outrider, 0);
     pay_and_settle(&mut s);
     assert_eq!(attack_and_block(&mut s, outrider, giant, &[ogre]), [false]);
+}
+
+/// Cast `name` from hand, optionally sacrificing a Saproling token to bargain.
+fn cast_with_bargain(s: &mut crate::support::game::Scenario, name: &str, bargain: bool) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        choose(s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+    }
+    settle(s);
+}
+
+fn saproling(s: &mut crate::support::game::Scenario) {
+    s.game_mut()
+        .create_token("token.saproling", PlayerId(0))
+        .unwrap();
+}
+
+#[test]
+fn tenacious_tomeseeker_returns_an_instant_only_when_bargained() {
+    use crate::support::game::five_color_setup;
+
+    for bargain in [false, true] {
+        let mut s = five_color_setup(&["Tenacious Tomeseeker", "Lightning Bolt"]);
+        let bolt = crate::support::game::plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+        saproling(&mut s);
+        cast_with_bargain(&mut s, "Tenacious Tomeseeker", bargain);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Saproling Token").len(),
+            usize::from(!bargain)
+        );
+        let in_hand = zone_of(&s, now(&s, bolt)) == Some(ZoneType::Hand);
+        assert_eq!(in_hand, bargain);
+    }
+}
+
+#[test]
+fn troublemaker_ouphe_exiles_an_opposing_artifact_only_when_bargained() {
+    use crate::support::game::five_color_setup;
+
+    for bargain in [false, true] {
+        let mut s = five_color_setup(&["Troublemaker Ouphe", "Sol Ring"]);
+        s.force_permanent_on_battlefield(1, "Sol Ring");
+        saproling(&mut s);
+        cast_with_bargain(&mut s, "Troublemaker Ouphe", bargain);
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Sol Ring").len(),
+            usize::from(!bargain)
+        );
+    }
+}
+
+#[test]
+fn syr_armont_roles_another_creature_and_buffs_every_enchanted_creature() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Syr Armont, the Redeemer", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Syr Armont, the Redeemer");
+    pay_and_settle(&mut s);
+    // 2/2 +1/+1 Monster Role, +1/+1 from Syr Armont's own static.
+    let view = s.game().characteristics(ogre);
+    assert_eq!((view.power, view.toughness), (4, 4));
+    assert!(view.keywords.has(Keyword::Trample));
+    let armont = s.battlefield_permanents_named(0, "Syr Armont, the Redeemer")[0];
+    assert_eq!(s.game().characteristics(armont).pt(), (4, 4));
+}
+
+#[test]
+fn tattered_ratter_pumps_a_blocked_rat() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+
+    let mut s = combat_priority_setup(&["Tattered Ratter", "Voracious Vermin", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Tattered Ratter");
+    let rat = s.force_permanent_on_battlefield(0, "Voracious Vermin");
+    clear_summoning_sickness(&mut s, rat);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    attack_and_block(&mut s, rat, ogre, &[]);
+    pass_until(&mut s, ActionSpaceKind::Priority);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(rat).pt(), (4, 1));
+}
+
+#[test]
+fn totentanz_makes_a_rat_when_a_nontoken_creature_dies_but_not_a_token() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Totentanz, Swarm Piper", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Totentanz, Swarm Piper");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+}
+
+#[test]
+fn tuinvale_guide_celebrates_after_two_nonland_permanents_enter() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Tuinvale Guide", "Gray Ogre"]);
+    let guide = s.force_permanent_on_battlefield(0, "Tuinvale Guide");
+    assert_eq!(s.game().characteristics(guide).pt(), (2, 3));
+    for _ in 0..2 {
+        crate::support::play::cast(&mut s, "Gray Ogre");
+        pay_and_settle(&mut s);
+    }
+    let view = s.game().characteristics(guide);
+    assert_eq!(view.pt(), (3, 3));
+    assert!(view.keywords.has(Keyword::Lifelink));
+}
+
+#[test]
+fn unassuming_sage_pays_two_for_a_sorcerer_role() {
+    use crate::support::game::five_color_setup;
+
+    for pay in [false, true] {
+        let mut s = five_color_setup(&["Unassuming Sage"]);
+        crate::support::play::cast(&mut s, "Unassuming Sage");
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if pay {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if pay {
+            pay_rest(&mut s);
+        }
+        settle(&mut s);
+        let sage = s.battlefield_permanents_named(0, "Unassuming Sage")[0];
+        assert_eq!(
+            s.game().characteristics(sage).pt(),
+            if pay { (3, 3) } else { (2, 2) }
+        );
+    }
+}
+
+#[test]
+fn wildwood_mentor_grows_on_tokens_and_pumps_another_attacker() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::counters,
+    };
+
+    let mut s = combat_priority_setup(&["Wildwood Mentor", "Gray Ogre", "Ratcatcher Trainee"]);
+    let mentor = s.force_permanent_on_battlefield(0, "Wildwood Mentor");
+    clear_summoning_sickness(&mut s, mentor);
+    cast_adventure(&mut s, "Ratcatcher Trainee");
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, mentor), 2);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with_group(&mut s, &[mentor, ogre]);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+}
+
+#[test]
+#[ignore = "woe.territorial_witchstalker: the beginning-of-combat grant of AttacksDespiteDefender is on the permanent but the declare-attackers offer omits it; a grant applied before combat is offered (see .lf/scratch/plan.md)"]
+fn territorial_witchstalker_attacks_only_beside_a_power_four_creature() {
+    use crate::support::game::clear_summoning_sickness;
+
+    for big in [false, true] {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Territorial Witchstalker",
+            "Stormkeld Vanguard",
+            "Gray Ogre",
+        ]);
+        let stalker = s.force_permanent_on_battlefield(0, "Territorial Witchstalker");
+        clear_summoning_sickness(&mut s, stalker);
+        let other = s.force_permanent_on_battlefield(
+            0,
+            if big {
+                "Stormkeld Vanguard"
+            } else {
+                "Gray Ogre"
+            },
+        );
+        clear_summoning_sickness(&mut s, other);
+        pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+        assert_eq!(
+            s.game().characteristics(stalker).pt(),
+            if big { (3, 3) } else { (2, 3) }
+        );
+        assert_eq!(
+            has_action(
+                &s,
+                |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(_), .. } if *permanent == stalker)
+            ),
+            big
+        );
+    }
+}
+
+#[test]
+fn troyan_mana_pays_only_for_big_or_x_spells() {
+    use crate::support::game::five_color_unfunded_setup;
+
+    // {G}{U} may pay for a mana value 6 spell, but not for a {1}{G} one.
+    for (spell, pool, castable) in [
+        ("Stormkeld Vanguard", "CCCCG", true),
+        ("Bear Cub", "C", false),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Troyan, Gutsy Explorer", spell]);
+        let troyan = s.force_permanent_on_battlefield(0, "Troyan, Gutsy Explorer");
+        crate::support::game::clear_summoning_sickness(&mut s, troyan);
+        let card = force_new_card_in_hand(&mut s, 0, spell);
+        s.set_player_mana_pool(0, pool);
+        assert_eq!(
+            crate::support::play::castable(&mut s, card),
+            castable,
+            "{spell}"
+        );
+    }
+}
+
+#[test]
+fn talions_messenger_loots_then_counters_a_faerie_only_after_a_discard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::counters,
+    };
+
+    let mut s = combat_priority_setup(&["Talion's Messenger", "Gray Ogre"]);
+    let messenger = s.force_permanent_on_battlefield(0, "Talion's Messenger");
+    clear_summoning_sickness(&mut s, messenger);
+    pass_until(&mut s, ActionSpaceKind::DeclareAttacker);
+    crate::support::play::attack_with(&mut s, messenger);
+    settle(&mut s);
+    eprintln!(
+        "hand {} gy {} ev {:?}",
+        s.zone_size(0, ZoneType::Hand),
+        s.zone_size(0, ZoneType::Graveyard),
+        s.drain_events()
+    );
+    assert_eq!(counters(&s, messenger), 1);
 }

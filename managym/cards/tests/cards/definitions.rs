@@ -3428,6 +3428,8 @@ fn every_land_with_a_basic_land_type_has_a_mana_ability() {
 /// The X a cast may announce reads mana-value restrictions from the pool
 /// (`restricted_spend_mana_value`). A mana ability with one could make that
 /// mana after X is announced, so the probe would have to read the board too.
+/// A minimum nested in an `any_of` beside `has_x_in_mana_cost` is exempt: every
+/// X spell qualifies, so payability stays monotone in X (Troyan, Gutsy Explorer).
 #[test]
 fn mana_value_restricted_mana_is_pooled_before_casting() {
     #[derive(Default)]
