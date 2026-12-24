@@ -1428,6 +1428,24 @@ mod elder_gargaroth {
         settle(&mut s);
         assert_eq!(s.life(0), 23);
     }
+
+    #[test]
+    fn blocking_triggers_the_same_modes() {
+        let mut s = five_color_setup(&["Elder Gargaroth", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Elder Gargaroth");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_active_step(1, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::DeclareBlocker,
+        );
+        s.declare_block();
+        choose_mode(&mut s, 1);
+        settle(&mut s);
+        assert_eq!(s.life(0), 23);
+    }
 }
 
 #[test]
