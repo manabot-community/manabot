@@ -1,211 +1,212 @@
 use super::{
-    actions, before_resolution, follow, msh::choose, Action, ActionSpaceKind, AttachmentTarget,
-    CounterKind, Env, PlayerId, Recipe, Seat, State,
+    advance_to, before_resolution, follow, msh::choose, settle, Action, ActionSpaceKind,
+    CounterKind, Env, PlayerId, Recipe, Seat, State, Target, ZoneType,
 };
 use managym::state::{mana::Mana, player::ManaPayment};
 
-// Distinct names keep graveyard choices separate. Debut uses the same pool.
-const CREATURES: &[&str] = &[
-    "Gray Ogre",
-    "Hill Giant",
-    "Savannah Lions",
-    "Bear Cub",
-    "Craw Wurm",
-    "Fire Elemental",
-    "Runeclaw Bear",
-    "Glory Seeker",
-    "Highborn Vampire",
-    "Gigantosaurus",
-    "Aegis Turtle",
-    "Quakestrider Ceratops",
-    "Swab Goblin",
-    "Capital Guard",
-    "Kyoshi Warrior Guard",
-    "Warship Scout",
-    "Ordinary Bear",
-    "Yargle, Glutton of Urborg",
-    "Yargle, Goliath of Otaria",
-    "Jibbirik Omnivore",
-];
-
 pub(super) const STATES: &[State] = &[
-    State::new(
-        "asinine-roles",
-        "Asinine Antics attaches a Cursed Role to each of N opposing creatures",
-    ),
-    State::new(
-        "asinine-doubled",
-        "Doubling Season gives N opposing creatures two Roles each before state-based actions",
-    ),
-    State::new(
-        "graceful-targets",
-        "Graceful Takedown targets N enchanted creatures beside N plain creatures",
-    ),
-    State::new(
-        "conquest-batch",
-        "Lich-Knights' Conquest sacrifices N tokens and returns N of N+1 creatures",
-    ),
-    State::new(
-        "debut-library",
-        "Thunderous Debut sees up to N creatures among the top twenty",
-    ),
-    State::new(
-        "expel-power",
-        "Expel the Interlopers chooses a power across N creatures",
-    ),
-    State::new(
-        "stopgap-treasures",
-        "Johann's Stopgap can bargain or pay with N Treasures",
-    ),
-    State::new(
-        "torch-treasures",
-        "Torch the Tower bargains with N Treasures without a cost reduction",
-    ),
+    State::new("knowledge-entry", "Spellscorn Coven enters beside two Virtues of Knowledge and N Hinterland Sanctifiers"),
+    State::new("strength-x", "Genesis Wave with Virtue of Strength, Heartbeat of Spring and N mixed lands"),
+    State::new("heartbeat-x", "Genesis Wave control with Heartbeat of Spring and the same N lands without Virtue of Strength"),
+    State::new("courage-exile", "Chandra's Ignition deals N via Hinterland Sanctifier, exiling N Adventures with Virtue of Courage"),
+    State::new("visions-stack", "Vantress Visions copies one of N Goblin Bombardment activations with N surviving targets"),
+    State::new("woe-roles", "Croaking Curse replaces one of N Wicked Roles under Doubling Season"),
+    State::new("free-the-fae", "Free the Fae mills four eligible cards through Rest in Peace beside N earlier cards"),
 ];
 
-pub(super) fn seats(name: &str, n: usize, [a, b]: &mut [Seat; 2]) {
-    b.add("Mountain", 1);
-    b.hand.push("Lightning Bolt".into());
-    a.hand.push("Plains".into());
+pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
+    // Keep the final pass before resolution observable with trivial skipping.
+    seats[1].add("Mountain", 1);
+    seats[1].hand.push("Lightning Bolt".into());
+    let s = &mut seats[0];
     let spell = match name {
-        "asinine-roles" | "asinine-doubled" => {
-            b.add("Gray Ogre", n);
-            if name == "asinine-doubled" {
-                a.add("Doubling Season", 1);
+        "knowledge-entry" => {
+            s.add("Virtue of Knowledge", 2);
+            s.add("Hinterland Sanctifier", n);
+            "Spellscorn Coven"
+        }
+        "strength-x" | "heartbeat-x" => {
+            if name == "strength-x" {
+                s.add("Virtue of Strength", 1);
             }
-            "Asinine Antics"
+            s.add("Heartbeat of Spring", 1);
+            s.cycle(&["Forest", "Breeding Pool", "Island", "Forest"], n);
+            "Genesis Wave"
         }
-        "graceful-targets" => {
-            a.add("Gray Ogre", n);
-            a.add("Hill Giant", n);
-            a.add("Pacifism", n);
-            // Keep a playable land in the seeded opening before scenario injection.
-            a.library_top = vec!["Plains".into(); 3 * n];
-            b.add("Craw Wurm", 1);
-            "Graceful Takedown"
+        "courage-exile" => {
+            s.add("Hinterland Sanctifier", 1);
+            s.add("Virtue of Courage", 1);
+            s.library_top = [
+                "Virtue of Courage",
+                "Picklock Prankster",
+                "Minecart Daredevil",
+                "Vantress Transmuter",
+            ]
+            .into_iter()
+            .cycle()
+            .take(n)
+            .map(String::from)
+            .collect();
+            "Chandra's Ignition"
         }
-        "conquest-batch" => {
-            a.cycle(&["token.goblin_1_1_r"], n);
-            a.graveyard = CREATURES
-                .iter()
-                .cycle()
-                .take(n + 1)
-                .map(|&name| name.into())
-                .collect();
-            "Lich-Knights' Conquest"
+        "visions-stack" => {
+            s.add("Goblin Bombardment", 1);
+            s.add("Gray Ogre", 2 * n);
+            "Virtue of Knowledge"
         }
-        "debut-library" => {
-            a.library_top = CREATURES.iter().take(n).map(|&name| name.into()).collect();
-            a.library_top.resize(20, "Forest".into());
-            "Thunderous Debut"
+        "woe-roles" => {
+            s.add("Gray Ogre", n);
+            s.hand.push("Doubling Season".into());
+            "Vantress Transmuter"
         }
-        "expel-power" => {
-            a.cycle(
-                &["Gray Ogre", "Hill Giant", "Craw Wurm", "Shivan Dragon"],
-                n,
-            );
-            "Expel the Interlopers"
-        }
-        "stopgap-treasures" | "torch-treasures" => {
-            a.cycle(&["token.treasure"], n);
-            b.add("Gray Ogre", 1);
-            b.add("Hill Giant", 1);
-            if name == "torch-treasures" {
-                "Torch the Tower"
-            } else {
-                "Johann's Stopgap"
-            }
+        "free-the-fae" => {
+            s.add("Rest in Peace", 1);
+            s.hand = vec!["Shock".into(); n];
+            s.library_top = [
+                "Lightning Bolt",
+                "Shock",
+                "Picklock Prankster",
+                "Spellscorn Coven",
+            ]
+            .map(String::from)
+            .into();
+            "Picklock Prankster"
         }
         _ => unreachable!(),
     };
-    a.hand.push(spell.into());
+    s.hand.push(spell.into());
 }
 
-pub(super) fn prepare(r: &Recipe, e: &mut Env) {
-    let g = e.fixture_game_mut();
-    g.mana_payment[0] = ManaPayment::Auto;
-    if r.state == "graceful-targets" {
-        let state = &mut *g.state;
-        let objects = state.zones.battlefield_objects(PlayerId(0)).to_vec();
-        let (hosts, auras) = objects.split_at(2 * r.size);
-        for (&host, &aura) in hosts.iter().zip(auras) {
-            let target = state.live(host).unwrap();
-            let id = state.permanent_of(aura).unwrap();
-            state.permanents[id].as_mut().unwrap().attached_to =
-                Some(AttachmentTarget::Permanent(target));
+pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
+    let game = env.fixture_game_mut();
+    game.mana_payment[0] = ManaPayment::Auto;
+    let n = recipe.size;
+    let player = PlayerId(0);
+    let pool = match recipe.state.as_str() {
+        "knowledge-entry" => "3B",
+        "strength-x" | "heartbeat-x" => return,
+        "courage-exile" => {
+            let state = &mut *game.state;
+            state.players[1].life = 80;
+            let source = state.zones.battlefield_objects(player)[0];
+            let id = state.permanent_of(source).unwrap();
+            state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .change_counters(CounterKind::PlusOnePlusOne, n as i32 - 1);
+            "10RRRRUU"
         }
-    }
-    if matches!(
-        r.state.as_str(),
-        "conquest-batch" | "stopgap-treasures" | "torch-treasures"
-    ) {
-        // Keep each token available as a separate sacrifice choice.
-        for (i, p) in g
-            .state
-            .permanents
-            .iter_mut()
-            .flatten()
-            .take(r.size)
-            .enumerate()
-        {
-            p.change_counters(CounterKind::Quest, i as i32 + 1);
+        "visions-stack" => {
+            for (i, permanent) in game
+                .state
+                .permanents
+                .iter_mut()
+                .flatten()
+                .skip(1)
+                .take(2 * n)
+                .enumerate()
+            {
+                permanent.change_counters(CounterKind::Charge, i as i32);
+            }
+            "1U"
         }
-    }
-    if !matches!(r.state.as_str(), "stopgap-treasures" | "torch-treasures") {
-        g.state.players[0]
-            .mana_pool
-            .add(&Mana::parse("WWUUBBGGGG"), None);
-    }
-}
-
-pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
-    assert_eq!(
-        root.current_agent_index(),
-        Some(0),
-        "expected caster priority"
-    );
-    let mut points = vec![("priority".into(), root.fork().unwrap())];
-    let mut e = follow(root, &[("cast", 0)]);
-    match r.state.as_str() {
-        "graceful-targets" => {
-            for i in 0..r.size {
-                if i == 0 || i == r.size / 2 {
-                    points.push((
-                        if i == 0 { "first" } else { "middle" }.into(),
-                        e.fork().unwrap(),
-                    ));
+        "woe-roles" => {
+            // Put the existing Roles on before the doubler enters.
+            for host in game.state.zones.battlefield_objects(player).to_vec() {
+                let id = game.state.permanent_of(host).unwrap();
+                game.create_token_attached("token.wicked_role", player, id)
+                    .unwrap();
+            }
+            let season = game.state.zones.zone_objects(ZoneType::Hand, player)[0];
+            game.move_object(season, ZoneType::Battlefield);
+            "2U"
+        }
+        "free-the-fae" => {
+            for id in game
+                .state
+                .zones
+                .zone_objects(ZoneType::Hand, player)
+                .to_vec()
+            {
+                if game.state[id].name == "Shock" {
+                    game.move_object(id, ZoneType::Exile);
                 }
-                choose(&mut e, |a| matches!(a, Action::ChooseTarget { .. }));
             }
-            points.push(("other".into(), e));
+            "1U"
         }
-        "stopgap-treasures" | "torch-treasures" => {
-            assert_eq!(e.action_space_kind(), Some(ActionSpaceKind::PayOrNot));
-            points.push(("bargain".into(), e.fork().unwrap()));
-            choose(&mut e, |a| matches!(a, Action::PayCost { .. }));
-            assert_eq!(e.action_space_kind(), Some(ActionSpaceKind::ChooseTarget));
-            points.push(("bargained".into(), e));
+        _ => unreachable!(),
+    };
+    game.state.players[0]
+        .mana_pool
+        .add(&Mana::parse(pool), None);
+}
+
+pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
+    let mut rows = vec![("priority".into(), root.fork().unwrap())];
+    match recipe.state.as_str() {
+        "knowledge-entry" => {
+            let entry = before_resolution(follow(root, &[("cast", 0)]), false);
+            let order = advance_to(entry.fork().unwrap(), ActionSpaceKind::OrderTriggers);
+            rows.push(("resolution".into(), entry));
+            rows.push(("order".into(), order));
         }
-        _ => {
-            let start = before_resolution(e, false);
-            if matches!(r.state.as_str(), "debut-library" | "conquest-batch") {
-                let count = if r.state == "debut-library" {
-                    r.size.min(20)
-                } else {
-                    r.size
-                };
-                let mut picks = follow(&start, &[("resolve", 0)]);
-                assert_eq!(
-                    actions(&mut picks)
-                        .iter()
-                        .filter(|a| matches!(a, Action::SelectCard { .. }))
-                        .count(),
-                    count
-                );
-                points.push(("first".into(), picks));
+        "strength-x" | "heartbeat-x" => {
+            let x = follow(root, &[("cast", 0)]);
+            let mut manual = x.fork().unwrap();
+            manual.fixture_game_mut().mana_payment[0] = ManaPayment::Manual;
+            choose(
+                &mut manual,
+                |a| matches!(a, Action::ChooseMode {mode, ..} if *mode == recipe.size),
+            );
+            rows.push(("x".into(), x));
+            rows.push(("payment".into(), manual));
+        }
+        "courage-exile" => {
+            let trigger = advance_to(follow(root, &[("cast", 0)]), ActionSpaceKind::Modal);
+            let mut exile = settle(trigger.fork().unwrap());
+            assert_eq!(
+                exile
+                    .fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Exile, PlayerId(0))
+                    .len(),
+                recipe.size
+            );
+            rows.push(("trigger".into(), trigger));
+            rows.push(("exile".into(), exile));
+        }
+        "visions-stack" => {
+            let mut env = root.fork().unwrap();
+            for _ in 0..recipe.size {
+                env = follow(&env, &[("activate", 0)]);
+                choose(&mut env, |a| {
+                    matches!(
+                        a,
+                        Action::ChooseTarget {
+                            target: Target::Player(PlayerId(1)),
+                            ..
+                        }
+                    )
+                });
+                env = advance_to(env, ActionSpaceKind::Priority);
             }
-            points.push(("resolve-batch".into(), start));
+            let abilities = follow(&env, &[("adventure", 0)]);
+            assert!(abilities.action_count().unwrap() >= recipe.size);
+            let targets = advance_to(
+                follow(&abilities, &[("choice", 0)]),
+                ActionSpaceKind::ChooseTarget,
+            );
+            rows.push(("abilities".into(), abilities));
+            rows.push(("retarget".into(), targets));
         }
+        "woe-roles" | "free-the-fae" => {
+            let resolution = before_resolution(follow(root, &[("adventure", 0)]), false);
+            let choice = follow(&resolution, &[("resolve", 0)]);
+            rows.push(("resolution".into(), resolution));
+            rows.push(("choice".into(), choice));
+        }
+        _ => unreachable!(),
     }
-    points
+    rows
 }
