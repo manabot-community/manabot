@@ -4554,7 +4554,7 @@ fn expel_the_interlopers_destroys_by_the_chosen_power() {
         s.force_permanent_on_battlefield(1, "Hill Giant");
         s.force_permanent_on_battlefield(0, "Hill Giant");
         let spell = force_new_card_in_hand(&mut s, 0, "Expel the Interlopers");
-        s.set_player_mana_pool(0, "2WW");
+        s.set_player_mana_pool(0, "3WW");
         cast_card(&mut s, spell);
         settle_until_modal(&mut s);
         assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);

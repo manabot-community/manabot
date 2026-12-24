@@ -817,7 +817,7 @@
     "key": "woe.expel_the_interlopers",
     "scryfall_id": "1094eef0-6c57-4bfa-a584-f708b87354fb",
     "name": "Expel the Interlopers",
-    "mana_cost": "{2}{W}{W}",
+    "mana_cost": "{3}{W}{W}",
     "types": ["Sorcery"],
     "spell_effects": [
       {

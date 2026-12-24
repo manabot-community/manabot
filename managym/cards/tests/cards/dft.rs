@@ -7501,6 +7501,7 @@ fn each(zones: &[ZoneType]) -> ObjectSelector {
         max_mana_value: None,
         exact_mana_value: None,
         max_toughness: None,
+        min_power: None,
     }
 }
 
