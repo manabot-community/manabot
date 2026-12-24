@@ -1342,16 +1342,11 @@ fn target_player_binding_intersects_the_batch_clause() {
     let buried = game.permanent_object(buried).unwrap();
     game.move_object(buried, ZoneType::Graveyard);
     let selector = ObjectSelector::Each(Box::new(crate::state::ability::EachSelector {
-        clause: Box::new(ObjectClause::any_of(vec![
+        controller: Some(BoundController::TargetPlayer),
+        ..crate::state::ability::EachSelector::new(ObjectClause::any_of(vec![
             ObjectClause::creature_opponent_controls(),
             ObjectClause::graveyard_card_by(Actor::Opponent, CardPredicate::creature()),
-        ])),
-        controller: Some(BoundController::TargetPlayer),
-        except: None,
-        max_mana_value: None,
-        exact_mana_value: None,
-        max_toughness: None,
-        min_power: None,
+        ]))
     }));
     assert_eq!(selector.declared_target(), Some(&TargetSpec::player()));
     let mut frame = EffectFrame::new(you, vec![]);

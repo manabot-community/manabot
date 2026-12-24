@@ -4544,6 +4544,20 @@ pub struct EachSelector {
     pub min_power: Option<Box<EffectValue>>,
 }
 
+impl EachSelector {
+    pub fn new(clause: ObjectClause) -> Self {
+        Self {
+            clause: Box::new(clause),
+            controller: None,
+            except: None,
+            max_mana_value: None,
+            exact_mana_value: None,
+            max_toughness: None,
+            min_power: None,
+        }
+    }
+}
+
 /// A player binding that further restricts the controller of an `Each` match.
 #[derive(
     managym_state_derive::Authoring,
@@ -4696,39 +4710,21 @@ impl ObjectSelector {
 
     /// Every card object admitted by a battlefield or public card zone clause.
     pub fn each(clause: ObjectClause) -> Self {
-        Self::Each(Box::new(EachSelector {
-            clause: Box::new(clause),
-            controller: None,
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-            min_power: None,
-        }))
+        Self::Each(Box::new(EachSelector::new(clause)))
     }
 
     pub fn each_controlled_by(controller: BoundController, predicate: CardPredicate) -> Self {
         Self::Each(Box::new(EachSelector {
-            clause: Box::new(ObjectClause::permanent(predicate)),
             controller: Some(controller),
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-            min_power: None,
+            ..EachSelector::new(ObjectClause::permanent(predicate))
         }))
     }
 
     /// "Each other [predicate] you control".
     pub fn each_other_you_control(predicate: CardPredicate) -> Self {
         Self::Each(Box::new(EachSelector {
-            clause: Box::new(ObjectClause::permanent_you_control(predicate)),
-            controller: None,
             except: Some(Except::This),
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-            min_power: None,
+            ..EachSelector::new(ObjectClause::permanent_you_control(predicate))
         }))
     }
 
@@ -11476,13 +11472,9 @@ mod tests {
         assert!(chosen(Except::This).reads(R::SourceObject));
         assert!(!chosen(Except::Moved).reads(R::SourceObject));
         let each = ObjectSelector::Each(Box::new(super::EachSelector {
-            clause: Box::new(ObjectClause::default()),
             controller: Some(BoundController::ChosenPlayer),
             except: Some(Except::This),
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
-            min_power: None,
+            ..super::EachSelector::new(ObjectClause::default())
         }));
         assert!(each.reads(R::SourceObject) && each.reads(R::SourceRecordedState));
         assert!(PlayerSelector::SourceOwner.reads(R::SourceObject));

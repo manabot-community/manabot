@@ -612,13 +612,8 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
         ObjectSelector::CounteredAbilitySources,
         ObjectSelector::another_chosen(CardPredicate::creature()),
         ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
-            clause: Box::new(ObjectClause::creature_you_control()),
-            controller: None,
-            except: None,
             max_mana_value: Some(Box::new(EffectValue::X)),
-            exact_mana_value: None,
-            max_toughness: None,
-            min_power: None,
+            ..managym_state::ability::EachSelector::new(ObjectClause::creature_you_control())
         })),
         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature()),
     ]
@@ -1227,15 +1222,7 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Train,
         Effect::ShareAbilities {
-            among: ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
-                clause: Box::new(ObjectClause::creature_you_control()),
-                controller: None,
-                except: None,
-                max_mana_value: None,
-                exact_mana_value: None,
-                max_toughness: None,
-                min_power: None,
-            })),
+            among: ObjectSelector::each(ObjectClause::creature_you_control()),
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Fear]),
             protection: true,
             landwalk: true,
@@ -1537,13 +1524,8 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::Simultaneously { effects: draw() },
         Effect::Airbend {
             what: ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
-                clause: Box::new(ObjectClause::creature()),
-                controller: None,
                 except: Some(Except::Target),
-                max_mana_value: None,
-                exact_mana_value: None,
-                max_toughness: None,
-                min_power: None,
+                ..managym_state::ability::EachSelector::new(ObjectClause::creature())
             })),
         },
         Effect::BecomePlotted {
@@ -4035,13 +4017,8 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
         let name = except_token(&except);
         let tokens = tokens_for(ObjectSelector::Each(Box::new(
             managym_state::ability::EachSelector {
-                clause: Box::new(ObjectClause::creature()),
-                controller: None,
                 except: Some(except),
-                max_mana_value: None,
-                exact_mana_value: None,
-                max_toughness: None,
-                min_power: None,
+                ..managym_state::ability::EachSelector::new(ObjectClause::creature())
             },
         )));
         assert!(
@@ -8114,13 +8091,8 @@ fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
     use managym_state::{ability::AttackedThisTurn, stack_object::AdditionalCostKind};
     let each = rules_tokens(
         &ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
-            clause: Box::new(ObjectClause::creature()),
-            controller: None,
-            except: None,
-            max_mana_value: None,
-            exact_mana_value: None,
-            max_toughness: None,
             min_power: Some(Box::new(EffectValue::Fixed(4))),
+            ..managym_state::ability::EachSelector::new(ObjectClause::creature())
         })),
         default_content_pack(),
     )

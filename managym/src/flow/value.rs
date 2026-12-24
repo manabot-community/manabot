@@ -379,15 +379,10 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
     use crate::agent::ability_description::value_tests::effect_value_witnesses;
 
     let each_with_bound = ObjectSelector::Each(Box::new(crate::state::ability::EachSelector {
-        clause: Box::new(crate::state::ability::ObjectClause::permanent(
-            CardPredicate::default(),
-        )),
-        controller: None,
-        except: None,
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),
-        exact_mana_value: None,
-        max_toughness: None,
-        min_power: None,
+        ..crate::state::ability::EachSelector::new(crate::state::ability::ObjectClause::permanent(
+            CardPredicate::default(),
+        ))
     }));
     let extra = [
         ObjectSelector::Affected.count(),

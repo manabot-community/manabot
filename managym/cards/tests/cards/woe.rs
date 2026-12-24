@@ -2,18 +2,19 @@
 use crate::support::{
     game::{
         five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_from_library,
+        Scenario,
     },
     inspect::{card_of, has_action, now, offered_cards, top_spell, zone_of},
     play::{
         activate, cast_card, castable, choose, choose_entry_value, command, fork_selecting,
-        pass_until, pay_rest, select_card, settle,
+        pass_until, pay_rest, select_card, settle, spend_colorless,
     },
 };
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
         card::Keyword,
-        game_object::{PlayerId, Target},
+        game_object::{PermanentId, PlayerId, Target},
         mana::Mana,
         payment::{How, Toward},
         player::ManaPayment,
@@ -3497,17 +3498,7 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
 }
 
-fn cast_and_settle(s: &mut crate::support::game::Scenario, name: &str) {
-    let card = force_new_card_in_hand(s, 0, name);
-    cast_card(s, card);
-    crate::support::play::spend_colorless(s);
-    settle(s);
-}
-
-fn faeries(
-    s: &crate::support::game::Scenario,
-    player: usize,
-) -> Vec<managym::state::game_object::PermanentId> {
+fn faeries(s: &Scenario, player: usize) -> Vec<PermanentId> {
     s.battlefield_permanents_named(player, "Faerie Token")
 }
 
@@ -3515,9 +3506,9 @@ fn faeries(
 /// can block only creatures with flying.
 #[test]
 fn into_the_fae_court_draws_three_and_makes_a_flying_faerie() {
-    let mut s = crate::support::game::five_color_setup(&["Into the Fae Court"]);
+    let mut s = five_color_setup(&["Into the Fae Court"]);
     let before = s.zone_size(0, ZoneType::Hand);
-    cast_and_settle(&mut s, "Into the Fae Court");
+    cast_clauses(&mut s, "Into the Fae Court", &[]);
     assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
     let faerie = faeries(&s, 0);
     assert_eq!(faerie.len(), 1);
@@ -3531,7 +3522,7 @@ fn into_the_fae_court_draws_three_and_makes_a_flying_faerie() {
 #[test]
 fn faerie_token_blocks_only_creatures_with_flying() {
     for (attacker_name, offered) in [("Gray Ogre", false), ("Wind Drake", true)] {
-        let mut s = crate::support::game::five_color_setup(&[attacker_name]);
+        let mut s = five_color_setup(&[attacker_name]);
         let attacker = s.force_permanent_on_battlefield(0, attacker_name);
         s.game_mut()
             .create_token("token.faerie_1_1_u_flying_blocks_only_flying", PlayerId(1))
@@ -3550,7 +3541,7 @@ fn faerie_token_blocks_only_creatures_with_flying() {
 #[test]
 fn freeze_in_place_taps_and_stuns_even_a_tapped_creature() {
     for pretapped in [false, true] {
-        let mut s = crate::support::game::five_color_setup(&["Freeze in Place", "Gray Ogre"]);
+        let mut s = five_color_setup(&["Freeze in Place", "Gray Ogre"]);
         let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
         if pretapped {
             crate::support::play::tap(&mut s, ogre);
@@ -3573,7 +3564,7 @@ fn freeze_in_place_taps_and_stuns_even_a_tapped_creature() {
 /// modifications on top, and grants flying and hexproof.
 #[test]
 fn water_wings_sets_base_4_4_with_flying_and_hexproof() {
-    let mut s = crate::support::game::five_color_setup(&["Water Wings", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Water Wings", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     crate::support::game::set_counters(
         &mut s,
@@ -3592,18 +3583,18 @@ fn water_wings_sets_base_4_4_with_flying_and_hexproof() {
 /// enchantment, or flying creature but never a ground creature.
 #[test]
 fn spider_food_destroys_a_flyer_and_makes_food_with_or_without_a_target() {
-    let mut s = crate::support::game::five_color_setup(&["Spider Food"]);
-    cast_and_settle(&mut s, "Spider Food");
+    let mut s = five_color_setup(&["Spider Food"]);
+    cast_clauses(&mut s, "Spider Food", &[]);
     assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
 
-    let mut s = crate::support::game::five_color_setup(&["Spider Food", "Wind Drake", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Spider Food", "Wind Drake", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
     let card = force_new_card_in_hand(&mut s, 0, "Spider Food");
     cast_card(&mut s, card);
     assert!(!s.choose_target(Target::Permanent(ogre)));
     assert!(s.choose_target(Target::Permanent(drake)));
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     settle(&mut s);
     assert!(s.battlefield_permanents_named(1, "Wind Drake").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
@@ -3614,8 +3605,8 @@ fn spider_food_destroys_a_flyer_and_makes_food_with_or_without_a_target() {
 #[test]
 fn return_from_the_wilds_runs_each_chosen_pair_of_modes() {
     for (pair, lands, humans, foods) in [([0, 1], 1, 1, 0), ([0, 2], 1, 0, 1), ([1, 2], 0, 1, 1)] {
-        let mut s = crate::support::game::five_color_setup(&["Return from the Wilds"]);
-        let basics = |s: &crate::support::game::Scenario| -> Vec<_> {
+        let mut s = five_color_setup(&["Return from the Wilds"]);
+        let basics = |s: &Scenario| -> Vec<_> {
             ["Plains", "Island", "Swamp", "Mountain", "Forest"]
                 .into_iter()
                 .flat_map(|name| s.battlefield_permanents_named(0, name))
@@ -3627,7 +3618,7 @@ fn return_from_the_wilds_runs_each_chosen_pair_of_modes() {
         for mode in pair {
             crate::support::play::choose_mode(&mut s, mode);
         }
-        crate::support::play::spend_colorless(&mut s);
+        spend_colorless(&mut s);
         if lands == 1 {
             crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
             let cards = offered_cards(&s);
@@ -3653,16 +3644,12 @@ fn return_from_the_wilds_runs_each_chosen_pair_of_modes() {
 #[test]
 fn faerie_slumber_party_makes_faeries_only_if_an_opponent_lost_a_creature() {
     for opp_creature in [false, true] {
-        let mut s = crate::support::game::five_color_setup(&[
-            "Faerie Slumber Party",
-            "Gray Ogre",
-            "Hill Giant",
-        ]);
+        let mut s = five_color_setup(&["Faerie Slumber Party", "Gray Ogre", "Hill Giant"]);
         s.force_permanent_on_battlefield(0, "Gray Ogre");
         if opp_creature {
             s.force_permanent_on_battlefield(1, "Hill Giant");
         }
-        cast_and_settle(&mut s, "Faerie Slumber Party");
+        cast_clauses(&mut s, "Faerie Slumber Party", &[]);
         assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
         assert_eq!(faeries(&s, 0).len(), if opp_creature { 2 } else { 0 });
     }
@@ -3673,8 +3660,7 @@ fn faerie_slumber_party_makes_faeries_only_if_an_opponent_lost_a_creature() {
 #[test]
 fn ego_drain_discards_a_nonland_card_and_exiles_yours_without_a_faerie() {
     for faerie in [false, true] {
-        let mut s =
-            crate::support::game::five_color_setup(&["Ego Drain", "Gray Ogre", "Hill Giant"]);
+        let mut s = five_color_setup(&["Ego Drain", "Gray Ogre", "Hill Giant"]);
         crate::support::game::clear_hand(&mut s, 1);
         let victim = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
         let mine = force_new_card_in_hand(&mut s, 0, "Hill Giant");
@@ -3686,7 +3672,7 @@ fn ego_drain_discards_a_nonland_card_and_exiles_yours_without_a_faerie() {
         let card = force_new_card_in_hand(&mut s, 0, "Ego Drain");
         cast_card(&mut s, card);
         assert!(s.choose_target(Target::Player(PlayerId(1))));
-        crate::support::play::spend_colorless(&mut s);
+        spend_colorless(&mut s);
         pass_until(&mut s, ActionSpaceKind::Discard);
         select_card(&mut s, victim);
         settle(&mut s);
@@ -3700,19 +3686,13 @@ fn ego_drain_discards_a_nonland_card_and_exiles_yours_without_a_faerie() {
     }
 }
 
-/// Cast `name` from hand, taking the bargain offer (when one appears) with
-/// `bargain` and sacrificing `fodder`, then pay and leave the spell on the stack.
-fn pay_if_asked(s: &mut crate::support::game::Scenario) {
+fn pay_if_asked(s: &mut Scenario) {
     if s.action_space().kind == ActionSpaceKind::PayOrNot {
         pay_rest(s);
     }
 }
 
-fn cast_bargained(
-    s: &mut crate::support::game::Scenario,
-    name: &str,
-    bargain: bool,
-) -> managym::state::game_object::ObjectId {
+fn cast_bargained(s: &mut Scenario, name: &str, bargain: bool) {
     let card = force_new_card_in_hand(s, 0, name);
     cast_card(s, card);
     if s.action_space().kind == ActionSpaceKind::PayOrNot {
@@ -3724,7 +3704,6 @@ fn cast_bargained(
             }
         });
     }
-    card
 }
 
 /// Back for Seconds returns up to two creature cards to hand; bargained, one
@@ -3732,11 +3711,7 @@ fn cast_bargained(
 #[test]
 fn back_for_seconds_returns_two_and_bargain_puts_a_cheap_one_onto_the_battlefield() {
     for bargain in [false, true] {
-        let mut s = crate::support::game::five_color_setup(&[
-            "Back for Seconds",
-            "Gray Ogre",
-            "Hill Giant",
-        ]);
+        let mut s = five_color_setup(&["Back for Seconds", "Gray Ogre", "Hill Giant"]);
         let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
         let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
         let token = s
@@ -3754,7 +3729,7 @@ fn back_for_seconds_returns_two_and_bargain_puts_a_cheap_one_onto_the_battlefiel
         pay_if_asked(&mut s);
         if bargain {
             if s.action_space().kind == ActionSpaceKind::Modal {
-                crate::support::play::spend_colorless(&mut s);
+                spend_colorless(&mut s);
             }
             pass_until(&mut s, ActionSpaceKind::LookAndSelect);
             let pick = now(&s, ogre);
@@ -3777,12 +3752,8 @@ fn back_for_seconds_returns_two_and_bargain_puts_a_cheap_one_onto_the_battlefiel
 #[test]
 fn thunderous_debut_finds_two_creatures_and_bargain_puts_them_onto_the_battlefield() {
     for bargain in [false, true] {
-        let mut s = crate::support::game::five_color_setup(&[
-            "Thunderous Debut",
-            "Gray Ogre",
-            "Hill Giant",
-            "Divination",
-        ]);
+        let mut s =
+            five_color_setup(&["Thunderous Debut", "Gray Ogre", "Hill Giant", "Divination"]);
         let top = crate::support::game::pin_top(
             &mut s,
             &["Divination", "Gray Ogre", "Hill Giant", "Divination"],
@@ -3817,12 +3788,7 @@ fn thunderous_debut_finds_two_creatures_and_bargain_puts_them_onto_the_battlefie
 /// Rankle's Prank runs each chosen mode for every player.
 #[test]
 fn rankles_prank_makes_each_player_discard_lose_life_and_sacrifice() {
-    let mut s = crate::support::game::five_color_setup(&[
-        "Rankle's Prank",
-        "Gray Ogre",
-        "Hill Giant",
-        "Divination",
-    ]);
+    let mut s = five_color_setup(&["Rankle's Prank", "Gray Ogre", "Hill Giant", "Divination"]);
     for seat in 0..2 {
         crate::support::game::clear_hand(&mut s, seat);
         for _ in 0..3 {
@@ -3838,7 +3804,7 @@ fn rankles_prank_makes_each_player_discard_lose_life_and_sacrifice() {
     for mode in 0..3 {
         crate::support::play::choose_mode(&mut s, mode);
     }
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     settle(&mut s);
     for (seat, start_life) in life.iter().enumerate().take(2) {
         assert_eq!(s.zone_size(seat, ZoneType::Hand), 1, "seat {seat} hand");
@@ -3853,7 +3819,7 @@ fn rankles_prank_makes_each_player_discard_lose_life_and_sacrifice() {
 /// and tokens and returns that many creature cards from the graveyard.
 #[test]
 fn lich_knights_conquest_returns_one_creature_per_sacrifice() {
-    let mut s = crate::support::game::five_color_setup(&[
+    let mut s = five_color_setup(&[
         "Lich-Knights' Conquest",
         "Gray Ogre",
         "Hill Giant",
@@ -3892,7 +3858,7 @@ fn lich_knights_conquest_returns_one_creature_per_sacrifice() {
 #[test]
 fn graceful_takedown_adds_enchanted_creatures_and_one_other() {
     for with_enchanted in [false, true] {
-        let mut s = crate::support::game::five_color_setup(&[
+        let mut s = five_color_setup(&[
             "Graceful Takedown",
             "Monstrous Rage",
             "Gray Ogre",
@@ -3918,7 +3884,7 @@ fn graceful_takedown_adds_enchanted_creatures_and_one_other() {
                 choose(&mut s, |a| matches!(a, Action::Decline { .. }));
             }
         }
-        crate::support::play::spend_colorless(&mut s);
+        spend_colorless(&mut s);
         settle(&mut s);
         if with_enchanted {
             assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
@@ -3930,7 +3896,7 @@ fn graceful_takedown_adds_enchanted_creatures_and_one_other() {
 
 /// Cast `name`, choose `targets` in clause order (`None` declines an optional
 /// clause), pay, and resolve.
-fn cast_clauses(s: &mut crate::support::game::Scenario, name: &str, targets: &[Option<Target>]) {
+fn cast_clauses(s: &mut Scenario, name: &str, targets: &[Option<Target>]) {
     let card = force_new_card_in_hand(s, 0, name);
     cast_card(s, card);
     for target in targets {
@@ -3939,7 +3905,7 @@ fn cast_clauses(s: &mut crate::support::game::Scenario, name: &str, targets: &[O
             None => choose(s, |a| !matches!(a, Action::ChooseTarget { .. })),
         }
     }
-    crate::support::play::spend_colorless(s);
+    spend_colorless(s);
     settle(s);
 }
 
@@ -3953,7 +3919,7 @@ fn cut_in_deals_four_and_young_hero_counts_up_only_small_attackers() {
     };
     use managym::{flow::turn::StepKind, state::permanent::CounterKind};
     for counters in [0, 2] {
-        let mut s = crate::support::game::five_color_setup(&["Cut In", "Gray Ogre", "Hill Giant"]);
+        let mut s = five_color_setup(&["Cut In", "Gray Ogre", "Hill Giant"]);
         let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
         let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
         set_counters(&mut s, ogre, CounterKind::PlusOnePlusOne, counters);
@@ -3979,7 +3945,7 @@ fn cut_in_deals_four_and_young_hero_counts_up_only_small_attackers() {
 
 #[test]
 fn cut_in_without_a_second_target_makes_no_role() {
-    let mut s = crate::support::game::five_color_setup(&["Cut In", "Hill Giant"]);
+    let mut s = five_color_setup(&["Cut In", "Hill Giant"]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     cast_clauses(&mut s, "Cut In", &[Some(Target::Permanent(giant)), None]);
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
@@ -3990,11 +3956,7 @@ fn cut_in_without_a_second_target_makes_no_role() {
 /// drains 1 when the Role goes to a graveyard (replaced by another Role).
 #[test]
 fn eriettes_whisper_discards_two_and_wicked_role_drains_when_replaced() {
-    let mut s = crate::support::game::five_color_setup(&[
-        "Eriette's Whisper",
-        "Twisted Fealty",
-        "Gray Ogre",
-    ]);
+    let mut s = five_color_setup(&["Eriette's Whisper", "Twisted Fealty", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     for _ in 0..3 {
         force_new_card_in_hand(&mut s, 1, "Gray Ogre");
@@ -4024,7 +3986,7 @@ fn eriettes_whisper_discards_two_and_wicked_role_drains_when_replaced() {
 
 #[test]
 fn eriettes_whisper_without_a_creature_target_makes_no_role() {
-    let mut s = crate::support::game::five_color_setup(&["Eriette's Whisper"]);
+    let mut s = five_color_setup(&["Eriette's Whisper"]);
     cast_clauses(
         &mut s,
         "Eriette's Whisper",
@@ -4037,7 +3999,7 @@ fn eriettes_whisper_without_a_creature_target_makes_no_role() {
 /// when the Role target is declined; Wicked drains when its host dies.
 #[test]
 fn shatter_the_oath_destroys_and_wicked_role_drains_when_its_host_dies() {
-    let mut s = crate::support::game::five_color_setup(&[
+    let mut s = five_color_setup(&[
         "Shatter the Oath",
         "Gray Ogre",
         "Hill Giant",
@@ -4072,8 +4034,7 @@ fn shatter_the_oath_destroys_and_wicked_role_drains_when_its_host_dies() {
 /// go on a different creature, and stays with its controller.
 #[test]
 fn twisted_fealty_steals_a_creature_and_may_enchant_another() {
-    let mut s =
-        crate::support::game::five_color_setup(&["Twisted Fealty", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&["Twisted Fealty", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     cast_clauses(
@@ -4088,7 +4049,7 @@ fn twisted_fealty_steals_a_creature_and_may_enchant_another() {
     assert!(s.game().characteristics(giant).keywords.has(Keyword::Haste));
     assert_eq!(roles_on(&s, 0, ogre), ["Wicked"]);
     // With no second target, no Role at all.
-    let mut s = crate::support::game::five_color_setup(&["Twisted Fealty", "Hill Giant"]);
+    let mut s = five_color_setup(&["Twisted Fealty", "Hill Giant"]);
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     cast_clauses(
         &mut s,
@@ -4103,8 +4064,7 @@ fn twisted_fealty_steals_a_creature_and_may_enchant_another() {
 /// puts a Young Hero Role on it.
 #[test]
 fn return_triumphant_returns_a_small_creature_with_a_young_hero_role() {
-    let mut s =
-        crate::support::game::five_color_setup(&["Return Triumphant", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&["Return Triumphant", "Gray Ogre", "Hill Giant"]);
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
     let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
     let spell = force_new_card_in_hand(&mut s, 0, "Return Triumphant");
@@ -4112,7 +4072,7 @@ fn return_triumphant_returns_a_small_creature_with_a_young_hero_role() {
     // Hill Giant (mana value 4) is not a legal target; Gray Ogre (3) is.
     assert!(!s.choose_target(Target::GraveyardCard(now(&s, giant))));
     assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     settle(&mut s);
     let back = s.battlefield_permanents_named(0, "Gray Ogre");
     assert_eq!(back.len(), 1);
@@ -4123,13 +4083,13 @@ fn return_triumphant_returns_a_small_creature_with_a_young_hero_role() {
 /// creature either way, and is skipped with no target.
 #[test]
 fn witchs_mark_draws_two_after_a_discard_and_enchants_a_creature() {
-    let mut s = crate::support::game::five_color_setup(&["Witch's Mark", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Witch's Mark", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     let card = force_new_card_in_hand(&mut s, 0, "Witch's Mark");
     cast_card(&mut s, card);
     assert!(s.choose_target(Target::Permanent(ogre)));
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     let before = s.zone_size(0, ZoneType::Hand);
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     let discard = crate::support::inspect::hand(&s, 0)[0];
@@ -4139,7 +4099,7 @@ fn witchs_mark_draws_two_after_a_discard_and_enchants_a_creature() {
     assert_eq!(roles_on(&s, 0, ogre), ["Wicked"]);
 
     // Declining the discard draws nothing; no target, no Role.
-    let mut s = crate::support::game::five_color_setup(&["Witch's Mark"]);
+    let mut s = five_color_setup(&["Witch's Mark"]);
     let before = s.zone_size(0, ZoneType::Hand);
     cast_clauses(&mut s, "Witch's Mark", &[None]);
     assert_eq!(s.zone_size(0, ZoneType::Hand), before);
@@ -4150,17 +4110,13 @@ fn witchs_mark_draws_two_after_a_discard_and_enchants_a_creature() {
 /// opposing creature via the reflexive trigger.
 #[test]
 fn curse_of_the_werefox_fights_with_the_enchanted_creature() {
-    let mut s = crate::support::game::five_color_setup(&[
-        "Curse of the Werefox",
-        "Gray Ogre",
-        "Hill Giant",
-    ]);
+    let mut s = five_color_setup(&["Curse of the Werefox", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let card = force_new_card_in_hand(&mut s, 0, "Curse of the Werefox");
     cast_card(&mut s, card);
     assert!(s.choose_target(Target::Permanent(ogre)));
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
     // The reflexive trigger picks the opposing creature; ogre is 3/3 trample.
@@ -4175,7 +4131,7 @@ fn curse_of_the_werefox_fights_with_the_enchanted_creature() {
 /// CR 603.12: two Roles from Doubling Season are one "when you do" event.
 #[test]
 fn curse_of_the_werefox_under_doubling_season_fights_once() {
-    let mut s = crate::support::game::five_color_setup(&[
+    let mut s = five_color_setup(&[
         "Curse of the Werefox",
         "Gray Ogre",
         "Hill Giant",
@@ -4187,7 +4143,7 @@ fn curse_of_the_werefox_under_doubling_season_fights_once() {
     let card = force_new_card_in_hand(&mut s, 0, "Curse of the Werefox");
     cast_card(&mut s, card);
     assert!(s.choose_target(Target::Permanent(ogre)));
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     // The Role SBA leaves one Monster Role; the fight is still one trigger.
     assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
@@ -4202,11 +4158,7 @@ fn curse_of_the_werefox_does_not_fight_when_no_role_is_created() {
     use managym::state::card::{CardType, SourceQuality, StaticAbility};
     use managym::state::effect::Modification;
 
-    let mut s = crate::support::game::five_color_setup(&[
-        "Curse of the Werefox",
-        "Gray Ogre",
-        "Hill Giant",
-    ]);
+    let mut s = five_color_setup(&["Curse of the Werefox", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     crate::support::game::until_end_of_turn(
@@ -4219,7 +4171,7 @@ fn curse_of_the_werefox_does_not_fight_when_no_role_is_created() {
     let card = force_new_card_in_hand(&mut s, 0, "Curse of the Werefox");
     cast_card(&mut s, card);
     assert!(s.choose_target(Target::Permanent(ogre)));
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     settle(&mut s);
     assert!(s.battlefield_permanents_named(0, "Monster").is_empty());
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant"), [giant]);
@@ -4240,7 +4192,7 @@ fn hearth_elemental_discount_counts_each_instant_sorcery_and_adventure_card_once
     for name in ["Lightning Bolt", "Bonecrusher Giant", "Gray Ogre"] {
         plant_in_graveyard(&mut s, 0, name);
     }
-    let front = |s: &mut crate::support::game::Scenario, pool: &str| {
+    let front = |s: &mut Scenario, pool: &str| {
         s.set_player_mana_pool(0, pool);
         crate::support::play::cast_profiles(s, elemental).contains(&SpellProfile::Front)
     };
@@ -4413,12 +4365,11 @@ mod burn_together {
 /// together; your own creatures are untouched and no targets are chosen.
 #[test]
 fn asinine_antics_makes_a_cursed_role_on_each_opponent_creature() {
-    let mut s =
-        crate::support::game::five_color_setup(&["Asinine Antics", "Hill Giant", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Asinine Antics", "Hill Giant", "Gray Ogre"]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     let other = s.force_permanent_on_battlefield(1, "Hill Giant");
-    cast_and_settle(&mut s, "Asinine Antics");
+    cast_clauses(&mut s, "Asinine Antics", &[]);
     assert_eq!(roles_on(&s, 0, giant), ["Cursed"]);
     assert_eq!(roles_on(&s, 0, other), ["Cursed"]);
     assert!(roles_on(&s, 0, mine).is_empty());
@@ -4429,9 +4380,9 @@ fn asinine_antics_makes_a_cursed_role_on_each_opponent_creature() {
 
 #[test]
 fn asinine_antics_with_no_opposing_creature_makes_nothing() {
-    let mut s = crate::support::game::five_color_setup(&["Asinine Antics", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Asinine Antics", "Gray Ogre"]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    cast_and_settle(&mut s, "Asinine Antics");
+    cast_clauses(&mut s, "Asinine Antics", &[]);
     assert!(roles_on(&s, 0, mine).is_empty());
     assert!(s.battlefield_permanents_named(0, "Cursed").is_empty());
 }
@@ -4440,8 +4391,7 @@ fn asinine_antics_with_no_opposing_creature_makes_nothing() {
 /// Monster Role; a single target works too.
 #[test]
 fn become_brutes_gives_haste_and_a_monster_role_to_each_target() {
-    let mut s =
-        crate::support::game::five_color_setup(&["Become Brutes", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&["Become Brutes", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     cast_clauses(
@@ -4467,7 +4417,7 @@ fn become_brutes_gives_haste_and_a_monster_role_to_each_target() {
 
 #[test]
 fn become_brutes_with_one_target_makes_one_role() {
-    let mut s = crate::support::game::five_color_setup(&["Become Brutes", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Become Brutes", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     cast_clauses(
         &mut s,
@@ -4617,7 +4567,7 @@ fn expel_the_interlopers_destroys_by_the_chosen_power() {
         assert_eq!(s.action_space().actions.len(), 11);
         choose_entry_value(&mut s, &number.to_string());
         settle(&mut s);
-        let alive = |s: &crate::support::game::Scenario, name| {
+        let alive = |s: &Scenario, name| {
             s.battlefield_permanents_named(0, name).len()
                 + s.battlefield_permanents_named(1, name).len()
         };
@@ -4626,7 +4576,7 @@ fn expel_the_interlopers_destroys_by_the_chosen_power() {
     }
 }
 
-fn settle_until_modal(s: &mut crate::support::game::Scenario) {
+fn settle_until_modal(s: &mut Scenario) {
     for _ in 0..6 {
         if s.action_space().kind == ActionSpaceKind::Modal {
             return;
@@ -4718,7 +4668,7 @@ fn birthright_boon_searches_then_kellan_casts_from_exile() {
 
 /// Cast `name`, choose `targets` in clause order and pay, leaving the spell on
 /// the stack so a test can remove a target before it resolves.
-fn cast_and_hold(s: &mut crate::support::game::Scenario, name: &str, targets: &[Target]) {
+fn cast_and_hold(s: &mut Scenario, name: &str, targets: &[Target]) {
     let card = force_new_card_in_hand(s, 0, name);
     cast_card(s, card);
     for target in targets {
@@ -4726,13 +4676,10 @@ fn cast_and_hold(s: &mut crate::support::game::Scenario, name: &str, targets: &[
             choose(s, |a| matches!(a, Action::Decline { .. }));
         }
     }
-    crate::support::play::spend_colorless(s);
+    spend_colorless(s);
 }
 
-fn remove_from_battlefield(
-    s: &mut crate::support::game::Scenario,
-    id: managym::state::game_object::PermanentId,
-) {
+fn remove_from_battlefield(s: &mut Scenario, id: PermanentId) {
     let card = card_of(s, id);
     crate::support::game::move_card(s, card, ZoneType::Graveyard);
 }
@@ -4742,7 +4689,7 @@ fn remove_from_battlefield(
 #[test]
 fn woe_spells_with_every_target_illegal_do_nothing() {
     // Johann's Stopgap: no draw.
-    let mut s = crate::support::game::five_color_setup(&["Johann's Stopgap", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Johann's Stopgap", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     let hand = s.zone_size(0, ZoneType::Hand);
     cast_and_hold(&mut s, "Johann's Stopgap", &[Target::Permanent(ogre)]);
@@ -4751,7 +4698,7 @@ fn woe_spells_with_every_target_illegal_do_nothing() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 
     // Spider Food: no Food token.
-    let mut s = crate::support::game::five_color_setup(&["Spider Food", "Wind Drake"]);
+    let mut s = five_color_setup(&["Spider Food", "Wind Drake"]);
     let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
     cast_and_hold(&mut s, "Spider Food", &[Target::Permanent(drake)]);
     remove_from_battlefield(&mut s, drake);
@@ -4759,17 +4706,17 @@ fn woe_spells_with_every_target_illegal_do_nothing() {
     assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
 
     // Witch's Mark: no discard, no draw, no Role.
-    let mut s = crate::support::game::five_color_setup(&["Witch's Mark", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Witch's Mark", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     force_new_card_in_hand(&mut s, 0, "Gray Ogre");
     let hand = s.zone_size(0, ZoneType::Hand);
     cast_and_hold(&mut s, "Witch's Mark", &[Target::Permanent(ogre)]);
     remove_from_battlefield(&mut s, ogre);
     settle(&mut s);
-    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
 
     // Freeze in Place: no scry decision is offered.
-    let mut s = crate::support::game::five_color_setup(&["Freeze in Place", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Freeze in Place", "Gray Ogre"]);
     let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
     cast_and_hold(&mut s, "Freeze in Place", &[Target::Permanent(ogre)]);
     remove_from_battlefield(&mut s, ogre);
@@ -4805,8 +4752,7 @@ fn brave_the_wilds_bargained_with_its_land_gone_does_not_search() {
 /// first clause still resolves but the Wicked Role is not created.
 #[test]
 fn second_target_gone_skips_the_wicked_role_but_not_the_spell() {
-    let mut s =
-        crate::support::game::five_color_setup(&["Shatter the Oath", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&["Shatter the Oath", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     cast_and_hold(
@@ -4819,8 +4765,7 @@ fn second_target_gone_skips_the_wicked_role_but_not_the_spell() {
     assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
     assert!(s.battlefield_permanents_named(0, "Wicked").is_empty());
 
-    let mut s =
-        crate::support::game::five_color_setup(&["Twisted Fealty", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&["Twisted Fealty", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     cast_and_hold(
@@ -4839,7 +4784,7 @@ fn second_target_gone_skips_the_wicked_role_but_not_the_spell() {
 #[test]
 fn graceful_takedown_skips_illegal_targets() {
     for remove_opponent in [false, true] {
-        let mut s = crate::support::game::five_color_setup(&[
+        let mut s = five_color_setup(&[
             "Graceful Takedown",
             "Monstrous Rage",
             "Gray Ogre",
@@ -4879,7 +4824,7 @@ fn graceful_takedown_skips_illegal_targets() {
 /// longer enchanted, so it is an illegal target and deals no damage.
 #[test]
 fn graceful_takedown_enchanted_target_loses_its_aura_in_response() {
-    let mut s = crate::support::game::five_color_setup(&[
+    let mut s = five_color_setup(&[
         "Graceful Takedown",
         "Monstrous Rage",
         "Gray Ogre",
@@ -4904,8 +4849,7 @@ fn graceful_takedown_enchanted_target_loses_its_aura_in_response() {
 /// card to hand by declining the battlefield pick.
 #[test]
 fn back_for_seconds_bargained_may_decline_the_battlefield_pick() {
-    let mut s =
-        crate::support::game::five_color_setup(&["Back for Seconds", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&["Back for Seconds", "Gray Ogre", "Hill Giant"]);
     let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
     let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
     let token = s
@@ -4922,7 +4866,7 @@ fn back_for_seconds_bargained_may_decline_the_battlefield_pick() {
     }
     pay_if_asked(&mut s);
     if s.action_space().kind == ActionSpaceKind::Modal {
-        crate::support::play::spend_colorless(&mut s);
+        spend_colorless(&mut s);
     }
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     settle(&mut s);
@@ -4936,7 +4880,7 @@ fn back_for_seconds_bargained_may_decline_the_battlefield_pick() {
 /// the reflexive fight resolves, so a Wicked Role replaced by Monster drains.
 #[test]
 fn curse_of_the_werefox_replaced_role_is_gone_before_the_fight_resolves() {
-    let mut s = crate::support::game::five_color_setup(&[
+    let mut s = five_color_setup(&[
         "Curse of the Werefox",
         "Gray Ogre",
         "Hill Giant",
@@ -4951,7 +4895,7 @@ fn curse_of_the_werefox_replaced_role_is_gone_before_the_fight_resolves() {
     let card = force_new_card_in_hand(&mut s, 0, "Curse of the Werefox");
     cast_card(&mut s, card);
     assert!(s.choose_target(Target::Permanent(ogre)));
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     pass_until(&mut s, ActionSpaceKind::ChooseTarget);
     assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
     assert!(s.choose_target(Target::Permanent(giant)));
@@ -4998,7 +4942,7 @@ fn witchstalker_frenzy_discount_leaves_mana_value_unchanged() {
 /// Ruling 647e4ff077d2: sacrificing zero permanents is allowed.
 #[test]
 fn lich_knights_conquest_may_sacrifice_nothing() {
-    let mut s = crate::support::game::five_color_setup(&["Lich-Knights' Conquest", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Lich-Knights' Conquest", "Gray Ogre"]);
     let dead = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
     s.game_mut()
         .create_token("token.treasure", PlayerId(0))
@@ -5016,11 +4960,7 @@ fn lich_knights_conquest_may_sacrifice_nothing() {
 /// the spell is a legal return, and its death trigger waits for the return.
 #[test]
 fn lich_knights_conquest_can_return_the_sacrificed_artifact_creature() {
-    let mut s = crate::support::game::five_color_setup(&[
-        "Lich-Knights' Conquest",
-        "Steel Overseer",
-        "Blood Artist",
-    ]);
+    let mut s = five_color_setup(&["Lich-Knights' Conquest", "Steel Overseer", "Blood Artist"]);
     let overseer = s.force_permanent_on_battlefield(0, "Steel Overseer");
     let overseer = card_of(&s, overseer);
     s.force_permanent_on_battlefield(0, "Blood Artist");
@@ -5028,7 +4968,7 @@ fn lich_knights_conquest_can_return_the_sacrificed_artifact_creature() {
     cast_card(&mut s, card);
     pay_if_asked(&mut s);
     if s.action_space().kind == ActionSpaceKind::Modal {
-        crate::support::play::spend_colorless(&mut s);
+        spend_colorless(&mut s);
     }
     pass_until(&mut s, ActionSpaceKind::LookAndSelect);
     select_card(&mut s, overseer);
@@ -5063,12 +5003,7 @@ fn lich_knights_conquest_can_return_the_sacrificed_artifact_creature() {
 /// turn order, then every pick is applied together.
 #[test]
 fn rankles_prank_picks_in_turn_order_then_discards_and_sacrifices_together() {
-    let mut s = crate::support::game::five_color_setup(&[
-        "Rankle's Prank",
-        "Gray Ogre",
-        "Hill Giant",
-        "Divination",
-    ]);
+    let mut s = five_color_setup(&["Rankle's Prank", "Gray Ogre", "Hill Giant", "Divination"]);
     for seat in 0..2 {
         crate::support::game::clear_hand(&mut s, seat);
         for _ in 0..3 {
@@ -5082,7 +5017,7 @@ fn rankles_prank_picks_in_turn_order_then_discards_and_sacrifices_together() {
     cast_card(&mut s, card);
     crate::support::play::choose_mode(&mut s, 0);
     crate::support::play::choose_mode(&mut s, 2);
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     let mut order = Vec::new();
     for _ in 0..24 {
         if s.action_space().kind == ActionSpaceKind::Priority
@@ -5137,7 +5072,7 @@ fn rankles_prank_picks_in_turn_order_then_discards_and_sacrifices_together() {
     assert_eq!(s.zone_size(1, ZoneType::Hand), 1);
 }
 
-fn creatures(s: &crate::support::game::Scenario, seat: usize) -> usize {
+fn creatures(s: &Scenario, seat: usize) -> usize {
     s.battlefield_permanents_named(seat, "Gray Ogre").len()
         + s.battlefield_permanents_named(seat, "Hill Giant").len()
 }
@@ -5145,7 +5080,7 @@ fn creatures(s: &crate::support::game::Scenario, seat: usize) -> usize {
 /// Ruling 40cf495d43e8: a mode may be chosen when no player can be affected.
 #[test]
 fn rankles_prank_may_choose_modes_that_affect_no_one() {
-    let mut s = crate::support::game::five_color_setup(&["Rankle's Prank"]);
+    let mut s = five_color_setup(&["Rankle's Prank"]);
     for seat in 0..2 {
         crate::support::game::clear_hand(&mut s, seat);
     }
@@ -5154,7 +5089,7 @@ fn rankles_prank_may_choose_modes_that_affect_no_one() {
     cast_card(&mut s, card);
     crate::support::play::choose_mode(&mut s, 0);
     crate::support::play::choose_mode(&mut s, 2);
-    crate::support::play::spend_colorless(&mut s);
+    spend_colorless(&mut s);
     settle(&mut s);
     assert_eq!([s.life(0), s.life(1)], life);
 }
@@ -5162,15 +5097,14 @@ fn rankles_prank_may_choose_modes_that_affect_no_one() {
 /// Ruling 0698bf585d51: a Role does not target, so a hexproof creature gets one.
 #[test]
 fn asinine_antics_attaches_a_role_to_a_hexproof_creature() {
-    let mut s =
-        crate::support::game::five_color_setup(&["Asinine Antics", "Slippery Bogle", "Gray Ogre"]);
+    let mut s = five_color_setup(&["Asinine Antics", "Slippery Bogle", "Gray Ogre"]);
     let bogle = s.force_permanent_on_battlefield(1, "Slippery Bogle");
     assert!(s
         .game()
         .characteristics(bogle)
         .keywords
         .has(Keyword::Hexproof));
-    cast_and_settle(&mut s, "Asinine Antics");
+    cast_clauses(&mut s, "Asinine Antics", &[]);
     assert_eq!(roles_on(&s, 0, bogle), ["Cursed"]);
 }
 
@@ -5181,7 +5115,7 @@ fn asinine_antics_skips_only_the_creature_protected_from_enchantments() {
     use managym::state::card::{CardType, SourceQuality, StaticAbility};
     use managym::state::effect::Modification;
 
-    let mut s = crate::support::game::five_color_setup(&["Asinine Antics", "Hill Giant"]);
+    let mut s = five_color_setup(&["Asinine Antics", "Hill Giant"]);
     let protected = s.force_permanent_on_battlefield(1, "Hill Giant");
     let plain = s.force_permanent_on_battlefield(1, "Hill Giant");
     crate::support::game::until_end_of_turn(
@@ -5191,7 +5125,7 @@ fn asinine_antics_skips_only_the_creature_protected_from_enchantments() {
             SourceQuality::CardType(CardType::Enchantment),
         ))),
     );
-    cast_and_settle(&mut s, "Asinine Antics");
+    cast_clauses(&mut s, "Asinine Antics", &[]);
     assert!(roles_on(&s, 0, protected).is_empty());
     assert_eq!(roles_on(&s, 0, plain), ["Cursed"]);
     assert_eq!(s.battlefield_permanents_named(0, "Cursed").len(), 1);
@@ -5201,8 +5135,7 @@ fn asinine_antics_skips_only_the_creature_protected_from_enchantments() {
 /// the survivor still gets haste and its Monster Role.
 #[test]
 fn become_brutes_with_one_target_gone_still_affects_the_other() {
-    let mut s =
-        crate::support::game::five_color_setup(&["Become Brutes", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&["Become Brutes", "Gray Ogre", "Hill Giant"]);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
     cast_and_hold(

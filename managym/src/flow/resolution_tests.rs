@@ -1577,13 +1577,8 @@ fn except_target_excludes_the_whole_active_legal_clause_only() {
                 effects: vec![Effect::deal_damage(
                     1,
                     ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
-                        clause: Box::new(ObjectClause::creature()),
-                        controller: None,
                         except: Some(Except::Target),
-                        max_mana_value: None,
-                        exact_mana_value: None,
-                        max_toughness: None,
-                        min_power: None,
+                        ..managym_state::ability::EachSelector::new(ObjectClause::creature())
                     })),
                 )],
             },
@@ -5533,20 +5528,7 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
             caster,
             vec![
                 Effect::put_counters(
-                    ObjectSelector::Each(Box::new(crate::state::ability::EachSelector {
-                        clause: Box::new(ObjectClause::permanent_opponent_controls(
-                            CardPredicate {
-                                card_type: Some(CardType::Creature),
-                                ..Default::default()
-                            },
-                        )),
-                        controller: None,
-                        except: None,
-                        max_mana_value: None,
-                        exact_mana_value: None,
-                        max_toughness: None,
-                        min_power: None,
-                    })),
+                    ObjectSelector::each(ObjectClause::creature_opponent_controls()),
                     CounterKind::PlusOnePlusOne,
                     1,
                 ),

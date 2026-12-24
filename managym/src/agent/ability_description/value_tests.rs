@@ -315,8 +315,5 @@ fn attacked_this_turn_names_another_declarer_and_round_trips() {
         serde_json::to_value(&you).unwrap(),
         serde_json::json!({ "AttackedThisTurn": serde_json::to_value(CardPredicate::creature()).unwrap() })
     );
-    let pack = default_content_pack();
-    let you_tokens = rules_tokens_unchecked(&you, &pack).unwrap();
-    let anyone_tokens = rules_tokens_unchecked(&anyone, &pack).unwrap();
-    assert_ne!(you_tokens, anyone_tokens);
+    assert_ne!(tokens(&you), tokens(&anyone));
 }
