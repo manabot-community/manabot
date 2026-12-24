@@ -6086,6 +6086,60 @@ fn archon_and_eriette_ignore_an_opponents_aura() {
     assert!(attack_offers(&s, theirs).contains(&Some(AttackTarget::Player(PlayerId(0)))));
 }
 
+/// A creature that must attack is not forced into a barred attack (CR 508.1d):
+/// Eriette leaves a Juggernaut enchanted by her controller's Aura with no
+/// legal defender, so it is offered no attack at all.
+#[test]
+fn eriette_bars_a_juggernaut_that_must_attack() {
+    use crate::support::game::clear_summoning_sickness;
+    use managym::state::game_object::AttachmentTarget;
+    let mut s =
+        five_color_unfunded_setup(&["Eriette of the Charmed Apple", "Juggernaut", "Rancor"]);
+    s.force_permanent_on_battlefield(0, "Eriette of the Charmed Apple");
+    let juggernaut = s.force_permanent_on_battlefield(1, "Juggernaut");
+    let rancor = s.force_permanent_on_battlefield(0, "Rancor");
+    let card = crate::support::inspect::card_of(&s, juggernaut);
+    s.game_mut().state.permanents[rancor]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(card));
+    clear_summoning_sickness(&mut s, juggernaut);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::DeclareAttackers);
+    // Declining is the only offer: the barred Juggernaut is not forced to attack.
+    assert!(attack_offers(&s, juggernaut).iter().all(Option::is_none));
+}
+
+/// Confiscate takes an Aura's control at layer 2 (CR 613.1b): an opponent's
+/// Rancor on your creature does not count for Archon until you steal it.
+#[test]
+fn confiscating_an_aura_makes_your_creature_count_for_archon() {
+    use managym::state::game_object::AttachmentTarget;
+    let mut s = five_color_unfunded_setup(&[
+        "Archon of the Wild Rose",
+        "Rancor",
+        "Gray Ogre",
+        "Confiscate",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Archon of the Wild Rose");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let rancor = s.force_permanent_on_battlefield(1, "Rancor");
+    let card = crate::support::inspect::card_of(&s, ogre);
+    s.game_mut().state.permanents[rancor]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(card));
+    assert_eq!(pt(&s, ogre), (4, 2));
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+    let confiscate = force_new_card_in_hand(&mut s, 0, "Confiscate");
+    s.set_player_mana_pool(0, "UUUUUU");
+    cast_card(&mut s, confiscate);
+    resolve_choosing(&mut s, Some(Target::Permanent(rancor)), 0);
+    // Rancor is now yours: Archon's 4/4 and flying plus Rancor's +2/+0.
+    assert_eq!(pt(&s, ogre), (6, 4));
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+}
+
 /// Discerning Financier's ability fizzles when its Treasure target is gone:
 /// no card is drawn.
 #[test]
