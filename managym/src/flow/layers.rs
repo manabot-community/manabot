@@ -1192,7 +1192,8 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
                 self.predicate(predicate);
             }
-            EffectValue::AttackedThisTurn { predicate, .. } => {
+            EffectValue::AttackedThisTurn(predicate)
+            | EffectValue::AttackedThisTurnBy { predicate, .. } => {
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }

@@ -3121,7 +3121,7 @@
         "static": "CostModification",
         "subject": "This",
         "change": {
-          "Reduce": {"amount": {"Generic": {"value": "AttackedThisTurn", "who": "AnyPlayer"}}}
+          "Reduce": {"amount": {"Generic": {"value": "AttackedThisTurnBy", "who": "AnyPlayer"}}}
         }
       }
     ],

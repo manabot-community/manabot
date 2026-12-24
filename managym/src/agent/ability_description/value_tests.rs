@@ -63,11 +63,12 @@ pub(crate) fn effect_value_witnesses() -> [(EffectValue, &'static str, &'static 
             "the greatest number of lands you control with the same name";
         PermanentsEnteredThisTurn { .. } => PermanentsEnteredThisTurn { predicate: Box::new(CardPredicate::land()), another: false },
             "the number of lands that entered the battlefield under your control this turn";
-        AttackedThisTurn { .. } => AttackedThisTurn {
-            predicate: Box::new(CardPredicate::creature()),
-            who: Actor::You,
-        },
+        AttackedThisTurn(..) => AttackedThisTurn(Box::new(CardPredicate::creature())),
             "the number of creatures you attacked with this turn";
+        AttackedThisTurnBy { .. } => AttackedThisTurnBy {
+            predicate: Box::new(CardPredicate::creature()),
+            who: Actor::AnyPlayer,
+        }, "the number of creatures that attacked this turn";
         SharedCardTypesWithExiledWithSource => SharedCardTypesWithExiledWithSource,
             "the number of card types it shares with cards exiled with this";
         DamageDealtThisTurn { .. } => DamageDealtThisTurn {
