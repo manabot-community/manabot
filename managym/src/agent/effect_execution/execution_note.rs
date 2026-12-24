@@ -433,7 +433,6 @@ impl ExecutionNote for CastChoices {
                 announced_costs.was_evidence_collected(),
                 "evidence collected",
             ),
-            (announced_costs.cast_condition_met(), "cast condition held"),
             (kicks == 1, "kicked"),
             (
                 announced_costs.paid_count(AdditionalCostKind::Bargain) > 0,

@@ -5535,6 +5535,7 @@ fn input_keeps_the_casting_choices_on_the_permanent_it_became() {
         .as_mut()
         .unwrap()
         .spell_entry = Some(Arc::new(SpellEntry {
+        cast_condition_met: false,
         announced_costs: crate::state::stack_object::AnnouncedCosts::from_legacy_kicked(None),
         x: 2,
         payment: Some(Default::default()),

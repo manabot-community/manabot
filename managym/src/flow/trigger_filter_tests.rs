@@ -149,6 +149,7 @@ fn coarse_filter_admits_trigger_occurrences() {
         .as_mut()
         .unwrap()
         .spell_entry = Some(Arc::new(SpellEntry {
+        cast_condition_met: false,
         announced_costs: Default::default(),
         x: 0,
         payment: Some(Default::default()),

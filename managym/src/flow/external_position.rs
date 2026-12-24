@@ -1329,6 +1329,7 @@ impl Game {
                         return Err(invalid("stack spell has unmatched target clauses"));
                     }
                     StackObject::Spell(SpellOnStack {
+                        cast_condition_met: false,
                         flash_cleanup_sacrifice: false,
                         leave_stack: Default::default(),
                         cast_from: Some(ZoneType::Hand),

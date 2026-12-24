@@ -1035,9 +1035,7 @@ impl<'a> Projection<'a> {
         let visible = self.visible;
         for cost in costs.entries() {
             let (label, name, grant) = match cost {
-                AnnouncedCost::Printed { .. }
-                | AnnouncedCost::Splice { .. }
-                | AnnouncedCost::CastCondition => continue,
+                AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { .. } => continue,
                 AnnouncedCost::Casualty(grant) => (field::CASUALTY_GRANTOR, "Casualty", grant),
                 AnnouncedCost::Conspire(grant) => (field::CONSPIRE_GRANTOR, "Conspire", grant),
             };

@@ -5080,11 +5080,8 @@ impl Game {
         spell.spent = receipt;
         // CR 601.2i: judged now, after costs were paid, and kept (CR 608.2h).
         if let Some(condition) = cast.spell(&self.state[object]).as_cast_condition() {
-            if self.condition_holds(&condition, player, None, Some(object), None) {
-                self.announced_spell_mut(object)?
-                    .announced_costs
-                    .record(AnnouncedCost::CastCondition);
-            }
+            let held = self.condition_holds(&condition, player, None, Some(object), None);
+            self.announced_spell_mut(object)?.cast_condition_met = held;
         }
         let history = self.state.record_players(
             player,

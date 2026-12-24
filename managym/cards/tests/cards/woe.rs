@@ -4526,7 +4526,7 @@ fn a_copy_of_faerie_fencing_was_never_cast() {
         panic!("Faerie Fencing is a spell")
     };
     let original_object = original_spell.object;
-    assert!(original_spell.announced_costs.cast_condition_met());
+    assert!(original_spell.cast_condition_met);
     assert!(s.choose_target(Target::StackSpell(original_object)));
     settle_payment(&mut s);
     s.pass_priority();
@@ -4536,7 +4536,14 @@ fn a_copy_of_faerie_fencing_was_never_cast() {
         panic!("the copy is a spell")
     };
     assert!(!s.game().state[copy.object].is_card());
-    assert!(!copy.announced_costs.cast_condition_met());
+    assert!(!copy.cast_condition_met);
+    // The copy resolves first and gives only -X/-X; the original, cast with
+    // a Faerie, adds -(X+3)/-(X+3) and finishes the 5/5.
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(dragon_pt(&s, dragon), (4, 4));
+    settle(&mut s);
+    assert!(s.game().state.permanents[dragon].is_none());
 }
 
 /// The End: exile a creature, then an any-number named search of its

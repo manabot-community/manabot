@@ -3044,7 +3044,7 @@ impl Observation {
             kicked: stack_object.kicked(),
             buyback: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_buyback_paid()),
             evidence_collected: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.was_evidence_collected()),
-            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.announced_costs.cast_condition_met()),
+            cast_condition_met: matches!(stack_object, StackObject::Spell(spell) if spell.cast_condition_met),
             additional_cost_count: game
                 .stack_additional_count(stack_object)
                 .map_or(0, |(_, n)| n),

@@ -3562,3 +3562,45 @@ fn variable_counter_cost_preserves_source_json() {
     ));
     assert_eq!(cost.to_json(), json);
 }
+
+/// CR 601.2i: the engine judges one "as you cast this spell" condition per
+/// spell (`PrintedCharacteristics::as_cast_condition`), so a face may author
+/// at most one distinct inner condition, and only in its spell effects.
+#[test]
+fn as_cast_conditions_are_single_and_only_in_spell_effects() {
+    #[derive(Default)]
+    struct AsCast(Vec<String>);
+    impl Visitor for AsCast {
+        fn node(&mut self, node: &dyn Any) {
+            if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
+                self.0.push(format!("{inner:?}"));
+            }
+        }
+    }
+    for face in authored_definitions() {
+        let mut everywhere = AsCast::default();
+        face.walk(&mut everywhere);
+        if everywhere.0.is_empty() {
+            continue;
+        }
+        let mut in_spell = AsCast::default();
+        face.spell_effects.walk(&mut in_spell);
+        assert_eq!(
+            everywhere.0.len(),
+            in_spell.0.len(),
+            "{}: Condition::AsCast outside spell_effects is never judged",
+            face.name
+        );
+        in_spell.0.dedup();
+        assert_eq!(
+            in_spell
+                .0
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
+            1,
+            "{}: one distinct Condition::AsCast per face",
+            face.name
+        );
+    }
+}

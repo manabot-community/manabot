@@ -95,9 +95,6 @@ pub enum AnnouncedCost {
     },
     Casualty(CostGrant),
     Conspire(CostGrant),
-    /// CR 601.2i: the "as you cast this spell" condition held as the spell
-    /// became cast. A copy was never cast (CR 707.10).
-    CastCondition,
     Splice {
         card: CardDefId,
         #[serde(serialize_with = "crate::game_object::exact")]
@@ -212,22 +209,6 @@ impl AnnouncedCosts {
             .fold(0u8, |sum, (_, _, n)| sum.saturating_add(n))
     }
 
-    /// CR 707.10: a copy of a spell was never cast, so nothing held as it was.
-    pub fn without_cast_condition(&self) -> Self {
-        let entries: Vec<_> = self
-            .entries()
-            .iter()
-            .copied()
-            .filter(|entry| *entry != AnnouncedCost::CastCondition)
-            .collect();
-        Self((!entries.is_empty()).then(|| entries.into()))
-    }
-
-    /// CR 601.2i: "as you cast this spell" held when it finished being cast.
-    pub fn cast_condition_met(&self) -> bool {
-        self.entries().contains(&AnnouncedCost::CastCondition)
-    }
-
     pub fn kicker_count(&self) -> u8 {
         self.paid_count(AdditionalCostKind::Kicker)
     }
@@ -329,9 +310,7 @@ impl AnnouncedCosts {
 
     pub fn grants(&self) -> impl Iterator<Item = CostGrant> + '_ {
         self.entries().iter().filter_map(|cost| match cost {
-            AnnouncedCost::Printed { .. }
-            | AnnouncedCost::Splice { .. }
-            | AnnouncedCost::CastCondition => None,
+            AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { .. } => None,
             AnnouncedCost::Casualty(grant) | AnnouncedCost::Conspire(grant) => Some(*grant),
         })
     }
@@ -349,9 +328,7 @@ impl AnnouncedCosts {
         if self.entries().iter().all(|e| {
             matches!(
                 e,
-                AnnouncedCost::Printed { .. }
-                    | AnnouncedCost::Splice { revealed: None, .. }
-                    | AnnouncedCost::CastCondition
+                AnnouncedCost::Printed { .. } | AnnouncedCost::Splice { revealed: None, .. }
             )
         }) {
             return self.clone();
@@ -365,7 +342,6 @@ impl AnnouncedCosts {
                     card,
                     revealed: None,
                 }),
-                AnnouncedCost::CastCondition => Some(entry),
                 AnnouncedCost::Casualty(_) | AnnouncedCost::Conspire(_) => None,
             })
             .collect();
@@ -425,6 +401,11 @@ impl TargetAnswers {
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, crate::walk::Walk)]
 pub struct SpellOnStack {
+    /// CR 601.2i: the "as you cast this spell" condition held as the spell
+    /// became cast, kept for its resolution (CR 608.2h). A copy was never
+    /// cast (CR 707.10).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cast_condition_met: bool,
     /// CR 603.7a: this cast used the spell's own conditional flash permission.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub flash_cleanup_sacrifice: bool,

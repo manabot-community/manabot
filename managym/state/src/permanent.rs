@@ -453,6 +453,8 @@ impl serde::Serialize for Counters {
 /// has an empty payment receipt.
 #[derive(Clone, Debug, PartialEq, Eq, crate::walk::Walk)]
 pub struct SpellEntry {
+    /// CR 601.2i: the "as you cast this spell" condition held as it was cast.
+    pub cast_condition_met: bool,
     pub announced_costs: crate::stack_object::AnnouncedCosts,
     pub x: u8,
     pub payment: Option<crate::payment::PaymentReceipt>,
@@ -502,6 +504,9 @@ fn serialize_spell_entry<S: serde::Serializer>(
     }
     if !entry.announced_costs.is_empty() {
         map.serialize_entry("announced_costs", &entry.announced_costs)?;
+    }
+    if entry.cast_condition_met {
+        map.serialize_entry("cast_condition_met", &true)?;
     }
     if let Some(zone) = entry
         .cast_from

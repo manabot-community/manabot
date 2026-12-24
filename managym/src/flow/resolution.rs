@@ -2166,6 +2166,7 @@ impl Game {
         let mut frame = EffectFrame {
             source_identity: source,
             announced_costs: spell.announced_costs.for_copy(),
+            cast_condition_met: spell.cast_condition_met,
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -2197,6 +2198,7 @@ impl Game {
             let next = EffectFrame {
                 source_identity: source,
                 announced_costs: frame.announced_costs.clone(),
+                cast_condition_met: frame.cast_condition_met,
                 x: frame.x,
                 spent: frame.spent.clone(),
                 chosen_value: frame.chosen_value.clone(),
@@ -6696,7 +6698,7 @@ impl Game {
                 // Nothing to attach to once the named object or player is
                 // gone, so the token isn't created (CR 303.4g).
                 // One token per host: a melded permanent returns as two
-                // cards, each getting its own Role (CR 701.42a).
+                // cards, each getting its own Role (CR 713.6, 303.4f).
                 let hosts: smallvec::SmallVec<[Option<AttachmentTarget>; 2]> = match attach_to {
                     None => smallvec::smallvec![None],
                     Some(host) => {

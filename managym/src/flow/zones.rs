@@ -1524,6 +1524,7 @@ impl Game {
             answers,
             x: cast.x,
             storm: 0,
+            cast_condition_met: false,
             gift_recipient: cast.announced_costs.gift_recipient(controller),
             announced_costs: cast.announced_costs.clone(),
             chosen_modes: Vec::new(),
@@ -2076,6 +2077,7 @@ impl Game {
                 cast_door = spell.profile.door();
                 let lki = self.snapshot_spell_lki(&spell);
                 let cast = (to_zone == ZoneType::Battlefield).then(|| SpellEntry {
+                    cast_condition_met: spell.cast_condition_met,
                     x: spell.x,
                     announced_costs: spell.announced_costs.for_copy(),
                     payment: self.spell_was_cast(&spell).then(|| lki.spent.clone()),

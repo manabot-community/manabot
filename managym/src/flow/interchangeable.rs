@@ -868,6 +868,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
+            cast_condition_met: _,
             flash_cleanup_sacrifice: _,
             leave_stack: _,
             cast_from: _,
@@ -1614,6 +1615,7 @@ impl<'a> ReferenceCensus<'a> {
             triggering_amount: _,
             triggering_modes: _,
             announced_costs: _,
+            cast_condition_met: _,
             x: _,
             times_paid: _,
             spent,
@@ -1970,6 +1972,7 @@ impl<'a> ReferenceCensus<'a> {
         }
         if let Some(spell) = spell.as_deref() {
             let SpellEntry {
+                cast_condition_met: _,
                 announced_costs: _,
                 x: _,
                 payment,
@@ -2446,10 +2449,12 @@ fn settled_spell_entry_key(
     Option<ZoneType>,
     Option<crate::state::permission::PlayKeyword>,
     Option<PlayerId>,
+    bool,
 ) {
     match entry {
-        None => (false, &[], 0, None, None, None),
+        None => (false, &[], 0, None, None, None, false),
         Some(SpellEntry {
+            cast_condition_met,
             announced_costs,
             x,
             payment,
@@ -2463,6 +2468,7 @@ fn settled_spell_entry_key(
             *cast_from,
             *cast_keyword,
             *gift_recipient,
+            *cast_condition_met,
         ),
     }
 }
@@ -3696,7 +3702,7 @@ impl Game {
             further_loyalty_activations_this_turn,
         } = perm;
         let settled_entry = settled_spell_entry_key(spell_entry.as_deref());
-        let has_settled_entry = settled_entry != (false, &[], 0, None, None, None);
+        let has_settled_entry = settled_entry != (false, &[], 0, None, None, None, false);
         let mut hasher = FnvHasher(FnvHasher::OFFSET);
         let flags = u64::from(*tapped)
             | u64::from(*attacking) << 1

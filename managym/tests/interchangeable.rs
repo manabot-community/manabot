@@ -371,6 +371,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
     // Settled entries distinguish announcements but ignore the amount spent.
     let mut entry_game = game.clone();
     let paid_a = std::sync::Arc::new(SpellEntry {
+        cast_condition_met: false,
         announced_costs: Default::default(),
         x: 0,
         payment: Some(Default::default()),
@@ -381,6 +382,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
     let mut receipt_b = managym::state::payment::PaymentReceipt::default();
     receipt_b.pay_life(2);
     let paid_b = std::sync::Arc::new(SpellEntry {
+        cast_condition_met: false,
         announced_costs: Default::default(),
         x: 0,
         payment: Some(receipt_b),
@@ -403,6 +405,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
         .as_mut()
         .unwrap()
         .spell_entry = Some(std::sync::Arc::new(SpellEntry {
+        cast_condition_met: false,
         announced_costs: managym::state::stack_object::AnnouncedCosts::from_legacy_kicked(None),
         x: 0,
         payment: Some(Default::default()),
@@ -419,6 +422,7 @@ fn distinguishing_permanent_state_blocks_interchangeability() {
             .as_mut()
             .unwrap()
             .spell_entry = Some(std::sync::Arc::new(SpellEntry {
+            cast_condition_met: false,
             announced_costs: Default::default(),
             x: 0,
             payment: Some(Default::default()),
