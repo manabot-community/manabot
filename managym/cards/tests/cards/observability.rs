@@ -1160,6 +1160,7 @@ effect_variants! {
     RecordSourceChoice,
     MayLookAtWhileExiled,
     Connive,
+    Explore,
     ChooseDamageSource,
     VentureIntoTheDungeon,
     EnterRoom,
@@ -1267,6 +1268,9 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Connive {
             count: EffectValue::X,
+            what: ObjectSelector::This,
+        },
+        Effect::Explore {
             what: ObjectSelector::This,
         },
         Effect::Endure {

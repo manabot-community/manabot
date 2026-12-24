@@ -4506,6 +4506,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 _ => format!("{subject} connives {}", value_description(triggering, count)),
             }
         },
+        Explore { what } => format!("{} explores", selector_description(triggering, what)),
         ShareAbilities { among, keywords, protection, landwalk, duration } => {
             let mut shared = keywords.names().iter().map(|name| name.to_string()).collect::<Vec<_>>();
             if *protection {

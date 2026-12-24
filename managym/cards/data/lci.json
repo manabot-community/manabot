@@ -30,6 +30,51 @@
     "text_box": "Return target artifact or non-Aura enchantment card from your graveyard to the battlefield with X additional +1/+1 counters on it. It's a 1/1 Spirit creature with flying in addition to its other types."
   },
   {
+    "key": "lci.amalia_benavides_aguirre",
+    "scryfall_id": "9acf80a5-f2ca-45b4-aca8-fbc690e35401",
+    "name": "Amalia Benavides Aguirre",
+    "mana_cost": "{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Vampire", "Scout"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {"effect": "Explore", "what": "This"},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {"value": "Property", "of": "This", "property": "Power"},
+                "op": "Eq",
+                "right": 20
+              },
+              "then": [
+                {
+                  "effect": "Destroy",
+                  "what": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "source_relation": "Other",
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"Ward": {"Life": 3}}],
+    "text_box": "Ward—Pay 3 life.\nWhenever you gain life, Amalia Benavides Aguirre explores. Then destroy all other creatures if its power is exactly 20. (To have this creature explore, reveal the top card of your library. Put that card into your hand if it's a land. Otherwise, put a +1/+1 counter on this creature, then put the card back or put it into your graveyard.)"
+  },
+  {
     "key": "lci.anim_pakal_thousandth_moon",
     "scryfall_id": "868856b7-8875-43c1-8249-0f8fb2c8319b",
     "name": "Anim Pakal, Thousandth Moon",

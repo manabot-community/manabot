@@ -5947,6 +5947,15 @@ pub enum Effect {
         #[serde(skip_serializing_if = "is_fixed_one")]
         count: EffectValue,
     },
+    /// The selected permanent explores (CR 701.44a): its controller reveals
+    /// the top card of their library, puts it into their hand if it is a land
+    /// card, and otherwise puts a +1/+1 counter on the permanent and may put
+    /// the card into their graveyard. An empty library still earns the
+    /// counter (CR 701.44b); a permanent that has left the battlefield gets
+    /// none (CR 701.44c).
+    Explore {
+        what: ObjectSelector,
+    },
     /// The selected players lose `amount` life (not damage, CR 119.3).
     LoseLife {
         player: PlayerSelector,
@@ -8080,6 +8089,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
@@ -8283,6 +8293,7 @@ impl Effect {
             | Self::RepeatWhile { .. }
             | Self::Counter { .. }
             | Self::RingTemptsYou
+            | Self::Explore { .. }
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -8476,6 +8487,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
@@ -8568,6 +8580,7 @@ impl Effect {
                 spell: selector, ..
             }
             | Effect::Connive { what: selector, .. }
+            | Effect::Explore { what: selector }
             | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
@@ -8858,6 +8871,7 @@ impl Effect {
             | Self::Counter { .. }
             | Self::Connive { .. }
             | Self::RingTemptsYou
+            | Self::Explore { .. }
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -9058,6 +9072,7 @@ impl Effect {
             Self::MillCards { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::Learn
             | Self::ManifestDread
             | Self::Cloak
@@ -9625,6 +9640,10 @@ impl Effect {
             what,
             count: 1.into(),
         }
+    }
+
+    pub fn explore(what: ObjectSelector) -> Self {
+        Self::Explore { what }
     }
 
     /// "Discard a card."
