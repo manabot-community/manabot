@@ -1284,18 +1284,17 @@ impl DamageTransform {
 
 impl DamageTransform {
     /// A prevention whose non-prevention side effect still applies while
-    /// damage can't be prevented (CR 615.12): a shield counter comes off and
-    /// an incarnation counter goes on, though the damage is dealt anyway.
+    /// damage can't be prevented (CR 615.12): counters still come off (one
+    /// shield counter, or one per point of damage for other kinds) and an
+    /// incarnation counter goes on, though the damage is dealt anyway.
     pub fn applies_when_unpreventable(&self) -> bool {
         matches!(
             self,
-            Self::PreventAndRemoveCounters {
-                kind: CounterKind::Shield,
-                ..
-            } | Self::PreventAndAddCounters {
-                amount: PreventionCounterAmount::Fixed(_),
-                ..
-            }
+            Self::PreventAndRemoveCounters { .. }
+                | Self::PreventAndAddCounters {
+                    amount: PreventionCounterAmount::Fixed(_),
+                    ..
+                }
         )
     }
 }
@@ -1350,6 +1349,7 @@ impl ReplacementEffect {
             what: GraveyardMover::ThisPermanent,
             to: ReplacementZone::Exile,
             counter: None,
+            linked: false,
         }
     }
 
@@ -1917,6 +1917,10 @@ pub enum ReplacementEffect {
         /// card enters its new zone with this counter.
         #[serde(skip_serializing_if = "Option::is_none")]
         counter: Option<crate::permanent::CounterKind>,
+        /// The exiled card is linked to the replacement's source (CR 607.2a).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        linked: bool,
     },
     /// "If it would [leave], exile it instead": replaces a departure from the
     /// stack or the battlefield to any other zone (CR 702.84a, 122.1h).
@@ -2094,6 +2098,11 @@ pub enum ReplacementEffect {
         predicate: CardPredicate,
         multiplier: i32,
         additional: i32,
+        /// The result `count * multiplier + additional` is divided by this,
+        /// rounding down ("half that many, rounded down", CR 107.1a).
+        #[author(default = 1)]
+        #[serde(skip_serializing_if = "is_one_multiplier")]
+        divisor: i32,
         /// Who must be putting the counters, relative to this effect's
         /// controller ("if you would put counters"). Entry counters are put by
         /// the entering permanent's controller (CR 122.6).
@@ -2478,12 +2487,27 @@ pub fn materialize_mana_combination(
     colors: &crate::mana::Colors,
     restriction: Option<&crate::mana::ManaRestriction>,
 ) -> Effect {
+    let outputs = mana_combination_outputs(amount, colors, restriction);
+    match <[Mana; 1]>::try_from(outputs) {
+        Ok([only]) => Effect::add_mana(only),
+        Err(outputs) => Effect::mana_choice(outputs),
+    }
+}
+
+/// Enumerate the same ordered pools directly for payment planning.
+pub fn mana_combination_outputs(
+    amount: i32,
+    colors: &crate::mana::Colors,
+    restriction: Option<&crate::mana::ManaRestriction>,
+) -> Vec<Mana> {
     let amount = amount.clamp(0, u8::MAX as i32) as u8;
     let colors: Vec<Color> = colors.iter().copied().collect();
     if amount == 0 || colors.is_empty() {
-        return Effect::add_mana(Mana::default());
+        return vec![Mana::default()];
     }
-    let mut outputs = Vec::new();
+    // Stars and bars: choose colors.len() - 1 separators among the pips.
+    let count = (1..colors.len()).fold(1usize, |n, i| n * (usize::from(amount) + i) / i);
+    let mut outputs = Vec::with_capacity(count);
     let mut amounts = [0u8; 6];
     fn split(
         colors: &[Color],
@@ -2514,10 +2538,7 @@ pub fn materialize_mana_combination(
         amounts[*color as usize] = 0;
     }
     split(&colors, amount, &mut amounts, &mut outputs, restriction);
-    match <[Mana; 1]>::try_from(outputs) {
-        Ok([only]) => Effect::add_mana(only),
-        Err(outputs) => Effect::mana_choice(outputs),
-    }
+    outputs
 }
 
 /// A single fixed immediate mana output (CR 605.1a).

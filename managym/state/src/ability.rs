@@ -3359,6 +3359,8 @@ pub struct ValueNeeds {
     pub triggering: bool,
     pub affected: bool,
     pub frame: bool,
+    /// The batch members a trigger remembers (CR 603.4), readable at trigger time.
+    pub remembered: bool,
     pub announced_x: bool,
 }
 
@@ -3370,6 +3372,7 @@ impl ValueNeeds {
         triggering: false,
         affected: false,
         frame: false,
+        remembered: false,
         announced_x: false,
     };
     pub const SOURCE: Self = Self {
@@ -3399,6 +3402,10 @@ impl ValueNeeds {
         frame: true,
         ..Self::NONE
     };
+    pub const REMEMBERED: Self = Self {
+        remembered: true,
+        ..Self::NONE
+    };
     pub const ANNOUNCED_X: Self = Self {
         announced_x: true,
         ..Self::NONE
@@ -3407,6 +3414,7 @@ impl ValueNeeds {
         .union(Self::ANNOUNCED_COSTS)
         .union(Self::TRIGGERING)
         .union(Self::FRAME)
+        .union(Self::REMEMBERED)
         .union(Self::ANNOUNCED_X);
 
     pub const fn union(self, other: Self) -> Self {
@@ -3417,6 +3425,7 @@ impl ValueNeeds {
             triggering: self.triggering || other.triggering,
             affected: self.affected || other.affected,
             frame: self.frame || other.frame,
+            remembered: self.remembered || other.remembered,
             announced_x: self.announced_x || other.announced_x,
         }
     }
@@ -3428,6 +3437,7 @@ impl ValueNeeds {
             && (!self.triggering || bindings.triggering)
             && (!self.affected || bindings.affected)
             && (!self.frame || bindings.frame)
+            && (!self.remembered || bindings.remembered)
             && (!self.announced_x || bindings.announced_x)
     }
 
@@ -4709,9 +4719,9 @@ impl ObjectSelector {
             | Self::AttackedDefender
             | Self::Stack { .. }
             | Self::Attached
+            | Self::Remembered
             | Self::CreatedThisWay
             | Self::Amassed
-            | Self::Remembered
             | Self::LibraryExceptBottom
             | Self::ExiledWithSource
             | Self::Grantor
@@ -7459,12 +7469,9 @@ impl ObjectSelector {
             Some(Except::Triggering) => Needs::TRIGGERING,
             Some(Except::Matching { predicate, .. }) => Needs::predicate(predicate),
             Some(
-                Except::Moved
-                | Except::Target
-                | Except::CreatedThisWay
-                | Except::Remembered
-                | Except::SelectedAndKin,
+                Except::Moved | Except::Target | Except::CreatedThisWay | Except::SelectedAndKin,
             ) => Needs::FRAME,
+            Some(Except::Remembered) => Needs::REMEMBERED,
         };
         match self {
             Self::This | Self::Attached => Needs::SOURCE,
@@ -7472,6 +7479,7 @@ impl ObjectSelector {
             Self::Triggering | Self::TriggeringSpellTargets => Needs::TRIGGERING,
             Self::TriggeringDamageRecipient | Self::AttackedDefender => Needs::FRAME,
             Self::CountersPutThisWay => Needs::FRAME,
+            Self::Remembered => Needs::REMEMBERED,
             Self::Players(who) => Needs::FRAME.union(who.needs()),
             Self::Zone(_) => Needs::default(),
             Self::Matching { of, predicate, .. } => of.needs().union(Needs::predicate(predicate)),
@@ -7527,7 +7535,6 @@ impl ObjectSelector {
             | Self::Targets
             | Self::AllTargets
             | Self::TargetAndSameName(_)
-            | Self::Remembered
             | Self::LibraryExceptBottom
             | Self::CreatedThisWay
             | Self::Amassed

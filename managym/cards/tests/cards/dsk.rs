@@ -4,7 +4,7 @@ use crate::support::{
         clear_summoning_sickness, five_color_setup, five_color_unfunded_setup, move_to_hand,
         pin_top, set_counters, until_end_of_turn, Scenario,
     },
-    inspect::{counters_of, keywords, permanent, permanent_named, permanent_of},
+    inspect::{counters_of, keywords, permanent, permanent_named, permanent_of, tapped},
     play::{
         attack_with_group, cast_card, castable, choose, pass_until, pay_rest, resolve_top, settle,
     },
@@ -4873,6 +4873,347 @@ fn patchwork_beastie_stays_in_combat_when_delirium_ends() {
     assert!(combat.attackers().any(|a| a == beastie));
 }
 
+mod tyvar_the_pummeler {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_unfunded_setup},
+        inspect::{keywords, tapped},
+        play::{activate, resolve_everything},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    /// Tapping another creature makes Tyvar indestructible and taps him
+    /// (ruling 2024-09-20: he may already be tapped).
+    #[test]
+    fn tapping_another_creature_makes_tyvar_indestructible_and_taps_him() {
+        let mut s = five_color_unfunded_setup(&["Tyvar, the Pummeler", "Gray Ogre"]);
+        let tyvar = s.force_permanent_on_battlefield(0, "Tyvar, the Pummeler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, tyvar);
+        clear_summoning_sickness(&mut s, ogre);
+        activate(&mut s, tyvar, 0);
+        for _ in 0..6 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.step_action(0);
+        }
+        resolve_everything(&mut s);
+        assert!(tapped(&s, ogre));
+        assert!(tapped(&s, tyvar));
+        assert!(keywords(&s, tyvar).has(managym::state::card::Keyword::Indestructible));
+    }
+
+    /// Tyvar's first ability taps another creature, so it works while Tyvar is
+    /// already tapped (ruling 2024-09-20).
+    #[test]
+    fn the_first_ability_works_while_tyvar_is_already_tapped() {
+        let mut s = five_color_unfunded_setup(&["Tyvar, the Pummeler", "Gray Ogre"]);
+        let tyvar = s.force_permanent_on_battlefield(0, "Tyvar, the Pummeler");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, tyvar);
+        clear_summoning_sickness(&mut s, ogre);
+        s.game_mut().state.permanents[tyvar]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        activate(&mut s, tyvar, 0);
+        for _ in 0..6 {
+            if s.action_space().kind == ActionSpaceKind::Priority {
+                break;
+            }
+            s.step_action(0);
+        }
+        resolve_everything(&mut s);
+        assert!(tapped(&s, ogre));
+        assert!(keywords(&s, tyvar).has(managym::state::card::Keyword::Indestructible));
+    }
+}
+
+fn exiled_by_valgavoth(s: &Scenario, owner: usize) -> Vec<managym::state::game_object::ObjectId> {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Exile, PlayerId(owner))
+        .to_vec()
+}
+
+fn graveyard_len(s: &Scenario, owner: usize) -> usize {
+    s.game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(owner))
+        .len()
+}
+
+/// An opponent's creature that dies is exiled linked to Valgavoth (CR 614.6,
+/// 607.2a); a card Valgavoth's controller owns, and a token, are not.
+#[test]
+fn valgavoth_exiles_opponent_cards_but_not_own_cards_or_tokens() {
+    let mut s = five_color_setup(&[
+        "Valgavoth, Terror Eater",
+        "Gray Ogre",
+        "Bear Cub",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let mine = s.force_permanent_on_battlefield(0, "Bear Cub");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut().create_token("token.bear_2_2_g", PlayerId(1));
+    let token = s.battlefield_permanents_named(1, "Bear Token")[0];
+    crate::support::play::bolt(&mut s, mine);
+    settle(&mut s);
+    assert_eq!(graveyard_len(&s, 0), 2, "own card and the Bolt");
+    crate::support::play::bolt(&mut s, token);
+    settle(&mut s);
+    assert!(exiled_by_valgavoth(&s, 1).is_empty(), "tokens just die");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1);
+    assert_eq!(exiled.len(), 1);
+    assert_eq!(graveyard_len(&s, 1), 0);
+    assert_eq!(s.game().state.exile_links.len(), 1);
+    assert_eq!(s.game().state.exile_links[0].exiled_object, exiled[0]);
+}
+
+/// XMage ValgavothTerrorEaterTest: a creature Valgavoth's controller stole with
+/// Control Magic is a card they control, so it dies into its owner's graveyard
+/// unexiled (CR 614.6, 108.3).
+#[test]
+fn valgavoth_does_not_exile_a_creature_its_controller_stole() {
+    use crate::support::{game::force_new_card_in_hand, play::cast_card};
+    let mut s = five_color_setup(&[
+        "Valgavoth, Terror Eater",
+        "Gray Ogre",
+        "Control Magic",
+        "Lightning Bolt",
+    ]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let magic = force_new_card_in_hand(&mut s, 0, "Control Magic");
+    s.set_player_mana_pool(0, "2UU");
+    cast_card(&mut s, magic);
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    crate::support::play::bolt(&mut s, ogre);
+    settle(&mut s);
+    assert!(exiled_by_valgavoth(&s, 1).is_empty());
+    assert_eq!(graveyard_len(&s, 1), 1, "the stolen Ogre goes home");
+}
+
+/// The exiled card is played during Valgavoth's controller's turn only, for
+/// life equal to its mana value rather than mana (CR 118.9, 119.4).
+#[test]
+fn valgavoth_plays_an_exiled_card_on_your_turn_by_paying_life() {
+    let mut s =
+        five_color_unfunded_setup(&["Valgavoth, Terror Eater", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1)[0];
+    assert!(s.game().state.players[0].mana_pool.total() == 0);
+    let life = s.life(0);
+    assert!(castable(&mut s, exiled));
+    cast_card(&mut s, exiled);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(s.life(0), life - 3);
+
+    // Only during your turn.
+    let mut s = five_color_setup(&["Valgavoth, Terror Eater", "Gray Ogre", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1)[0];
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!castable(&mut s, exiled), "not on the opponent's turn");
+    s.advance_to_active_step(0, StepKind::Main);
+    assert!(castable(&mut s, exiled), "on your next turn");
+}
+
+/// A flickered Valgavoth is a new object: the old link is broken (CR 400.7).
+#[test]
+fn valgavoth_flickered_forgets_the_cards_it_exiled() {
+    let mut s = five_color_setup(&[
+        "Valgavoth, Terror Eater",
+        "Gray Ogre",
+        "Lightning Bolt",
+        "Unsummon",
+    ]);
+    let valgavoth = s.force_permanent_on_battlefield(0, "Valgavoth, Terror Eater");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    crate::support::play::bolt(&mut s, theirs);
+    settle(&mut s);
+    let exiled = exiled_by_valgavoth(&s, 1)[0];
+    assert!(castable(&mut s, exiled));
+    crate::support::play::flicker_permanent(&mut s, valgavoth);
+    settle(&mut s);
+    assert!(!castable(&mut s, exiled));
+}
+
+/// Ward—Sacrifice three nonland permanents (CR 702.21a): a Bolt at Valgavoth
+/// is countered unless its caster sacrifices three nonland permanents (lands
+/// are not offered).
+#[test]
+fn valgavoth_ward_is_paid_with_three_nonland_permanents_or_counters_the_spell() {
+    use crate::support::{inspect::zone_of, play::cast};
+    let mut s = five_color_setup(&["Valgavoth, Terror Eater", "Gray Ogre", "Lightning Bolt"]);
+    s.game_mut().skip_trivial = false;
+    let valgavoth = s.force_permanent_on_battlefield(1, "Valgavoth, Terror Eater");
+    let ogres: Vec<_> = (0..3)
+        .map(|_| s.force_permanent_on_battlefield(0, "Gray Ogre"))
+        .collect();
+    let ogre_cards: Vec<_> = ogres
+        .iter()
+        .map(|o| crate::support::inspect::card_of(&s, *o))
+        .collect();
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(managym::state::game_object::Target::Permanent(valgavoth)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let mut declined = s.clone();
+    choose(&mut declined, |a| matches!(a, Action::Decline { .. }));
+    settle(&mut declined);
+    let damage = |s: &Scenario| {
+        s.game().state.permanents[valgavoth]
+            .as_ref()
+            .unwrap()
+            .damage
+    };
+    assert_eq!(damage(&declined), 0, "the Bolt was countered");
+    for _ in 0..3 {
+        choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
+    }
+    settle(&mut s);
+    for card in ogre_cards {
+        assert_ne!(zone_of(&s, card), Some(ZoneType::Battlefield));
+    }
+    assert_eq!(damage(&s), 3, "the Bolt resolved after the ward was paid");
+}
+
+/// Copy `target` with The Jolly Balloon Man's ability and return the token.
+fn jolly_balloon_copy(
+    s: &mut Scenario,
+    jolly: PermanentId,
+    name: &str,
+    target: PermanentId,
+) -> PermanentId {
+    use crate::support::play::activate;
+    use managym::state::game_object::Target;
+    let before = s.battlefield_permanents_named(0, name);
+    activate(s, jolly, 0);
+    assert!(s.choose_target(Target::Permanent(target)));
+    pay_rest(s);
+    settle(s);
+    let after = s.battlefield_permanents_named(0, name);
+    assert_eq!(after.len(), before.len() + 1, "one token copy of {name}");
+    *after.iter().find(|id| !before.contains(id)).unwrap()
+}
+
+/// CR 707.9b: the copy is 1/1, red in addition to its other colors, a Balloon
+/// in addition to its other types, with flying and haste; sacrificed at the
+/// next end step.
+#[test]
+fn jolly_balloon_man_copies_with_extra_red_and_a_balloon_that_is_sacrificed() {
+    use crate::support::{
+        inspect::{card_of, current_object, observed},
+        play::resolve_top,
+    };
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wind Drake", "Juggernaut"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", drake);
+    let object = current_object(&s, card_of(&s, token));
+    assert!(object.colors().contains(&Color::Blue));
+    assert!(object.colors().contains(&Color::Red));
+    assert!(object.subtypes.iter().any(|t| t == "Balloon"));
+    assert!(object.subtypes.iter().any(|t| t == "Drake"));
+    let data = observed(&s, token);
+    assert_eq!(
+        (data.characteristics.power, data.characteristics.toughness),
+        (1, 1)
+    );
+    let held = keywords(&s, token);
+    assert!(held.has(Keyword::Flying) && held.has(Keyword::Haste));
+    assert!(tapped(&s, jolly));
+
+    // The original is untouched.
+    assert!(!current_object(&s, card_of(&s, drake))
+        .colors()
+        .contains(&Color::Red));
+
+    s.advance_to_active_step(0, StepKind::End);
+    resolve_top(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Wind Drake").len(), 1);
+
+    // A colorless artifact creature becomes a red Balloon artifact creature.
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Juggernaut"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let ju = s.force_permanent_on_battlefield(0, "Juggernaut");
+    let token = jolly_balloon_copy(&mut s, jolly, "Juggernaut", ju);
+    let object = current_object(&s, card_of(&s, token));
+    assert_eq!(
+        object.colors().into_iter().collect::<Vec<_>>(),
+        vec![Color::Red]
+    );
+    assert!(object
+        .types
+        .types
+        .contains(&managym::state::card::CardType::Artifact));
+}
+
+/// Another creature only; sorcery speed only; the copy of a Balloon keeps the
+/// exceptions (CR 707.9b, 707.2); an enters trigger fires on the copy.
+#[test]
+fn jolly_balloon_man_is_sorcery_speed_cannot_target_itself_and_chains() {
+    use crate::support::{
+        inspect::{card_of, current_object, offered_targets},
+        play::activate,
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wall of Omens", "Wind Drake"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let wall = s.force_permanent_on_battlefield(0, "Wall of Omens");
+    s.force_permanent_on_battlefield(1, "Wind Drake");
+
+    activate(&mut s, jolly, 0);
+    let offered = offered_targets(&s);
+    assert!(offered.contains(&Target::Permanent(wall)));
+    assert!(!offered.contains(&Target::Permanent(jolly)), "another");
+    assert_eq!(offered.len(), 1, "opponent's creature is not offered");
+    assert!(s.choose_target(Target::Permanent(wall)));
+    pay_rest(&mut s);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    settle(&mut s);
+    // Wall of Omens' enters trigger draws a card for the copy.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+
+    // A copy of a copy keeps the Balloon exceptions.
+    let balloon = s
+        .battlefield_permanents_named(0, "Wall of Omens")
+        .into_iter()
+        .find(|&id| id != wall)
+        .unwrap();
+    s.game_mut().state.permanents[jolly]
+        .as_mut()
+        .unwrap()
+        .tapped = false;
+    let again = jolly_balloon_copy(&mut s, jolly, "Wall of Omens", balloon);
+    let object = current_object(&s, card_of(&s, again));
+    assert!(object.colors().contains(&Color::Red));
+    assert!(object.colors().contains(&Color::White));
+    assert!(keywords(&s, again).has(Keyword::Flying));
+
+    // Not at instant speed: on the opponent's turn it is not offered.
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(!crate::support::inspect::can_activate(&s, jolly));
+}
+
 #[test]
 fn ghost_vacuum_spirit_draws_for_welcoming_vampire_and_blink_restores_printed_stats() {
     use crate::support::{
@@ -4913,6 +5254,76 @@ fn ghost_vacuum_spirit_draws_for_welcoming_vampire_and_blink_restores_printed_st
     assert_eq!(s.game().characteristics(fresh).pt(), (6, 4));
     assert!(!s.game().characteristics(fresh).has_subtype("Spirit"));
     assert_eq!(counters_of(&s, fresh, CounterKind::Flying), 0);
+}
+
+/// Tyvar's second ability computes X once as it resolves: a creature that is
+/// bigger afterwards does not raise the bonus for the others (ruling
+/// 2024-09-20).
+#[test]
+fn tyvar_the_pummeler_computes_x_only_once() {
+    use crate::support::play::activate;
+    let mut s = five_color_setup(&["Tyvar, the Pummeler", "Gray Ogre"]);
+    let tyvar = s.force_permanent_on_battlefield(0, "Tyvar, the Pummeler");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    activate(&mut s, tyvar, 1);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(tyvar).pt(), (6, 6));
+    assert_eq!(
+        s.game().characteristics(ogre).pt(),
+        (5, 5),
+        "2 + 3, not 2 + 6"
+    );
+}
+
+/// The Jolly Balloon Man's token copies printed characteristics only: not
+/// tapped status, counters or non-copy effects (ruling 2024-09-20).
+#[test]
+fn jolly_balloon_man_copy_ignores_tapped_counters_and_pt_effects() {
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wind Drake"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    set_counters(&mut s, drake, CounterKind::PlusOnePlusOne, 2);
+    s.game_mut().state.permanents[drake]
+        .as_mut()
+        .unwrap()
+        .tapped = true;
+    let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", drake);
+    assert!(!tapped(&s, token));
+    assert_eq!(counters_of(&s, token, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(s.game().characteristics(token).pt(), (1, 1));
+}
+
+/// Copying a token copies the characteristics its creating effect stated.
+#[test]
+fn jolly_balloon_man_copies_a_token_as_its_stated_characteristics() {
+    let mut s = five_color_setup(&["The Jolly Balloon Man"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let bear = s
+        .game_mut()
+        .create_token("token.bear_2_2_g", PlayerId(0))
+        .unwrap();
+    let copy = jolly_balloon_copy(&mut s, jolly, "Bear Token", bear);
+    assert!(s.game().characteristics(copy).has_subtype("Bear"));
+    assert!(s.game().characteristics(copy).has_subtype("Balloon"));
+    assert_eq!(s.game().characteristics(copy).pt(), (1, 1));
+}
+
+/// A creature copying something else is copied as what it copied, not as the
+/// copying card (ruling 2024-09-20).
+#[test]
+fn jolly_balloon_man_copies_what_a_clone_copied() {
+    use crate::support::play::cast_clone_as;
+    let mut s = five_color_setup(&["The Jolly Balloon Man", "Wind Drake", "Clone"]);
+    let jolly = s.force_permanent_on_battlefield(0, "The Jolly Balloon Man");
+    clear_summoning_sickness(&mut s, jolly);
+    let drake = s.force_permanent_on_battlefield(0, "Wind Drake");
+    let clone = cast_clone_as(&mut s, drake);
+    let clone = permanent_of(&s, clone).unwrap();
+    let token = jolly_balloon_copy(&mut s, jolly, "Wind Drake", clone);
+    assert!(s.game().characteristics(token).has_subtype("Drake"));
+    assert!(s.battlefield_permanents_named(0, "Clone").is_empty());
 }
 
 /// Violent Urge gives +1/+0 and first strike, and double strike with delirium.

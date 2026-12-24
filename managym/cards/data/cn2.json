@@ -111,6 +111,97 @@
     "text_box": "When this creature enters, you may search your library for a creature card with toughness 2 or less, reveal it, put it into your hand, then shuffle."
   },
   {
+    "key": "cn2.selvala_heart_of_the_wilds",
+    "scryfall_id": "99a3e619-fbdb-406c-9f21-eb582cb878c0",
+    "name": "Selvala, Heart of the Wilds",
+    "mana_cost": "{1}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Scout"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {"Matching": {"predicate": {"card_type": "Creature"}, "another": true}}
+          },
+          "program": [
+            {
+              "effect": "If",
+              "condition": {
+                "AnyOf": [
+                  {
+                    "if": "Compare",
+                    "left": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                        "except": "Triggering"
+                      }
+                    },
+                    "op": "Eq",
+                    "right": 0
+                  },
+                  {
+                    "if": "Compare",
+                    "left": {"value": "Property", "of": "Triggering", "property": "Power"},
+                    "op": "Gt",
+                    "right": {
+                      "value": "Property",
+                      "of": {
+                        "select": "Each",
+                        "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+                        "except": "Triggering"
+                      },
+                      "property": "Power",
+                      "aggregate": "Max"
+                    }
+                  }
+                ]
+              },
+              "then": [
+                {
+                  "effect": "ForPlayer",
+                  "player": "TriggeringController",
+                  "effects": [{"effect": "May", "effects": [{"effect": "DrawCards", "count": 1}]}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{G}",
+        "effects": [
+          {
+            "effect": "AddManaCombination",
+            "amount": {
+              "value": "Property",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "property": "Power",
+              "aggregate": "Max"
+            },
+            "colors": ["White", "Blue", "Black", "Red", "Green"]
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever another creature enters, its controller may draw a card if its power is greater than each other creature's power.\n{G}, {T}: Add X mana in any combination of colors, where X is the greatest power among creatures you control."
+  },
+  {
     "key": "cn2.subterranean_tremors",
     "scryfall_id": "1b9510b8-6601-4116-8713-ff7649c000eb",
     "name": "Subterranean Tremors",
