@@ -1428,6 +1428,29 @@ mod tarnation_vista {
         let vista = s.battlefield_permanents_named(0, "Tarnation Vista")[0];
         assert!(s.game().state.permanents[vista].as_ref().unwrap().tapped);
     }
+
+    /// CR 605.1a: the second ability is a mana ability; it resolves without
+    /// the stack, one mana per color among monocolored permanents (at most five).
+    #[test]
+    fn colors_ability_is_a_stack_free_mana_ability() {
+        use crate::support::play::activate;
+        use managym::state::mana::Mana;
+        let mut s = five_color_setup(&["Tarnation Vista", "Gray Ogre", "Sol Ring"]);
+        let vista = s.force_permanent_on_battlefield(0, "Tarnation Vista");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        s.game_mut().mana_floats = [managym::state::player::ManaFloats::All; 2];
+        s.set_player_mana_pool(0, "1");
+        activate(&mut s, vista, 1);
+        assert!(s.game().state.stack_objects.is_empty());
+        s.step_action(0); // PayCost from the floating {1}
+        while s.action_space().kind == managym::agent::action::ActionSpaceKind::Modal {
+            crate::support::play::choose_mode(&mut s, 0);
+        }
+        assert!(s.game().state.stack_objects.is_empty());
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("R"));
+    }
 }
 
 /// Fomori Vault: look at the top X cards (X = artifacts), keep one.
