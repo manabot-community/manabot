@@ -1,7 +1,14 @@
 woe.edgewall_inn
+woe.eerie_interference
+woe.gruff_triplets
+woe.kindled_heroism
+woe.leaping_ambush
 woe.lord_skitter_sewer_king
 woe.quick_study
+woe.rowdy_research
 woe.royal_treatment
 woe.scarecrow_guide
+woe.spell_stutter
+woe.sugar_rush
+woe.taken_by_nightmares
 woe.the_huntsmans_redemption
-woe.gruff_triplets

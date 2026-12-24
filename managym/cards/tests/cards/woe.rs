@@ -4613,6 +4613,7 @@ mod the_end {
             let mut s = setup();
             s.game_mut().state.players[0].life = life;
             let end = force_new_card_in_hand(&mut s, 0, END);
+            assert_eq!(s.game().state[end].mana_value_with_x(0), 4);
             s.force_permanent_on_battlefield(1, "Hill Giant");
             assert_eq!(
                 crate::support::play::castable_with_pool(&mut s, pool, end),
@@ -4672,4 +4673,106 @@ fn birthright_boon_searches_then_kellan_casts_from_exile() {
     pay_rest(&mut s);
     settle(&mut s);
     assert!(permanent_of(&s, kellan).is_some());
+}
+
+/// Witnesses for WotC rulings on the instants and sorceries of this set.
+mod ruling_witnesses {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::{card_of, counters_of, tapped},
+        play::{cast, settle, spend_colorless, stack_departures},
+    };
+    use managym::state::{game_object::Target, permanent::CounterKind, zone::ZoneType};
+
+    /// Cast `card` at `target`, remove the target before resolution, then resolve.
+    fn cast_then_lose_the_target(card: &str, victim: &str) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&[card, victim]);
+        let target = s.force_permanent_on_battlefield(1, victim);
+        let target_card = card_of(&s, target);
+        cast(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(target)));
+        spend_colorless(&mut s);
+        move_card(&mut s, target_card, ZoneType::Graveyard);
+        stack_departures(&mut s);
+        settle(&mut s);
+        s
+    }
+
+    /// With its only target gone, the spell is removed from the stack: no Treasure, no card.
+    #[test]
+    fn flick_a_coin_with_an_illegal_target_does_nothing() {
+        let mut s = five_color_setup(&["Flick a Coin", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Flick a Coin");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        move_card(&mut s, ogre_card, ZoneType::Graveyard);
+        stack_departures(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 0);
+        // `cast` put the spell's card in hand first; nothing was drawn after it left.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    }
+
+    /// An illegal sole target makes Rat Out fizzle entirely: no Rat.
+    #[test]
+    fn rat_out_with_an_illegal_target_makes_no_rat() {
+        let s = cast_then_lose_the_target("Rat Out", "Gray Ogre");
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 0);
+    }
+
+    /// A target that is already tapped is still legal: Plunge into Winter scries and draws.
+    #[test]
+    fn plunge_into_winter_on_a_tapped_creature_still_draws() {
+        let mut s = five_color_setup(&["Plunge into Winter", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        let hand = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Plunge into Winter");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    }
+
+    /// An already-tapped target is legal and still gets its stun counter.
+    #[test]
+    fn succumb_to_the_cold_stuns_an_already_tapped_creature() {
+        let mut s = five_color_setup(&["Succumb to the Cold", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        cast(&mut s, "Succumb to the Cold");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+    }
+
+    /// Only creatures you controlled on resolution get +2/+0, but the delayed
+    /// trigger covers nontoken creatures that enter later this turn.
+    #[test]
+    fn gnawing_crescendo_covers_later_entrants_without_pumping_them() {
+        let mut s = five_color_setup(&["Gnawing Crescendo", "Gray Ogre", "Lightning Bolt"]);
+        cast(&mut s, "Gnawing Crescendo");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        let late = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        assert_eq!(crate::support::inspect::pt_modifications(&s, late), (0, 0));
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Permanent(late)));
+        settle(&mut s);
+        assert!(s.game().state.permanents[late].is_none());
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    }
+
+    /// Food is an artifact type, never a creature type.
+    #[test]
+    fn food_is_not_a_creature_type() {
+        assert!(!managym::state::subtype::is_creature_type("Food"));
+        assert!(managym::state::subtype::is_creature_type("Rat"));
+    }
 }

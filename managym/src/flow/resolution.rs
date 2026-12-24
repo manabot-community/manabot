@@ -6696,7 +6696,7 @@ impl Game {
                 // Nothing to attach to once the named object or player is
                 // gone, so the token isn't created (CR 303.4g).
                 // One token per host: a melded permanent returns as two
-                // cards, each getting its own Role (CR 712.21).
+                // cards, each getting its own Role (CR 701.42a).
                 let hosts: smallvec::SmallVec<[Option<AttachmentTarget>; 2]> = match attach_to {
                     None => smallvec::smallvec![None],
                     Some(host) => {
