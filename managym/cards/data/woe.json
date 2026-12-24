@@ -2967,6 +2967,45 @@
     "text_box": "Exile target creature. If you control an enchantment, scry 2."
   },
   {
+    "key": "woe.the_end",
+    "scryfall_id": "b18402dc-c4ab-417c-92d1-5e4d9cfb840d",
+    "name": "The End",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        },
+        "to": "Exile"
+      },
+      {
+        "effect": "SearchAndExileNamed",
+        "player": "TargetController",
+        "named": "Target",
+        "any_number": true,
+        "draw_for_hand_exiled": true
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {
+          "if": "Compare",
+          "left": {"value": "Player", "who": "You", "quantity": "LifeTotal"},
+          "op": "Le",
+          "right": 5
+        },
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "This spell costs {2} less to cast if your life total is 5 or less.\nExile target creature or planeswalker. Search its controller's graveyard, hand, and library for any number of cards with the same name as that permanent and exile them. That player shuffles, then draws a card for each card exiled from their hand this way."
+  },
+  {
     "key": "woe.the_goose_mother",
     "scryfall_id": "1a55c370-d396-4c73-8ee2-83dc4c124005",
     "name": "The Goose Mother",

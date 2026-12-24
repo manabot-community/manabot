@@ -4538,3 +4538,87 @@ fn a_copy_of_faerie_fencing_was_never_cast() {
     assert!(!s.game().state[copy.object].is_card());
     assert!(!copy.announced_costs.cast_condition_met());
 }
+
+/// The End: exile a creature, then an any-number named search of its
+/// controller's graveyard, hand and library (CR 701.23b); that player shuffles
+/// and draws one card per copy exiled from hand, and only those.
+mod the_end {
+    use super::*;
+    use crate::support::{game::plant_in_graveyard, inspect::library_card, play::resolve_top};
+
+    const END: &str = "The End";
+
+    fn setup() -> crate::support::game::Scenario {
+        five_color_unfunded_setup(&[END, "Hill Giant"])
+    }
+
+    fn cast_at(
+        s: &mut crate::support::game::Scenario,
+        victim: managym::state::game_object::PermanentId,
+        pool: &str,
+    ) {
+        let end = force_new_card_in_hand(s, 0, END);
+        s.set_player_mana_pool(0, pool);
+        cast_card(s, end);
+        assert!(s.choose_target(Target::Permanent(victim)));
+    }
+
+    /// Copies exiled from graveyard, hand and library leave; only the hand
+    /// copies draw the owner cards.
+    #[test]
+    fn exiles_every_named_copy_and_draws_for_the_hand_ones() {
+        let mut s = setup();
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let giant_card = card_of(&s, giant);
+        let in_yard = plant_in_graveyard(&mut s, 1, "Hill Giant");
+        let hand_a = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        let in_library = library_card(&s, 1, "Hill Giant");
+        let hand_before = s.zone_size(1, ZoneType::Hand);
+        cast_at(&mut s, giant, "2BB");
+        resolve_top(&mut s);
+        for card in [in_yard, hand_a, in_library] {
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        for card in [giant_card, in_yard, hand_a, in_library] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
+    }
+
+    /// "Any number": stopping early exiles fewer, and declining the hand
+    /// copy means no draw.
+    #[test]
+    fn the_caster_may_stop_before_exiling_the_hand_copy() {
+        let mut s = setup();
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let in_hand = move_from_library(&mut s, 1, "Hill Giant", ZoneType::Hand);
+        let in_library = library_card(&s, 1, "Hill Giant");
+        let hand_before = s.zone_size(1, ZoneType::Hand);
+        cast_at(&mut s, giant, "2BB");
+        resolve_top(&mut s);
+        select_card(&mut s, in_library);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, in_library), Some(ZoneType::Exile));
+        assert_eq!(zone_of(&s, in_hand), Some(ZoneType::Hand));
+        assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
+    }
+
+    /// The cost drops by {2} at 5 life or less and not at 6; the mana value
+    /// stays 4 either way.
+    #[test]
+    fn costs_two_less_at_five_life_or_less() {
+        for (life, pool, affordable) in [(5, "BB", true), (6, "BB", false), (6, "2BB", true)] {
+            let mut s = setup();
+            s.game_mut().state.players[0].life = life;
+            let end = force_new_card_in_hand(&mut s, 0, END);
+            s.force_permanent_on_battlefield(1, "Hill Giant");
+            assert_eq!(
+                crate::support::play::castable_with_pool(&mut s, pool, end),
+                affordable,
+                "life {life}, pool {pool}"
+            );
+        }
+    }
+}
