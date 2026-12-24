@@ -2425,6 +2425,38 @@ fn stalactite_stalker_ignores_nonpermanent_cards() {
     assert_eq!(stalker_end_step_counters("Lightning Bolt"), 0);
 }
 
+/// CR 700.11a: exile is not a graveyard, so a permanent card exiled from the
+/// library is no descent.
+#[test]
+fn stalactite_stalker_ignores_exile() {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Exile);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 0);
+}
+
+/// "You descended this turn" is per turn: a descent during the opponent's
+/// turn leaves no counter at the Stalker's own end step.
+#[test]
+fn stalactite_stalker_ignores_descent_from_an_earlier_turn() {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(1, StepKind::Main);
+    move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, stalker, CounterKind::PlusOnePlusOne), 0);
+}
+
 /// "{2}{B}, Sacrifice: target creature gets -X/-X, X = Stalker's power":
 /// a Stalker with one counter (power 2) kills a 2/2 after being sacrificed.
 #[test]
