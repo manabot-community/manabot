@@ -715,6 +715,32 @@ mod hellrider {
         assert_eq!(s.life(1), 18, "one damage per attacking creature");
     }
 
+    /// A battle is neither a player nor a planeswalker, so attacking it
+    /// pings nothing.
+    #[test]
+    fn attacking_a_battle_deals_no_damage() {
+        use crate::support::{
+            game::combat_priority_setup, inspect::counters_of, play::enter_and_settle,
+        };
+        let siege = "Invasion of Gobakhan";
+        let mut s = combat_priority_setup(&["Hellrider", siege]);
+        let siege_object = enter_and_settle(&mut s, siege);
+        let siege_perm = s.game().state.permanent_of(siege_object).unwrap();
+        let hellrider = s.force_permanent_on_battlefield(0, "Hellrider");
+        clear_summoning_sickness(&mut s, hellrider);
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::DeclareAttacker { permanent, attack: Some(AttackTarget::Permanent(o)), .. } if *permanent == hellrider && *o == siege_object),
+        );
+        while s.action_space().kind == ActionSpaceKind::DeclareAttacker {
+            s.decline_attack();
+        }
+        settle(&mut s);
+        assert_eq!(s.life(1), 20);
+        assert_eq!(counters_of(&s, siege_perm, CounterKind::Defense), 3);
+    }
+
     #[test]
     fn a_planeswalker_attacked_loses_loyalty_instead_of_the_player() {
         let mut s = five_color_setup(&["Hellrider", "Ajani Resolute"]);
