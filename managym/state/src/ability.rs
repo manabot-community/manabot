@@ -3592,6 +3592,9 @@ pub enum EffectValue {
     /// existed. A creature put onto the battlefield attacking never attacked
     /// (CR 508.4).
     AttackedThisTurn(Box<CardPredicate>),
+    /// Matching creatures any player declared as attackers this turn
+    /// (CR 508.1a), read like `AttackedThisTurn`.
+    AnyPlayerAttackedThisTurn(Box<CardPredicate>),
     /// Number of kicker costs paid for the spell (CR 702.33d, 702.33e).
     TimesKicked,
     /// How many times the resolving `OptionalPayment { repeat }` was paid
@@ -4434,6 +4437,10 @@ pub enum ObjectSelector {
         /// (CR 608.2h), checked against effective toughness.
         #[serde(skip_serializing_if = "Option::is_none")]
         max_toughness: Option<Box<EffectValue>>,
+        /// "with power N or greater", N read as the instruction resolves
+        /// (CR 608.2h), checked against effective power (CR 613.1g).
+        #[serde(skip_serializing_if = "Option::is_none")]
+        min_power: Option<Box<EffectValue>>,
     },
     /// The object a continuous effect is modifying.
     Affected,
@@ -4593,6 +4600,7 @@ impl ObjectSelector {
                 max_mana_value: None,
                 exact_mana_value: None,
                 max_toughness: None,
+                min_power: None,
             } => Some(clause),
             _ => None,
         }
@@ -4607,6 +4615,7 @@ impl ObjectSelector {
             max_mana_value: None,
             exact_mana_value: None,
             max_toughness: None,
+            min_power: None,
         }
     }
 
@@ -4618,6 +4627,7 @@ impl ObjectSelector {
             max_mana_value: None,
             exact_mana_value: None,
             max_toughness: None,
+            min_power: None,
         }
     }
 
@@ -4630,6 +4640,7 @@ impl ObjectSelector {
             max_mana_value: None,
             exact_mana_value: None,
             max_toughness: None,
+            min_power: None,
         }
     }
 
@@ -7534,6 +7545,7 @@ impl ObjectSelector {
                 exact_mana_value,
                 max_mana_value,
                 max_toughness,
+                min_power,
             } => {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
@@ -7546,7 +7558,7 @@ impl ObjectSelector {
                         Needs::FRAME.union(Needs::SOURCE)
                     }
                 };
-                [exact_mana_value, max_mana_value, max_toughness]
+                [exact_mana_value, max_mana_value, max_toughness, min_power]
                     .into_iter()
                     .flatten()
                     .map(|value| value.needs())
@@ -7622,10 +7634,11 @@ impl ObjectSelector {
                 exact_mana_value,
                 max_mana_value,
                 max_toughness,
+                min_power,
             } => {
                 controller.is_some_and(|controller| controller.reads(read))
                     || except.as_ref().is_some_and(|except| except.reads(read))
-                    || [exact_mana_value, max_mana_value, max_toughness]
+                    || [exact_mana_value, max_mana_value, max_toughness, min_power]
                         .into_iter()
                         .flatten()
                         .any(|value| value.reads(read))
@@ -10239,7 +10252,8 @@ impl EffectValue {
             | Self::DistinctPermanentNames(_)
             | Self::MostPermanentsSharingName(_)
             | Self::PermanentsEnteredThisTurn { .. }
-            | Self::AttackedThisTurn(_) => false,
+            | Self::AttackedThisTurn(_)
+            | Self::AnyPlayerAttackedThisTurn(_) => false,
         }
     }
 
@@ -10249,7 +10263,8 @@ impl EffectValue {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::DistinctPermanentNames(predicate)
             | Self::MostPermanentsSharingName(predicate)
-            | Self::AttackedThisTurn(predicate) => Needs::predicate(predicate),
+            | Self::AttackedThisTurn(predicate)
+            | Self::AnyPlayerAttackedThisTurn(predicate) => Needs::predicate(predicate),
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
                 if *another {
@@ -11386,6 +11401,7 @@ mod tests {
             max_mana_value: None,
             exact_mana_value: None,
             max_toughness: None,
+            min_power: None,
         };
         assert!(each.reads(R::SourceObject) && each.reads(R::SourceRecordedState));
         assert!(PlayerSelector::SourceOwner.reads(R::SourceObject));

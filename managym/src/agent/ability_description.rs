@@ -2972,7 +2972,14 @@ fn describe_selector(
             max_mana_value,
             exact_mana_value,
             max_toughness,
+            min_power,
         } => {
+            let power = min_power.as_ref().map_or_else(String::new, |value| {
+                format!(
+                    " with power {} or greater",
+                    value_description(triggering, value)
+                )
+            });
             let toughness = max_toughness.as_ref().map_or_else(String::new, |value| {
                 format!(
                     " with toughness {} or less",
@@ -3021,7 +3028,9 @@ fn describe_selector(
                             },
                         );
                         let whose = whose_description(branch.whose, true);
-                        choices.push(format!("{other}{noun}{mana}{toughness}{whose}{bound}"));
+                        choices.push(format!(
+                            "{other}{noun}{mana}{toughness}{power}{whose}{bound}"
+                        ));
                         continue;
                     }
                     let zone = zone_word(zone);
@@ -3221,6 +3230,10 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
         ),
         EffectValue::AttackedThisTurn(predicate) => format!(
             "the number of {} you attacked with this turn",
+            predicate_description(predicate, "creatures"),
+        ),
+        EffectValue::AnyPlayerAttackedThisTurn(predicate) => format!(
+            "the number of {} that attacked this turn",
             predicate_description(predicate, "creatures"),
         ),
         EffectValue::TimesAdditionalCostPaid(kind) => {

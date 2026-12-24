@@ -1092,6 +1092,7 @@ impl ReadSet {
                 exact_mana_value,
                 max_mana_value,
                 max_toughness,
+                min_power,
             } => {
                 let mut changes_on_delve = false;
                 for branch in clause.branches_in(ZoneType::Battlefield) {
@@ -1118,10 +1119,10 @@ impl ReadSet {
                     }
                     self.predicate(predicate);
                 }
-                if max_toughness.is_some() {
+                if max_toughness.is_some() || min_power.is_some() {
                     self.fields |= POWER;
                 }
-                for bound in [exact_mana_value, max_mana_value, max_toughness]
+                for bound in [exact_mana_value, max_mana_value, max_toughness, min_power]
                     .into_iter()
                     .flatten()
                 {
@@ -1192,7 +1193,8 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
                 self.predicate(predicate);
             }
-            EffectValue::AttackedThisTurn(predicate) => {
+            EffectValue::AttackedThisTurn(predicate)
+            | EffectValue::AnyPlayerAttackedThisTurn(predicate) => {
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }
@@ -3260,8 +3262,9 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                 except,
                 exact_mana_value,
                 max_mana_value,
-                // Only instructions bound toughness; they read the board.
+                // Only instructions bound toughness and power; they read the board.
                 max_toughness: None,
+                min_power: None,
             } => {
                 debug_assert!(clause.only_batch_zones());
                 let chosen = match bound {
@@ -3526,9 +3529,9 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         history + usize::from(arriving)
     }
 
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+    fn attacked_creatures(&self, who: Actor, predicate: &CardPredicate) -> usize {
         let turn = &self.eval.input.game().state.turn;
-        if turn.active_player != self.controller {
+        if !who.includes(self.controller, turn.active_player) {
             return 0;
         }
         // Every declared attacker counts, with no source or history read.

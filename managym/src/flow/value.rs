@@ -46,7 +46,7 @@ pub(super) trait ValueEnv {
     fn distinct_permanent_names(&self, predicate: &CardPredicate) -> usize;
     fn most_permanents_sharing_name(&self, predicate: &CardPredicate) -> usize;
     fn entered_permanents(&self, predicate: &CardPredicate, another: bool) -> usize;
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize;
+    fn attacked_creatures(&self, who: Actor, predicate: &CardPredicate) -> usize;
     fn atom(&self, value: &EffectValue) -> Option<i32>;
 }
 
@@ -192,7 +192,12 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
         EffectValue::PermanentsEnteredThisTurn { predicate, another } => {
             Some(env.entered_permanents(predicate, *another) as i32)
         }
-        EffectValue::AttackedThisTurn(predicate) => Some(env.attacked_creatures(predicate) as i32),
+        EffectValue::AttackedThisTurn(predicate) => {
+            Some(env.attacked_creatures(Actor::You, predicate) as i32)
+        }
+        EffectValue::AnyPlayerAttackedThisTurn(predicate) => {
+            Some(env.attacked_creatures(Actor::AnyPlayer, predicate) as i32)
+        }
         _ => env.atom(value),
     }
 }
@@ -385,6 +390,7 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
         max_mana_value: Some(Box::new(ObjectSelector::Affected.count())),
         exact_mana_value: None,
         max_toughness: None,
+        min_power: None,
     };
     let extra = [
         ObjectSelector::Affected.count(),

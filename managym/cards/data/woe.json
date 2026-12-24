@@ -814,6 +814,30 @@
     "text_box": "Target opponent discards two cards. Create a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
   },
   {
+    "key": "woe.expel_the_interlopers",
+    "scryfall_id": "1094eef0-6c57-4bfa-a584-f708b87354fb",
+    "name": "Expel the Interlopers",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "ChooseValue",
+        "kind": {"Number": {"max": 10}},
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min_power": "ChosenNumber"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Choose a number between 0 and 10. Destroy all creatures with power greater than or equal to the chosen number."
+  },
+  {
     "key": "woe.faerie_slumber_party",
     "scryfall_id": "f4d1945f-6462-4ec3-a966-3a8dafc0f5d8",
     "name": "Faerie Slumber Party",
@@ -3484,6 +3508,36 @@
       }
     ],
     "text_box": "You may discard a card. If you do, draw two cards.\nCreate a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
+  },
+  {
+    "key": "woe.witchstalker_frenzy",
+    "scryfall_id": "649025a7-79d1-4d7c-b1db-d46bcf5a1ae2",
+    "name": "Witchstalker Frenzy",
+    "mana_cost": "{3}{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "DealDamage", "amount": 5, "what": "Target"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "change": {
+          "Reduce": {
+            "amount": {"Generic": {"value": "AnyPlayerAttackedThisTurn", "card_type": "Creature"}}
+          }
+        }
+      }
+    ],
+    "text_box": "This spell costs {1} less to cast for each creature that attacked this turn.\nWitchstalker Frenzy deals 5 damage to target creature."
   },
   {
     "key": "woe.woodland_acolyte",

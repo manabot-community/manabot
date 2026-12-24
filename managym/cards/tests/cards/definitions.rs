@@ -2673,6 +2673,7 @@ fn a_target_spec_is_declared_once_on_its_first_reader() {
             max_mana_value: None,
             exact_mana_value: None,
             max_toughness: None,
+            min_power: None,
         })
     };
     let lose_life = |player| Effect::LoseLife {

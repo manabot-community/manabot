@@ -1,10 +1,12 @@
 //! Wilds of Eldraine card tests.
 use crate::support::{
-    game::{five_color_unfunded_setup, force_new_card_in_hand, move_from_library},
+    game::{
+        five_color_setup, five_color_unfunded_setup, force_new_card_in_hand, move_from_library,
+    },
     inspect::{card_of, has_action, now, offered_cards, top_spell, zone_of},
     play::{
-        activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
-        select_card, settle,
+        activate, cast_card, castable, choose, choose_entry_value, command, fork_selecting,
+        pass_until, pay_rest, select_card, settle,
     },
 };
 use managym::{
@@ -4538,5 +4540,71 @@ fn johanns_stopgap_costs_two_less_when_bargained() {
         );
         settle(&mut s);
         assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+}
+
+/// Expel the Interlopers (CR 608.2d): offers 0 through 10, then destroys
+/// every creature whose effective power meets the chosen number.
+#[test]
+fn expel_the_interlopers_destroys_by_the_chosen_power() {
+    for (number, ogres, giants) in [(0, 0, 0), (3, 2, 0), (4, 2, 2), (10, 2, 2)] {
+        let mut s = five_color_setup(&["Expel the Interlopers", "Gray Ogre", "Hill Giant"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Hill Giant");
+        s.force_permanent_on_battlefield(0, "Hill Giant");
+        let spell = force_new_card_in_hand(&mut s, 0, "Expel the Interlopers");
+        s.set_player_mana_pool(0, "2WW");
+        cast_card(&mut s, spell);
+        settle_until_modal(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().actions.len(), 11);
+        choose_entry_value(&mut s, &number.to_string());
+        settle(&mut s);
+        let alive = |s: &crate::support::game::Scenario, name| {
+            s.battlefield_permanents_named(0, name).len()
+                + s.battlefield_permanents_named(1, name).len()
+        };
+        assert_eq!(alive(&s, "Gray Ogre"), ogres, "{number}");
+        assert_eq!(alive(&s, "Hill Giant"), giants, "{number}");
+    }
+}
+
+fn settle_until_modal(s: &mut crate::support::game::Scenario) {
+    for _ in 0..6 {
+        if s.action_space().kind == ActionSpaceKind::Modal {
+            return;
+        }
+        s.pass_priority();
+    }
+}
+
+/// Witchstalker Frenzy (CR 508.1a, 601.2f): every creature that attacked
+/// this turn, anyone's and dead ones included, takes {1} off, never the {R}
+/// and never the mana value.
+#[test]
+fn witchstalker_frenzy_counts_every_attacker_down_to_r() {
+    for (attackers, active, pool, castable_expected) in [
+        (0, 0, "R", false),
+        (0, 0, "3R", true),
+        (2, 0, "1R", true),
+        (2, 0, "R", false),
+        (3, 1, "R", true),
+        (7, 1, "R", true),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Witchstalker Frenzy", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre = card_of(&s, ogre);
+        for _ in 0..attackers {
+            s.game_mut().state.turn.attacks_this_turn.push((ogre, 0));
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Witchstalker Frenzy");
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().state.turn.active_player = PlayerId(active);
+        assert_eq!(
+            castable(&mut s, spell),
+            castable_expected,
+            "{attackers} attackers, {pool}"
+        );
     }
 }

@@ -569,6 +569,7 @@ impl<'a> GameValueEnv<'a> {
                 max_mana_value,
                 exact_mana_value,
                 max_toughness,
+                min_power,
             } => {
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
@@ -628,6 +629,7 @@ impl<'a> GameValueEnv<'a> {
                 let toughness = max_toughness
                     .as_ref()
                     .map(|value| evaluate_value(self, value));
+                let power = min_power.as_ref().map(|value| evaluate_value(self, value));
                 let is_excluded = |object| {
                     excluded_triggering == Some(object)
                         || (matches!(except, Some(Except::This)) && self.source == Some(object))
@@ -657,6 +659,7 @@ impl<'a> GameValueEnv<'a> {
                         ) && super::value::matches_mana_value(exact, max, || {
                             game.permanent_mana_value(id)
                         }) && toughness.is_none_or(|limit| view.toughness <= limit)
+                            && power.is_none_or(|limit| view.power >= limit)
                         {
                             visit(object, Some((id, view)));
                         }
@@ -676,6 +679,11 @@ impl<'a> GameValueEnv<'a> {
                         matches!(
                             game.card_property(object, ObjectProperty::Toughness),
                             Some(PropertyValue::Number(value)) if value <= limit
+                        )
+                    }) && power.is_none_or(|limit| {
+                        matches!(
+                            game.card_property(object, ObjectProperty::Power),
+                            Some(PropertyValue::Number(value)) if value >= limit
                         )
                     }) {
                         visit(object, None);
@@ -697,6 +705,12 @@ impl<'a> GameValueEnv<'a> {
                                     matches!(
                                         game.card_property(object, ObjectProperty::Toughness),
                                         Some(PropertyValue::Number(value)) if value <= limit
+                                    )
+                                })
+                                && power.is_none_or(|limit| {
+                                    matches!(
+                                        game.card_property(object, ObjectProperty::Power),
+                                        Some(PropertyValue::Number(value)) if value >= limit
                                     )
                                 })
                             {
@@ -1028,9 +1042,9 @@ impl ValueEnv for GameValueEnv<'_> {
             })
     }
 
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+    fn attacked_creatures(&self, who: Actor, predicate: &CardPredicate) -> usize {
         let turn = &self.game.state.turn;
-        if turn.active_player != self.controller {
+        if !who.includes(self.controller, turn.active_player) {
             return 0;
         }
         // The default predicate counts every declared attacker, including one

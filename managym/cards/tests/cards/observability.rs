@@ -618,6 +618,7 @@ fn selector_witnesses() -> Vec<ObjectSelector> {
             max_mana_value: Some(Box::new(EffectValue::X)),
             exact_mana_value: None,
             max_toughness: None,
+            min_power: None,
         },
         ObjectSelector::graveyard(Actor::AnyPlayer, CardPredicate::creature()),
     ]
@@ -1233,6 +1234,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 max_mana_value: None,
                 exact_mana_value: None,
                 max_toughness: None,
+                min_power: None,
             },
             keywords: Keywords::of(&[Keyword::Flying, Keyword::Fear]),
             protection: true,
@@ -1541,6 +1543,7 @@ fn effect_witnesses() -> Vec<Effect> {
                 max_mana_value: None,
                 exact_mana_value: None,
                 max_toughness: None,
+                min_power: None,
             },
         },
         Effect::BecomePlotted {
@@ -4037,6 +4040,7 @@ fn every_continuous_effect_variant_reaches_the_learning_tokens() {
             max_mana_value: None,
             exact_mana_value: None,
             max_toughness: None,
+            min_power: None,
         });
         assert!(
             tokens.contains(&(TokenKind::Variant, name_value(name))),
