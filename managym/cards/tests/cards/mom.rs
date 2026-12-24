@@ -2061,6 +2061,27 @@ fn invasion_of_amonkhet_mills_both_players_then_discards_and_draws() {
     assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
 }
 
+/// Invasion of Amonkhet resolves in order: the mill comes first, so the card
+/// the opponent then discards lands on top of the milled cards.
+#[test]
+fn invasion_of_amonkhet_mills_before_the_discard() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Invasion of Amonkhet", "Gray Ogre"]);
+    s.force_card_in_hand(1, "Gray Ogre");
+    enter_and_settle(&mut s, "Invasion of Amonkhet");
+    let graveyard: Vec<String> = s
+        .game()
+        .state
+        .zones
+        .zone_objects(ZoneType::Graveyard, PlayerId(1))
+        .iter()
+        .map(|id| s.game().state[*id].name.to_string())
+        .collect();
+    assert_eq!(graveyard.len(), 4);
+    assert_eq!(graveyard.last().map(String::as_str), Some("Gray Ogre"));
+}
+
 /// Zilortha, Apex of Ikoria (CR 510.1c): a blocked non-Human creature may
 /// assign its combat damage as though it weren't blocked, all or nothing;
 /// the blocker still deals its own damage. Humans are not offered the choice.
@@ -2125,6 +2146,26 @@ mod zilortha_unblocked_damage {
         choose_mode(&mut s, 0);
         assert_eq!(s.life(1), life);
         assert!(s.game().state.permanents[blocker].is_none());
+    }
+
+    #[test]
+    fn the_choice_comes_before_damage_and_the_blocker_still_deals_its_own() {
+        let (mut s, blocker) = blocked_attack("Gray Ogre");
+        let life = s.life(1);
+        assert!(asks_unblocked(&s), "asked just before damage is dealt");
+        assert_eq!(s.life(1), life);
+        assert_eq!(
+            s.game().state.permanents[blocker]
+                .as_ref()
+                .map(|p| p.damage),
+            Some(0)
+        );
+        choose_mode(&mut s, 1);
+        assert_eq!(s.life(1), life - 2, "all damage went to the defender");
+        assert!(
+            s.battlefield_permanents_named(0, "Gray Ogre").is_empty(),
+            "the blocker's damage still killed the attacker"
+        );
     }
 
     #[test]
