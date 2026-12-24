@@ -185,6 +185,45 @@
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way."
   },
   {
+    "key": "woe.besotted_knight",
+    "scryfall_id": "5980a930-c7f8-45e1-a18a-87734d9ed09e",
+    "name": "Besotted Knight",
+    "mana_cost": "{3}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 3,
+    "toughness": 3,
+    "inset": {
+      "Adventure": {
+        "name": "Betroth the Beast",
+        "mana_cost": "{W}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "CreateToken",
+            "token": "token.royal_role",
+            "count": 1,
+            "attach_to": {"Permanent": {"ClauseTarget": 0}}
+          }
+        ],
+        "text_box": "Create a Royal Role token attached to target creature you control. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    }
+  },
+  {
     "key": "woe.bramble_familiar",
     "scryfall_id": "475d7e9a-759d-4523-a5cd-2a6e0d1b14ea",
     "name": "Bramble Familiar",
@@ -277,6 +316,47 @@
     }
   },
   {
+    "key": "woe.conceited_witch",
+    "scryfall_id": "f8a0c0f6-fef9-42c5-934d-a2855c11b440",
+    "name": "Conceited Witch",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["menace"],
+    "inset": {
+      "Adventure": {
+        "name": "Price of Beauty",
+        "mana_cost": "{B}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "CreateToken",
+            "token": "token.wicked_role",
+            "count": 1,
+            "attach_to": {"Permanent": {"ClauseTarget": 0}}
+          }
+        ],
+        "text_box": "Create a Wicked Role token attached to target creature you control. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Menace"
+  },
+  {
     "key": "woe.decadent_dragon",
     "scryfall_id": "315cbbf7-a2ad-4565-9877-1e903d7fd797",
     "name": "Decadent Dragon",
@@ -325,6 +405,69 @@
       }
     },
     "text_box": "Flying, trample\nWhenever this creature attacks, create a Treasure token."
+  },
+  {
+    "key": "woe.devouring_sugarmaw",
+    "scryfall_id": "58c7f52e-a97d-4475-ae00-3149991e723e",
+    "name": "Devouring Sugarmaw",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Horror"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["trample", "menace"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "any_clause_of": [
+                    {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Artifact"
+                    },
+                    {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Enchantment"
+                    },
+                    {"zones": ["Battlefield"], "whose": {"controlled_by": "You"}, "token": true}
+                  ]
+                }
+              },
+              "optional": true
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "otherwise": [{"effect": "Tap", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Have for Dinner",
+        "mana_cost": "{1}{W}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {"effect": "CreateToken", "token": "token.human", "count": 1},
+          {"effect": "CreateToken", "token": "token.food", "count": 1}
+        ],
+        "text_box": "Create a 1/1 white Human creature token and a Food token. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Menace, trample\nAt the beginning of your upkeep, you may sacrifice an artifact, enchantment, or token. If you don't, tap this creature."
   },
   {
     "key": "woe.edgewall_inn",
@@ -493,6 +636,47 @@
       }
     ],
     "text_box": "Look at the top five cards of your library. You may exile a creature card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card this turn. At the beginning of the next combat phase this turn, target creature you control deals damage equal to its power to up to one target creature you don't control."
+  },
+  {
+    "key": "woe.ferocious_werefox",
+    "scryfall_id": "ac1907e8-0713-47dd-ac42-bf1323c5bec0",
+    "name": "Ferocious Werefox",
+    "mana_cost": "{3}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Fox", "Warrior"],
+    "power": 4,
+    "toughness": 3,
+    "keywords": ["trample"],
+    "inset": {
+      "Adventure": {
+        "name": "Guard Change",
+        "mana_cost": "{1}{G}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1
+            }
+          },
+          {
+            "effect": "CreateToken",
+            "token": "token.monster_role",
+            "count": 1,
+            "attach_to": {"Permanent": {"ClauseTarget": 0}}
+          }
+        ],
+        "text_box": "Create a Monster Role token attached to target creature you control. (Enchanted creature gets +1/+1 and has trample.)"
+      }
+    },
+    "text_box": "Trample"
   },
   {
     "key": "woe.frolicking_familiar",
@@ -894,6 +1078,47 @@
       }
     },
     "text_box": "When this creature enters, creatures you control get +1/+0 and gain haste until end of turn."
+  },
+  {
+    "key": "woe.intrepid_trufflesnout",
+    "scryfall_id": "4224747e-1dbc-4a29-b5da-5916d8ca2768",
+    "name": "Intrepid Trufflesnout",
+    "mana_cost": "{1}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Boar"],
+    "power": 3,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": "This",
+            "per": "Object",
+            "attackers": "Alone"
+          },
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Go Hog Wild",
+        "mana_cost": "{1}{G}",
+        "types": ["Instant"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+            "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+            "duration": "EndOfTurn"
+          }
+        ],
+        "text_box": "Target creature gets +2/+2 until end of turn. (Then exile this card. You may cast the creature later from exile.)"
+      }
+    },
+    "text_box": "Whenever this creature attacks alone, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   },
   {
     "key": "woe.lord_skitter_sewer_king",
@@ -2343,6 +2568,42 @@
       }
     },
     "text_box": "Flying, vigilance, ward {1}"
+  },
+  {
+    "key": "woe.vantress_transmuter",
+    "scryfall_id": "11507fa1-ef9e-41c9-b987-be57a03bd0df",
+    "name": "Vantress Transmuter",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Wizard"],
+    "power": 3,
+    "toughness": 4,
+    "inset": {
+      "Adventure": {
+        "name": "Croaking Curse",
+        "mana_cost": "{1}{U}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+              "min": 1,
+              "max": 1
+            }
+          },
+          {"effect": "Tap", "what": {"ClauseTarget": 0}},
+          {
+            "effect": "CreateToken",
+            "token": "token.cursed_role",
+            "count": 1,
+            "attach_to": {"Permanent": {"ClauseTarget": 0}}
+          }
+        ],
+        "text_box": "Tap target creature. Create a Cursed Role token attached to it. (Enchanted creature is 1/1.)"
+      }
+    }
   },
   {
     "key": "woe.virtue_of_loyalty",

@@ -620,7 +620,7 @@ fn roles_on(
     seat: usize,
     host: managym::state::game_object::PermanentId,
 ) -> Vec<String> {
-    let mut names: Vec<_> = ["Monster", "Royal"]
+    let mut names: Vec<_> = ["Monster", "Royal", "Wicked", "Cursed"]
         .into_iter()
         .flat_map(|name| {
             s.battlefield_permanents_named(seat, name)
@@ -3493,4 +3493,155 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     assert!(s.choose_target(Target::Permanent(giant)));
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+}
+
+/// Each Role Adventure makes its Role on the target, exiles on resolution,
+/// and leaves the creature castable.
+#[test]
+fn role_adventures_make_their_role_then_exile_the_card() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::zone_of,
+        play::{cast_profile, pay_rest, settle},
+    };
+    use managym::state::card::SpellProfile;
+    for (card, role) in [
+        ("Besotted Knight", "Royal"),
+        ("Conceited Witch", "Wicked"),
+        ("Ferocious Werefox", "Monster"),
+    ] {
+        let mut s = five_color_setup(&[card, "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let hand = move_to_hand(&mut s, card);
+        cast_profile(&mut s, hand, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(roles_on(&s, 0, ogre), [role], "{card}");
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3), "{card}");
+        assert_eq!(zone_of(&s, hand), Some(ZoneType::Exile), "{card}");
+    }
+}
+
+/// Wicked Role drains each opponent for 1 when it is put into a graveyard
+/// from the battlefield, here by a replacing Role.
+#[test]
+fn wicked_role_drains_when_replaced() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_profile, pay_rest, settle},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Conceited Witch", "Ferocious Werefox", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    for (card, role) in [
+        ("Conceited Witch", "Wicked"),
+        ("Ferocious Werefox", "Monster"),
+    ] {
+        let hand = move_to_hand(&mut s, card);
+        cast_profile(&mut s, hand, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(roles_on(&s, 0, ogre), [role]);
+    }
+    s.assert_life(1, 19);
+}
+
+/// Croaking Curse taps its target, and Cursed Role makes it 1/1 even when the
+/// target was already tapped.
+#[test]
+fn croaking_curse_taps_and_cursed_role_sets_base_one_one() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_profile, pay_rest, settle},
+    };
+    use managym::state::card::SpellProfile;
+    for already_tapped in [false, true] {
+        let mut s = five_color_setup(&["Vantress Transmuter", "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        if already_tapped {
+            s.game_mut().state.permanents[giant]
+                .as_mut()
+                .unwrap()
+                .tapped = true;
+        }
+        let hand = move_to_hand(&mut s, "Vantress Transmuter");
+        cast_profile(&mut s, hand, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[giant].as_ref().unwrap().tapped);
+        assert_eq!(roles_on(&s, 0, giant), ["Cursed"]);
+        assert_eq!(s.game().characteristics(giant).pt(), (1, 1));
+    }
+}
+
+/// The Trufflesnout makes Food only when it attacks alone.
+#[test]
+fn intrepid_trufflesnout_makes_food_only_when_attacking_alone() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        play::{attack_with, attack_with_group, settle},
+    };
+    use managym::flow::turn::StepKind;
+    for alone in [true, false] {
+        let mut s = five_color_setup(&["Intrepid Trufflesnout", "Gray Ogre"]);
+        let pig = s.force_permanent_on_battlefield(0, "Intrepid Trufflesnout");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        clear_summoning_sickness(&mut s, pig);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        if alone {
+            attack_with(&mut s, pig);
+        } else {
+            attack_with_group(&mut s, &[pig, ogre]);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Food Token").len(),
+            usize::from(alone)
+        );
+    }
+}
+
+#[test]
+fn go_hog_wild_gives_plus_two_plus_two() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_profile, pay_rest, settle},
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Intrepid Trufflesnout", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let pig = move_to_hand(&mut s, "Intrepid Trufflesnout");
+    cast_profile(&mut s, pig, SpellProfile::Adventure);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+}
+
+/// Have for Dinner makes a Human and a Food; with nothing to sacrifice the
+/// Sugarmaw's upkeep trigger taps it without a prompt.
+#[test]
+fn devouring_sugarmaw_makes_tokens_and_taps_with_nothing_to_sacrifice() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        play::{cast_profile, pay_rest, settle},
+    };
+    use managym::{flow::turn::StepKind, state::card::SpellProfile};
+    let mut s = five_color_setup(&["Devouring Sugarmaw"]);
+    let hand = move_to_hand(&mut s, "Devouring Sugarmaw");
+    cast_profile(&mut s, hand, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Human Token").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+
+    let mut s = five_color_setup(&["Devouring Sugarmaw"]);
+    let maw = s.force_permanent_on_battlefield(0, "Devouring Sugarmaw");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle(&mut s);
+    assert!(s.game().state.permanents[maw].as_ref().unwrap().tapped);
 }
