@@ -4885,6 +4885,30 @@ mod fecund_greenshell {
         assert_eq!(hand(&s, 0).len(), before + 1, "a 2/3 enters");
     }
 
+    /// "This creature or another creature you control with toughness greater
+    /// than its power": the Greenshell's own entry triggers regardless of its
+    /// stats, even when a boost makes its power exceed its toughness.
+    #[test]
+    fn the_greenshell_triggers_on_its_own_entry_whatever_its_stats() {
+        use crate::support::game::creature_static;
+        use managym::state::{ability::EffectValue, effect::Modification};
+        for power in [0, 3] {
+            let mut s = five_color_setup(&["Fecund Greenshell", "Lightning Bolt"]);
+            creature_static(
+                &mut s,
+                Modification::ModifyPt {
+                    power: EffectValue::Fixed(power),
+                    toughness: EffectValue::Fixed(0),
+                },
+            );
+            pin_library_top(&mut s, 0, &["Lightning Bolt"]);
+            let before = hand(&s, 0).len();
+            enter_and_settle(&mut s, "Fecund Greenshell");
+            let gained = hand(&s, 0).len() - before;
+            assert_eq!(gained, 1, "power boost {power}");
+        }
+    }
+
     /// Ruling 2024-07-26: damage marked while the +2/+2 applied stays until
     /// end of turn after it stops applying.
     #[test]

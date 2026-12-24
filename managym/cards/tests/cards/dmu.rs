@@ -2289,6 +2289,71 @@ mod guardian_of_new_benalia {
         let _ = keywords(&s, guardian);
     }
 
+    /// CR 508.1g: a grouped `DeclareAttackers` command raises the same enlist
+    /// offer as the per-creature path, and enlisting still taps the helper.
+    #[test]
+    fn a_grouped_attack_declaration_raises_the_enlist_offer() {
+        use managym::flow::decision_group::{DecisionChoice, DecisionSpec, PlannedAttack};
+        let (mut s, guardian) = setup(&["Gray Ogre"]);
+        let ogre = permanent_named(&s, "Gray Ogre");
+        let decision = s.game().decision(None).expect("attack decision");
+        let DecisionSpec::DeclareAttackers { declarable, .. } = &decision.spec else {
+            panic!("grouped attacker declaration");
+        };
+        let entity = s.game().state.permanents[guardian].as_ref().unwrap().id.0;
+        let candidate = declarable
+            .iter()
+            .find(|c| c.item.entity == entity)
+            .unwrap_or_else(|| panic!("{declarable:?} lacks {entity}"));
+        let attackers = vec![PlannedAttack {
+            creature: candidate.item,
+            defender: None,
+        }];
+        s.game_mut()
+            .submit(
+                Some(&decision.address),
+                &DecisionChoice::DeclareAttackers { attackers },
+            )
+            .unwrap();
+        let offers = enlist_offers(&s);
+        let pick = offers
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .expect("grouped declaration offers enlist");
+        s.step_action(pick);
+        assert!(tapped(&s, ogre));
+        resolve_triggers(&mut s);
+        assert_eq!(observed(&s, guardian).power, 4);
+    }
+
+    /// CR 608.2h: the reflexive trigger uses the enlisted creature's last
+    /// known power when it dies before the trigger resolves.
+    #[test]
+    fn enlisted_power_survives_the_helper_dying_in_response() {
+        use crate::support::play::bolt;
+        let mut s = five_color_setup(&["Guardian of New Benalia", "Gray Ogre", "Lightning Bolt"]);
+        let guardian = s.force_permanent_on_battlefield(0, "Guardian of New Benalia");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        for id in [guardian, ogre] {
+            clear_summoning_sickness(&mut s, id);
+        }
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, guardian);
+        let pick = enlist_offers(&s)
+            .iter()
+            .position(|a| matches!(a, Action::SelectCard { .. }))
+            .unwrap();
+        s.step_action(pick);
+        while s.action_space().kind == ActionSpaceKind::OrderTriggers {
+            s.step_action(0);
+        }
+        assert!(!s.game().state.stack_objects.is_empty());
+        bolt(&mut s, ogre);
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        resolve_triggers(&mut s);
+        assert_eq!(observed(&s, guardian).power, 4);
+    }
+
     /// A creature declared attacking alongside the Guardian isn't a legal
     /// helper (CR 702.154a), so no enlist offer appears.
     #[test]
