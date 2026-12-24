@@ -3772,8 +3772,8 @@ impl Observation {
                             attacker, blocker, ..
                         }),
                     ) => {
-                        return [attacker, blocker]
-                            .into_iter()
+                        return std::iter::once(attacker)
+                            .chain(blocker)
                             .filter_map(|object| game.state.permanent_of(*object))
                             .filter_map(|permanent| game.state.permanents[permanent].as_ref())
                             .map(|permanent| permanent.id)

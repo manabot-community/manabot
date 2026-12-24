@@ -479,6 +479,150 @@
     "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield tapped."
   },
   {
+    "key": "lci.huatli_poet_of_unity",
+    "scryfall_id": "3cdeebd8-28d4-42a5-9a99-3c72771359ea",
+    "name": "Huatli, Poet of Unity",
+    "mana_cost": "{2}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warrior", "Bard"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Library"},
+              "predicate": {"supertype": "basic", "card_type": "Land"},
+              "max": 1,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                "ShuffleLibrary"
+              ],
+              "if_declined": ["ShuffleLibrary"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{R/W}{R/W}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Exile"},
+          {
+            "effect": "Move",
+            "what": "Moved",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "When Huatli enters, search your library for a basic land card, reveal it, put it into your hand, then shuffle.\n{3}{R/W}{R/W}: Exile Huatli, then return her to the battlefield transformed under her owner's control. Activate only as a sorcery.",
+    "back_face": {
+      "name": "Roar of the Fifth People",
+      "color_override": ["White", "Red", "Green"],
+      "types": ["Enchantment"],
+      "subtypes": ["Saga"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 1},
+            "program": [{"effect": "CreateToken", "token": "token.dinosaur_3_3_g", "count": 2}]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 2},
+            "program": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": "This",
+                "modification": {
+                  "GrantStatic": {
+                    "static": "Continuous",
+                    "scope": {
+                      "Matching": {
+                        "whose": {"controlled_by": "You"},
+                        "predicate": {"card_type": "Creature"}
+                      }
+                    },
+                    "modifications": [
+                      {
+                        "GrantActivated": {
+                          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+                          "mana_cost": "{0}",
+                          "effects": [
+                            {
+                              "effect": "ChooseOne",
+                              "options": [
+                                [{"effect": "AddMana", "mana": "{R}"}],
+                                [{"effect": "AddMana", "mana": "{G}"}],
+                                [{"effect": "AddMana", "mana": "{W}"}]
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                "duration": "Indefinite"
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 3},
+            "program": [
+              {
+                "effect": "SelectCards",
+                "from": {"Zone": "Library"},
+                "predicate": {"subtype": "Dinosaur"},
+                "max": 1,
+                "effects": [
+                  {"effect": "Reveal", "what": "Selected"},
+                  {"effect": "Move", "what": "Selected", "to": "Hand"},
+                  "ShuffleLibrary"
+                ],
+                "if_declined": ["ShuffleLibrary"]
+              }
+            ]
+          }
+        },
+        {
+          "Triggered": {
+            "condition": {"when": "Chapter", "chapter": 4},
+            "program": [
+              {
+                "effect": "ApplyContinuous",
+                "affected": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Dinosaur"
+                  }
+                },
+                "modification": {"AddKeywords": ["trample", "double_strike"]},
+                "duration": "EndOfTurn"
+              }
+            ]
+          }
+        }
+      ],
+      "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Create two 3/3 green Dinosaur creature tokens.\nII — This Saga gains \"Creatures you control have '{T}: Add {R}, {G}, or {W}.'\"\nIII — Search your library for a Dinosaur card, reveal it, put it into your hand, then shuffle.\nIV — Dinosaurs you control gain double strike and trample until end of turn."
+    }
+  },
+  {
     "key": "lci.inti_seneschal_of_the_sun",
     "scryfall_id": "fa7a55aa-ae61-4933-b7a4-dcc55dac6fcd",
     "name": "Inti, Seneschal of the Sun",
@@ -1628,6 +1772,72 @@
       {"replace": "AsEntersChoose", "kind": "Color"}
     ],
     "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources."
+  },
+  {
+    "key": "lci.thousand_moons_smithy",
+    "scryfall_id": "4a6bec46-1acd-4726-b8d9-3045ac6a2ea2",
+    "name": "Thousand Moons Smithy",
+    "mana_cost": "{2}{W}{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.gnome_soldier_star_star_w_artifact",
+              "count": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "Tap": [
+                  {"predicate": {"card_types_any": ["Artifact", "Creature"]}, "count": 5},
+                  "Printed"
+                ]
+              },
+              "if_paid": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Thousand Moons Smithy enters, create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\"\nAt the beginning of your first main phase, you may tap five untapped artifacts and/or creatures you control. If you do, transform Thousand Moons Smithy.",
+    "back_face": {
+      "name": "Barracks of the Thousand",
+      "supertypes": ["Legendary"],
+      "types": ["Land", "Artifact"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Casts",
+              "who": "You",
+              "predicate": {"card_types_any": ["Artifact", "Creature"]}
+            },
+            "intervening_if": {"if": "TriggeringSpellManaFrom", "source_relation": "This"},
+            "program": [
+              {
+                "effect": "CreateToken",
+                "token": "token.gnome_soldier_star_star_w_artifact",
+                "count": 1
+              }
+            ]
+          }
+        }
+      ],
+      "mana_abilities": [{"mana": "{W}"}],
+      "text_box": "{T}: Add {W}.\nWhenever you cast an artifact or creature spell using mana produced by Barracks of the Thousand, create a white Gnome Soldier artifact creature token with \"This token's power and toughness are each equal to the number of artifacts and/or creatures you control.\""
+    }
   },
   {
     "key": "lci.tishanas_tidebinder",
