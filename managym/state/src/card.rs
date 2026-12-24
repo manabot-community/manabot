@@ -6349,6 +6349,9 @@ impl PrintedCharacteristics {
                 }
             }
         }
+        if self.spell_effects.is_empty() {
+            return None;
+        }
         let mut found = Inner(None);
         self.spell_effects.walk(&mut found);
         found.0
