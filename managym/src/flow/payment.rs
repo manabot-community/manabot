@@ -3495,6 +3495,10 @@ impl Game {
         let cost = self
             .effective_spell_cost(player, object, cast, Some(targets))
             .unwrap_or_default();
+        let taxed = self.effective_spell_life_cost(player, object, cast, Some(targets));
+        if taxed > 0 {
+            after_mana.push(CostComponent::Life(taxed));
+        }
         let help = self
             .spell_help_source(object, cast, &cost)
             .live(self, player);

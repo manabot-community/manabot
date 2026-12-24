@@ -1158,6 +1158,7 @@ impl ReadSet {
                 amount: ManaAmount::Generic(amount),
                 ..
             } => self.value(amount),
+            CostChange::IncreaseLife(amount) => self.value(amount),
             _ => {}
         }
     }

@@ -406,6 +406,80 @@ impl Game {
         complete.then(|| self.price_spell_cost(player, object, cast, targets, cost))
     }
 
+    /// Life the spell's caster must also pay from static additional life costs
+    /// ("spells your opponents cast that target this creature cost an
+    /// additional 3 life", CR 118.8, 601.2f). Each source counts once. Before
+    /// targets are chosen, a target-dependent cost counts only if every
+    /// candidate would owe it, so a spell stays castable at other targets.
+    pub(crate) fn effective_spell_life_cost(
+        &self,
+        player: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+        targets: Option<&[Target]>,
+    ) -> u32 {
+        let card_ref = cast.spell(&self.state[object]);
+        let board = self.layer_board();
+        let mut life = 0u32;
+        for source in &board.play_rules[player.0].spell_cost_modifiers {
+            let modifier = &*source.modifier;
+            let CostChange::IncreaseLife(value) = &modifier.change else {
+                continue;
+            };
+            if !self.spell_modifier_applies(
+                modifier,
+                source.controller,
+                Some(source.object),
+                object,
+                cast,
+            ) {
+                continue;
+            }
+            let owed = match &modifier.target {
+                None => true,
+                Some(test) => {
+                    let earns = |target| {
+                        self.target_multiplier(
+                            test,
+                            source.controller,
+                            source.object,
+                            [target].into_iter(),
+                        ) > 0
+                    };
+                    match targets {
+                        Some(targets) => targets.iter().copied().any(earns),
+                        None => {
+                            let requirements = super::spell_program::SpellProgram::new(
+                                card_ref,
+                                &[],
+                                &cast.announced_costs,
+                            )
+                            .requirements();
+                            let mut candidates = requirements
+                                .iter()
+                                .flat_map(|requirement| {
+                                    self.legal_spell_targets(player, object, card_ref, requirement)
+                                })
+                                .peekable();
+                            candidates.peek().is_some() && candidates.all(earns)
+                        }
+                    }
+                }
+            };
+            if owed {
+                let amount = self.spell_cost_value(
+                    value,
+                    source.controller,
+                    Some(source.object),
+                    card_ref,
+                    &cast.announced_costs,
+                );
+                life = life.saturating_add(amount.max(0) as u32);
+            }
+        }
+        life
+    }
+
     pub(super) fn price_spell_cost(
         &self,
         player: PlayerId,

@@ -651,6 +651,55 @@
     "text_box": "Choose one or more —\n• Counter target spell.\n• Counter target activated or triggered ability.\n• Return target nonland permanent to its owner's hand.\n• Create a token that's a copy of target creature you control.\n• Target player draws a card."
   },
   {
+    "key": "m21.terror_of_the_peaks",
+    "scryfall_id": "432ecd5f-966f-4403-a973-51e175a524a0",
+    "name": "Terror of the Peaks",
+    "mana_cost": "{3}{R}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Dragon"],
+    "power": 5,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Spells", "predicate": {}, "origin": "Any"},
+        "who": "Opponent",
+        "target": "This",
+        "change": {"IncreaseLife": 3}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "DealDamage",
+              "amount": {"value": "Property", "of": "Triggering", "property": "Power"},
+              "what": {
+                "select": "Target",
+                "players": "AnyPlayer",
+                "zones": ["Battlefield"],
+                "card_types_any": ["Creature", "Planeswalker", "Battle"]
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nSpells your opponents cast that target this creature cost an additional 3 life to cast.\nWhenever another creature you control enters, this creature deals damage equal to that creature's power to any target."
+  },
+  {
     "key": "m21.wildwood_scourge",
     "scryfall_id": "46ff0b33-d153-4b0e-ac48-7e5ed70dea09",
     "name": "Wildwood Scourge",

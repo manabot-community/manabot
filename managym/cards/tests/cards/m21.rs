@@ -1411,3 +1411,37 @@ fn selfless_savior_gives_another_creature_indestructible() {
     assert_eq!(zone_of(&s, savior_card), Some(ZoneType::Graveyard));
     assert!(keywords(&s, ogre).has(Keyword::Indestructible));
 }
+
+fn terror_bolt_setup(terror_owner: usize, life: i32) -> (crate::support::game::Scenario, PermanentId) {
+    let mut s = five_color_setup(&["Terror of the Peaks", "Lightning Bolt"]);
+    let terror = s.force_permanent_on_battlefield(terror_owner, "Terror of the Peaks");
+    s.game_mut().scenario_set_life(PlayerId(0), life);
+    (s, terror)
+}
+
+#[test]
+fn terror_of_the_peaks_taxes_opponent_spells_that_target_it() {
+    let (mut s, terror) = terror_bolt_setup(1, 20);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 17);
+}
+
+#[test]
+fn terror_of_the_peaks_not_offered_when_tax_is_unpayable() {
+    let (mut s, terror) = terror_bolt_setup(1, 2);
+    cast(&mut s, "Lightning Bolt");
+    let targets = offered_targets(&s);
+    assert!(!targets.contains(&Target::Permanent(terror)), "{targets:?}");
+    assert!(targets.contains(&Target::Player(PlayerId(1))));
+}
+
+#[test]
+fn terror_of_the_peaks_does_not_tax_its_controller() {
+    let (mut s, terror) = terror_bolt_setup(0, 20);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(terror)));
+    settle(&mut s);
+    assert_eq!(s.game().state.players[0].life, 20);
+}

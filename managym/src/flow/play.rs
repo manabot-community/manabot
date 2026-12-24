@@ -2481,7 +2481,8 @@ impl Game {
                 CostComponent::Life(life) => *life,
                 _ => 0,
             })
-            .sum();
+            .sum::<u32>()
+            .saturating_add(self.effective_spell_life_cost(player, object, cast, targets));
         let cost = self.unpriced_spell_cost_with(object, cast, extra)?;
         // CR 702.194a: the creatures tapped for teamwork no longer make
         // mana, so the mana is checked on every board a teamwork payment can

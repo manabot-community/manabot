@@ -110,6 +110,7 @@ impl CostModification {
                 ManaAmount::Mana(_) => false,
             },
             CostChange::Alternative(_) | CostChange::Loyalty(_) => false,
+            CostChange::IncreaseLife(value) => value_reads_zones(value, [from, ZoneType::Stack]),
         };
         amount
             || self
@@ -420,6 +421,8 @@ pub enum CostChange {
     },
     Alternative(ManaCost),
     Loyalty(i32),
+    /// An additional cost of paying this much life (CR 118.8, 601.2f).
+    IncreaseLife(EffectValue),
 }
 
 #[cfg(test)]

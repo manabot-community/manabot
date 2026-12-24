@@ -5409,6 +5409,10 @@ fn cost_change_description(change: &CostChange, costs: &str, purpose: &str, verb
             cost_description(cost)
         ),
         CostChange::Loyalty(change) => format!("{costs} {change:+} loyalty{purpose}"),
+        CostChange::IncreaseLife(life) => format!(
+            "{costs} an additional {} life{purpose}",
+            describe_value(life)
+        ),
     }
 }
 
