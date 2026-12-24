@@ -4444,6 +4444,12 @@ pub enum StaticAbility {
         #[serde(skip_serializing_if = "Option::is_none")]
         condition: Option<Condition>,
     },
+    /// Enlist (CR 702.154a): as this creature attacks, its controller may tap
+    /// an untapped nonattacking creature they control that has not come
+    /// under their control since the turn began (or has haste) as an
+    /// optional attack cost. A creature enlists at most once per instance of
+    /// the ability (CR 702.154d).
+    Enlist,
 }
 
 /// CR 702.139a–c: the condition checks only the starting deck.
@@ -4632,6 +4638,7 @@ impl StaticAbility {
             | Self::SpellsHaveCasualty { .. }
             | Self::SpellsHaveConspire { .. }
             | Self::Ward(_)
+            | Self::Enlist
             | Self::Vanishing(_)
             | Self::Fading(_)
             | Self::TriggeredGrant(_) => AbilityRating::Resolution,

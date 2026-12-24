@@ -66,6 +66,7 @@ RESOLVING_STAGES = frozenset(
         "order_library_bottom",
         "order_library_top",
         "order_graveyard",
+        "choose_room_door",
         "order_spell_copies",
         "choose_damage_source",
         "as_enters_exile",

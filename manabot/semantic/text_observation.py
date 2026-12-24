@@ -210,6 +210,7 @@ _STAGES = frozenset(
         "order_library_bottom",
         "order_library_top",
         "order_graveyard",
+        "choose_room_door",
         "order_spell_copies",
         "choose_conniver",
         "choose_damage_source",
@@ -320,6 +321,7 @@ _OBLIGATIONS = (
     "choose next conniver",
     "vote",
     "order graveyard",
+    "choose room door",
 )
 _TRIGGER_CLASSES = ("none", "ordinary trigger", "ability-triggered trigger")
 _PLACEMENT_GROUPS = (
@@ -1629,6 +1631,10 @@ class _Renderer:
                 further = permanent.further_loyalty_activations_this_turn
                 noun = "ability" if further == 1 else "abilities"
                 optional += f"; activated {further} further loyalty {noun} this turn"
+            if permanent.once_triggers_used:
+                optional += (
+                    f"; once-only triggers used {permanent.once_triggers_used}"
+                )
             if permanent.once_each_turn_used:
                 optional += (
                     "; once-each-turn abilities used this turn "

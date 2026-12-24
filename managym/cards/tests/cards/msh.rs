@@ -10693,9 +10693,10 @@ fn vision_quest_puts_an_artifact_creature_onto_the_battlefield_with_x_counters()
         cast_card(&mut s, card);
         choose_mode(&mut s, x);
         resolve_top(&mut s);
-        // Chosen on resolution (CR 608.2d): option 0 searches the graveyard
-        // only; option 1 the library, then the graveyard.
-        choose_mode(&mut s, usize::from(buried == 0));
+        // Chosen on resolution (CR 608.2d): the graveyard-only option is
+        // offered only while the graveyard holds a legal card, so option 0 is
+        // the graveyard when buried and the library otherwise.
+        choose_mode(&mut s, 0);
         if s.action_space().kind == ActionSpaceKind::LookAndSelect {
             choose(&mut s, |a| matches!(a, Action::SelectCard { .. }));
         }

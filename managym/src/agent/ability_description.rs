@@ -483,6 +483,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
             };
             format!("{} ({times} each turn)", condition_description(condition, attached))
         }
+        TriggerCondition::Once { condition } => {
+            format!("{} (only once)", condition_description(condition, attached))
+        }
         TriggerCondition::While { holds, condition } => format!(
             "{} (while {})",
             condition_description(condition, attached),
@@ -746,6 +749,9 @@ pub(super) fn condition_description(condition: &TriggerCondition, attached: &str
         TriggerCondition::YourAttackingCreatureTriggers => "Whenever a creature you control attacking causes a triggered ability of that creature to trigger".into(),
         TriggerCondition::BecomesMonstrous { subject } => {
             format!("When {} becomes monstrous", subject_description(subject, attached))
+        }
+        TriggerCondition::Enlists { subject } => {
+            format!("Whenever {} enlists a creature", subject_description(subject, attached))
         }
         TriggerCondition::BecomesClassLevel(level) => format!("When this Class becomes level {level}"),
         TriggerCondition::LastCounterRemoved { subject, kind } => format!(
@@ -1354,7 +1360,9 @@ fn turn_history_at_least_text(
         (PlayerSelector::EachPlayer, Aggregate::Sum) => "players",
         (PlayerSelector::TriggeringPlayer, Aggregate::Sum) => "that player",
         // The greatest single player's count reaching it.
-        (PlayerSelector::EachPlayer, Aggregate::Max) if *count == TurnCount::CombatDamageTaken => {
+        (PlayerSelector::EachPlayer, Aggregate::Max)
+            if matches!(count, TurnCount::CombatDamageTaken | TurnCount::LifeLost) =>
+        {
             "a player"
         }
         _ => return None,
@@ -4558,9 +4566,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         ),
         Suspect { what } => format!("Suspect {}", selector_description(triggering, what)),
         RingTemptsYou => "The Ring tempts you".into(),
+        Enlist => "Tap an untapped creature you control to enlist".into(),
         ChooseRingBearer { what } => format!("Choose {} as your Ring-bearer", selector_description(triggering, what)),
         Harness { what } => format!("Harness {}", selector_description(triggering, what)),
         Solve { what } => format!("Solve {}", selector_description(triggering, what)),
+        UnlockDoor { what, .. } => format!("Unlock a locked door of {}", selector_description(triggering, what)),
         PhaseOut { what } => format!("Phase out {}", selector_description(triggering, what)),
         Tap { what } => format!("Tap {}", selector_description(triggering, what)),
         Unattach { what } => format!("Unattach {}", selector_description(triggering, what)),
@@ -5164,7 +5174,11 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         Surveil { count } => format!("Surveil {}", value_description(triggering.targeting_only(), count)),
         RevealLibraryTop => "Reveal the top card of your library".into(),
         PutTopCardsInHand { count } => format!("Put the top {count} cards of your library into your hand"),
-        Conjure { cards } => format!("Conjure {} into your library", cards.join(", ")),
+        Conjure { cards, zone } => format!(
+            "Conjure {} into your {}",
+            cards.join(", "),
+            zone_word(*zone)
+        ),
         OpenSealedPack => "Open a sealed booster pack, reveal the cards, and put one of them into your hand".into(),
         Learn => "Learn: you may reveal a Lesson you own from outside the game and put it into your hand, or discard a card to draw a card, or decline".into(),
         CounterUnlessPays { what, cost, x, exile_if, if_paid } => format!("Counter {} unless its controller pays {}{}{}{}",selector_description(triggering, what),payment_description(cost), x.as_ref().map_or_else(String::new, |x| format!(", where X is {}", value_description(triggering, x))), countered_exile_description(exile_if.as_deref()), if if_paid.is_empty() { String::new() } else { format!(". If they do, {}", effects_description(if_paid)) }),

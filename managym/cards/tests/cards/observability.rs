@@ -1085,9 +1085,11 @@ effect_variants! {
     Prepare,
     Unprepare,
     RingTemptsYou,
+    Enlist,
     ChooseRingBearer,
     Harness,
     Solve,
+    UnlockDoor,
     Monstrosity,
     Suspect,
     PhaseOut,
@@ -1247,6 +1249,7 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::Attached,
         },
         Effect::RingTemptsYou,
+        Effect::Enlist,
         Effect::ChooseRingBearer {
             what: ObjectSelector::Selected,
         },
@@ -1254,6 +1257,9 @@ fn effect_witnesses() -> Vec<Effect> {
             what: ObjectSelector::This,
         },
         Effect::Solve {
+            what: ObjectSelector::This,
+        },
+        Effect::UnlockDoor {
             what: ObjectSelector::This,
         },
         Effect::Monstrosity {
@@ -1475,6 +1481,7 @@ fn effect_witnesses() -> Vec<Effect> {
         Effect::OpenSealedPack,
         Effect::Conjure {
             cards: vec!["Black Lotus".into()],
+            zone: managym::state::zone::ZoneType::Library,
         },
         Effect::Learn,
         Effect::VentureIntoTheDungeon,
@@ -1823,6 +1830,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::Championed { .. } => "TriggerCondition::Championed",
         TriggerCondition::Trains { .. } => "TriggerCondition::Trains",
         TriggerCondition::OnceEachTurn { .. } => "TriggerCondition::OnceEachTurn",
+        TriggerCondition::Once { .. } => "TriggerCondition::Once",
         TriggerCondition::Expend(_) => "TriggerCondition::Expend",
         TriggerCondition::YouCycleThis => "TriggerCondition::YouCycleThis",
         TriggerCondition::YouCastThis => "TriggerCondition::YouCastThis",
@@ -1846,6 +1854,7 @@ fn trigger_token(condition: &TriggerCondition) -> &'static str {
         TriggerCondition::BecomesTapped { .. } => "TriggerCondition::BecomesTapped",
         TriggerCondition::BecomesClassLevel(_) => "TriggerCondition::BecomesClassLevel",
         TriggerCondition::BecomesMonstrous { .. } => "TriggerCondition::BecomesMonstrous",
+        TriggerCondition::Enlists { .. } => "TriggerCondition::Enlists",
         TriggerCondition::BecomesUntapped { .. } => "TriggerCondition::BecomesUntapped",
         TriggerCondition::TappedForMana { .. } => "TriggerCondition::TappedForMana",
         TriggerCondition::BecomesTargeted { .. } => "TriggerCondition::BecomesTargeted",
@@ -2119,6 +2128,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
             max: 1,
             condition: enters(),
         },
+        TriggerCondition::Once {
+            condition: enters(),
+        },
         TriggerCondition::EntersTheBattlefield {
             subject: this(),
             per: managym_state::ability::Per::Object,
@@ -2153,6 +2165,9 @@ fn trigger_witnesses() -> Vec<TriggerCondition> {
         },
         TriggerCondition::BecomesClassLevel(2),
         TriggerCondition::BecomesMonstrous {
+            subject: TriggerSubject::This,
+        },
+        TriggerCondition::Enlists {
             subject: TriggerSubject::This,
         },
         TriggerCondition::TappedForMana { subject: this() },
@@ -2893,6 +2908,13 @@ fn static_seen(ability: &StaticAbility) -> Witnessed {
             "Skrelv, Defector Mite",
             "one",
             "skrelv_defector_mite_toxic_poisons_only_on_combat_damage_to_a_player",
+        ),
+        StaticAbility::Enlist => witnessed(
+            "StaticAbility::Enlist",
+            Seen::Actions("the active player picks an untapped creature to tap as the attack is declared"),
+            "Guardian of New Benalia",
+            "dmu",
+            "enlisting_taps_the_helper_and_adds_its_power",
         ),
         StaticAbility::UntapLimit { .. } => witnessed(
             "StaticAbility::UntapLimit",

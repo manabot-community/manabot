@@ -2887,6 +2887,7 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             out.field(field::ORDERED_PREFIX, next);
             out.field(field::LIBRARY_END, end);
         }
+        Decision::ChooseRoomDoor { room, .. } => out.object_ids(field::UNLOCK_DOOR, &[*room]),
         Decision::OrderGraveyard {
             object_ids,
             next,

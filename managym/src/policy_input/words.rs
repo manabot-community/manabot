@@ -153,6 +153,7 @@ input_words!(TextTerm {
     CompletedDungeons => field("completed_dungeons"),
     SpeedTriggerFired => field("speed_trigger_fired"),
     EnteredThisTurn => field("entered_this_turn"),
+    SpentTrigger => field("spent_trigger"),
     SkippedTurnAction => field("skipped_turn_actions"),
     ExtraTurn => field("extra_turn"),
     ExtraTurnsBegun => field("extra_turns_begun"),
