@@ -4470,6 +4470,48 @@ mod virtues {
         );
     }
 
+    /// CR 707.10c: the copy of an {X} ability keeps X and the sacrifice already
+    /// made; nothing is paid again, and the copy resolves before the original.
+    #[test]
+    fn vantress_visions_copy_reuses_the_cost_choices_without_repaying() {
+        use crate::support::{
+            inspect::card_of,
+            play::{activate, choose_mode},
+        };
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Pernicious Deed", "Gray Ogre"]);
+        let deed = s.force_permanent_on_battlefield(0, "Pernicious Deed");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(&mut s, deed, 0);
+        choose_mode(&mut s, 3);
+        pay_rest(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+        let card = move_to_hand(&mut s, "Virtue of Knowledge");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let abilities = crate::support::inspect::offered_targets(&s);
+        assert_eq!(abilities.len(), 1);
+        assert!(s.choose_target(abilities[0].clone()));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        assert_eq!(s.game().state.stack_objects.len(), 2, "original and copy");
+        s.pass_priority();
+        s.pass_priority();
+        // Only the copy has resolved: it destroyed with the same X = 3.
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+        assert_eq!(
+            s.game().state.stack_objects.len(),
+            1,
+            "the original remains"
+        );
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Pernicious Deed").len(),
+            0
+        );
+    }
+
     /// CR 120.2, 608.2h: noncombat damage to an opponent exiles that many cards
     /// you may play this turn; combat damage does not trigger it.
     #[test]
