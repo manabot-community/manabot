@@ -8135,7 +8135,7 @@ fn woe_selector_target_and_attack_shapes_reach_the_learning_tokens() {
         effects: vec![Effect::gain_life(1)],
     };
     assert!(tokens_of(&spell(vec![gated]))
-        .contains(&(TokenKind::Field as u16, name_value("only_if_paid"))));
+        .contains(&(TokenKind::Field, name_value("only_if_paid"))));
 
     let anyone = EffectValue::AttackedThisTurn(Box::new(AttackedThisTurn {
         who: Actor::AnyPlayer,
