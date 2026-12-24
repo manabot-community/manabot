@@ -753,7 +753,14 @@ impl Game {
         what: &ObjectSelector,
         frame: &EffectFrame,
     ) -> Vec<ObjectBinding> {
-        let objects = self.select(what, frame);
+        let mut objects = self.select(what, frame);
+        // CR 603.10a, 608.2h: a look-back trigger remembers what the
+        // triggering permanent last was once it has left the battlefield.
+        if objects.is_empty()
+            && matches!(what, ObjectSelector::Triggering | ObjectSelector::Attached)
+        {
+            objects.extend(self.select_one_or_lki(what, frame));
+        }
         let viewers = [PlayerId(0), PlayerId(1)].map(|viewer| self.visible_objects(viewer));
         let remembered = (objects.len() > 1 && frame.remembered.len() > 16).then(|| {
             let mut index = BTreeMap::new();

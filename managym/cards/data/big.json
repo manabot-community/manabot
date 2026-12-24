@@ -189,6 +189,54 @@
     "text_box": "Hideaway 5 (When this artifact enters, look at the top five cards of your library, exile one face down, then put the rest on the bottom in a random order.)\n{1}, {T}: Put a +1/+1 counter on target creature you control. Then if you control three or more creatures with different powers, you may play the exiled card without paying its mana cost."
   },
   {
+    "key": "big.esoteric_duplicator",
+    "scryfall_id": "0752fe67-9b8a-42c0-90e3-087d426b2f3b",
+    "name": "Esoteric Duplicator",
+    "mana_cost": "{2}{U}",
+    "types": ["Artifact"],
+    "subtypes": ["Clue"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Sacrificed",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Artifact"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{2}"},
+              "if_paid": [
+                {
+                  "effect": "CreateDelayedTrigger",
+                  "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                  "frequency": "Once",
+                  "expiry": "Never",
+                  "remember": "Triggering",
+                  "program": [{"effect": "CreateTokenCopy", "of": "Remembered"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Sacrificed"}],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "Whenever you sacrifice another artifact, you may pay {2}. If you do, at the beginning of the next end step, create a token that's a copy of that artifact.\n{2}, Sacrifice this artifact: Draw a card."
+  },
+  {
     "key": "big.fomori_vault",
     "scryfall_id": "a5433b98-4657-4bbe-9e72-d3c94c6aa8ef",
     "name": "Fomori Vault",

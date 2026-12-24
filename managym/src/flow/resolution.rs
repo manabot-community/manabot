@@ -6255,6 +6255,15 @@ impl Game {
                     ObjectSelector::Triggering | ObjectSelector::Attached => {
                         vec![self.select_one_or_lki(of, frame)?]
                     }
+                    // Each remembered object as it last was (CR 608.2h).
+                    ObjectSelector::Remembered => frame
+                        .remembered
+                        .iter()
+                        .map(|binding| binding.object)
+                        .filter(|object| {
+                            self.state.live(*object).is_some() || self.object_lki(*object).is_some()
+                        })
+                        .collect(),
                     selector => self.select(selector, frame),
                 };
                 if copied.is_empty() {
@@ -7976,7 +7985,11 @@ impl Game {
     /// The first object `what` names. A triggering, remembered or enchanted
     /// permanent that has left is read as it last existed (CR 608.2h), for verbs that use its
     /// characteristics: a copy's values, a damage source.
-    fn select_one_or_lki(&self, what: &ObjectSelector, frame: &EffectFrame) -> Option<ObjectId> {
+    pub(crate) fn select_one_or_lki(
+        &self,
+        what: &ObjectSelector,
+        frame: &EffectFrame,
+    ) -> Option<ObjectId> {
         if let (ObjectSelector::Triggering, Some(Target::Permanent(id))) = (what, frame.context) {
             return self
                 .permanent_object(id)

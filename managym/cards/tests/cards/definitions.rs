@@ -3173,6 +3173,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Emperor of Bones",
             "Ennis, Debate Moderator",
             "Erica Ortegas, Plucky Pilot",
+            "Esoteric Duplicator",
             "Explosive Getaway",
             "Fire Navy Trebuchet",
             "Fleeting Spirit",

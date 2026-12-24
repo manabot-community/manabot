@@ -1524,3 +1524,52 @@ mod transmutation_font {
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     }
 }
+
+/// Esoteric Duplicator: pay {2} when you sacrifice another artifact and the
+/// end step makes a token copy of what it last was (CR 603.7, 608.2h, 707.2).
+mod esoteric_duplicator {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, choose, pass_until, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        flow::turn::StepKind,
+        state::{game_object::PlayerId, player::ManaPayment},
+    };
+
+    fn sacrifice_clue(pool: &str) -> crate::support::game::Scenario {
+        let mut s = five_color_setup(&["Esoteric Duplicator"]);
+        s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+        s.force_permanent_on_battlefield(0, "Esoteric Duplicator");
+        s.game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .unwrap();
+        s.set_player_mana_pool(0, pool);
+        let clue = s.battlefield_permanents_named(0, "Clue Token")[0];
+        activate(&mut s, clue, 0);
+        pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        s
+    }
+
+    #[test]
+    fn paying_two_copies_the_sacrificed_token_at_the_end_step() {
+        let mut s = sacrifice_clue("4");
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+    }
+
+    #[test]
+    fn declining_the_payment_makes_no_copy() {
+        let mut s = sacrifice_clue("4");
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
+    }
+}
