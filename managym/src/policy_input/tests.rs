@@ -5750,6 +5750,24 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
             fork.state.turn.damage_dealt_this_turn,
             game.state.turn.damage_dealt_this_turn
         );
+        if !reads {
+            continue;
+        }
+        let red = &[(false, Color::Red.bit(), 4), (true, 0, 2)][..];
+        let black = &[(false, Color::Black.bit(), 9)][..];
+        for (viewer, own, other) in [(player, red, black), (PlayerId(1), black, red)] {
+            let view = Observation::for_player(&fork, viewer);
+            assert_eq!(view.agent.damage_dealt_this_turn, own);
+            assert_eq!(view.opponent.damage_dealt_this_turn, other);
+        }
+
+        let turn = game.state.turn.turn_number;
+        while game.state.turn.turn_number == turn {
+            game.state.turn.advance_step();
+        }
+        let view = Observation::for_player(&game, player);
+        assert!(view.agent.damage_dealt_this_turn.is_empty());
+        assert!(view.opponent.damage_dealt_this_turn.is_empty());
     }
 }
 
