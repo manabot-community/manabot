@@ -240,6 +240,7 @@ def _serialize_permanent(
                 "transforms",
                 "exhausted_abilities",
                 "power_up_activations",
+                "once_triggers_used",
                 "once_each_turn_used",
                 "granted_firebending",
                 "toxic",
@@ -639,6 +640,11 @@ def _serialize_player(
             if (sources := player.combat_damage_sources)
             else {}
         ),
+        **(
+            {"damage_dealt_this_turn": dealt}
+            if (dealt := player.damage_dealt_this_turn)
+            else {}
+        ),
         **({"hexproof": True} if player.hexproof else {}),
         **({"no_maximum_hand_size": True} if player.no_maximum_hand_size else {}),
         **({"enduring_story": True} if player.enduring_story else {}),
@@ -870,6 +876,7 @@ def stack_entries(
             else None,
             "buyback": entry.buyback,
             "evidence_collected": entry.evidence_collected,
+            "cast_condition_met": entry.cast_condition_met,
             "from_prepared": entry.from_prepared,
             "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",

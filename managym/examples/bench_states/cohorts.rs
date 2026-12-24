@@ -80,5 +80,9 @@ cohorts! {
     cube_spell_choices => "cube_spell_choices.rs",
     cube_legendary_combat => "cube_legendary_combat.rs",
     cube_spell_batches => "cube_spell_batches.rs",
+    cube_enlist => "cube_enlist.rs",
     cube_legendary_effects => "cube_legendary_effects.rs",
+    cube_alternate_faces => "cube_alternate_faces.rs",
+    standard_staples => "standard_staples.rs",
+    woe => "woe.rs",
 }

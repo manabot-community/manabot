@@ -6614,7 +6614,7 @@ impl Game {
         let reads_colors = |object| {
             self.observed_source_definition(object)
                 .and_then(spent_mana_read)
-                .is_some_and(|read| read.colors)
+                .is_some_and(|read| read.colors || read.sources)
         };
         self.payment_source_object(&payment.operation)
             .is_some_and(reads_colors)

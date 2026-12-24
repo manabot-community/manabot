@@ -968,6 +968,9 @@ class Player:
     # Each source that dealt this player combat damage this turn, as it was
     # then: its shown definition's registry key and whether it was legendary.
     combat_damage_sources: list[tuple[Optional[int], bool]]
+    # Damage this player's sources dealt this turn: (combat, source color
+    # bits, amount), present only while a card in the game reads it.
+    damage_dealt_this_turn: list[tuple[bool, int, int]]
     hand_only_until: Optional[int]
     # Continuous effects on this player, in timestamp order.
     effects: list[ContinuousEffect]
@@ -1244,6 +1247,7 @@ class Permanent:
     opponent_counters_put_this_turn: list[str]
     targeted_this_turn: bool
     opponent_targeted_this_turn: bool
+    once_triggers_used: int
     once_each_turn_used: int
     granted_firebending: int
     toxic: int
@@ -1390,6 +1394,8 @@ class StackObject:
     def buyback(self) -> bool: ...
     @property
     def evidence_collected(self) -> bool: ...
+    @property
+    def cast_condition_met(self) -> bool: ...
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...

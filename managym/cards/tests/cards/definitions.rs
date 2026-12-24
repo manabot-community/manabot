@@ -273,8 +273,12 @@ fn walk_values(
                             bindings.union(Needs::AFFECTED)
                         }
                     }
+                    // Each recipient player reads its own amount (CR 608.2c).
                     ("DealDamage", "amount")
-                        if fields.get("by").is_some_and(|by| !by.is_null()) =>
+                        if fields.get("by").is_some_and(|by| !by.is_null())
+                            || fields
+                                .get("what")
+                                .is_some_and(|what| what.get("Players").is_some()) =>
                     {
                         bindings.union(Needs::AFFECTED)
                     }
@@ -339,9 +343,8 @@ fn walk_values(
                     }
                     "amount" | "count" | "power" | "toughness" | "generic" | "division"
                     | "look" | "min" | "max" | "max_mana_value" | "exact_mana_value" | "x"
-                    | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add" => {
-                        (value_needs(field), "")
-                    }
+                    | "up_to" | "LifeValue" | "LibraryTop" | "Below" | "TotalAtMost" | "Add"
+                    | "AtLeast" => (value_needs(field), ""),
                     // Announcement binds the controller and X, never the source
                     // (`can_add_clause_target`); `max_value` also reads a
                     // trigger's "that much".
@@ -1323,6 +1326,7 @@ impl TargetAudit {
                 | Effect::ChooseRingBearer { .. }
                 | Effect::Harness { .. }
                 | Effect::Solve { .. }
+                | Effect::UnlockDoor { .. }
                 | Effect::Monstrosity { .. }
                 | Effect::Suspect { .. }
                 | Effect::PhaseOut { .. }
@@ -1371,12 +1375,14 @@ impl TargetAudit {
                 | Effect::Counter { .. }
                 | Effect::DrawCards { .. }
                 | Effect::Connive { .. }
+                | Effect::Explore { .. }
                 | Effect::Endure { .. }
                 | Effect::Investigate { .. }
                 | Effect::Fabricate { .. }
                 | Effect::Incubate { .. }
                 | Effect::LoseLife { .. }
                 | Effect::RingTemptsYou
+                | Effect::Enlist
                 | Effect::CreateEmblem { .. }
                 | Effect::CreateToken { .. }
                 | Effect::Amass { .. }
@@ -3330,6 +3336,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Full Throttle",
             "Garruk, Curse Breaker",
             "Geist of Saint Traft",
+            "Gnawing Crescendo",
             "Hunter's Insight",
             "Jace, Reality Sculptor",
             "Kari Zev, Skyship Raider",
@@ -3557,4 +3564,40 @@ fn variable_counter_cost_preserves_source_json() {
         }
     ));
     assert_eq!(cost.to_json(), json);
+}
+
+/// CR 601.2i: the engine judges one "as you cast this spell" condition per
+/// spell (`PrintedCharacteristics::as_cast_condition`), so a face may author
+/// at most one distinct inner condition, and only in its spell effects.
+#[test]
+fn as_cast_conditions_are_single_and_only_in_spell_effects() {
+    #[derive(Default)]
+    struct AsCast(Vec<Condition>);
+    impl Visitor for AsCast {
+        fn node(&mut self, node: &dyn Any) {
+            if let Some(Condition::AsCast(inner)) = node.downcast_ref() {
+                self.0.push((**inner).clone());
+            }
+        }
+    }
+    for face in authored_definitions() {
+        let mut everywhere = AsCast::default();
+        face.walk(&mut everywhere);
+        if everywhere.0.is_empty() {
+            continue;
+        }
+        let mut in_spell = AsCast::default();
+        face.spell_effects.walk(&mut in_spell);
+        assert_eq!(
+            everywhere.0.len(),
+            in_spell.0.len(),
+            "{}: Condition::AsCast outside spell_effects is never judged",
+            face.name
+        );
+        assert!(
+            in_spell.0.windows(2).all(|pair| pair[0] == pair[1]),
+            "{}: one distinct Condition::AsCast per face",
+            face.name
+        );
+    }
 }

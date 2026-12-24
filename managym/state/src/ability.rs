@@ -850,6 +850,9 @@ pub enum TriggerCondition {
     /// "Whenever [subject] becomes monstrous" (CR 701.37); the trigger's X is
     /// the monstrosity amount (CR 701.37c).
     BecomesMonstrous { subject: TriggerSubject },
+    /// "Whenever [subject] enlists a creature" (CR 702.154c): the attacker
+    /// tapped a nonattacking creature to pay its enlist cost.
+    Enlists { subject: TriggerSubject },
     /// "Whenever [subject] becomes tapped."
     BecomesTapped {
         subject: TriggerSubject,
@@ -1211,6 +1214,10 @@ pub enum TriggerCondition {
         #[serde(skip_serializing_if = "AttackedKind::is_any")]
         attacked_kind: AttackedKind,
     },
+    /// "This ability triggers only once" (CR 603.2h): the source incarnation
+    /// puts it on the stack at most once (CR 400.7). A trigger that an
+    /// intervening "if" (CR 603.4) keeps off the stack does not spend it.
+    Once { condition: Box<TriggerCondition> },
 }
 
 /// The one vocabulary for "if ..." and "as long as ...": a question asked
@@ -1367,6 +1374,11 @@ pub enum Condition {
         who: Actor,
         source: CardPredicate,
     },
+    /// "As you cast this spell, if [condition]": the inner condition judged
+    /// for the caster as the spell finished being cast (CR 601.2i), kept
+    /// through resolution (CR 608.2h). A copy was not cast (CR 707.10), so
+    /// it is false. A face holds at most one distinct inner condition.
+    AsCast(Box<Condition>),
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
     /// The spell that became this permanent was cast with its offspring cost
@@ -2026,7 +2038,8 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked
+            Self::AsCast(_)
+            | Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
             | Self::AdditionalCostPaid(_) => read == ContextRead::SourceCastPayment,
@@ -2121,7 +2134,8 @@ impl Condition {
             } => attachment.needs().union(Needs::predicate(predicate)),
             // The batch rides the trigger itself; declaration judged it first.
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
-            Self::Kicked
+            Self::AsCast(_)
+            | Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
             | Self::AdditionalCostPaid(_)
@@ -2401,6 +2415,7 @@ pub enum GreatestProperty {
     PartialEq,
     Eq,
     serde::Serialize,
+    serde::Deserialize,
     crate::walk::Walk,
     Default,
 )]
@@ -3477,6 +3492,13 @@ pub enum EffectValue {
         property: ObjectProperty,
         aggregate: Aggregate,
     },
+    /// Damage dealt this turn by sources of `color` that `who` controlled
+    /// when they dealt it (CR 120.2, 608.2h).
+    DamageDealtThisTurn {
+        who: PlayerSelector,
+        kind: DamageKind,
+        color: Color,
+    },
     #[author(integer)]
     Fixed(i32),
     /// The resolving spell's announced X (CR 107.3).
@@ -3584,6 +3606,12 @@ pub enum EffectValue {
     TimesPaid,
     /// The announced count of the specified printed additional cost (CR 601.2b).
     TimesAdditionalCostPaid(AdditionalCostKind),
+    /// Matching creatures declared as attackers this turn by the specified actor.
+    AttackedThisTurnBy {
+        #[author(default = Box::<CardPredicate>::default())]
+        predicate: Box<CardPredicate>,
+        who: Actor,
+    },
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -4460,6 +4488,10 @@ pub enum BoundController {
     DamagedBySourceInCombat,
     /// The event-fixed player of the trigger.
     TriggeringPlayer,
+    /// The recipient player of the instruction's current per-recipient
+    /// evaluation (CR 608.2c): "each player ... equal to the number of
+    /// nonbasic lands that player controls".
+    AffectedPlayer,
 }
 
 /// What a `Chosen` or `Each` selector leaves out.
@@ -5294,6 +5326,14 @@ pub enum Effect {
     Solve {
         what: ObjectSelector,
     },
+    /// Unlock a locked door of each Room `what` names (CR 709.5e), firing its
+    /// unlock triggers. A Room reaches the battlefield with a door unlocked
+    /// (CR 709.5a), so a locked Room has one locked door; one with neither
+    /// unlocked offers its controller the door to unlock. A fully unlocked Room
+    /// stays so.
+    UnlockDoor {
+        what: ObjectSelector,
+    },
     /// Suspect each permanent `what` names (CR 701.60a): it gains menace and
     /// can't block; one already suspected stays so.
     Suspect {
@@ -5635,6 +5675,16 @@ pub enum Effect {
     SearchAndExileNamed {
         player: PlayerSelector,
         named: ObjectSelector,
+        /// "Any number of cards with that name" (CR 701.23b): the searcher
+        /// may stop at any time rather than exiling every match.
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_number: bool,
+        /// After the shuffle, the searched player draws a card for each card
+        /// exiled from their hand this way (Deadly Cover-Up).
+        #[author(default = false)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        draw_for_hand_exiled: bool,
     },
     /// Choose X and optionally pay that much generic mana during resolution.
     /// The paid branch reads X from the frame; `WhenYouDo` retains it.
@@ -5957,6 +6007,15 @@ pub enum Effect {
         #[author(default = EffectValue::Fixed(1))]
         #[serde(skip_serializing_if = "is_fixed_one")]
         count: EffectValue,
+    },
+    /// The selected permanent explores (CR 701.44a): its controller reveals
+    /// the top card of their library, puts it into their hand if it is a land
+    /// card, and otherwise puts a +1/+1 counter on the permanent and may put
+    /// the card into their graveyard. An empty library still earns the
+    /// counter (CR 701.44b); a permanent that has left the battlefield gets
+    /// none (CR 701.44c).
+    Explore {
+        what: ObjectSelector,
     },
     /// The selected players lose `amount` life (not damage, CR 119.3).
     LoseLife {
@@ -6448,6 +6507,9 @@ pub enum Effect {
     /// owned by the resolving player and put it into their library.
     Conjure {
         cards: Vec<String>,
+        #[author(default = ZoneType::Library)]
+        #[serde(default, skip_serializing_if = "is_library_zone")]
+        zone: ZoneType,
     },
     /// CR 701.54. Advance the emblem, then choose a bearer if possible.
     RingTemptsYou,
@@ -6455,6 +6517,9 @@ pub enum Effect {
     ChooseRingBearer {
         what: ObjectSelector,
     },
+    /// CR 702.154a: the source attacker taps the chosen creature as its
+    /// enlist cost. Only an enlist choice (`Decision::ChooseObject`) carries it.
+    Enlist,
 }
 
 /// When "exile cards from the top of your library until ..." stops (CR 701.13a).
@@ -7480,6 +7545,7 @@ impl ObjectSelector {
             } => {
                 let binding = match controller {
                     None | Some(BoundController::ChosenPlayer) => Needs::default(),
+                    Some(BoundController::AffectedPlayer) => Needs::AFFECTED,
                     Some(BoundController::TargetPlayer) => Needs::FRAME,
                     Some(BoundController::TriggeringPlayer) => {
                         Needs::FRAME.union(Needs::TRIGGERING)
@@ -7606,7 +7672,7 @@ impl BoundController {
             Self::ChosenPlayer | Self::DamagedBySourceInCombat => {
                 read == ContextRead::SourceRecordedState
             }
-            Self::TargetPlayer => false,
+            Self::TargetPlayer | Self::AffectedPlayer => false,
             Self::TriggeringPlayer => read == ContextRead::TriggeringEventValue,
         }
     }
@@ -8039,6 +8105,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8088,9 +8155,11 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8233,6 +8302,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::PhaseOut { .. }
             | Self::Untap { .. }
@@ -8291,6 +8361,8 @@ impl Effect {
             | Self::RepeatWhile { .. }
             | Self::Counter { .. }
             | Self::RingTemptsYou
+            | Self::Explore { .. }
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::Attach { .. }
             | Self::DistributeCountersToTappedOpponentCreatures { .. }
@@ -8430,6 +8502,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8484,9 +8557,11 @@ impl Effect {
             | Self::Counter { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -8576,6 +8651,7 @@ impl Effect {
                 spell: selector, ..
             }
             | Effect::Connive { what: selector, .. }
+            | Effect::Explore { what: selector }
             | Effect::Endure { what: selector, .. }
             | Effect::CreateTokenCopy { of: selector, .. }
             | Effect::OpponentChoosesRevealed { from: selector, .. }
@@ -8604,6 +8680,7 @@ impl Effect {
             | Effect::ChooseRingBearer { what: selector }
             | Effect::Harness { what: selector }
             | Effect::Solve { what: selector }
+            | Effect::UnlockDoor { what: selector, .. }
             | Effect::Suspect { what: selector }
             | Effect::Monstrosity { what: selector, .. }
             | Effect::PhaseOut { what: selector }
@@ -8687,6 +8764,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::Amass { .. }
             | Self::Incubate { .. }
@@ -8810,6 +8888,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -8866,6 +8945,8 @@ impl Effect {
             | Self::Counter { .. }
             | Self::Connive { .. }
             | Self::RingTemptsYou
+            | Self::Explore { .. }
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -9066,6 +9147,7 @@ impl Effect {
             Self::MillCards { .. }
             | Self::DrawCards { .. }
             | Self::Connive { .. }
+            | Self::Explore { .. }
             | Self::Learn
             | Self::ManifestDread
             | Self::Cloak
@@ -9121,6 +9203,7 @@ impl Effect {
             | Self::ChooseRingBearer { .. }
             | Self::Harness { .. }
             | Self::Solve { .. }
+            | Self::UnlockDoor { .. }
             | Self::Suspect { .. }
             | Self::Monstrosity { .. }
             | Self::PhaseOut { .. }
@@ -9183,6 +9266,7 @@ impl Effect {
             | Self::LoseLife { .. }
             | Self::SetLifeTotal { .. }
             | Self::RingTemptsYou
+            | Self::Enlist
             | Self::CreateEmblem { .. }
             | Self::CreateToken { .. }
             | Self::Amass { .. }
@@ -10129,6 +10213,7 @@ impl EffectValue {
             }
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.reads(read),
             Self::Arithmetic { left, right, .. } => left.reads(read) || right.reads(read),
             Self::Objects { of, .. } => of.reads(read),
@@ -10147,7 +10232,8 @@ impl EffectValue {
             | Self::DistinctPermanentNames(_)
             | Self::MostPermanentsSharingName(_)
             | Self::PermanentsEnteredThisTurn { .. }
-            | Self::AttackedThisTurn(_) => false,
+            | Self::AttackedThisTurn(_)
+            | Self::AttackedThisTurnBy { .. } => false,
         }
     }
 
@@ -10157,7 +10243,8 @@ impl EffectValue {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::DistinctPermanentNames(predicate)
             | Self::MostPermanentsSharingName(predicate)
-            | Self::AttackedThisTurn(predicate) => Needs::predicate(predicate),
+            | Self::AttackedThisTurn(predicate)
+            | Self::AttackedThisTurnBy { predicate, .. } => Needs::predicate(predicate),
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
                 if *another {
@@ -10169,6 +10256,7 @@ impl EffectValue {
             Self::Arithmetic { left, right, .. } => left.needs().union(right.needs()),
             Self::Player { who, .. }
             | Self::TurnHistory { who, .. }
+            | Self::DamageDealtThisTurn { who, .. }
             | Self::Devotion { who, .. } => who.needs(),
             Self::Property { of, .. } | Self::Objects { of, .. } => of.needs(),
             Self::SpellsCastBeforeTriggering { spells, .. } => Needs::FRAME
@@ -10633,6 +10721,7 @@ impl TriggerCondition {
             Self::WasCast { condition }
             | Self::WasCreated { condition }
             | Self::OnceEachTurn { condition, .. }
+            | Self::Once { condition }
             | Self::FromZone { condition, .. }
             | Self::EnteredOrCastFrom { condition, .. }
             | Self::Prepared { condition }
@@ -10664,6 +10753,7 @@ impl TriggerCondition {
             | Self::Blocks { .. }
             | Self::BecomesBlocked { .. }
             | Self::BecomesMonstrous { .. }
+            | Self::Enlists { .. }
             | Self::BecomesTapped { .. }
             | Self::BecomesUntapped { .. }
             | Self::TappedForMana { .. }
@@ -10743,6 +10833,15 @@ impl TriggerCondition {
     /// Whether this condition is checked against the game state (CR 603.8).
     pub fn is_state(&self) -> bool {
         matches!(self, Self::State(_))
+    }
+
+    /// Whether a `Once` wrapper (CR 603.2h) limits this condition.
+    pub fn once(&self) -> bool {
+        match self {
+            Self::Once { .. } => true,
+            Self::AnyOf(alternatives) => alternatives.iter().any(Self::once),
+            _ => self.inner().is_some_and(Self::once),
+        }
     }
 
     pub fn once_each_turn(&self) -> bool {
@@ -11464,6 +11563,10 @@ impl crate::walk::Walk for AbilityKey {
 
 fn is_one_attacker(count: &usize) -> bool {
     *count == 1
+}
+
+fn is_library_zone(zone: &ZoneType) -> bool {
+    *zone == ZoneType::Library
 }
 
 fn is_one_trigger(max: &u8) -> bool {

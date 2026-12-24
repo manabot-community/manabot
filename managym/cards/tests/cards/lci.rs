@@ -18,7 +18,7 @@ use managym::state::{
 use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
-        game_object::{ObjectId, PermanentId},
+        game_object::{ObjectId, PermanentId, PlayerId},
         permanent::CounterKind,
     },
 };
@@ -1134,13 +1134,14 @@ mod preacher_of_the_schism {
 }
 
 mod sentinel_and_map {
+    use crate::support::cards::answer_explore;
     use crate::support::{
         game::{
             clear_summoning_sickness, combat_priority_setup, five_color_setup, pin_library_top,
             Scenario,
         },
         inspect::{counters, library, permanent_named, tapped, zone_of},
-        play::{activate, attack_with, choose_mode, enter_and_settle, pass_until, settle},
+        play::{activate, attack_with, enter_and_settle, pass_until, settle},
     };
     use managym::{
         agent::action::{Action, ActionSpaceKind},
@@ -1241,9 +1242,9 @@ mod sentinel_and_map {
             let (map, ogre) = map_and_ogre(&mut s);
             let top = pin_library_top(&mut s, 0, &["Craw Wurm"])[0];
             explore_with_map(&mut s, map, ogre);
-            pass_until(&mut s, ActionSpaceKind::Modal);
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
             assert_eq!(counters(&s, ogre), 1, "the counter precedes the choice");
-            choose_mode(&mut s, if bin { 0 } else { 1 });
+            answer_explore(&mut s, bin);
             settle(&mut s);
             let expected = if bin {
                 ZoneType::Graveyard
@@ -1266,8 +1267,7 @@ mod sentinel_and_map {
         for map in [first, second] {
             s.set_player_mana_pool(0, "1");
             explore_with_map(&mut s, map, ogre);
-            pass_until(&mut s, ActionSpaceKind::Modal);
-            choose_mode(&mut s, 1);
+            answer_explore(&mut s, false);
             settle(&mut s);
             assert_eq!(zone_of(&s, top), Some(ZoneType::Library));
         }
@@ -1285,8 +1285,66 @@ mod sentinel_and_map {
         explore_with_map(&mut s, map, ogre);
         s.pass_priority();
         s.pass_priority();
-        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
         assert_eq!(counters(&s, ogre), 1);
+    }
+
+    /// Resolve one `Effect::Explore` over every creature `s` controls by
+    /// rewriting a Bolt, with `top` pinned on the library.
+    fn explore_each_creature(s: &mut Scenario, top: &[&str]) {
+        use crate::support::{game::force_new_card_in_hand, play::cast_card};
+        use managym::state::{
+            ability::{Effect, ObjectClause, ObjectSelector},
+            predicate::CardPredicate,
+            zone::ZoneSet,
+        };
+        pin_library_top(s, 0, top);
+        let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
+        s.game_mut().state[card].spell_effects = vec![Effect::Explore {
+            what: ObjectSelector::Each {
+                clause: Box::new(ObjectClause::new(
+                    ZoneSet::of(&[ZoneType::Battlefield]),
+                    CardPredicate::creature(),
+                )),
+                controller: None,
+                except: None,
+                max_mana_value: None,
+                exact_mana_value: None,
+                max_toughness: None,
+            },
+        }]
+        .into();
+        s.set_player_mana_pool(0, "R");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(s, card);
+        settle(s);
+    }
+
+    /// CR 701.44d: each explorer reveals for itself, so the counter lands on
+    /// the creature whose own reveal was a nonland card.
+    #[test]
+    fn several_explorers_each_count_only_their_own_reveal() {
+        // A land then a nonland: exactly one counter, never two on one body.
+        let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm", "Forest", "Lightning Bolt"]);
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        explore_each_creature(&mut s, &["Forest", "Craw Wurm", "Craw Wurm"]);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            answer_explore(&mut s, false);
+            settle(&mut s);
+        }
+        assert_eq!(counters(&s, a) + counters(&s, b), 1);
+
+        // Two nonlands: one counter each.
+        let mut s = five_color_setup(&["Gray Ogre", "Craw Wurm", "Lightning Bolt"]);
+        let a = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let b = s.force_permanent_on_battlefield(0, "Craw Wurm");
+        explore_each_creature(&mut s, &["Craw Wurm", "Craw Wurm"]);
+        while s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            answer_explore(&mut s, false);
+            settle(&mut s);
+        }
+        assert_eq!((counters(&s, a), counters(&s, b)), (1, 1));
     }
 
     /// An empty library reveals nothing, and the creature still gets its
@@ -1301,7 +1359,7 @@ mod sentinel_and_map {
         explore_with_map(&mut s, map, ogre);
         assert_ne!(
             s.action_space().kind,
-            managym::agent::action::ActionSpaceKind::Modal,
+            managym::agent::action::ActionSpaceKind::LookAndSelect,
             "nothing was revealed, so there is no mill choice"
         );
         settle(&mut s);
@@ -2222,6 +2280,72 @@ fn anim_pakal_gnomes_each_choose_a_different_defender() {
         .any(|d| matches!(d, Some(AttackTarget::Player(_)))));
 }
 
+/// Kitesail Larcenist: chosen permanents become Treasures only while it stays.
+mod kitesail_larcenist {
+    use crate::support::{
+        game::{five_color_setup, move_card},
+        inspect::now,
+        play::{enter_until_target, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    #[test]
+    fn one_per_player_becomes_a_treasure_until_it_leaves() {
+        let mut s = five_color_setup(&["Kitesail Larcenist", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let larcenist = enter_until_target(&mut s, "Kitesail Larcenist");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        settle(&mut s);
+        for p in [mine, theirs] {
+            let v = s.game().characteristics(p);
+            assert!(!v.is_creature() && v.has_subtype("Treasure"));
+            assert_eq!(v.activated_abilities.len(), 1);
+        }
+        let card = now(&s, larcenist);
+        move_card(&mut s, card, ZoneType::Graveyard);
+        for p in [mine, theirs] {
+            assert!(s.game().characteristics(p).is_creature());
+        }
+    }
+
+    /// Ruling: with one target illegal on resolution only the legal target
+    /// becomes a Treasure; with the Larcenist gone nothing does.
+    #[test]
+    fn an_illegal_target_is_unaffected_and_a_departed_source_changes_nothing() {
+        for source_leaves in [false, true] {
+            let mut s = five_color_setup(&["Kitesail Larcenist", "Gray Ogre"]);
+            let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+            let larcenist = enter_until_target(&mut s, "Kitesail Larcenist");
+            assert!(s.choose_target(Target::Permanent(mine)));
+            assert!(s.choose_target(Target::Permanent(theirs)));
+            if source_leaves {
+                move_card(&mut s, larcenist, ZoneType::Graveyard);
+            } else {
+                let card = crate::support::inspect::card_of(&s, theirs);
+                move_card(&mut s, card, ZoneType::Graveyard);
+            }
+            settle(&mut s);
+            assert_eq!(
+                s.game().characteristics(mine).has_subtype("Treasure"),
+                !source_leaves
+            );
+        }
+    }
+
+    #[test]
+    fn the_opponent_clause_is_optional() {
+        let mut s = five_color_setup(&["Kitesail Larcenist", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        enter_until_target(&mut s, "Kitesail Larcenist");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        settle(&mut s);
+        assert!(!s.game().characteristics(mine).is_creature());
+    }
+}
+
 /// Dusk Rose Reliquary is cast by sacrificing an artifact or creature, exiles
 /// an opponent's creature or artifact, and gives it back when it leaves.
 #[test]
@@ -2393,5 +2517,942 @@ fn confounding_riddle_counters_a_spell_unless_four_is_paid() {
             settle(&mut s);
             assert_eq!(s.life(1), 17);
         }
+    }
+}
+
+/// Greedy Freebooter's death trigger scries 1 (keep or bottom) and makes one
+/// untapped Treasure.
+#[test]
+fn greedy_freebooter_scries_one_and_makes_a_treasure_when_it_dies() {
+    use crate::support::{
+        game::pin_top,
+        inspect::library_top,
+        play::{bolt, choose},
+    };
+    use managym::agent::action::{Action, ActionSpaceKind};
+
+    for bottom in [false, true] {
+        let mut s = five_color_setup(&[
+            "Greedy Freebooter",
+            "Lightning Bolt",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        let freebooter = s.force_permanent_on_battlefield(0, "Greedy Freebooter");
+        let cards = pin_top(&mut s, &["Gray Ogre", "Hill Giant"]);
+        bolt(&mut s, freebooter);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::Scry);
+        choose(
+            &mut s,
+            |a| matches!(a, Action::ScryCard { to_bottom, .. } if *to_bottom == bottom),
+        );
+        assert_ne!(s.action_space().kind, ActionSpaceKind::Scry);
+        settle(&mut s);
+        assert_eq!(library_top(&s, 0), cards[usize::from(bottom)]);
+        let treasures = s.battlefield_permanents_named(0, "Treasure Token");
+        assert_eq!(treasures.len(), 1);
+        assert!(!tapped(&s, treasures[0]));
+        assert!(s
+            .battlefield_permanents_named(0, "Greedy Freebooter")
+            .is_empty());
+    }
+}
+
+/// Restless Reef enters tapped and animates into a blue and black 4/4 Shark
+/// with deathtouch that is still a land; attacking mills the target player.
+#[test]
+fn restless_reef_animates_into_a_deathtouch_shark_and_mills_four() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        inspect::library,
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Reef"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Reef");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "2UB");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert!(view.has_subtype("Shark"));
+    assert_eq!(view.pt(), (4, 4));
+    assert!(view.keywords.has(Keyword::Deathtouch));
+    assert_eq!(
+        view.colors,
+        [Color::Blue, Color::Black].into_iter().collect()
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    let before = library(&s, 1).len();
+    attack_with(&mut s, land);
+    crate::support::play::target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), before - 4);
+}
+
+/// Pit of Offerings enters tapped and exiles up to three target cards from
+/// any graveyards (never a fourth); `{T}` then adds one color of the cards
+/// it exiled (CR 607.2a), and nothing for colorless cards.
+#[test]
+fn pit_of_offerings_exiles_up_to_three_and_adds_their_colors() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        inspect::zone_of,
+        play::{activate, choose_mode, offers_ability},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s =
+        five_color_unfunded_setup(&["Pit of Offerings", "Gray Ogre", "Serra Angel", "Plains"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    let angel = plant_in_graveyard(&mut s, 1, "Serra Angel");
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    let spare = plant_in_graveyard(&mut s, 1, "Plains");
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    assert!(tapped(&s, pit));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    for card in [ogre, angel, plains] {
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+    }
+    assert_ne!(
+        s.action_space().kind,
+        ActionSpaceKind::ChooseTarget,
+        "a fourth target is never offered"
+    );
+    settle(&mut s);
+    for card in [ogre, angel, plains] {
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+    assert_eq!(zone_of(&s, spare), Some(ZoneType::Graveyard));
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offers_ability(&mut s, pit, 0));
+    activate(&mut s, pit, 0);
+    assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 2, "exactly red and white");
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let pool = s.game().state.players[0].mana_pool.mana().clone();
+    assert!(
+        pool == managym::state::mana::Mana::parse("R")
+            || pool == managym::state::mana::Mana::parse("W"),
+        "one mana of an exiled card's color, got {pool:?}"
+    );
+}
+
+/// Exiling only a colorless card leaves the color ability with nothing to
+/// add: it never adds `{C}`.
+#[test]
+fn pit_of_offerings_with_only_colorless_exiled_adds_no_colored_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        inspect::zone_of,
+        play::{activate, offers_ability},
+    };
+    use managym::state::zone::ZoneType;
+
+    let mut s = five_color_unfunded_setup(&["Pit of Offerings", "Plains"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let plains = plant_in_graveyard(&mut s, 0, "Plains");
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::GraveyardCard(plains)));
+    settle(&mut s);
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(zone_of(&s, plains), Some(ZoneType::Exile));
+    if offers_ability(&mut s, pit, 0) {
+        activate(&mut s, pit, 0);
+        settle(&mut s);
+    }
+    assert_eq!(
+        s.game().state.players[0].mana_pool.total(),
+        0,
+        "a colorless exiled card adds no mana, not even {{C}}"
+    );
+}
+
+/// Restless Anchorage animates into a white and blue 2/3 flying Bird that is
+/// still a land, and attacking creates a Map token.
+#[test]
+fn restless_anchorage_animates_into_a_flying_bird_and_makes_a_map() {
+    use crate::support::{
+        game::clear_summoning_sickness,
+        play::{animate_land, attack_with},
+    };
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Restless Anchorage"]);
+    let land = s.force_permanent_on_battlefield(0, "Restless Anchorage");
+    clear_summoning_sickness(&mut s, land);
+    animate_land(&mut s, land, 0, "1WU");
+    let view = s.game().characteristics(land);
+    assert!(view.is_creature() && view.is_land());
+    assert!(view.has_subtype("Bird"));
+    assert_eq!(view.pt(), (2, 3));
+    assert!(view.keywords.has(Keyword::Flying));
+    assert_eq!(
+        view.colors,
+        [Color::White, Color::Blue].into_iter().collect()
+    );
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, land);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+}
+
+/// With nothing exiled, Pit of Offerings' color ability has nothing to add
+/// and, per its rulings, never adds {C}.
+#[test]
+fn pit_of_offerings_with_nothing_exiled_adds_no_mana() {
+    use crate::support::{
+        game::{clear_hand, enters_battlefield_with_triggers, five_color_unfunded_setup},
+        play::{activate, offers_ability},
+    };
+
+    let mut s = five_color_unfunded_setup(&["Pit of Offerings"]);
+    s.allow_priority_floats();
+    clear_hand(&mut s, 0);
+    let pit = enters_battlefield_with_triggers(&mut s, 0, "Pit of Offerings");
+    settle(&mut s);
+    s.game_mut().state.permanents[pit].as_mut().unwrap().tapped = false;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    if offers_ability(&mut s, pit, 0) {
+        activate(&mut s, pit, 0);
+        settle(&mut s);
+    }
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+}
+
+/// CR 302.6: Reef and Anchorage animated on the turn they arrive can neither
+/// attack nor tap for mana; once controlled since turn start they can.
+#[test]
+fn restless_reef_and_anchorage_obey_summoning_sickness_when_animated() {
+    crate::support::play::manland_summoning_sickness("Restless Reef", 0, "2UB");
+    crate::support::play::manland_summoning_sickness("Restless Anchorage", 0, "1WU");
+}
+
+/// An Amalia that changed controllers explores for her new controller: that
+/// player's library is revealed and the counter lands on Amalia alone.
+#[test]
+fn a_stolen_amalia_explores_for_her_new_controller() {
+    use crate::support::game::pin_top;
+    use crate::support::inspect::zone_of;
+    use crate::support::play::cast;
+    use managym::{
+        agent::action::Action, flow::turn::StepKind, state::game_object::PlayerId,
+        state::zone::ZoneType,
+    };
+    let mut s = five_color_setup(&[
+        "Act of Treason",
+        "Amalia Benavides Aguirre",
+        "Prosperous Innkeeper",
+        "Gray Ogre",
+        "Hill Giant",
+    ]);
+    let amalia = s.force_permanent_on_battlefield(1, "Amalia Benavides Aguirre");
+    let bystander = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Prosperous Innkeeper");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Act of Treason");
+    assert!(s.choose_target(Target::Permanent(amalia)));
+    // Ward—Pay 3 life: the ward trigger resolves first and offers the payment.
+    crate::support::play::resolve_top(&mut s);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    settle(&mut s);
+    assert_eq!(
+        crate::support::inspect::permanent(&s, amalia).controller,
+        PlayerId(0)
+    );
+    let pinned = pin_top(&mut s, &["Hill Giant"])[0];
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::game::enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+    crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    crate::support::play::select_card(&mut s, pinned);
+    settle(&mut s);
+    assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(counters_of(&s, bystander, CounterKind::PlusOnePlusOne), 0);
+    assert_eq!(zone_of(&s, pinned), Some(ZoneType::Graveyard));
+}
+
+/// The 20-power check happens once, as the ability resolves, using last
+/// known information if Amalia is gone.
+#[test]
+fn amalia_checks_last_known_power_once_as_the_ability_resolves() {
+    use crate::support::game::{enters_battlefield_with_triggers, pin_top, set_counters};
+    use crate::support::inspect::zone_of;
+    use crate::support::play::enter_and_settle;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&[
+        "Amalia Benavides Aguirre",
+        "Gray Ogre",
+        "Prosperous Innkeeper",
+    ]);
+    let amalia = enter_and_settle(&mut s, "Amalia Benavides Aguirre");
+    let amalia_perm = permanent_of(&s, amalia).unwrap();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, amalia_perm, CounterKind::PlusOnePlusOne, 18);
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    enters_battlefield_with_triggers(&mut s, 0, "Gray Ogre");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    s.pass_priority();
+    crate::support::play::resolve_top(&mut s);
+    assert!(
+        !s.game().state.stack_objects.is_empty(),
+        "Amalia's trigger waits"
+    );
+    crate::support::game::move_card(&mut s, amalia, ZoneType::Graveyard);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, amalia), Some(ZoneType::Graveyard));
+    assert!(
+        s.game().state.permanents[ogre].is_none(),
+        "power 20 as last known"
+    );
+}
+
+fn amalia_explores_nonland(counters: i32) -> (Scenario, PermanentId, PermanentId) {
+    use crate::support::game::{pin_top, set_counters};
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&[
+        "Amalia Benavides Aguirre",
+        "Gray Ogre",
+        "Prosperous Innkeeper",
+    ]);
+    let amalia = enter_and_settle(&mut s, "Amalia Benavides Aguirre");
+    let amalia = permanent_of(&s, amalia).unwrap();
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, amalia, CounterKind::PlusOnePlusOne, counters);
+    enter_and_settle(&mut s, "Prosperous Innkeeper");
+    pin_top(&mut s, &["Gray Ogre"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    enter_and_settle(&mut s, "Gray Ogre");
+    (s, amalia, ogre)
+}
+
+/// Amalia explores when her controller gains life and, at exactly 20 power
+/// (here reached by the explore counter itself), destroys every other creature
+/// while surviving herself.
+#[test]
+fn amalia_explores_on_lifegain_and_wipes_others_at_exactly_twenty_power() {
+    let (s, amalia, ogre) = amalia_explores_nonland(17);
+    assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 18);
+    assert!(s.game().state.permanents[amalia].is_some());
+    assert!(s.game().state.permanents[ogre].is_none());
+}
+
+/// Past 20 power nothing is destroyed.
+#[test]
+fn amalia_does_not_wipe_above_twenty_power() {
+    let (s, amalia, ogre) = amalia_explores_nonland(18);
+    assert_eq!(counters_of(&s, amalia, CounterKind::PlusOnePlusOne), 19);
+    assert!(s.game().state.permanents[ogre].is_some());
+}
+
+const OJER: &str = "Ojer Axonil, Deepest Might";
+
+fn temple_can_transform(s: &mut Scenario, temple: PermanentId) -> bool {
+    s.set_player_mana_pool(0, "2R");
+    crate::support::play::offers_ability(s, temple, 1)
+}
+
+/// Ojer Axonil raises red noncombat damage to an opponent below its power
+/// (CR 614.1a); its transformed Temple of Power counts the damage actually
+/// dealt (CR 120.2) and only offers its transform from 4 noncombat damage.
+#[test]
+fn ojer_axonil_floors_red_damage_and_temple_of_power_counts_it() {
+    let mut s = five_color_setup(&[OJER, "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert_eq!(s.life(1), 16, "3 damage is raised to Ojer's power 4");
+    flip_to_temple(&mut s, ojer);
+    assert!(temple_can_transform(&mut s, ojer));
+}
+
+/// Cast `spell` from player 0's library at `target` and let it resolve.
+fn ojer_strike(s: &mut Scenario, spell: &str, target: Target) {
+    use crate::support::play::resolve_top;
+    s.set_player_mana_pool(0, "2R");
+    cast(s, spell);
+    assert!(s.choose_target(target));
+    resolve_top(s);
+}
+
+fn flip_to_temple(s: &mut Scenario, ojer: PermanentId) {
+    use managym::flow::zones::TransformCause;
+    s.game_mut()
+        .transform_permanent(ojer, TransformCause::Instruction);
+}
+
+/// "A red source you control ... to an opponent": the controller's own face,
+/// a source the opponent controls and a creature keep the damage dealt.
+#[test]
+fn ojer_axonil_floor_spares_own_face_foreign_sources_and_creatures() {
+    use crate::support::inspect::permanent;
+    let mut s = five_color_setup(&[OJER, "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    let rival = s.force_permanent_on_battlefield(1, OJER);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(0)));
+    assert_eq!(s.life(0), 17, "the controller's own face keeps 3");
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(rival));
+    assert_eq!(permanent(&s, rival).damage, 3, "a creature keeps 3");
+
+    let mut t = five_color_setup(&[OJER, "Lightning Bolt"]);
+    t.force_permanent_on_battlefield(1, OJER);
+    ojer_strike(&mut t, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert_eq!(
+        t.life(1),
+        17,
+        "the opponent's Ojer does not raise our source"
+    );
+}
+
+/// "A red source": black noncombat damage is neither raised to Ojer's power
+/// nor counted by the Temple, and the count (as projected to the viewer)
+/// clears at the turn rollover (CR 120.2, CR 614.1a).
+#[test]
+fn ojer_axonil_ignores_black_damage_and_the_count_clears_each_turn() {
+    use crate::support::play::resolve_top;
+    use managym::agent::observation::Observation;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[OJER, "Ozai's Cruelty", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    s.set_player_mana_pool(0, "2B");
+    cast(&mut s, "Ozai's Cruelty");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 18, "black damage is not raised to 4");
+    flip_to_temple(&mut s, ojer);
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert_eq!(
+        seen.damage_dealt_this_turn,
+        [(false, Color::Black.bit(), 2)]
+    );
+
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert_eq!(
+        seen.damage_dealt_this_turn,
+        [(false, Color::Black.bit(), 2), (false, Color::Red.bit(), 3)]
+    );
+    assert!(
+        !temple_can_transform(&mut s, ojer),
+        "only 3 of 5 damage was red"
+    );
+    let theirs = Observation::for_player(s.game(), PlayerId(1)).agent;
+    assert!(theirs.damage_dealt_this_turn.is_empty());
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.advance_to_active_step(0, StepKind::Main);
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert!(
+        seen.damage_dealt_this_turn.is_empty(),
+        "new turn, empty log"
+    );
+}
+
+/// Temple of Power counts noncombat damage only (CR 120.2): a 5-power
+/// attacker connecting does not offer the transform.
+#[test]
+fn temple_of_power_ignores_combat_damage() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[OJER, "Fire Elemental"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    flip_to_temple(&mut s, ojer);
+    let attacker = s.force_permanent_on_battlefield(0, "Fire Elemental");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 15, "combat damage is not floored or reduced");
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        view.agent.damage_dealt_this_turn,
+        [(true, Color::Red.bit(), 5)]
+    );
+    assert!(!temple_can_transform(&mut s, ojer), "5 combat damage dealt");
+}
+
+/// Damage prevented to 0 was not dealt, so it never reaches the Temple's count.
+#[test]
+fn temple_of_power_ignores_prevented_damage() {
+    use crate::support::game::{protection, until_end_of_turn};
+    use crate::support::play::resolve_top;
+    use managym::state::card::SourceQuality;
+    let mut s = five_color_setup(&[OJER, "Pyroclasm", "Gray Ogre"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    flip_to_temple(&mut s, ojer);
+    let ward = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    until_end_of_turn(&mut s, ward, protection(SourceQuality::Color(Color::Red)));
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Pyroclasm");
+        resolve_top(&mut s);
+    }
+    assert_eq!(crate::support::inspect::permanent(&s, ward).damage, 0);
+    assert!(!temple_can_transform(&mut s, ojer), "4 damage prevented");
+}
+
+/// The damage counts after its source died (ruling `ea89c3004017`), and
+/// 2 damage raised to 4 counts as 4.
+#[test]
+fn temple_of_power_counts_damage_from_a_source_that_died() {
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::enter_until_target;
+    let mut s = five_color_setup(&[OJER, "Viashino Pyromancer", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    enter_until_target(&mut s, "Viashino Pyromancer");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.life(1), 16, "2 damage raised to 4");
+    let pyromancer = permanent_named(&s, "Viashino Pyromancer");
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(pyromancer));
+    assert!(s
+        .battlefield_permanents_named(0, "Viashino Pyromancer")
+        .is_empty());
+    flip_to_temple(&mut s, ojer);
+    assert!(
+        temple_can_transform(&mut s, ojer),
+        "source gone, damage counts"
+    );
+}
+
+/// Several sources add up (ruling `d5e0be0d498a`): two Shocks dealing 2 to
+/// creatures offer the transform, one does not.
+#[test]
+fn temple_of_power_sums_damage_across_sources() {
+    let mut s = five_color_setup(&[OJER, "Shock", "Fire Elemental"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    flip_to_temple(&mut s, ojer);
+    let victim = s.force_permanent_on_battlefield(1, "Fire Elemental");
+    ojer_strike(&mut s, "Shock", Target::Permanent(victim));
+    assert!(!temple_can_transform(&mut s, ojer), "2 damage dealt");
+    ojer_strike(&mut s, "Shock", Target::Permanent(victim));
+    assert!(temple_can_transform(&mut s, ojer), "2 + 2 damage dealt");
+    let view = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(
+        view.agent.damage_dealt_this_turn,
+        [(false, Color::Red.bit(), 4)]
+    );
+}
+
+/// Ojer's floor and two Twinflame Tyrants are three competing replacements
+/// of one damage event; the damaged player orders them (CR 616.1). Each
+/// ordering applies the floor and both doublings once, so the opponent ends
+/// at 4 life when the floor comes first (3 -> 4 -> 8 -> 16) and at 8 when a
+/// doubling precedes it (3 -> 6 -> 12 with the floor a no-op).
+#[test]
+fn ojer_axonil_floor_folds_with_two_twinflame_tyrants_in_every_order() {
+    use crate::support::play::{choose_mode, pass_until};
+    use managym::agent::action::ActionSpaceKind;
+    let mut s = five_color_setup(&[OJER, "Twinflame Tyrant", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    s.force_permanent_on_battlefield(0, "Twinflame Tyrant");
+    s.set_player_mana_pool(0, "2R");
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().player, Some(PlayerId(1)));
+    assert_eq!(
+        crate::support::inspect::mode_labels(&s).len(),
+        2,
+        "the two identical doublers fold to one choice"
+    );
+
+    let mut outcomes = std::collections::BTreeSet::new();
+    let mut frontier = vec![s];
+    while let Some(mut branch) = frontier.pop() {
+        if branch.action_space().kind != ActionSpaceKind::Modal {
+            settle(&mut branch);
+            outcomes.insert(branch.life(1));
+            continue;
+        }
+        for mode in 0..crate::support::inspect::mode_labels(&branch).len() {
+            let mut next = branch.clone();
+            choose_mode(&mut next, mode);
+            frontier.push(next);
+        }
+    }
+    assert_eq!(outcomes, [4, 8].into_iter().collect());
+}
+
+/// Temple of Power's `{2}{R}, {T}: Transform` is sorcery-speed and needs 4
+/// red noncombat damage this turn (CR 602.5d, CR 701.28a): it is refused with
+/// a spell on the stack and on the opponent's turn, then returns Ojer tapped.
+#[test]
+fn temple_of_power_transforms_back_only_at_sorcery_speed() {
+    use crate::support::inspect::permanent_named;
+    use crate::support::play::{activate, resolve_top};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[OJER, "Shock", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    flip_to_temple(&mut s, ojer);
+    ojer_strike(&mut s, "Shock", Target::Player(PlayerId(1)));
+    assert!(!temple_can_transform(&mut s, ojer), "2 damage so far");
+    ojer_strike(&mut s, "Shock", Target::Player(PlayerId(1)));
+    assert!(
+        temple_can_transform(&mut s, ojer),
+        "4 damage at sorcery speed"
+    );
+
+    s.set_player_mana_pool(0, "2RR");
+    cast(&mut s, "Shock");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    assert!(
+        !temple_can_transform(&mut s, ojer),
+        "not offered with a spell on the stack"
+    );
+    resolve_top(&mut s);
+
+    s.advance_to_active_step(1, StepKind::Main);
+    s.set_player_mana_pool(0, "2R");
+    assert!(
+        !crate::support::play::offers_ability(&mut s, ojer, 1),
+        "not offered on the opponent's turn"
+    );
+    s.advance_to_active_step(0, StepKind::Main);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert!(temple_can_transform(&mut s, ojer));
+    activate(&mut s, ojer, 1);
+    settle(&mut s);
+    resolve_top(&mut s);
+    let back = permanent_named(&s, OJER);
+    assert!(tapped(&s, back), "the cost tapped it");
+}
+
+/// Ojer's floor leaves combat damage alone (CR 614.1a): a 2-power red
+/// attacker still deals 2 rather than being raised to Ojer's power 4.
+#[test]
+fn ojer_axonil_does_not_raise_combat_damage() {
+    use crate::support::game::clear_summoning_sickness;
+    use crate::support::play::attack_with;
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_setup(&[OJER, "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    let attacker = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    assert_eq!(s.life(1), 18, "2 combat damage is not raised to 4");
+}
+
+/// Five red noncombat damage exceeds Ojer's power 4 and is not changed.
+#[test]
+fn ojer_axonil_leaves_damage_above_its_power_alone() {
+    use crate::support::play::{cast_owned, choose_mode, spend_colorless};
+    let mut s = five_color_setup(&[OJER, "Crackle with Power"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    s.set_player_mana_pool(0, "RRRRR");
+    cast_owned(&mut s, "Crackle with Power");
+    choose_mode(&mut s, 1);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 15, "5 damage stays 5");
+}
+
+/// Chandra's emblem is a colorless command-zone source: Ojer neither raises
+/// nor needs it, and its 5 damage is logged as colorless noncombat damage.
+#[test]
+fn ojer_axonil_ignores_chandras_colorless_emblem_damage() {
+    use crate::support::game::{force_new_card_in_hand, set_counters};
+    use crate::support::play::{activate, cast_card, pass_until, resolve_top};
+    use managym::agent::action::ActionSpaceKind;
+    use managym::agent::observation::Observation;
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+    let mut s = five_color_setup(&[OJER, "Chandra, Torch of Defiance", "Gray Ogre"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    s.force_permanent_on_battlefield(0, OJER);
+    let walker = s.force_permanent_on_battlefield(0, "Chandra, Torch of Defiance");
+    set_counters(&mut s, walker, CounterKind::Loyalty, 7);
+    activate(&mut s, walker, 3);
+    settle(&mut s);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    resolve_top(&mut s);
+    assert_eq!(s.life(1), 15, "the emblem's 5 is dealt as printed");
+    let seen = Observation::for_player(s.game(), PlayerId(0)).agent;
+    assert_eq!(seen.damage_dealt_this_turn, [(false, 0, 5)]);
+}
+
+/// "When Ojer Axonil dies, return it ... tapped and transformed".
+#[test]
+fn ojer_axonil_returns_tapped_and_transformed_when_it_dies() {
+    use crate::support::inspect::permanent_named;
+    let mut s = five_color_setup(&[OJER, "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(ojer));
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(ojer));
+    settle(&mut s);
+    let temple = permanent_named(&s, "Temple of Power");
+    assert!(tapped(&s, temple), "returns tapped");
+}
+
+/// A copy that is not a transforming double-faced card stays dead (ruling
+/// `2b3f5f290cd4`).
+#[test]
+fn ojer_axonil_copy_stays_in_the_graveyard() {
+    use crate::support::play::cast_clone_as;
+    let mut s = five_color_setup(&[OJER, "Clone", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(1, OJER);
+    cast_clone_as(&mut s, ojer);
+    let copy = s.battlefield_permanents_named(0, OJER)[0];
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(copy));
+    ojer_strike(&mut s, "Lightning Bolt", Target::Permanent(copy));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, OJER).is_empty());
+    assert!(s
+        .battlefield_permanents_named(0, "Temple of Power")
+        .is_empty());
+}
+
+/// Rulings `1acc2e0abe23`: damage divided among targets is divided first
+/// (CR 601.2d), then the floor raises the opponent's 1 to Ojer's power 4
+/// while the creature keeps its 1.
+#[test]
+fn ojer_axonil_floors_each_divided_portion_after_the_division() {
+    use crate::support::play::{spend_colorless, target_opponent};
+    let mut s = five_color_setup(&[OJER, "Twin Bolt", "Hill Giant"]);
+    s.force_permanent_on_battlefield(0, OJER);
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    s.set_player_mana_pool(0, "1R");
+    cast(&mut s, "Twin Bolt");
+    target_opponent(&mut s);
+    assert!(s.choose_target(Target::Permanent(giant)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), 16, "1 damage is raised to power 4");
+    assert_eq!(
+        crate::support::inspect::permanent(&s, giant).damage,
+        1,
+        "a creature keeps 1"
+    );
+}
+
+/// Rulings `5279a0bb6340`: the comparison is made once as the damage would
+/// be dealt; Moment of Craving's -2/-2 first leaves power 2, below Bolt's 3.
+#[test]
+fn ojer_axonil_shrunk_before_the_damage_no_longer_floors_it() {
+    use crate::support::play::resolve_top;
+    let mut s = five_color_setup(&[OJER, "Moment of Craving", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    s.set_player_mana_pool(0, "1B");
+    cast(&mut s, "Moment of Craving");
+    assert!(s.choose_target(Target::Permanent(ojer)));
+    resolve_top(&mut s);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert_eq!(s.life(1), 17, "power 2 is below 3: no replacement");
+}
+
+/// Giant Growth lifts Ojer's power to 7 before the damage, so the floor
+/// follows the current power, not the printed 4.
+#[test]
+fn ojer_axonil_floor_follows_its_current_power() {
+    use crate::support::play::resolve_top;
+    let mut s = five_color_setup(&[OJER, "Giant Growth", "Lightning Bolt"]);
+    let ojer = s.force_permanent_on_battlefield(0, OJER);
+    s.set_player_mana_pool(0, "G");
+    cast(&mut s, "Giant Growth");
+    assert!(s.choose_target(Target::Permanent(ojer)));
+    resolve_top(&mut s);
+    ojer_strike(&mut s, "Lightning Bolt", Target::Player(PlayerId(1)));
+    assert_eq!(s.life(1), 13, "3 damage is raised to 7");
+}
+
+/// CR 616.1: the affected player orders Ojer's floor against Torbran's +2;
+/// raising first yields 4 + 2, adding first leaves 5, which the floor skips.
+#[test]
+fn ojer_axonil_floor_orders_against_torbran() {
+    use crate::support::play::choose_replacement;
+    let mut lives = Vec::new();
+    for pick in 0..2 {
+        let mut s = five_color_setup(&[OJER, "Torbran, Thane of Red Fell", "Lightning Bolt"]);
+        s.force_permanent_on_battlefield(0, OJER);
+        s.force_permanent_on_battlefield(0, "Torbran, Thane of Red Fell");
+        s.set_player_mana_pool(0, "2R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        choose_replacement(&mut s, pick);
+        settle(&mut s);
+        lives.push(s.life(1));
+    }
+    lives.sort();
+    assert_eq!(lives, vec![14, 15], "3 -> 4 -> 6 or 3 -> 5");
+}
+
+/// Ruling `b3eed5a82cc8` (CR 119.9): each lifelink creature's combat damage
+/// is its own life-gaining event, so Amalia explores once per creature.
+#[test]
+fn amalia_explores_once_per_lifelink_creature_dealing_combat_damage() {
+    let mut s = crate::support::cards::lifelink_combat(&["Amalia Benavides Aguirre"], false);
+    settle(&mut s);
+    // Two Healer's Hawks gained life separately; the library is basic lands,
+    // so each explore puts one land into the emptied hand.
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 2);
+}
+
+/// Ruling 2023-11-10 (7096c9931194): Roar of the Fifth People's chapter II
+/// grant has no duration, so it outlasts the turn it was added while the Saga
+/// stays on the battlefield.
+#[test]
+fn roar_of_the_fifth_people_chapter_two_grant_has_no_duration() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{reach_chapter, resolve_top, settle},
+    };
+    use managym::state::game_object::PermanentId;
+    let mut s = five_color_setup(&["Huatli, Poet of Unity", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Huatli, Poet of Unity");
+    s.game_mut()
+        .transform_permanent(saga, managym::flow::zones::TransformCause::Instruction);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let abilities = |s: &crate::support::game::Scenario, p: PermanentId| {
+        s.game().characteristics(p).activated_abilities.len()
+    };
+    let before = abilities(&s, ogre);
+    reach_chapter(&mut s, saga, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(abilities(&s, ogre) > before);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert!(abilities(&s, ogre) > before);
+}
+
+/// CR 712.14: `{3}{R/W}{R/W}` exiles Huatli and returns her as the Saga Roar of
+/// the Fifth People, whose chapter I creates two 3/3 Dinosaurs.
+#[test]
+fn huatli_transforms_into_a_saga_that_makes_two_dinosaurs() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate_named, enter_and_settle, settle},
+    };
+    let mut s = five_color_setup(&["Huatli, Poet of Unity"]);
+    enter_and_settle(&mut s, "Huatli, Poet of Unity");
+    activate_named(&mut s, "Huatli, Poet of Unity", 0);
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Roar of the Fifth People")
+            .len(),
+        1
+    );
+    assert_eq!(s.battlefield_permanents_named(0, "Dinosaur Token").len(), 2);
+}
+
+/// Smithy's ETB makes a Gnome Soldier whose `*/*` counts artifacts and creatures
+/// you control (itself, the Smithy and the token), and `{T}` for `{W}` plus
+/// Barracks' trigger fire only when Barracks' own mana paid for the spell
+/// (CR 601.2h, 109.1; ruling 2023-11-10).
+#[test]
+fn thousand_moons_smithy_gnome_counts_and_barracks_triggers_only_on_its_own_mana() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Thousand Moons Smithy", "Savannah Lions"]);
+    enter_and_settle(&mut s, "Thousand Moons Smithy");
+    let gnome = s.battlefield_permanents_named(0, "Gnome Soldier Token");
+    assert_eq!(gnome.len(), 1);
+    // Smithy (artifact) + Gnome (artifact creature) = 2.
+    assert_eq!(s.game().characteristics(gnome[0]).pt(), (2, 2));
+    let barracks = crate::support::inspect::permanent_named(&s, "Thousand Moons Smithy");
+    s.game_mut()
+        .transform_permanent(barracks, managym::flow::zones::TransformCause::Instruction);
+    assert!(s
+        .game()
+        .characteristics(barracks)
+        .types
+        .types
+        .contains(&CardType::Land));
+    // Plains pays: Barracks' mana was not spent, so no token.
+    cast(&mut s, "Savannah Lions");
+    settle(&mut s);
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gnome Soldier Token")
+            .len(),
+        1
+    );
+}
+
+/// CDA `*/*` (CR 604.3, 613.4a): the Gnome Soldier counts itself and tracks the
+/// artifacts and creatures you control as they enter (ruling 2023-11-10).
+#[test]
+fn gnome_soldier_token_size_tracks_artifacts_and_creatures_you_control() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Thousand Moons Smithy", "Savannah Lions"]);
+    enter_and_settle(&mut s, "Thousand Moons Smithy");
+    let gnome = s.battlefield_permanents_named(0, "Gnome Soldier Token")[0];
+    assert_eq!(s.game().characteristics(gnome).pt(), (2, 2));
+    s.force_permanent_on_battlefield(0, "Savannah Lions");
+    assert_eq!(s.game().characteristics(gnome).pt(), (3, 3));
+}
+
+/// CR 601.2h: spending Barracks' own mana on an artifact or creature spell makes a
+/// Gnome Soldier. The test floats its mana under manual payment so the producer is explicit.
+#[test]
+fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
+    use crate::support::play::enter_and_settle;
+    let mut s = crate::support::game::five_color_unfunded_setup(&[
+        "Thousand Moons Smithy",
+        "Savannah Lions",
+    ]);
+    enter_and_settle(&mut s, "Thousand Moons Smithy");
+    let barracks = crate::support::inspect::permanent_named(&s, "Thousand Moons Smithy");
+    s.game_mut()
+        .transform_permanent(barracks, managym::flow::zones::TransformCause::Instruction);
+    // Floating Barracks' mana is how the player chooses to spend it (CR 106.4).
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::tap_for_mana(&mut s, barracks);
+    cast(&mut s, "Savannah Lions");
+    // Ruling 2023-11-10 (017a9d567be6): the trigger sits above the spell that
+    // caused it, so it resolves first.
+    assert!(matches!(
+        s.game().state.stack_objects.last(),
+        Some(managym::state::stack_object::StackObject::TriggeredAbility(
+            _
+        ))
+    ));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
+    settle(&mut s);
+    assert!(tapped(&s, barracks));
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Gnome Soldier Token")
+            .len(),
+        2
+    );
+}
+
+/// CR 601.2h under `ManaPayment::Auto`: Barracks pays for the cheapest available
+/// spell and triggers only for artifact and creature spells.
+#[test]
+fn barracks_of_the_thousand_auto_payment_triggers_only_for_artifacts_and_creatures() {
+    use crate::support::play::enter_and_settle;
+    for (spell, gnomes) in [("Savannah Lions", 2), ("Honor of the Pure", 1)] {
+        let mut s =
+            crate::support::game::five_color_unfunded_setup(&["Thousand Moons Smithy", spell]);
+        enter_and_settle(&mut s, "Thousand Moons Smithy");
+        let barracks = crate::support::inspect::permanent_named(&s, "Thousand Moons Smithy");
+        s.game_mut()
+            .transform_permanent(barracks, managym::flow::zones::TransformCause::Instruction);
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.force_permanent_on_battlefield(0, "Plains");
+        cast(&mut s, spell);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gnome Soldier Token")
+                .len(),
+            gnomes,
+            "{spell}"
+        );
     }
 }

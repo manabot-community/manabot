@@ -5692,6 +5692,86 @@ fn input_folds_permanent_history_when_the_roster_cannot_read_it() {
     }
 }
 
+/// CR 120.2: the damage log reaches the model only when a card in the game
+/// reads it (Ojer Axonil's Temple of Power), under both frame layouts, summed
+/// per (seat, combat, colors) on each seat's node, and a search fork keeps it.
+#[test]
+fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
+    use crate::flow::turn::RecordedDamageDealt;
+    use crate::state::mana::Color;
+    let player = PlayerId(0);
+    let facts = |game: &Game, card_frames: bool| -> Vec<Vec<(u16, i32)>> {
+        let input = admitted_input(game, card_frames);
+        let mut found: Vec<_> = input
+            .nodes
+            .iter()
+            .flat_map(|node| node.programs.iter())
+            .filter(|program| program.first() == Some(&TextTerm::DamageDealtThisTurn.word()))
+            .cloned()
+            .collect();
+        found.sort();
+        found
+    };
+    for (roster_card, reads) in [("Island", false), ("Ojer Axonil, Deepest Might", true)] {
+        let mut game = priority_fixture_with_decklists(&[roster_card], DecklistMode::Open);
+        for (combat, amount, colors) in [
+            (false, 3, Color::Red.bit()),
+            (false, 1, Color::Red.bit()),
+            (true, 2, 0),
+        ] {
+            game.state.record_damage_dealt_log(RecordedDamageDealt {
+                controller: player,
+                combat,
+                amount,
+                colors,
+            });
+        }
+        game.state.record_damage_dealt_log(RecordedDamageDealt {
+            controller: PlayerId(1),
+            combat: false,
+            amount: 9,
+            colors: Color::Black.bit(),
+        });
+        game.scenario_refresh_priority().unwrap();
+        let fork = game.fork_unobserved();
+        for card_frames in [false, true] {
+            let seen = facts(&game, card_frames);
+            assert_eq!(
+                seen.len(),
+                if reads { 3 } else { 0 },
+                "{roster_card} frames={card_frames} {seen:?}"
+            );
+            assert_eq!(seen, facts(&fork, card_frames), "fork keeps the log");
+            if reads {
+                let amounts: Vec<_> = seen.iter().map(|p| p[1].1).collect();
+                assert_eq!(amounts, [2, 4, 9], "per seat, red noncombat 3+1 summed");
+            }
+        }
+        assert_eq!(
+            fork.state.turn.damage_dealt_this_turn(),
+            game.state.turn.damage_dealt_this_turn()
+        );
+        if !reads {
+            continue;
+        }
+        let red = &[(false, Color::Red.bit(), 4), (true, 0, 2)][..];
+        let black = &[(false, Color::Black.bit(), 9)][..];
+        for (viewer, own, other) in [(player, red, black), (PlayerId(1), black, red)] {
+            let view = Observation::for_player(&fork, viewer);
+            assert_eq!(view.agent.damage_dealt_this_turn, own);
+            assert_eq!(view.opponent.damage_dealt_this_turn, other);
+        }
+
+        let turn = game.state.turn.turn_number;
+        while game.state.turn.turn_number == turn {
+            game.state.turn.advance_step();
+        }
+        let view = Observation::for_player(&game, player);
+        assert!(view.agent.damage_dealt_this_turn.is_empty());
+        assert!(view.opponent.damage_dealt_this_turn.is_empty());
+    }
+}
+
 #[test]
 fn input_folds_graveyard_history_when_the_roster_cannot_read_it() {
     use TextTerm::{DiscardedThisTurn, FromBattlefieldThisTurn, PutIntoGraveyardThisTurn};
@@ -6283,6 +6363,92 @@ fn collected_evidence_is_public_in_both_layouts_only_when_paid() {
                 paid
             );
         });
+    }
+}
+
+#[test]
+fn faerie_fencing_cast_condition_is_public_in_both_layouts_only_when_it_held() {
+    let player = PlayerId(0);
+    let condition = vec![TextTerm::CastConditionMet.word()];
+    for faerie in [false, true] {
+        let mut game =
+            priority_fixture(&["Faerie Fencing", "Spellstutter Sprite", "Shivan Dragon"]);
+        let dragon = game
+            .scenario_force_battlefield(PlayerId(1), "Shivan Dragon", true)
+            .unwrap();
+        if faerie {
+            game.scenario_force_battlefield(player, "Spellstutter Sprite", true)
+                .unwrap();
+        }
+        let spell = hand_card(&mut game, player, "Faerie Fencing");
+        *game.state.mana_pool_mut(player) = Mana::parse("1B").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+        );
+        step_offer(&mut game, |a| {
+            matches!(a, Action::ChooseMode { mode: 1, .. })
+        });
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == dragon),
+        );
+        check_views(&game, |input| {
+            assert_eq!(
+                input
+                    .nodes
+                    .iter()
+                    .any(|node| node.programs.contains(&condition)),
+                faerie
+            );
+        });
+    }
+}
+
+#[test]
+fn the_end_search_offers_library_copies_without_leaking_the_library() {
+    let player = PlayerId(0);
+    let mut game = priority_fixture(&["The End", "Hill Giant", "Hill Giant"]);
+    let giant = game
+        .scenario_force_battlefield(PlayerId(1), "Hill Giant", true)
+        .unwrap();
+    let spell = hand_card(&mut game, player, "The End");
+    *game.state.mana_pool_mut(player) = Mana::parse("2BB").into();
+    game.scenario_refresh_priority().unwrap();
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+    );
+    step_offer(
+        &mut game,
+        |a| matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == giant),
+    );
+    while !game
+        .action_space()
+        .unwrap()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::SelectCard { .. }))
+    {
+        step_offer(&mut game, |a| matches!(a, Action::PassPriority { .. }));
+    }
+    // CR 701.19: the searcher sees the searched library while the decision is
+    // pending; the library's owner and nobody else's view may.
+    let chooser = game.action_space().unwrap().player.unwrap();
+    for card_frames in [false, true] {
+        for viewer in [chooser, game.next_player(chooser)] {
+            let input = project_for_player(&game, viewer, usize::MAX, card_frames)
+                .unwrap()
+                .admit()
+                .unwrap();
+            let library = zone_definitions(&input, ZoneType::Library);
+            if viewer == chooser {
+                assert!(!library.is_empty());
+            } else {
+                assert!(library.is_empty(), "{library:?}");
+            }
+        }
     }
 }
 
@@ -13020,6 +13186,60 @@ fn room_door_states() {
     }
 }
 
+/// CR 709.5e: an unlock instruction's door choice names the Room and each
+/// locked door, and pays no mana.
+#[test]
+fn room_door_choice_projects_room_and_doors_without_cost() {
+    use crate::state::permanent::RoomDoor::{Left, Right};
+    const ROOM: &str = "Unholy Annex // Ritual Chamber";
+    let mut env = replay_position(
+        DecklistMode::Open,
+        &["Ghostly Dancers"],
+        &[ROOM],
+        "Plains",
+        8,
+    );
+    take_offer(&mut env, |a| matches!(a, Action::CastSpell { .. }));
+    take_offer(&mut env, |a| matches!(a, Action::ChooseMode { .. }));
+    take_offer(&mut env, |a| matches!(a, Action::SelectCard { .. }));
+    pass_until_offer(&mut env, |a| matches!(a, Action::UnlockDoor { .. }));
+    let game = env.game.as_ref().unwrap();
+    assert!(matches!(
+        game.state.suspended_decision.as_ref().map(|s| &s.decision),
+        Some(crate::flow::decision::Decision::ChooseRoomDoor { .. })
+    ));
+    let observed = env.observation_for_player(0).unwrap();
+    let room = observed.action_space.actions[0].focus[0];
+    assert!(observed.agent_permanents.iter().any(|p| p.id == room));
+    let labels: Vec<_> = observed
+        .action_space
+        .actions
+        .iter()
+        .map(|a| {
+            assert_eq!(a.focus, [room]);
+            a.description.clone().unwrap()
+        })
+        .collect();
+    assert_eq!(labels, ["Unlock Unholy Annex", "Unlock Ritual Chamber"]);
+    let id = default_content_pack().definition_id(ROOM).unwrap().0;
+    check_cold_views(&env, |input| {
+        if input.viewer != PlayerId(0) {
+            return;
+        }
+        let doors: Vec<_> = offers(input).collect();
+        assert_eq!(doors.len(), 2);
+        for (edge, door) in doors.iter().zip([Left, Right]) {
+            assert!(edge.literal.contains(&TextTerm::UnlockDoor.word()));
+            assert!(edge
+                .literal
+                .contains(&designation_term(door.designation()).word()));
+            // A paid unlock would add one pip per mana symbol of the half's cost.
+            assert_eq!(edge.literal.len(), 3, "{:?}", edge.literal);
+            assert_eq!(input.nodes[edge.target].definition, Some(id));
+        }
+    });
+}
+
 #[test]
 fn battle_siege_projects() {
     use crate::{flow::combat::AttackTarget, state::card::SpellProfile};
@@ -13563,5 +13783,38 @@ fn duplicator_waiting_trigger_projects_the_ceased_token_it_remembers() {
         let input = admitted_input(&game, card_frames);
         let edge = answers(&input, "remembered").next().unwrap();
         assert!(input.nodes[edge.target].definition.is_some());
+    }
+}
+
+/// CR 603.2h: a spent "triggers only once" ability reaches the policy input
+/// as one `spent_trigger` fact on its source, and only once it is spent.
+#[test]
+fn spent_once_trigger_reaches_the_policy_input() {
+    use crate::state::ability::{AbilitySet, AbilitySlot};
+    let mut game = priority_fixture(&["Jet Collector"]);
+    let collector = game
+        .scenario_force_battlefield(PlayerId(0), "Jet Collector", true)
+        .unwrap();
+    game.scenario_refresh_priority().unwrap();
+    let object = game.permanent_object(collector).unwrap();
+    let face = game.state[object].definition_id;
+    let spent_facts = |game: &Game, card_frames: bool| {
+        let input = admitted_input(game, card_frames);
+        input
+            .nodes
+            .iter()
+            .flat_map(|node| &node.programs)
+            .filter(|entry| entry.first() == Some(&TextTerm::SpentTrigger.word()))
+            .count()
+    };
+    for card_frames in [false, true] {
+        assert_eq!(spent_facts(&game, card_frames), 0);
+    }
+    game.state.permanents[collector]
+        .as_mut()
+        .unwrap()
+        .spend_trigger((AbilitySet::Printed(face), AbilitySlot::Triggered(0)));
+    for card_frames in [false, true] {
+        assert_eq!(spent_facts(&game, card_frames), 1);
     }
 }

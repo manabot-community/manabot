@@ -4,7 +4,7 @@ use crate::state::ability::{
     AbilitySet, CounterDestination, EntersUnder, InlineTrigger, ObjectClause, Program,
     TriggerCarrier,
 };
-use crate::state::permanent::ValueChoice;
+use crate::state::permanent::{RoomDoor, ValueChoice};
 use crate::state::permission::{PlayDuration, PlayTerms};
 // resolution.rs
 // Resolving stack objects. Effects execute through an EffectFrame so a
@@ -354,6 +354,7 @@ pub(super) struct GameValueEnv<'a> {
     asker: Asker<'a>,
     affected_printing: Option<&'a PrintedCharacteristics>,
     affected_object: Option<ObjectId>,
+    affected_player: Option<PlayerId>,
     cast_spell: Option<&'a PrintedCharacteristics>,
     announced_costs: Option<&'a crate::state::stack_object::AnnouncedCosts>,
 }
@@ -375,6 +376,7 @@ impl<'a> GameValueEnv<'a> {
             asker: Asker::if_present(source),
             affected_printing: None,
             affected_object: None,
+            affected_player: None,
             cast_spell: None,
             announced_costs: None,
         }
@@ -394,6 +396,7 @@ impl<'a> GameValueEnv<'a> {
             asker: Asker::Frame(frame),
             affected_printing: None,
             affected_object: None,
+            affected_player: None,
             cast_spell: None,
             announced_costs: None,
         }
@@ -586,6 +589,9 @@ impl<'a> GameValueEnv<'a> {
                             .and_then(|id| game.live_permanent(id).chosen_opponent());
                         [PlayerId(0), PlayerId(1)].map(|seat| chosen == Some(seat))
                     }
+                    Some(BoundController::AffectedPlayer) => {
+                        [PlayerId(0), PlayerId(1)].map(|seat| self.affected_player == Some(seat))
+                    }
                     Some(BoundController::DamagedBySourceInCombat) => {
                         let mut seats = [false; 2];
                         if let Some(source) = frame?.source() {
@@ -743,8 +749,9 @@ impl<'a> GameValueEnv<'a> {
 
 impl ValueEnv for GameValueEnv<'_> {
     fn bindings(&self) -> ValueNeeds {
+        let affected = self.affected_object.is_some() || self.affected_player.is_some();
         if self.frame.is_some() {
-            return if self.affected_object.is_some() {
+            return if affected {
                 ValueNeeds::RESOLUTION.union(ValueNeeds::AFFECTED)
             } else {
                 ValueNeeds::RESOLUTION
@@ -755,7 +762,7 @@ impl ValueEnv for GameValueEnv<'_> {
             // exiled with it (CR 607.2a), which is a value, not a missing read.
             source: self.source.is_some() || self.affected_printing.is_some(),
             triggering: self.triggering.is_some(),
-            affected: self.affected_printing.is_some() || self.affected_object.is_some(),
+            affected: self.affected_printing.is_some() || affected,
             cast_spell: self.cast_spell.is_some(),
             announced_costs: self.announced_costs.is_some(),
             frame: false,
@@ -1021,9 +1028,9 @@ impl ValueEnv for GameValueEnv<'_> {
             })
     }
 
-    fn attacked_creatures(&self, predicate: &CardPredicate) -> usize {
+    fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
         let turn = &self.game.state.turn;
-        if turn.active_player != self.controller {
+        if !who.includes(self.controller, turn.active_player) {
             return 0;
         }
         // The default predicate counts every declared attacker, including one
@@ -1297,7 +1304,7 @@ impl From<CounterDestination> for CounterFate {
 }
 
 impl Game {
-    fn conjure_into_library(&mut self, player: PlayerId, names: &[String]) {
+    fn conjure_into(&mut self, player: PlayerId, names: &[String], zone: ZoneType) {
         use crate::state::game_object::Card;
         self.remember_decklist(player, &[]);
         let mut created = smallvec::SmallVec::<[_; 9]>::new();
@@ -1314,15 +1321,20 @@ impl Game {
         }
         // Capture classifies each move by deck membership.
         self.state.extend_deck(player, &created);
+        let mut placed = Vec::with_capacity(created.len());
         for card in created {
             let object = self.state.object_of(card);
             let definition = self.state.cards[card].definition;
-            self.state.place_object(object, player, ZoneType::Library);
-            self.capture_object_move(object, None, Some(ZoneType::Library), player);
+            placed.push(object);
+            self.state.place_object(object, player, zone);
+            self.capture_object_move(object, None, Some(zone), player);
             self.emit(GameEvent::CardRevealed {
                 owner: player,
                 definition,
             });
+        }
+        if zone == ZoneType::Hand {
+            self.remember_hand_minima(player, &placed);
         }
     }
 
@@ -2154,6 +2166,7 @@ impl Game {
         let mut frame = EffectFrame {
             source_identity: source,
             announced_costs: spell.announced_costs.for_copy(),
+            cast_condition_met: spell.cast_condition_met,
             x: i32::from(spell.x),
             chosen_value: spell
                 .spent
@@ -2185,6 +2198,7 @@ impl Game {
             let next = EffectFrame {
                 source_identity: source,
                 announced_costs: frame.announced_costs.clone(),
+                cast_condition_met: frame.cast_condition_met,
                 x: frame.x,
                 spent: frame.spent.clone(),
                 chosen_value: frame.chosen_value.clone(),
@@ -2985,6 +2999,7 @@ impl Game {
         name: Option<String>,
         remaining: Option<usize>,
         any_number: bool,
+        draw_for_hand_exiled: bool,
     ) -> Option<Decision> {
         self.remember_hand(owner);
         if player == owner {
@@ -2996,6 +3011,7 @@ impl Game {
             name: name.filter(|name| !name.is_empty()),
             remaining,
             any_number,
+            hand_exiles: draw_for_hand_exiled.then_some(0),
         })
     }
 
@@ -3043,10 +3059,10 @@ impl Game {
         // CR 608.2d: a mandatory selection from a zone holding fewer than
         // `min` cards, or a reveal from an empty library, can't be chosen.
         match first {
-            // A search of a library or graveyard may find nothing (CR 701.23a),
-            // so only a hand selection is dropped when it can't be filled.
+            // A search of a library may find nothing (CR 701.23a), so only a
+            // hand or graveyard selection is dropped when it can't be filled.
             Effect::SelectObjects {
-                from: from @ ObjectSelector::Zone(ZoneType::Hand),
+                from: from @ ObjectSelector::Zone(ZoneType::Hand | ZoneType::Graveyard),
                 predicate,
                 slots,
                 min,
@@ -3493,8 +3509,14 @@ impl Game {
                     Some(crate::state::game_object::AttackTarget::Player(player)) => {
                         vec![Affected::Player(player)]
                     }
+                    // CR 310.1: a battle is attacked too, but is not a player or planeswalker.
                     Some(crate::state::game_object::AttackTarget::Permanent(object))
-                        if self.lookup_current_permanent(object).is_ok() =>
+                        if self.lookup_current_permanent(object).is_ok_and(|id| {
+                            self.layer_view(id)
+                                .types
+                                .types
+                                .contains(&crate::state::card::CardType::Planeswalker)
+                        }) =>
                     {
                         vec![Affected::Object(object)]
                     }
@@ -4238,7 +4260,7 @@ impl Game {
                 // nothing to attach to once that target is no longer legal.
                 let attached_to = match attach_to {
                     None => None,
-                    Some(host) => Some(self.attach_host(host, frame)?),
+                    Some(host) => Some(self.attach_hosts(host, frame).into_iter().next()?),
                 };
                 let mut counters = Counters::default();
                 for entry in with_counters {
@@ -4515,9 +4537,40 @@ impl Game {
                 }
                 None
             }
+            Effect::UnlockDoor { what } => {
+                let rooms = self.selected_permanents(what, frame);
+                for &id in &rooms {
+                    let permanent = self.live_permanent(id);
+                    let mut locked = RoomDoor::ALL
+                        .into_iter()
+                        .filter(|d| !permanent.has_designation(d.designation()));
+                    let Some(door) = locked.next() else {
+                        continue;
+                    };
+                    if rooms.len() == 1 && locked.next().is_some() {
+                        return Some(Decision::ChooseRoomDoor {
+                            player: frame.controller,
+                            room: permanent.object,
+                        });
+                    }
+                    self.unlock_door(id, door);
+                }
+                None
+            }
             Effect::Solve { what } => {
                 for id in self.selected_permanents(what, frame) {
                     self.solve(id);
+                }
+                None
+            }
+            Effect::Enlist => {
+                if let (Some(attacker), Some(enlisted)) = (
+                    self.source_permanent_id(frame),
+                    frame
+                        .chosen
+                        .and_then(|object| self.state.permanent_of(object)),
+                ) {
+                    self.enlist(attacker, enlisted);
                 }
                 None
             }
@@ -5974,10 +6027,11 @@ impl Game {
                     cant_be_prevented: *cant_be_prevented,
                 };
                 let binding = EventBinding::Damage { result: None };
-                let eval_amount = |slot, affected_object| {
+                let eval_amount = |slot, affected_object, affected_player| {
                     let env = GameValueEnv {
                         slot,
                         affected_object,
+                        affected_player,
                         ..GameValueEnv::resolving(self, frame)
                     };
                     evaluate_value(&env, amount)
@@ -5991,7 +6045,7 @@ impl Game {
                             events.push(damage(
                                 source,
                                 Affected::Object(object),
-                                eval_amount(None, affected_object),
+                                eval_amount(None, affected_object, None),
                             ));
                         }
                     } else if let Some(slots) = frame.slots(what) {
@@ -6002,16 +6056,29 @@ impl Game {
                             events.push(damage(
                                 source,
                                 affected,
-                                eval_amount(Some(slot), affected_object),
+                                eval_amount(Some(slot), affected_object, None),
                             ));
                         }
                     } else {
                         let recipients =
                             recipients.get_or_insert_with(|| self.resolve_affected(what, frame));
-                        if !recipients.is_empty() {
-                            let amount = eval_amount(None, affected_object);
-                            for &affected in recipients.iter() {
-                                events.push(damage(source, affected, amount));
+                        // CR 608.2c: only a player-relative amount varies per recipient.
+                        if recipients.len() > 1 && !amount.needs().affected {
+                            let shared = eval_amount(None, affected_object, None);
+                            for &target in recipients.iter() {
+                                events.push(damage(source, target, shared));
+                            }
+                        } else {
+                            for &target in recipients.iter() {
+                                let player = match target {
+                                    Affected::Player(player) => Some(player),
+                                    _ => None,
+                                };
+                                events.push(damage(
+                                    source,
+                                    target,
+                                    eval_amount(None, affected_object, player),
+                                ));
                             }
                         }
                     }
@@ -6539,24 +6606,67 @@ impl Game {
                     return None;
                 }
 
-                let mut connivers: Vec<_> = match what {
-                    ObjectSelector::This => frame.source_ref().into_iter().collect(),
-                    ObjectSelector::Triggering => {
-                        self.select_one_or_lki(what, frame).into_iter().collect()
-                    }
-                    ObjectSelector::Remembered => frame
-                        .remembered
-                        .iter()
-                        .map(|binding| binding.object)
-                        .collect(),
-                    _ => self.select(what, frame),
-                };
-                // One permanent can be named by more than one target slot.
-                if connivers.len() > 1 {
-                    let mut seen = std::collections::HashSet::with_capacity(connivers.len());
-                    connivers.retain(|&id| seen.insert(id));
-                }
+                let connivers = self.select_distinct_or_lki(what, frame);
                 self.next_conniver(frame, connivers, count)
+            }
+            Effect::Explore { what } => {
+                // CR 701.44c–d: use last known control for departed explorers
+                // and resolve in APNAP order.
+                let active = self.active_player();
+                let mut explorers: Vec<_> = self
+                    .select_distinct_or_lki(what, frame)
+                    .into_iter()
+                    .map(|id| {
+                        (
+                            self.permanent_controller_or_lki(id)
+                                .unwrap_or(frame.controller),
+                            id,
+                        )
+                    })
+                    .collect();
+                if explorers.is_empty() {
+                    return None;
+                }
+                explorers.sort_by_key(|&(player, _)| player != active);
+                let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
+                let steps = vec![
+                    Effect::Reveal { what: top() },
+                    Effect::If {
+                        condition: Box::new(Condition::CardsThisWayMatch(
+                            CardPredicate::card_type(CardType::Land),
+                        )),
+                        then: vec![Effect::move_to(top(), ZoneType::Hand)],
+                        otherwise: vec![
+                            Effect::put_counters(
+                                ObjectSelector::Remembered,
+                                CounterKind::PlusOnePlusOne,
+                                EffectValue::Fixed(1),
+                            ),
+                            Effect::select_cards(
+                                top(),
+                                CardPredicate::default(),
+                                0,
+                                EffectValue::Fixed(1),
+                                vec![Effect::move_to(
+                                    ObjectSelector::Selected,
+                                    ZoneType::Graveyard,
+                                )],
+                                Vec::new(),
+                            ),
+                        ],
+                    },
+                ];
+                // Each explorer resolves in its own scope, which names only
+                // that explorer, so the counter lands by identity and the
+                // enclosing scope's remembered objects survive. Scopes nest
+                // from the last explorer outward, so the first runs first.
+                for &(player, explorer) in explorers.iter().rev() {
+                    let mut child = frame.child_scope(steps.clone());
+                    child.remember_exact(explorer);
+                    child.resolve_for(player);
+                    frame.enter_child(child);
+                }
+                None
             }
             Effect::CreateEmblem { key } => {
                 let emblem = self.create_emblem(key, frame.controller);
@@ -6598,14 +6708,17 @@ impl Game {
                 let count = self.effect_value(count, frame).max(0);
                 // Nothing to attach to once the named object or player is
                 // gone, so the token isn't created (CR 303.4g).
-                let attached_to = match attach_to {
-                    None => None,
+                // One token per host: a melded permanent returns as two
+                // cards, each getting its own Role (CR 713.6, 303.4f).
+                let hosts: smallvec::SmallVec<[Option<AttachmentTarget>; 2]> = match attach_to {
+                    None => smallvec::smallvec![None],
                     Some(host) => {
-                        let Some(host) = self.attach_host(host, frame) else {
+                        let hosts = self.attach_hosts(host, frame);
+                        if hosts.is_empty() {
                             frame.created.clear();
                             return None;
-                        };
-                        Some(host)
+                        }
+                        hosts.into_iter().map(Some).collect()
                     }
                 };
                 let base_pt = base_pt.as_deref().map(|(power, toughness)| {
@@ -6623,27 +6736,31 @@ impl Game {
                         self.lookup_current_permanent(attacker)
                             .is_ok_and(|id| self.live_permanent(id).attacking)
                     });
-                frame.batch = Some(self.event_batch(
-                    EventBinding::Created {
-                        attacking: *tapped_and_attacking || *attacking,
-                    },
-                    [ProposedEvent::CreateTokens {
-                        definition: Box::new(TokenSource::Registered {
-                            key: token.clone(),
-                            base_pt,
-                        }),
-                        controller: frame.controller,
-                        count,
-                        added: None,
-                        entry: ZoneEntry {
-                            tapped: *tapped || *tapped_and_attacking,
-                            enters_attacking: *attacking,
-                            blocked_attacker,
-                            attached_to,
-                            ..Default::default()
+                frame.batch = Some(
+                    self.event_batch(
+                        EventBinding::Created {
+                            attacking: *tapped_and_attacking || *attacking,
                         },
-                    }],
-                ));
+                        hosts
+                            .into_iter()
+                            .map(|attached_to| ProposedEvent::CreateTokens {
+                                definition: Box::new(TokenSource::Registered {
+                                    key: token.clone(),
+                                    base_pt,
+                                }),
+                                controller: frame.controller,
+                                count,
+                                added: None,
+                                entry: ZoneEntry {
+                                    tapped: *tapped || *tapped_and_attacking,
+                                    enters_attacking: *attacking,
+                                    blocked_attacker,
+                                    attached_to,
+                                    ..Default::default()
+                                },
+                            }),
+                    ),
+                );
                 None
             }
             Effect::Endure { what, count, token } => {
@@ -6993,9 +7110,15 @@ impl Game {
                     Some(name.clone()),
                     *count,
                     count.is_none(),
+                    false,
                 )
             }
-            Effect::SearchAndExileNamed { player, named } => {
+            Effect::SearchAndExileNamed {
+                player,
+                named,
+                any_number,
+                draw_for_hand_exiled,
+            } => {
                 let owner = self.selected_player(player, frame)?;
                 let name = self
                     .select(named, frame)
@@ -7012,7 +7135,14 @@ impl Game {
                             .map(|lki| lki.battlefield.name.clone()),
                         _ => None,
                     });
-                self.search_and_exile_named(frame.controller, owner, name, None, false)
+                self.search_and_exile_named(
+                    frame.controller,
+                    owner,
+                    name,
+                    None,
+                    *any_number,
+                    *draw_for_hand_exiled,
+                )
             }
             Effect::OptionalManaPaymentX { min, max, if_paid } => Some(Decision::ChoosePaymentX {
                 player: frame.controller,
@@ -7552,8 +7682,8 @@ impl Game {
                 None
             }
             Effect::OpenSealedPack => self.open_sealed_pack(frame.controller),
-            Effect::Conjure { cards } => {
-                self.conjure_into_library(frame.controller, cards);
+            Effect::Conjure { cards, zone } => {
+                self.conjure_into(frame.controller, cards, *zone);
                 None
             }
             Effect::Learn => Some(Decision::Learn {
@@ -8010,6 +8140,26 @@ impl Game {
             }
             _ => self.select(selector, frame),
         }
+    }
+
+    /// Explore and connive still use a departed permanent's identity (CR 608.2h).
+    fn select_distinct_or_lki(&self, what: &ObjectSelector, frame: &EffectFrame) -> Vec<ObjectId> {
+        let mut objects: Vec<_> = match what {
+            ObjectSelector::This => frame.source_ref().into_iter().collect(),
+            ObjectSelector::Triggering => self.select_one_or_lki(what, frame).into_iter().collect(),
+            ObjectSelector::Remembered => frame
+                .remembered
+                .iter()
+                .map(|binding| binding.object)
+                .collect(),
+            _ => self.select(what, frame),
+        };
+        // One permanent can be named by more than one target slot.
+        if objects.len() > 1 {
+            let mut seen = std::collections::HashSet::with_capacity(objects.len());
+            objects.retain(|&id| seen.insert(id));
+        }
+        objects
     }
 
     /// The first object `what` names. A triggering, remembered or enchanted
@@ -8612,15 +8762,22 @@ impl Game {
     }
 
     /// What an "attached to" instruction names, while it is still there.
-    fn attach_host(&self, host: &AttachHost, frame: &EffectFrame) -> Option<AttachmentTarget> {
+    fn attach_hosts(
+        &self,
+        host: &AttachHost,
+        frame: &EffectFrame,
+    ) -> smallvec::SmallVec<[AttachmentTarget; 2]> {
         match host {
-            AttachHost::Player(selector) => Some(AttachmentTarget::of_player(
-                self.selected_player(selector, frame)?,
-            )),
-            AttachHost::Permanent(selector) => {
-                let host = *self.selected_permanents(selector, frame).first()?;
-                Some(AttachmentTarget::Permanent(self.permanent_object(host)?))
-            }
+            AttachHost::Player(selector) => self
+                .selected_player(selector, frame)
+                .map(AttachmentTarget::of_player)
+                .into_iter()
+                .collect(),
+            AttachHost::Permanent(selector) => self
+                .selected_permanents(selector, frame)
+                .into_iter()
+                .filter_map(|host| self.permanent_object(host).map(AttachmentTarget::Permanent))
+                .collect(),
         }
     }
 
