@@ -4,7 +4,7 @@ use crate::support::{
     inspect::{card_of, has_action, keywords, now, offered_cards, top_spell, zone_of},
     play::{
         activate, cast_card, castable, choose, command, fork_selecting, pass_until, pay_rest,
-        select_card, settle,
+        select_card, select_cost_cards, settle, settle_answering_may,
     },
 };
 use managym::{
@@ -3896,5 +3896,294 @@ fn dream_spoilers_triggers_only_on_the_opponents_turn() {
             crate::support::inspect::pt_modifications(&s, ogre),
             if opponent_turn { (-1, -1) } else { (0, 0) }
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// WOE creatures, part 1b: cost reduction, bargain fight, copies and Treasure
+// ---------------------------------------------------------------------------
+
+/// Agatha reduces creatures' activated abilities by her power, never below
+/// one mana, and leaves other permanents' abilities alone.
+#[test]
+fn agatha_reduces_creature_activations_by_her_power_to_a_floor_of_one() {
+    use crate::support::play::offers_ability;
+    use managym::state::permanent::CounterKind;
+    // Barrow Naughty's {2}{B}: with Agatha at power 1 it costs {1}{B}.
+    for (agatha, pool, offered) in [(false, "BB", false), (true, "BB", true), (true, "B", false)] {
+        let mut s = five_color_unfunded_setup(&["Barrow Naughty", "Agatha of the Vile Cauldron"]);
+        let naughty = s.force_permanent_on_battlefield(0, "Barrow Naughty");
+        if agatha {
+            s.force_permanent_on_battlefield(0, "Agatha of the Vile Cauldron");
+        }
+        s.set_player_mana_pool(0, pool);
+        assert_eq!(
+            offers_ability(&mut s, naughty, 0),
+            offered,
+            "{agatha} {pool}"
+        );
+    }
+    // At power 4 the {2}{B} is clamped to one mana.
+    let mut s = five_color_unfunded_setup(&["Barrow Naughty", "Agatha of the Vile Cauldron"]);
+    let naughty = s.force_permanent_on_battlefield(0, "Barrow Naughty");
+    let agatha = s.force_permanent_on_battlefield(0, "Agatha of the Vile Cauldron");
+    crate::support::game::set_counters(&mut s, agatha, CounterKind::PlusOnePlusOne, 3);
+    s.set_player_mana_pool(0, "B");
+    assert!(offers_ability(&mut s, naughty, 0));
+    s.set_player_mana_pool(0, "");
+    assert!(!offers_ability(&mut s, naughty, 0));
+}
+
+/// Agatha's own ability pumps other creatures only, until end of turn.
+#[test]
+fn agatha_pumps_other_creatures_with_trample_and_haste() {
+    let mut s = five_color_unfunded_setup(&["Agatha of the Vile Cauldron", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let agatha = s.force_permanent_on_battlefield(0, "Agatha of the Vile Cauldron");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    // {4}{R}{G} less one for her power.
+    s.set_player_mana_pool(0, "RRRRG");
+    activate(&mut s, agatha, 0);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    assert!(keywords(&s, ogre).has(Keyword::Haste));
+    assert_eq!(s.game().characteristics(agatha).power, 1);
+    assert!(!keywords(&s, agatha).has(Keyword::Trample));
+}
+
+/// Agatha's Champion fights only when bargained.
+#[test]
+fn agathas_champion_fights_only_when_bargained() {
+    for bargain in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Agatha's Champion", "Gray Ogre"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let champion = force_new_card_in_hand(&mut s, 0, "Agatha's Champion");
+        s.set_player_mana_pool(0, "GGGGG");
+        cast_card(&mut s, champion);
+        choose(&mut s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if bargain {
+            select_cost_cards(&mut s);
+        }
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        }
+        for _ in 0..12 {
+            match s.action_space().kind {
+                ActionSpaceKind::ChooseTarget => {
+                    assert!(s.choose_target(Target::Permanent(ogre)));
+                }
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                _ => s.pass_priority(),
+            }
+        }
+        assert_eq!(
+            s.battlefield_permanents_named(1, "Gray Ogre").len(),
+            usize::from(!bargain),
+            "bargained: {bargain}"
+        );
+        let champion = s.battlefield_permanents_named(0, "Agatha's Champion")[0];
+        assert_eq!(
+            s.game().state.permanents[champion].as_ref().unwrap().damage,
+            if bargain { 2 } else { 0 }
+        );
+    }
+}
+
+/// Blossoming Tortoise mills three and returns a land tapped when it enters.
+#[test]
+fn blossoming_tortoise_returns_a_graveyard_land_tapped() {
+    use crate::support::game::{pin_library_top, plant_in_graveyard};
+    let mut s = five_color_unfunded_setup(&["Blossoming Tortoise", "Gray Ogre", "Forest"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let forest = plant_in_graveyard(&mut s, 0, "Forest");
+    pin_library_top(&mut s, 0, &["Gray Ogre", "Gray Ogre", "Gray Ogre"]);
+    let tortoise = force_new_card_in_hand(&mut s, 0, "Blossoming Tortoise");
+    let library = s.zone_size(0, ZoneType::Library);
+    s.set_player_mana_pool(0, "GGGG");
+    cast_card(&mut s, tortoise);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 3);
+    assert_eq!(zone_of(&s, forest), Some(ZoneType::Battlefield));
+    let land = s.battlefield_permanents_named(0, "Forest")[0];
+    assert!(crate::support::inspect::tapped(&s, land));
+}
+
+/// Activated abilities of lands you control cost {1} less; land creatures
+/// get +1/+1.
+#[test]
+fn blossoming_tortoise_discounts_land_abilities_and_pumps_land_creatures() {
+    use crate::support::play::offers_ability;
+    let mut s = five_color_unfunded_setup(&["Blossoming Tortoise", "Restless Vinestalk"]);
+    let vinestalk = s.force_permanent_on_battlefield(0, "Restless Vinestalk");
+    s.set_player_mana_pool(0, "GUU");
+    let index = (0..4).find(|&i| offers_ability(&mut s, vinestalk, i));
+    assert_eq!(index, None, "the land taps for one of five mana");
+    s.force_permanent_on_battlefield(0, "Blossoming Tortoise");
+    let index = (0..4)
+        .find(|&i| offers_ability(&mut s, vinestalk, i))
+        .expect("{3}{G}{U} costs four with the Tortoise");
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    activate(&mut s, vinestalk, index);
+    settle(&mut s);
+    assert_eq!(s.game().characteristics(vinestalk).power, 6);
+}
+
+/// Boundary Lands Ranger loots only while you control a creature with power
+/// four or greater.
+#[test]
+fn boundary_lands_ranger_loots_with_a_big_creature() {
+    use managym::flow::turn::StepKind;
+    for big in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Boundary Lands Ranger", "Archive Dragon", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Boundary Lands Ranger");
+        if big {
+            s.force_permanent_on_battlefield(0, "Archive Dragon");
+        }
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => select_cost_cards(&mut s),
+            }
+        }
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "big: {big}");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Library),
+            if big { library - 1 } else { library },
+            "big: {big}"
+        );
+        assert_eq!(
+            s.zone_size(0, ZoneType::Graveyard),
+            usize::from(big),
+            "big: {big}"
+        );
+    }
+}
+
+/// Chancellor of Tales copies an Adventure instant or sorcery spell, but not
+/// the creature half.
+#[test]
+fn chancellor_of_tales_copies_adventure_spells_only() {
+    for adventure in [true, false] {
+        let mut s = five_color_unfunded_setup(&["Chancellor of Tales", "Lovestruck Beast"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.force_permanent_on_battlefield(0, "Chancellor of Tales");
+        let beast = force_new_card_in_hand(&mut s, 0, "Lovestruck Beast");
+        s.set_player_mana_pool(0, "GGG");
+        if adventure {
+            let profiles = crate::support::play::cast_profiles(&mut s, beast);
+            let profile = profiles
+                .into_iter()
+                .find(|p| format!("{p:?}").contains("Adventure"))
+                .expect("adventure profile");
+            crate::support::play::cast_profile(&mut s, beast, profile);
+        } else {
+            cast_card(&mut s, beast);
+        }
+        settle_answering_may(&mut s, true);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Human Token").len(),
+            if adventure { 2 } else { 0 }
+        );
+    }
+}
+
+/// Discerning Financier makes a Treasure at upkeep only while an opponent
+/// controls more lands.
+#[test]
+fn discerning_financier_makes_treasure_when_behind_on_lands() {
+    use managym::flow::turn::StepKind;
+    for opponent_lands in [0, 1] {
+        let mut s = five_color_unfunded_setup(&["Discerning Financier", "Plains"]);
+        s.force_permanent_on_battlefield(0, "Discerning Financier");
+        for _ in 0..opponent_lands {
+            s.force_permanent_on_battlefield(1, "Plains");
+        }
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            opponent_lands
+        );
+    }
+}
+
+/// The Financier's gift hands a Treasure to the opponent and draws a card.
+#[test]
+fn discerning_financier_gifts_a_treasure_and_draws() {
+    let mut s = five_color_unfunded_setup(&["Discerning Financier"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let financier = s.force_permanent_on_battlefield(0, "Discerning Financier");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.set_player_mana_pool(0, "WWW");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, financier, 0);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+            assert!(s.choose_target(Target::Permanent(treasure)));
+        }
+        settle(&mut s);
+    }
+    assert_eq!(s.battlefield_permanents_named(1, "Treasure Token").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Dutiful Griffin returns from the graveyard by sacrificing two enchantments.
+#[test]
+fn dutiful_griffin_returns_by_sacrificing_two_enchantments() {
+    use crate::support::{game::plant_in_graveyard, play::activate_card};
+    for enchantments in [1, 2] {
+        let mut s = five_color_unfunded_setup(&["Dutiful Griffin", "Virtue of Loyalty"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let griffin = plant_in_graveyard(&mut s, 0, "Dutiful Griffin");
+        for _ in 0..enchantments {
+            s.force_permanent_on_battlefield(0, "Virtue of Loyalty");
+        }
+        s.set_player_mana_pool(0, "WWW");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(
+            crate::support::inspect::can_activate_card(&s, griffin),
+            enchantments == 2
+        );
+        if enchantments == 2 {
+            activate_card(&mut s, griffin, 0);
+            crate::support::play::select_cost_cards(&mut s);
+            settle(&mut s);
+            assert_eq!(zone_of(&s, griffin), Some(ZoneType::Hand));
+            assert_eq!(
+                s.battlefield_permanents_named(0, "Virtue of Loyalty").len(),
+                0
+            );
+        }
     }
 }

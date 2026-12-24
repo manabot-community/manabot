@@ -1,5 +1,99 @@
 [
   {
+    "key": "woe.agatha_of_the_vile_cauldron",
+    "scryfall_id": "cd5f6c96-698d-4f5c-81ec-91176bd2e6e8",
+    "name": "Agatha of the Vile Cauldron",
+    "mana_cost": "{R}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{R}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "except": "This"
+            },
+            "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+            "duration": "EndOfTurn"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "except": "This"
+            },
+            "modification": {"AddKeywords": ["haste", "trample"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Activated", "source": {"card_type": "Creature"}},
+        "change": {
+          "Reduce": {
+            "amount": {"Generic": {"value": "Property", "of": "This", "property": "Power"}},
+            "minimum_mana": 1
+          }
+        }
+      }
+    ],
+    "text_box": "Activated abilities of creatures you control cost {X} less to activate, where X is Agatha's power. This effect can't reduce the mana in that cost to less than one mana.\n{4}{R}{G}: Other creatures you control get +1/+1 and gain trample and haste until end of turn."
+  },
+  {
+    "key": "woe.agathas_champion",
+    "scryfall_id": "92652c41-1239-4299-a486-11fe1a96e912",
+    "name": "Agatha's Champion",
+    "mana_cost": "{4}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["trample"],
+    "additional_costs": ["Bargain"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": {"AdditionalCostPaid": "Bargain"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Fight", "first": "This", "second": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTrample\nWhen this creature enters, if it was bargained, it fights up to one target creature you don't control. (Each deals damage equal to its power to the other.)"
+  },
+  {
     "key": "woe.agathas_soul_cauldron",
     "scryfall_id": "019b51b0-e5c6-4208-922b-7736686dddcd",
     "name": "Agatha's Soul Cauldron",
@@ -387,6 +481,116 @@
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way."
   },
   {
+    "key": "woe.blossoming_tortoise",
+    "scryfall_id": "7811a45d-6bfb-4c2a-b5a2-cccbd8cff186",
+    "name": "Blossoming Tortoise",
+    "mana_cost": "{2}{G}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Turtle"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {"card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Attacks", "subject": "This", "per": "Object", "attackers": "Any"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "SelectCards",
+              "from": {"Zone": "Graveyard"},
+              "predicate": {"card_type": "Land"},
+              "min": 1,
+              "max": 1,
+              "effects": [
+                {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": {"subject": "Activated", "source": {"card_type": "Land"}},
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      },
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Land", "card_types_any": ["Creature"]}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 1, "toughness": 1}}]
+      }
+    ],
+    "text_box": "Whenever this creature enters or attacks, mill three cards, then return a land card from your graveyard to the battlefield tapped.\nActivated abilities of lands you control cost {1} less to activate.\nLand creatures you control get +1/+1."
+  },
+  {
+    "key": "woe.boundary_lands_ranger",
+    "scryfall_id": "ccdcbb1d-702e-4832-8eed-7ed3deffefe3",
+    "name": "Boundary Lands Ranger",
+    "mana_cost": "{1}{R}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Ranger"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "min_power": 4,
+                  "card_type": "Creature"
+                }
+              }
+            },
+            "op": "Ge",
+            "right": 1
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [
+                {"effect": "Discard"},
+                {"effect": "WhenYouDo", "program": [{"effect": "DrawCards", "count": 1}]}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of combat on your turn, if you control a creature with power 4 or greater, you may discard a card. If you do, draw a card."
+  },
+  {
     "key": "woe.bramble_familiar",
     "scryfall_id": "475d7e9a-759d-4523-a5cd-2a6e0d1b14ea",
     "name": "Bramble Familiar",
@@ -488,6 +692,35 @@
       }
     },
     "text_box": "This creature enters with a +1/+1 counter on it for each creature that died under your control this turn."
+  },
+  {
+    "key": "woe.chancellor_of_tales",
+    "scryfall_id": "f67bd5ef-305b-4bf7-990b-3014778b14a0",
+    "name": "Chancellor of Tales",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Advisor"],
+    "power": 2,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"], "subtype": "Adventure"}
+          },
+          "program": [
+            {
+              "effect": "May",
+              "effects": [{"effect": "CopySpell", "what": "Triggering", "targets": "MayChooseNew"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast an Adventure spell, you may copy it. You may choose new targets for the copy."
   },
   {
     "key": "woe.charging_hooligan",
@@ -657,6 +890,79 @@
     "text_box": "Flying, trample\nWhenever this creature attacks, create a Treasure token."
   },
   {
+    "key": "woe.discerning_financier",
+    "scryfall_id": "584774b5-640f-45e0-810b-f5faf119645b",
+    "name": "Discerning Financier",
+    "mana_cost": "{2}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Noble"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Land"
+                }
+              }
+            },
+            "op": "Gt",
+            "right": {
+              "value": "Objects",
+              "of": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Land"
+                }
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{2}{W}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "subtype": "Treasure"
+              },
+              "min": 1,
+              "max": 1
+            },
+            "effects": [
+              {
+                "effect": "GainControl",
+                "player": "EachOpponent",
+                "what": "Target",
+                "duration": "Indefinite"
+              },
+              {"effect": "DrawCards", "count": 1}
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, if an opponent controls more lands than you, create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\n{2}{W}: Choose another player. That player gains control of target Treasure you control. You draw a card."
+  },
+  {
     "key": "woe.dream_spoilers",
     "scryfall_id": "4efd1963-fe71-42c1-8ad7-53fd80145ca6",
     "name": "Dream Spoilers",
@@ -699,6 +1005,26 @@
       }
     ],
     "text_box": "Flying\nWhenever you cast a spell during an opponent's turn, up to one target creature an opponent controls gets -1/-1 until end of turn."
+  },
+  {
+    "key": "woe.dutiful_griffin",
+    "scryfall_id": "b8e40377-990f-41ea-8dd2-62a998dcd128",
+    "name": "Dutiful Griffin",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Griffin"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "count": 2, "predicate": {"card_type": "Enchantment"}}],
+        "zone": "Graveyard",
+        "mana_cost": "{2}{W}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]
+      }
+    ],
+    "text_box": "Flying\n{2}{W}, Sacrifice two enchantments: Return this card from your graveyard to your hand."
   },
   {
     "key": "woe.edgewall_inn",
