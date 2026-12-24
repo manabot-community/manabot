@@ -133,7 +133,7 @@ mod legion_extruder {
         activate(&mut s, extruder, 0);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Golem Token").len(), 1);
-        assert!(s.battlefield_permanents_named(1, "Sol Ring").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Sol Ring").is_empty());
     }
 }
 

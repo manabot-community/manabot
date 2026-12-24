@@ -203,8 +203,7 @@
             "subject": {
               "Matching": {
                 "whose": {"controlled_by": "You"},
-                "predicate": {"card_type": "Artifact"},
-                "another": true
+                "predicate": {"card_type": "Artifact"}
               }
             }
           },
@@ -234,7 +233,7 @@
         "effects": [{"effect": "DrawCards", "count": 1}]
       }
     ],
-    "text_box": "Whenever you sacrifice another artifact, you may pay {2}. If you do, at the beginning of the next end step, create a token that's a copy of that artifact.\n{2}, Sacrifice this artifact: Draw a card."
+    "text_box": "Whenever you sacrifice this artifact or another artifact, you may pay {2}. If you do, at the beginning of the next end step, create a token that's a copy of that artifact.\n{2}, Sacrifice this artifact: Draw a card."
   },
   {
     "key": "big.fomori_vault",
@@ -379,17 +378,13 @@
             {"effect": "Discard"},
             {"effect": "LoseLife", "player": "You", "amount": 2},
             {
-              "effect": "Repeat",
-              "count": 1,
-              "then": {
-                "effect": "Sacrifice",
-                "what": {
-                  "select": "Chosen",
-                  "clause": {
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Creature"
-                  }
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
                 }
               }
             }
@@ -403,19 +398,20 @@
             {"effect": "Discard", "count": 3},
             {"effect": "LoseLife", "player": "You", "amount": 6},
             {
-              "effect": "Repeat",
-              "count": 3,
-              "then": {
-                "effect": "Sacrifice",
-                "what": {
-                  "select": "Chosen",
-                  "clause": {
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "card_type": "Creature"
-                  }
+              "effect": "EachPlayerChooses",
+              "from": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
                 }
-              }
+              },
+              "own": true,
+              "chooser": "You",
+              "min": 3,
+              "max": 3,
+              "effects": [{"effect": "Sacrifice", "what": "Selected"}]
             }
           ]
         }
@@ -560,8 +556,8 @@
     "supertypes": ["Legendary"],
     "types": ["Creature"],
     "subtypes": ["Beast", "Noble"],
-    "power": 3,
-    "toughness": 3,
+    "power": 1,
+    "toughness": 2,
     "abilities": [
       {
         "Triggered": {
@@ -747,7 +743,7 @@
     "key": "big.memory_vessel",
     "scryfall_id": "2e37a5cd-887d-4b41-97f7-ae0bba85436b",
     "name": "Memory Vessel",
-    "mana_cost": "{4}",
+    "mana_cost": "{3}{R}{R}",
     "types": ["Artifact"],
     "activated_abilities": [
       {
@@ -755,7 +751,7 @@
           {"cost": "Object", "what": "This", "how": "Tapped"},
           {"cost": "Object", "what": "This", "how": "Exiled"}
         ],
-        "mana_cost": "{1}",
+        "mana_cost": "{0}",
         "restrictions": {"sorcery_timing": true},
         "effects": [
           {
@@ -784,7 +780,7 @@
         ]
       }
     ],
-    "text_box": "{1}, {T}, Exile this artifact: Each player exiles the top seven cards of their library. Until your next turn, players may play cards they exiled this way, and they can't play cards from their hand. Activate only as a sorcery."
+    "text_box": "{T}, Exile this artifact: Each player exiles the top seven cards of their library. Until your next turn, players may play cards they exiled this way, and they can't play cards from their hand. Activate only as a sorcery."
   },
   {
     "key": "big.molten_duplication",
@@ -1177,7 +1173,7 @@
             "effect": "ChooseOne",
             "options": [
               [{"effect": "CreateToken", "token": "token.blood", "count": 1}],
-              [{"effect": "Investigate", "token": "token.clue"}],
+              [{"effect": "CreateToken", "token": "token.clue", "count": 1}],
               [{"effect": "CreateToken", "token": "token.food", "count": 1}]
             ]
           }
