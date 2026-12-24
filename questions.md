@@ -15,3 +15,6 @@
    - Hard to undo once used: a replay recorded from a game that reached the limit only reproduces under the same limit. Changing 250 later needs the value carried in the replay or those replays failing closed.
    - Named `TOKEN_CREATION_LIMIT` (not "max tokens per player"): control changes and spell copies are not limited, so "a player controls at most 250" would be a false invariant.
    - Not verified here: that MTG Arena's limit is exactly 250 per player. The number is the plan's; any value near it bounds memory equally.
+
+4. **Pass 2 uses the MSH cohort in `examples/bench_states/msh.rs` and debug measurements.** The harness caps explicit sizes at 64, so only `token-swarm` accepts up to 250. Both decline steps took under 5 ms in debug at the limit, so leave interchangeability unchanged. Release checks belong to review or CI under the implement instructions.
+5. **Check a free Teamwork payment once.** The baseline recorded 503 layer builds when picking a contributor at 250. Debug verification repeats the payment on a board fork for each equivalent contributor. When all candidates tap free and have enough positive power, a single completion check covers any first choice. Keep per-class verification for mixed payments.
