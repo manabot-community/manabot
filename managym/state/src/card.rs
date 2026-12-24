@@ -3989,6 +3989,10 @@ pub enum CreatureRule {
     /// "Crews Vehicles as though its power were N greater" (CR 702.122a);
     /// unlike `CrewSaddlePowerBonus`, it adds nothing toward saddling.
     CrewPowerBonus(i32),
+    /// "You may have this creature assign its combat damage as though it
+    /// weren't blocked" (CR 510.1c), chosen each time it is blocked and
+    /// would assign damage.
+    AssignDamageAsUnblocked,
 }
 
 /// Which triggered abilities trigger an additional time (CR 603.2d), with

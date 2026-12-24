@@ -8197,6 +8197,11 @@ fn creature_rule_description(rule: crate::state::card::CreatureRule, singular: b
             "{} combat damage equal to toughness rather than power when toughness is greater",
             verb("assigns", "assign")
         ),
+        CreatureRule::AssignDamageAsUnblocked => format!(
+            "may {} combat damage as though {} weren't blocked",
+            verb("assign its", "assign their"),
+            verb("it", "they")
+        ),
         CreatureRule::AssignDamageWithToughness => format!(
             "{} combat damage equal to toughness rather than power",
             verb("assigns", "assign")

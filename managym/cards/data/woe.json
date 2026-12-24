@@ -1510,6 +1510,69 @@
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {2} less to cast if it's bargained.\nReturn target nonland permanent to its owner's hand. Draw a card."
   },
   {
+    "key": "woe.kellan_the_fae_blooded",
+    "scryfall_id": "ec5e2680-8b42-4571-ab45-4936aec51901",
+    "name": "Kellan, the Fae-Blooded",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Faerie"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["double_strike"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Matching",
+                  "of": {"AttachedTo": "This"},
+                  "predicate": {"subtypes_any": ["Aura", "Equipment"]}
+                }
+              },
+              "toughness": 0
+            }
+          }
+        ]
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Birthright Boon",
+        "mana_cost": "{1}{W}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Aura", "Equipment"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ],
+        "text_box": "Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle."
+      }
+    },
+    "text_box": "Double strike\nOther creatures you control get +1/+0 for each Aura and Equipment attached to Kellan."
+  },
+  {
     "key": "woe.lich_knights_conquest",
     "scryfall_id": "59cd67d3-3327-42ad-9db1-50e2f591818c",
     "name": "Lich-Knights' Conquest",
