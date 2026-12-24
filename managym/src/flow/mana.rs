@@ -2416,7 +2416,11 @@ impl PaymentModel<'_> {
         let mut free_names = std::collections::BTreeSet::new();
         let mut competing_named = Vec::new();
         for id in candidates {
-            let name = names.map(|name| name(id)).filter(|name| !name.is_empty());
+            let name = names.map(|name| name(id));
+            // An unnamed object never supplies a distinct name.
+            if name.as_ref().is_some_and(|name| name.is_empty()) {
+                continue;
+            }
             if competes(id) {
                 competing_named.push((id, name));
             } else if let Some(name) = name {
@@ -7800,11 +7804,13 @@ impl Game {
                     .copied()
                     .filter(|&id| !cost.distinct_names || self.characteristics(id).name != *name)
                     .collect();
+                let name_of = |id: PermanentId| self.characteristics(id).name.clone();
                 Self::sacrifices_payable(
                     model,
                     &rest,
                     cost.count - 1,
-                    None,
+                    cost.distinct_names
+                        .then_some(&name_of as &dyn Fn(PermanentId) -> String),
                     feeds.as_ref(),
                     payable,
                 )
