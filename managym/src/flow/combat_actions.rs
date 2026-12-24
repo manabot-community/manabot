@@ -24,10 +24,11 @@ use crate::{
 /// The declarations checked on a fork, in the order they must be made.
 pub(super) type AttackCompletion = std::collections::VecDeque<(PermanentId, Option<AttackTarget>)>;
 
-/// The next blocker whose share of the attacker’s damage is still a choice.
+/// The next combat damage choice, before or during assignment to blockers.
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct CombatDamageSplit {
     pub attacker: ObjectId,
-    pub blocker: ObjectId,
+    pub blocker: Option<ObjectId>,
     pub minimum: i32,
     pub remaining: i32,
     pub last: bool,
@@ -1062,7 +1063,7 @@ impl Game {
         };
         let mut frame = EffectFrame::new(self.active_player(), Vec::new());
         frame.completion = FrameCompletion::Continue;
-        self.assign_combat_damage(frame, pass, Vec::new());
+        self.assign_combat_damage(frame, pass, Vec::new(), None);
     }
 
     pub(crate) fn assign_combat_damage(
@@ -1070,7 +1071,36 @@ impl Game {
         mut frame: EffectFrame,
         pass: CombatDamagePass,
         assigned: Vec<i32>,
+        unblocked_answer: Option<ObjectId>,
     ) {
+        // The binary choice is always this attacker's first assignment. A
+        // decline can still prompt for a split on the very same attacker.
+        let start = unblocked_answer.and_then(|attacker| {
+            let permanent = self.state.permanent_of(attacker)?;
+            self.state
+                .combat
+                .as_ref()?
+                .attackers()
+                .position(|id| id == permanent)
+        });
+        if let (Some(start), Some(answer)) = (start, assigned.last()) {
+            let next = self.visit_combat_damage_from(
+                start,
+                pass,
+                std::slice::from_ref(answer),
+                |_, _, _| {},
+            );
+            debug_assert_eq!(
+                next,
+                self.visit_combat_damage(pass, &assigned, |_, _, _| {})
+            );
+            if let Some(split) = next {
+                self.suspend_combat_damage(frame, pass, assigned, split);
+                return;
+            }
+        }
+
+        // CR 510.2 deals all assignments together, including earlier attackers.
         let mut events = Vec::new();
         let result = self.visit_combat_damage(pass, &assigned, |source, target, amount| {
             events.push(ProposedEvent::Damage {
@@ -1086,22 +1116,30 @@ impl Game {
                 frame.batch = Some(self.event_batch(EventBinding::Combat, events));
                 self.run_frame(frame);
             }
-            Some(split) => {
-                *self.state.suspended_decision_mut() = Some(SuspendedResolution {
-                    frame,
-                    decision: Decision::AssignCombatDamage {
-                        player: self.active_player(),
-                        attacker: split.attacker,
-                        blocker: split.blocker,
-                        minimum: split.minimum,
-                        remaining: split.remaining,
-                        last: split.last,
-                        pass,
-                        assigned,
-                    },
-                });
-            }
+            Some(split) => self.suspend_combat_damage(frame, pass, assigned, split),
         }
+    }
+
+    fn suspend_combat_damage(
+        &mut self,
+        frame: EffectFrame,
+        pass: CombatDamagePass,
+        assigned: Vec<i32>,
+        split: CombatDamageSplit,
+    ) {
+        *self.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame,
+            decision: Decision::AssignCombatDamage {
+                player: self.active_player(),
+                attacker: split.attacker,
+                blocker: split.blocker,
+                minimum: split.minimum,
+                remaining: split.remaining,
+                last: split.last,
+                pass,
+                assigned,
+            },
+        });
     }
 
     /// Whether a creature recorded in combat still takes part: one that
@@ -1160,14 +1198,24 @@ impl Game {
         &self,
         pass: CombatDamagePass,
         assignments: &[i32],
+        assign: impl FnMut(ObjectId, ProposedDamageTarget, i32),
+    ) -> Option<CombatDamageSplit> {
+        self.visit_combat_damage_from(0, pass, assignments, assign)
+    }
+
+    fn visit_combat_damage_from(
+        &self,
+        start: usize,
+        pass: CombatDamagePass,
+        assignments: &[i32],
         mut assign: impl FnMut(ObjectId, ProposedDamageTarget, i32),
     ) -> Option<CombatDamageSplit> {
         let combat = self.state.combat.as_ref().expect("combat damage step");
         let board = self.layer_board();
         let mut choices = assignments.iter().copied();
 
-        for attacker_id in combat.attackers() {
-            let defender = match combat.defender(attacker_id) {
+        for &(attacker_id, target) in &combat.attack_targets[start..] {
+            let defender = match target {
                 Some(AttackTarget::Player(player)) => Some(ProposedDamageTarget::Player(player)),
                 Some(AttackTarget::Permanent(object))
                     if self.is_valid_permanent_defender(object) =>
@@ -1215,6 +1263,35 @@ impl Game {
             if !attacker_deals {
                 continue;
             }
+            // CR 510.1c: a blocked creature that may assign as though
+            // unblocked chooses once per damage step, all or nothing. The
+            // choice is skipped when both answers deal the same damage.
+            if combat.is_blocked(attacker_id)
+                && attacker_damage > 0
+                && (!blockers.is_empty() || (!attacker_has_trample && defender.is_some()))
+                && self.creature_rule(
+                    attacker_id,
+                    board.view(attacker_id),
+                    self.live_permanent(attacker_id).controller,
+                    CreatureRule::AssignDamageAsUnblocked,
+                )
+            {
+                let Some(answer) = choices.next() else {
+                    return Some(CombatDamageSplit {
+                        attacker: attacker_ref,
+                        blocker: None,
+                        minimum: 0,
+                        remaining: attacker_damage,
+                        last: false,
+                    });
+                };
+                if answer == 1 {
+                    if let Some(target) = defender {
+                        assign(attacker_ref, target, attacker_damage);
+                    }
+                    continue;
+                }
+            }
             let mut remaining_damage = attacker_damage;
             let mut can_trample = attacker_has_trample && defender.is_some();
             for (index, &blocker_id) in blockers.iter().enumerate() {
@@ -1250,7 +1327,7 @@ impl Game {
                 } else {
                     return Some(CombatDamageSplit {
                         attacker: attacker_ref,
-                        blocker: blocker.object,
+                        blocker: Some(blocker.object),
                         minimum,
                         remaining: remaining_damage,
                         last,

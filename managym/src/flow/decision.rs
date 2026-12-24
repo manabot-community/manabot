@@ -1544,7 +1544,8 @@ pub enum Decision {
     AssignCombatDamage {
         player: PlayerId,
         attacker: ObjectId,
-        blocker: ObjectId,
+        /// None asks whether to assign all damage as though unblocked (CR 510.1c).
+        blocker: Option<ObjectId>,
         minimum: i32,
         remaining: i32,
         last: bool,
@@ -3923,16 +3924,22 @@ impl Game {
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: (*minimum..=*remaining)
-                    .map(|amount| Action::ChooseMode {
-                        player: *player,
-                        mode: amount as usize,
-                    })
+                // CR 510.1c: the unblocked choice is 0 (among blockers) or 1
+                // (as though unblocked); `remaining` is the damage at stake.
+                actions: (if blocker.is_none() {
+                    0..=1
+                } else {
+                    *minimum..=*remaining
+                })
+                .map(|amount| Action::ChooseMode {
+                    player: *player,
+                    mode: amount as usize,
+                })
+                .collect(),
+                focus: std::iter::once(attacker)
+                    .chain(blocker)
+                    .map(|id| self.observed_object_id(*id))
                     .collect(),
-                focus: vec![
-                    self.observed_object_id(*attacker),
-                    self.observed_object_id(*blocker),
-                ],
             },
             Decision::OrderReplacement { player, candidates } => ActionSpace {
                 player: Some(*player),
@@ -5027,6 +5034,8 @@ impl Game {
             }
             (
                 Decision::AssignCombatDamage {
+                    attacker,
+                    blocker,
                     pass,
                     minimum,
                     remaining,
@@ -5035,16 +5044,22 @@ impl Game {
                 },
                 Action::ChooseMode { mode, .. },
             ) => {
-                let Some(amount) = i32::try_from(*mode)
-                    .ok()
-                    .filter(|v| (*minimum..=*remaining).contains(v))
-                else {
+                let valid = if blocker.is_none() {
+                    0..=1
+                } else {
+                    *minimum..=*remaining
+                };
+                let Some(amount) = i32::try_from(*mode).ok().filter(|v| valid.contains(v)) else {
                     *self.state.suspended_decision_mut() = Some(suspended);
                     return Err(AgentError("illegal combat damage assignment".into()));
                 };
-                let mut amounts = assigned.clone();
-                amounts.push(amount);
-                self.assign_combat_damage(suspended.frame, *pass, amounts);
+                assigned.push(amount);
+                self.assign_combat_damage(
+                    suspended.frame,
+                    *pass,
+                    std::mem::take(assigned),
+                    blocker.is_none().then_some(*attacker),
+                );
                 Ok(())
             }
             (Decision::OrderEntryChoices { questions, .. }, Action::ChooseMode { mode, .. }) => {
@@ -9270,5 +9285,37 @@ mod event_result_tests {
             game.place_library_arrivals(&results[0], LibraryEnd::FromTop(2));
             assert_eq!(game.library_top_objects(player, 2), [library[2], pair[1]]);
         }
+    }
+
+    #[test]
+    fn as_unblocked_combat_damage_rejects_modes_above_one() {
+        let player = PlayerId(0);
+        let deck = BTreeMap::from([("Island".into(), 40)]);
+        let mut game = Game::new(
+            vec![
+                PlayerConfig::new("a", deck.clone()),
+                PlayerConfig::new("b", deck),
+            ],
+            1,
+            false,
+        );
+        let attacker = game.state.object_of(game.state.players[0].deck[0]);
+        *game.state.suspended_decision_mut() = Some(SuspendedResolution {
+            frame: EffectFrame::new(player, vec![]),
+            decision: Decision::AssignCombatDamage {
+                player,
+                attacker,
+                blocker: None,
+                minimum: 0,
+                remaining: 8,
+                last: false,
+                pass: crate::flow::game::CombatDamagePass::Normal,
+                assigned: Vec::new(),
+            },
+        });
+        assert!(game
+            .execute_decision_action(&Action::ChooseMode { player, mode: 2 })
+            .is_err());
+        assert!(game.state.suspended_decision.is_some());
     }
 }

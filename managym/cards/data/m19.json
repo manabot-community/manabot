@@ -358,6 +358,117 @@
     "text_box": "Take an extra turn after this one.\nIf Nexus of Fate would be put into a graveyard from anywhere, reveal Nexus of Fate and shuffle it into its owner's library instead."
   },
   {
+    "key": "m19.nicol_bolas_the_ravager",
+    "scryfall_id": "7b215968-93a6-4278-ac61-4e3e8c3c3943",
+    "name": "Nicol Bolas, the Ravager",
+    "mana_cost": "{1}{U}{B}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Dragon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "ForPlayer", "player": "EachOpponent", "effects": [{"effect": "Discard"}]}
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{4}{U}{B}{R}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {"effect": "Move", "what": "This", "to": "Exile"},
+          {
+            "effect": "Move",
+            "what": "Moved",
+            "to": "Battlefield",
+            "transformed": true,
+            "under": "Owner"
+          }
+        ]
+      }
+    ],
+    "text_box": "Flying\nWhen Nicol Bolas enters, each opponent discards a card.\n{4}{U}{B}{R}: Exile Nicol Bolas, then return him to the battlefield transformed under his owner's control. Activate only as a sorcery.",
+    "back_face": {
+      "name": "Nicol Bolas, the Arisen",
+      "color_override": ["Blue", "Black", "Red"],
+      "supertypes": ["Legendary"],
+      "types": ["Planeswalker"],
+      "subtypes": ["Bolas"],
+      "loyalty": 7,
+      "activated_abilities": [
+        {
+          "costs": [{"Loyalty": {"Fixed": 2}}],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "DrawCards", "count": 2}]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -3}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Planeswalker"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "DealDamage", "amount": 10, "what": "Target"}]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -4}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Graveyard"], "card_types_any": ["Creature", "Planeswalker"]},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Move", "what": "Target", "to": "Battlefield"}]
+            }
+          ]
+        },
+        {
+          "costs": [{"Loyalty": {"Fixed": -12}}],
+          "mana_cost": "{0}",
+          "effects": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {
+                    "select": "LibraryTopOf",
+                    "player": "Target",
+                    "count": {
+                      "value": "Arithmetic",
+                      "op": "Sub",
+                      "left": {"value": "Player", "who": "Target", "quantity": "CardsInLibrary"},
+                      "right": 1
+                    }
+                  },
+                  "to": "Exile"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "text_box": "+2: Draw two cards.\n−3: Nicol Bolas deals 10 damage to target creature or planeswalker.\n−4: Put target creature or planeswalker card from a graveyard onto the battlefield under your control.\n−12: Exile all but the bottom card of target player's library."
+    }
+  },
+  {
     "key": "m19.skeleton_archer",
     "scryfall_id": "8fee5cc4-a686-4ce6-aa6b-1b8a88e6dea3",
     "name": "Skeleton Archer",

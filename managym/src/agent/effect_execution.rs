@@ -2794,7 +2794,9 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
             ..
         } => {
             out.object(field::COMBAT_DAMAGE_SOURCE, *attacker);
-            out.object(field::TARGET, *blocker);
+            if let Some(blocker) = blocker {
+                out.object(field::TARGET, *blocker);
+            }
             out.field(
                 field::ANOTHER_DAMAGE_STEP,
                 &matches!(pass, crate::flow::game::CombatDamagePass::FirstStrike),
@@ -2806,9 +2808,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     }
                 }
             }
-            out.field(field::MINIMUM_ASSIGNMENT, minimum);
+            if blocker.is_some() {
+                out.field(field::MINIMUM_ASSIGNMENT, minimum);
+                out.field(field::LAST_BLOCKER, last);
+            }
             out.field(field::REMAINING, remaining);
-            out.field(field::LAST_BLOCKER, last);
             out.field(field::ASSIGNED_COMBAT_DAMAGE, assigned);
         }
         Decision::OrderEntryChoices { questions, .. } => {

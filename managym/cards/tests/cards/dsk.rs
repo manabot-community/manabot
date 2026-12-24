@@ -5762,3 +5762,256 @@ mod standard_staples {
         assert_eq!(s.game().state.players[1].life, 17, "one Bolt, no copy");
     }
 }
+
+mod cube_rooms {
+    use super::*;
+    use crate::support::play::cast_profile;
+    use managym::state::{card::SpellProfile, game_object::Target, permanent::Designation};
+
+    const FURNACE: &str = "Roaring Furnace // Steaming Sauna";
+    const CLOSET: &str = "Walk-In Closet // Forgotten Cellar";
+
+    fn hand(s: &Scenario) -> usize {
+        s.zone_size(0, ZoneType::Hand)
+    }
+
+    /// Unlocking Roaring Furnace deals damage equal to the cards in hand to
+    /// the chosen opponent creature.
+    #[test]
+    fn roaring_furnace_deals_damage_equal_to_cards_in_hand() {
+        let mut s = five_color_setup(&[FURNACE, "Hill Giant"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        let cards = hand(&s) as i32;
+        settle(&mut s);
+        assert_eq!(permanent(&s, giant).damage, cards.min(3));
+        let room = permanent_of(&s, card).unwrap();
+        let door = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(door.has_designation(Designation::LeftDoorUnlocked));
+    }
+
+    /// CR 702.? ruling: with no creature an opponent controls the door still
+    /// unlocks and the trigger leaves no stack object.
+    #[test]
+    fn roaring_furnace_without_a_target_unlocks_and_puts_nothing_on_the_stack() {
+        let mut s = five_color_setup(&[FURNACE]);
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let room = permanent_of(&s, card).unwrap();
+        let door = s.game().state.permanents[room].as_ref().unwrap();
+        assert!(door.has_designation(Designation::LeftDoorUnlocked));
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    /// Ruling 2024-09-20: Steaming Sauna's "no maximum hand size" and another
+    /// hand-size effect apply in timestamp order; the later one wins.
+    #[test]
+    fn steaming_sauna_and_a_fixed_hand_size_apply_in_timestamp_order() {
+        use crate::support::game::player_effect;
+        use managym::state::effect::{EffectDuration, MaxHandSize, Modification};
+
+        let set_maximum = |s: &mut Scenario| {
+            player_effect(
+                s,
+                0,
+                Modification::MaxHandSize(MaxHandSize::Set(2)),
+                EffectDuration::Indefinite,
+            );
+        };
+        for (set_first, maximum) in [(true, None), (false, Some(2))] {
+            let mut s = five_color_setup(&[FURNACE]);
+            if set_first {
+                set_maximum(&mut s);
+            }
+            let card = move_to_hand(&mut s, FURNACE);
+            cast_profile(&mut s, card, SpellProfile::SplitRight);
+            pay_rest(&mut s);
+            settle(&mut s);
+            if !set_first {
+                set_maximum(&mut s);
+            }
+            assert_eq!(s.game().maximum_hand_size(PlayerId(0)), maximum);
+        }
+    }
+
+    /// Ruling 2024-09-20: the maximum hand size is checked only during the
+    /// cleanup step, so an oversized hand survives to your cleanup.
+    #[test]
+    fn maximum_hand_size_is_checked_only_during_cleanup() {
+        use crate::support::game::player_effect;
+        use managym::state::effect::{EffectDuration, MaxHandSize, Modification};
+
+        let mut s = five_color_setup(&["Gray Ogre"]);
+        player_effect(
+            &mut s,
+            0,
+            Modification::MaxHandSize(MaxHandSize::Set(2)),
+            EffectDuration::Indefinite,
+        );
+        for _ in 0..4 {
+            crate::support::game::force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        assert_eq!(hand(&s), 4);
+        s.advance_to_active_step(0, StepKind::End);
+        assert_eq!(hand(&s), 4, "no discard before cleanup");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        assert_eq!(hand(&s), 2);
+    }
+
+    /// Steaming Sauna draws at the beginning of its controller's end step.
+    #[test]
+    fn steaming_sauna_draws_at_the_beginning_of_your_end_step() {
+        let mut s = five_color_setup(&[FURNACE]);
+        let card = move_to_hand(&mut s, FURNACE);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        settle(&mut s);
+        let before = hand(&s);
+        s.advance_to_active_step(0, StepKind::End);
+        settle(&mut s);
+        assert_eq!(hand(&s), before + 1);
+    }
+
+    /// Walk-In Closet lets its controller play lands from the graveyard.
+    #[test]
+    fn walk_in_closet_plays_lands_from_the_graveyard() {
+        use crate::support::{game::plant_in_graveyard, inspect::can_play_land};
+        let mut s = five_color_setup(&[CLOSET, "Forest"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!can_play_land(&s, forest), "no permission before the Room");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+    }
+
+    /// Forgotten Cellar permits casting spells (not lands) from the graveyard
+    /// this turn and exiles cards that would be put into the graveyard.
+    #[test]
+    fn forgotten_cellar_casts_from_graveyard_and_exiles_cards_headed_there() {
+        let mut s = five_color_setup(&[CLOSET, "Forest", "Gray Ogre", "Lightning Bolt"]);
+        let forest = move_to_hand(&mut s, "Forest");
+        s.game_mut().move_object(forest, ZoneType::Graveyard);
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Graveyard);
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitRight);
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert!(castable(&mut s, ogre), "spells castable from the graveyard");
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == forest)));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of_card(&s, bolt), Some(ZoneType::Exile));
+    }
+
+    fn open_cellar(s: &mut Scenario) {
+        let card = move_to_hand(s, CLOSET);
+        cast_profile(s, card, SpellProfile::SplitRight);
+        pay_rest(s);
+        settle(s);
+    }
+
+    /// Ruling 2024-09-20: Walk-In Closet doesn't change when a land may be
+    /// played, so a graveyard land waits for an empty stack like any land.
+    #[test]
+    fn walk_in_closet_land_play_keeps_its_timing() {
+        use crate::support::{game::plant_in_graveyard, inspect::can_play_land};
+        let mut s = five_color_setup(&[CLOSET, "Forest", "Lightning Bolt"]);
+        let forest = plant_in_graveyard(&mut s, 0, "Forest");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(!s.game().state.stack_objects.is_empty());
+        assert!(
+            !can_play_land(&s, forest),
+            "no land play with a spell on the stack"
+        );
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_play_land(&s, forest));
+        s.advance_to_step(StepKind::BeginningOfCombat);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(
+            !can_play_land(&s, forest),
+            "no land play outside a main phase"
+        );
+    }
+
+    /// Ruling 2024-09-20: Walk-In Closet allows playing graveyard lands, not
+    /// activating their abilities.
+    #[test]
+    fn walk_in_closet_gives_graveyard_lands_no_activated_abilities() {
+        use crate::support::game::plant_in_graveyard;
+        let mut s = five_color_setup(&[CLOSET, "Indatha Triome"]);
+        let triome = plant_in_graveyard(&mut s, 0, "Indatha Triome");
+        let card = move_to_hand(&mut s, CLOSET);
+        cast_profile(&mut s, card, SpellProfile::SplitLeft);
+        pay_rest(&mut s);
+        settle(&mut s);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let triome = crate::support::inspect::now(&s, triome);
+        let offered =
+            s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == triome),
+            );
+        assert!(!offered, "cycling is not offered from the graveyard");
+    }
+
+    /// Ruling 2024-09-20: Forgotten Cellar pays full costs for graveyard
+    /// casts and leaves tokens going to the graveyard as usual.
+    #[test]
+    fn forgotten_cellar_graveyard_casts_cost_mana_and_tokens_still_cease() {
+        let mut s = five_color_setup(&[CLOSET, "Gray Ogre", "Dragon Fodder", "Lightning Bolt"]);
+        let ogre = move_to_hand(&mut s, "Gray Ogre");
+        s.game_mut().move_object(ogre, ZoneType::Graveyard);
+        open_cellar(&mut s);
+        assert!(!crate::support::play::castable_with_pool(&mut s, "", ogre));
+        assert!(crate::support::play::castable_with_pool(&mut s, "2R", ogre));
+        let fodder = move_to_hand(&mut s, "Dragon Fodder");
+        s.set_player_mana_pool(0, "1R");
+        assert!(crate::support::play::castable(&mut s, fodder));
+        cast_card(&mut s, fodder);
+        settle(&mut s);
+        let tokens = s.battlefield_permanents_named(0, "Goblin Token");
+        assert_eq!(tokens.len(), 2);
+        let exiled = s.zone_size(0, ZoneType::Exile);
+        let token = s.game().permanent_object(tokens[0]).unwrap();
+        s.game_mut().move_object(token, ZoneType::Graveyard);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            exiled,
+            "a token is not exiled"
+        );
+    }
+
+    fn zone_of_card(s: &Scenario, id: managym::state::game_object::ObjectId) -> Option<ZoneType> {
+        crate::support::inspect::zone_of(s, id)
+    }
+}

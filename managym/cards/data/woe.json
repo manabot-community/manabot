@@ -2116,6 +2116,69 @@
     "text_box": "When this creature enters, creatures you control get +1/+0 and gain haste until end of turn."
   },
   {
+    "key": "woe.kellan_the_fae_blooded",
+    "scryfall_id": "ec5e2680-8b42-4571-ab45-4936aec51901",
+    "name": "Kellan, the Fae-Blooded",
+    "mana_cost": "{2}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Faerie"],
+    "power": 2,
+    "toughness": 2,
+    "keywords": ["double_strike"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature"},
+            "another": true
+          }
+        },
+        "modifications": [
+          {
+            "ModifyPt": {
+              "power": {
+                "value": "Objects",
+                "of": {
+                  "select": "Matching",
+                  "of": {"AttachedTo": "This"},
+                  "predicate": {"subtypes_any": ["Aura", "Equipment"]}
+                }
+              },
+              "toughness": 0
+            }
+          }
+        ]
+      }
+    ],
+    "inset": {
+      "Adventure": {
+        "name": "Birthright Boon",
+        "mana_cost": "{1}{W}",
+        "types": ["Sorcery"],
+        "subtypes": ["Adventure"],
+        "spell_effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Library"},
+            "predicate": {"subtypes_any": ["Aura", "Equipment"]},
+            "max": 1,
+            "effects": [
+              {"effect": "Reveal", "what": "Selected"},
+              {"effect": "Move", "what": "Selected", "to": "Hand"},
+              "ShuffleLibrary"
+            ],
+            "if_declined": ["ShuffleLibrary"]
+          }
+        ],
+        "text_box": "Search your library for an Aura or Equipment card, reveal it, put it into your hand, then shuffle."
+      }
+    },
+    "text_box": "Double strike\nOther creatures you control get +1/+0 for each Aura and Equipment attached to Kellan."
+  },
+  {
     "key": "woe.lord_skitter_sewer_king",
     "scryfall_id": "729877be-4894-4ef5-9e60-de8a8fb2bdc0",
     "name": "Lord Skitter, Sewer King",

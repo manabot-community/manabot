@@ -4922,3 +4922,54 @@ fn chancellor_of_tales_copy_retargets_resolves_first_and_is_not_cast() {
     assert!(s.game().state.permanents[second].is_none());
     assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
 }
+
+/// Kellan gets no bonus itself: other creatures you control get +1/+0 for each
+/// Aura and Equipment attached to Kellan, counted live.
+#[test]
+fn kellan_the_fae_blooded_pumps_other_creatures_per_attachment_on_it() {
+    use crate::support::game::five_color_setup;
+    use managym::state::game_object::AttachmentTarget;
+    let mut s = five_color_setup(&["Kellan, the Fae-Blooded", "Conqueror's Flail", "Gray Ogre"]);
+    let kellan = s.force_permanent_on_battlefield(0, "Kellan, the Fae-Blooded");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let flail = s.force_permanent_on_battlefield(0, "Conqueror's Flail");
+    let kellan_card = crate::support::inspect::card_of(&s, kellan);
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+    s.game_mut().state.permanents[flail]
+        .as_mut()
+        .unwrap()
+        .attached_to = Some(AttachmentTarget::Permanent(kellan_card));
+    assert_eq!(s.game().characteristics(ogre).power, 3);
+    s.game_mut().state.permanents[flail]
+        .as_mut()
+        .unwrap()
+        .attached_to = None;
+    assert_eq!(s.game().characteristics(ogre).power, 2);
+}
+
+/// Birthright Boon tutors an Aura or Equipment, goes on an adventure, and
+/// Kellan can then be cast from exile.
+#[test]
+fn birthright_boon_searches_then_kellan_casts_from_exile() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{library_card, permanent_of},
+        play::cast_profile,
+    };
+    use managym::state::card::SpellProfile;
+    let mut s = five_color_setup(&["Kellan, the Fae-Blooded", "Conqueror's Flail"]);
+    let flail = library_card(&s, 0, "Conqueror's Flail");
+    let kellan = move_to_hand(&mut s, "Kellan, the Fae-Blooded");
+    cast_profile(&mut s, kellan, SpellProfile::Adventure);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    select_card(&mut s, flail);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, flail), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, kellan), Some(ZoneType::Exile));
+    assert!(castable(&mut s, kellan));
+    cast_card(&mut s, kellan);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(permanent_of(&s, kellan).is_some());
+}

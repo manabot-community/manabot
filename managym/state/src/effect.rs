@@ -1174,6 +1174,17 @@ mod tests {
         assert_eq!(printing.statics, [pt]);
     }
 
+    /// CR 707.9b: "in addition to its other colors" keeps the copied colors.
+    #[test]
+    fn adding_a_copy_color_keeps_the_copied_colors() {
+        let mut printing = PrintedCharacteristics {
+            mana_cost: Some(crate::mana::ManaCost::parse("{1}{G}")),
+            ..Default::default()
+        };
+        CopyException::AddColors([Color::Black].into()).apply(&mut printing);
+        assert_eq!(printing.colors(), [Color::Green, Color::Black].into());
+    }
+
     #[test]
     fn a_copy_type_replacement_drops_inapplicable_subtypes_and_type_cdas() {
         use crate::card::CardTypes;
