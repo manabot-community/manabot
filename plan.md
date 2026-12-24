@@ -136,58 +136,12 @@ All 21 cards in `slice-1` compose from existing primitives (plus `token.sorcerer
 
 ## Slices
 
-### `slice-1` — 21 pure-composition WOE creatures + `token.sorcerer_role`
+### `slice-1` — DONE in commits `e5506d309` + the follow-up (21 cards + `token.sorcerer_role`), 1 finding
 
-**Cards (21):**
-- `d9c0e089-92ca-4fbd-9ddd-1802ac3553c9` — **Stormkeld Prowler** (`woe.stormkeld_prowler`)
-- `51bb6d3b-be6a-435d-8a80-0c0f0161892d` — **Storyteller Pixie** (`woe.storyteller_pixie`)
-- `635b854d-de71-4c85-9755-8c97bf3cba36` — **Sweettooth Witch** (`woe.sweettooth_witch`)
-- `53fc09e1-1e5d-4f22-b623-2c5c770183ab` — **Syr Armont, the Redeemer** (`woe.syr_armont_the_redeemer`)
-- `3a721a4c-696b-44d1-858d-20040bd01909` — **Talion's Messenger** (`woe.talions_messenger`)
-- `d6a767c2-8bc8-4686-899a-0ba3a525977a` — **Tanglespan Lookout** (`woe.tanglespan_lookout`)
-- `ba36f27a-08fc-46a5-bc55-2a71091cebcc` — **Tattered Ratter** (`woe.tattered_ratter`)
-- `b07bf08b-d9ec-429f-be6d-a7afa27c60c4` — **Tenacious Tomeseeker** (`woe.tenacious_tomeseeker`)
-- `97b9e3f1-7569-45e0-aef9-0d8d2845dbf1` — **Territorial Witchstalker** (`woe.territorial_witchstalker`)
-- `77b48b3c-c780-4c5b-90e6-33c5fd940c16` — **Toadstool Admirer** (`woe.toadstool_admirer`)
-- `cfa46f8f-b3ec-4ee0-acdd-622f3177e02a` — **Totentanz, Swarm Piper** (`woe.totentanz_swarm_piper`)
-- `16cdba97-73cf-44ba-9d64-f27009b829f8` — **Troublemaker Ouphe** (`woe.troublemaker_ouphe`)
-- `1135ebc3-9537-4341-956b-6e22d8be5f20` — **Troyan, Gutsy Explorer** (`woe.troyan_gutsy_explorer`)
-- `dab16c93-9788-46e0-9345-838ebeda8d54` — **Tuinvale Guide** (`woe.tuinvale_guide`)
-- `1cf4e16b-2273-41c7-9bcd-0cdc78e12198` — **Unassuming Sage** (`woe.unassuming_sage`) + **`token.sorcerer_role`** (in `data/tokens.json` & `explicit_token_names.json`)
-- `b2b0a5d0-0084-43a4-b6dc-e893ef42cdb7` — **Unruly Catapult** (`woe.unruly_catapult`)
-- `8fc049e7-a16d-4b48-b930-5c346f6718b9` — **Verdant Outrider** (`woe.verdant_outrider`)
-- `8d36d80e-9934-4b56-bf3c-2b18a6da3d2d` — **Voracious Vermin** (`woe.voracious_vermin`)
-- `a7736614-cdd3-43bd-ab3e-461e3e24ed40` — **Warehouse Tabby** (`woe.warehouse_tabby`)
-- `10330a79-a416-40da-bf5a-8b7cbd9a0498` — **Wicked Visitor** (`woe.wicked_visitor`)
-- `f4e61b03-e6c8-4751-9720-b91fdecd57da` — **Wildwood Mentor** (`woe.wildwood_mentor`)
-
-**Non-trivial Forge/XMage & CR scenarios to test in `managym/cards/tests/cards/woe.rs`:**
-- **Stormkeld Prowler:** X spell with MV >= 5 on stack triggers; MV 4 does not.
-- **Storyteller Pixie:** Casting the Adventure half triggers draw; casting the creature half of an Adventurer card does NOT trigger (CR 715.3, Oracle ruling).
-- **Sweettooth Witch:** Can sacrifice non-token Food artifact (e.g. Tough Cookie) as well as Food token; cannot sacrifice the same Food to pay two costs.
-- **Syr Armont, the Redeemer:** ETB targets *another* creature you control (cannot target Syr Armont); Monster Role grants +1/+1 + trample and Syr Armont's static grants another +1/+1 to enchanted creatures you control (including creatures enchanted by an opponent's Aura); fizzles with no Role created if target becomes illegal.
-- **Talion's Messenger:** Attacking with 2 Faeries triggers only **once** (`per: Batch`); reflexive trigger (`WhenYouDo`) picks target Faerie *only after* discarding a card (players can respond to the reflexive trigger separately; if discard is prevented/empty, reflexive trigger doesn't fire).
-- **Tanglespan Lookout:** Triggers when a Role Aura token enters under your control as well as a cast Aura; does not trigger on opponent's Aura.
-- **Tattered Ratter:** Blocking a Rat with 2 blockers triggers only **once** (CR 509.5g), granting +2/+0 until EOT.
-- **Tenacious Tomeseeker & Troublemaker Ouphe:** Bargain on permanent spell — intervening-if checks `AdditionalCostPaid(Bargain)` on ETB; unbargained enters with no trigger; can bargain a permanent spell even with no legal ETB target; Adventurer card in graveyard is NOT an instant/sorcery for Tomeseeker (CR 715.4); token copy of bargained permanent is NOT bargained (CR 707.2); spell copy of bargained permanent spell IS bargained (CR 707.10).
-- **Territorial Witchstalker:** Intervening-if checks power >= 4 creature both at beginning of combat AND on resolution; when met, gains +1/+0 and `AttacksDespiteDefender` for the turn (can attack); loses attack permission next turn.
-- **Toadstool Admirer:** Ward {2} counters opponent's spell unless {2} paid; `{3}{G}` adds +1/+1 counter.
-- **Totentanz, Swarm Piper:** Uses `ThisOr(another nontoken creature you control)` so a token copy of Totentanz still triggers on its own death; dying simultaneously with other nontoken creatures triggers for each (CR 603.10a); non-token Rat dying creates a Rat token; token Rat dying does not; `{1}{B}` targets only an attacking Rat you control.
-- **Troyan, Gutsy Explorer:** Adds `{G}{U}` restricted to `MV >= 5` OR `has_x_in_mana_cost` — verify spending `{G}` and `{U}` on two different qualifying spells, spending on the colored part of an X spell (even with X=0 and MV < 5!), and rejecting a non-X spell with MV 4.
-- **Tuinvale Guide:** Celebration static checks `PermanentsEnteredThisTurn { nonland } >= 2` — lands do not count; nonland permanents that already left the battlefield this turn still count; 3+ gives the same +1/+0 and lifelink as 2.
-- **Unassuming Sage:** Optional `{2}` on ETB; declining creates no Sorcerer Role; paying attaches `token.sorcerer_role` (+1/+1 and attack-scry-1); if Unassuming Sage leaves before resolution, paying `{2}` creates no Role (CR 303.4g).
-- **Unruly Catapult:** Untap trigger resolves before the instant/sorcery that triggered it (allowing a second `{T}` activation before the spell resolves, and even if the spell is countered).
-- **Verdant Outrider:** `{1}{G}` prevents blocking by power <= 2 creatures; activating *after* already blocked by a 2/2 does NOT make it unblocked (CR 509.1h).
-- **Voracious Vermin:** ETB creates 1/1 black Rat that can't block; another creature you control dying puts +1/+1 counter on it (not itself).
-- **Warehouse Tabby & Wicked Visitor:** Enchantment tokens (e.g. Role replaced by SBA or sacrificed) trigger both; leaving the battlefield simultaneously with an Aura attached to it/another creature does **not** trigger unless the Aura itself was destroyed by the same effect (CR 704.5m happens after departure, Oracle ruling).
-- **Wildwood Mentor:** Token entering under your control adds +1/+1 counter; attacking triggers buffing *another* target attacking creature by +X/+X locked at resolution (including negative power per CR 107.1b if debuffed).
-
-**Test roots & focused filters:**
-- Card test root: `managym/cards/tests/s_z.rs` (`mod woe;`)
-- Commands (run under ordered locks + `perl -e 'alarm 290; exec @ARGV' --`):
-  - `MANAGYM_CARDS_FORMAT=write cargo test -p managym-cards --test catalog`
-  - `cargo test -p managym-cards --test s_z woe::stormkeld_prowler woe::storyteller_pixie woe::sweettooth_witch woe::syr_armont woe::talions_messenger woe::tanglespan_lookout woe::tattered_ratter woe::tenacious_tomeseeker woe::territorial_witchstalker woe::toadstool_admirer woe::totentanz woe::troublemaker_ouphe woe::troyan woe::tuinvale_guide woe::unassuming_sage woe::unruly_catapult woe::verdant_outrider woe::voracious_vermin woe::warehouse_tabby woe::wicked_visitor woe::wildwood_mentor`
-- **Deleted symbols:** none.
+All 21 cards authored in `woe.json` with passing `woe::` tests in `managym/cards/tests/cards/woe.rs` (153 pass, 1 ignored). Not yet done for slice-1: Oracle rulings ledger entries, printings refresh, handoff checks (all deferred to the final slice-6 pass).
+- **Finding (Territorial Witchstalker):** `#[ignore]`d test `territorial_witchstalker_attacks_only_beside_a_power_four_creature`. The beginning-of-combat trigger resolves and the permanent carries `CreatureRule(AttacksDespiteDefender)` + `+1/+0` (verified via `effects_on`), yet the declare-attackers offer omits it. A `until_end_of_turn` grant applied before combat IS offered. Next pass: find why a grant applied during beginning of combat is not seen by `creature_can_attack` (`src/flow/combat_actions.rs:1384`), likely an attacker-eligibility cache computed at step entry; fix and un-ignore.
+- **Troyan:** restriction encoded as `Spell{any_of:[min_mana_value 5, has_x_in_mana_cost]}` and a note added to `definitions.rs::mana_value_restricted_mana_is_pooled_before_casting` (X spells always qualify, so payability stays monotone). Gold costs must be written in canonical order (`{3}{W}{G}`, `{1}{U}{G}`).
+- Authoring tip: Scryfall ids for each card are in `/tmp/woe8_sid.json` (regenerable); refresh_printings must still confirm them (Storyteller Pixie / Wildwood Mentor / Yenna picked 313/322/219 — verify they are the main-frame printings).
 
 ---
 
