@@ -708,6 +708,7 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
         counters_put_this_turn: _,
         targeted_this_turn: _,
         damage_pairs: _,
+        damage_dealt_this_turn: _,
         damage_controllers: _,
         combat_hit_sources: _,
         ability_resolutions_this_turn: _,
@@ -959,6 +960,9 @@ fn turn_fields(turn: &TurnState) -> Vec<(&'static str, Seen)> {
             "damage_pairs", Seen::Via("damage source and recipient relation"),
         ),
         (
+            "damage_dealt_this_turn", Seen::Via("PlayerData.damage_dealt_this_turn"),
+        ),
+        (
             "damage_controllers",
             Seen::Via("damage source and recipient relation; the source's controller follows from its source row"),
         ),
@@ -1163,6 +1167,7 @@ effect_variants! {
     RecordSourceChoice,
     MayLookAtWhileExiled,
     Connive,
+    Explore,
     ChooseDamageSource,
     VentureIntoTheDungeon,
     EnterRoom,
@@ -1274,6 +1279,9 @@ fn effect_witnesses() -> Vec<Effect> {
         },
         Effect::Connive {
             count: EffectValue::X,
+            what: ObjectSelector::This,
+        },
+        Effect::Explore {
             what: ObjectSelector::This,
         },
         Effect::Endure {
@@ -1747,6 +1755,8 @@ fn effect_witnesses() -> Vec<Effect> {
             named: ObjectSelector::target(TargetSpec::permanent(CardPredicate::card_type(
                 CardType::Artifact,
             ))),
+            any_number: true,
+            draw_for_hand_exiled: true,
         },
         Effect::ExileNamed {
             name: "Gray Ogre".into(),
