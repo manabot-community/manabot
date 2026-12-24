@@ -4665,3 +4665,12 @@ fn coupled_filter_reserved_mine_keeps_its_swamp_tap() {
         ..query
     }));
 }
+
+#[test]
+fn grand_abolisher_marks_the_layer_board_as_writing_non_pt() {
+    let mut game = payment_game(367, [("Forest", 30), ("Grand Abolisher", 4)]);
+    game.keep_opening_hands();
+    assert!(!game.with_layer_board(|board| board.arithmetic).writes_non_pt);
+    put(&mut game, "Grand Abolisher");
+    assert!(game.with_layer_board(|board| board.arithmetic).writes_non_pt);
+}
