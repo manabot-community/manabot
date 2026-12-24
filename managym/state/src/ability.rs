@@ -2021,7 +2021,7 @@ impl Condition {
         )
     }
 
-    pub(crate) fn reads(&self, read: ContextRead) -> bool {
+    pub fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
             Self::ObjectsShareColor { of }

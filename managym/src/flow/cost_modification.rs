@@ -165,10 +165,7 @@ impl Game {
         cast: &CastChoices,
     ) -> bool {
         modifier.condition.as_ref().is_none_or(|condition| {
-            if condition
-                .needs()
-                .fits(crate::state::ability::ValueNeeds::SOURCE)
-            {
+            if !condition.reads(crate::state::ability::ContextRead::SourceCastPayment) {
                 return self.check_source_condition(condition, controller, object);
             }
             let mut frame = super::decision::EffectFrame::at_announcement(
