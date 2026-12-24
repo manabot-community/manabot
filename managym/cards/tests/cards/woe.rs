@@ -6958,3 +6958,29 @@ fn blood_crypt_enters_untapped_when_ashiok_exiles_the_life_payment() {
     assert_eq!(s.game().state.players[0].life, 20);
     assert_eq!(s.zone_size(0, ZoneType::Exile), exile + 2);
 }
+
+/// Bolas's Citadel's life payment for a spell cast from the library is
+/// replaced by Ashiok exiling that many library cards (CR 118.11): the spell
+/// resolves and life stays put.
+#[test]
+fn bolas_citadel_cast_from_the_library_pays_with_ashioks_exile() {
+    use crate::support::{
+        game::{enter_battlefield, pin_library_top},
+        inspect::library_top,
+    };
+    let mut s =
+        five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Bolas's Citadel", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+    s.force_permanent_on_battlefield(0, "Bolas's Citadel");
+    pin_library_top(&mut s, 0, &["Gray Ogre"]);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    let exile = s.zone_size(0, ZoneType::Exile);
+    let ogre = library_top(&s, 0);
+    assert!(castable(&mut s, ogre));
+    cast_card(&mut s, ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert_eq!(s.game().state.players[0].life, 20);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), exile + 3);
+}
