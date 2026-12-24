@@ -3608,7 +3608,7 @@ pub enum EffectValue {
     TimesAdditionalCostPaid(AdditionalCostKind),
     /// Matching creatures declared as attackers this turn by the specified actor.
     AttackedThisTurnBy {
-        #[author(default)]
+        #[author(default = Box::<CardPredicate>::default())]
         predicate: Box<CardPredicate>,
         who: Actor,
     },
