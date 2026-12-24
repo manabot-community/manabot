@@ -318,6 +318,89 @@
     }
   },
   {
+    "key": "woe.curse_of_the_werefox",
+    "scryfall_id": "89148458-1fd6-48ef-a2d9-7b434c9723ec",
+    "name": "Curse of the Werefox",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "min": 1,
+          "max": 1
+        }
+      },
+      {"effect": "Remember", "what": {"ClauseTarget": 0}},
+      {
+        "effect": "CreateToken",
+        "token": "token.monster_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 0}}
+      },
+      {
+        "effect": "WhenYouDo",
+        "per_created_token": "token.monster_role",
+        "program": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature"
+              },
+              "max": 1
+            },
+            "effects": [{"effect": "Fight", "first": "Remembered", "second": "Target"}]
+          }
+        ]
+      }
+    ],
+    "text_box": "Create a Monster Role token attached to target creature you control. When you do, that creature fights up to one target creature you don't control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1 and has trample. Creatures that fight each deal damage equal to their power to the other.)"
+  },
+  {
+    "key": "woe.cut_in",
+    "scryfall_id": "8ea4d40a-7657-4ff8-9fc2-915b99432275",
+    "name": "Cut In",
+    "mana_cost": "{3}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "DealDamage", "amount": 4, "what": "Target"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        }
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.young_hero_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 1}}
+      }
+    ],
+    "text_box": "Cut In deals 4 damage to target creature.\nCreate a Young Hero Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature has \"Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it.\")"
+  },
+  {
     "key": "woe.decadent_dragon",
     "scryfall_id": "315cbbf7-a2ad-4565-9877-1e903d7fd797",
     "name": "Decadent Dragon",
@@ -511,6 +594,38 @@
       }
     },
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
+  },
+  {
+    "key": "woe.eriettes_whisper",
+    "scryfall_id": "dfed2acf-9ac8-447b-94f5-7db3a713c991",
+    "name": "Eriette's Whisper",
+    "mana_cost": "{3}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+        "effects": [{"effect": "Discard", "who": "Target", "count": 2}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        }
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.wicked_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 1}}
+      }
+    ],
+    "text_box": "Target opponent discards two cards. Create a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
   },
   {
     "key": "woe.faerie_slumber_party",
@@ -2066,6 +2181,38 @@
     "text_box": "Choose two —\n• Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.\n• Create a 1/1 white Human creature token.\n• Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   },
   {
+    "key": "woe.return_triumphant",
+    "scryfall_id": "f5209c13-9591-48eb-8d6c-112b3bdd429a",
+    "name": "Return Triumphant",
+    "mana_cost": "{1}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Graveyard"],
+            "whose": {"owned_by": "You"},
+            "card_type": "Creature",
+            "max_mana_value": 3
+          },
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "Move", "what": "Target", "to": "Battlefield"},
+          {
+            "effect": "CreateToken",
+            "token": "token.young_hero_role",
+            "count": 1,
+            "attach_to": {"Permanent": "Moved"}
+          }
+        ]
+      }
+    ],
+    "text_box": "Return target creature card with mana value 3 or less from your graveyard to the battlefield. Create a Young Hero Role token attached to it. (Enchanted creature has \"Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it.\" If you put another Role on the creature later, put this one into the graveyard.)"
+  },
+  {
     "key": "woe.royal_treatment",
     "scryfall_id": "b6516b8f-ecfb-401e-ba8e-bf561aa2be64",
     "name": "Royal Treatment",
@@ -2196,6 +2343,42 @@
       }
     ],
     "text_box": "Reach\n{1}: Add one mana of any color. Activate only once each turn."
+  },
+  {
+    "key": "woe.shatter_the_oath",
+    "scryfall_id": "cc79f0f7-0a09-4a74-b2b9-cc1ce608d89f",
+    "name": "Shatter the Oath",
+    "mana_cost": "{3}{B}{B}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_types_any": ["Creature", "Enchantment"]},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [{"effect": "Destroy", "what": "Target"}]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        }
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.wicked_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 1}}
+      }
+    ],
+    "text_box": "Destroy target creature or enchantment. Create a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
   },
   {
     "key": "woe.shrouded_shepherd",
@@ -2718,6 +2901,44 @@
     "text_box": "Flying, vigilance, ward {1}"
   },
   {
+    "key": "woe.twisted_fealty",
+    "scryfall_id": "382d6085-79b9-48f7-8949-9f44dde2c753",
+    "name": "Twisted Fealty",
+    "mana_cost": "{2}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+          "min": 1,
+          "max": 1
+        },
+        "effects": [
+          {"effect": "GainControl", "player": "You", "what": "Target", "duration": "EndOfTurn"},
+          {"effect": "Untap", "what": "Target"},
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      },
+      {
+        "effect": "TargetClause",
+        "requirement": {"spec": {"zones": ["Battlefield"], "card_type": "Creature"}, "max": 1}
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.wicked_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 1}}
+      }
+    ],
+    "text_box": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.\nCreate a Wicked Role token attached to up to one target creature. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
+  },
+  {
     "key": "woe.virtue_of_loyalty",
     "scryfall_id": "ea7e7daf-7c06-4c74-8bcf-e42c1f611861",
     "name": "Virtue of Loyalty",
@@ -2900,6 +3121,46 @@
       }
     ],
     "text_box": "Flash\nWhen this creature enters, exile up to one other target non-Fox creature until this creature leaves the battlefield.\n{1}{W}, Sacrifice this creature: You gain 2 life."
+  },
+  {
+    "key": "woe.witchs_mark",
+    "scryfall_id": "0685afcb-06f6-4d18-b8c2-510764558dc1",
+    "name": "Witch's Mark",
+    "mana_cost": "{1}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Creature"
+          },
+          "max": 1
+        }
+      },
+      {
+        "effect": "May",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"Zone": "Hand"},
+            "min": 1,
+            "max": 1,
+            "effects": [{"effect": "DiscardCards", "what": "Selected"}]
+          },
+          {"effect": "If", "condition": "Moved", "then": [{"effect": "DrawCards", "count": 2}]}
+        ]
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.wicked_role",
+        "count": 1,
+        "attach_to": {"Permanent": {"ClauseTarget": 0}}
+      }
+    ],
+    "text_box": "You may discard a card. If you do, draw two cards.\nCreate a Wicked Role token attached to up to one target creature you control. (If you control another Role on it, put that one into the graveyard. Enchanted creature gets +1/+1. When this token is put into a graveyard, each opponent loses 1 life.)"
   },
   {
     "key": "woe.woodland_acolyte",
