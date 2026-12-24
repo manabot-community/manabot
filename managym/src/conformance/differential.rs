@@ -445,7 +445,7 @@ impl HistoryFold {
         }
         self.compare_combat_hits(game, &turn.combat_hit_sources)?;
         let mut events = self.sourced_damage.iter();
-        for dealt in &turn.damage_dealt_this_turn {
+        for dealt in turn.damage_dealt_this_turn() {
             if !events.any(|&event| event == (dealt.combat, dealt.amount)) {
                 return Err(format!(
                     "turn.damage_dealt_this_turn: unmatched damage {dealt:?}"
@@ -763,20 +763,14 @@ mod tests {
         };
         deal(&mut game, knight, 1, false);
         assert!(
-            game.state.turn.damage_dealt_this_turn.is_empty(),
+            game.state.turn.damage_dealt_this_turn().is_empty(),
             "unread log stays empty"
         );
 
         game.pool_history_reads = HistoryReads::DAMAGE_DEALT_LOG;
         deal(&mut game, knight, 1, false);
         deal(&mut game, elves, 0, true);
-        let log: Vec<_> = game
-            .state
-            .turn
-            .damage_dealt_this_turn
-            .iter()
-            .copied()
-            .collect();
+        let log = game.state.turn.damage_dealt_this_turn();
         assert_eq!(
             log,
             [
@@ -868,8 +862,7 @@ mod tests {
             ("turn.damage_dealt_this_turn", |g| {
                 g.state
                     .turn
-                    .damage_dealt_this_turn
-                    .push(crate::flow::turn::RecordedDamageDealt {
+                    .push_damage_dealt(crate::flow::turn::RecordedDamageDealt {
                         controller: PlayerId(0),
                         combat: false,
                         amount: 99,

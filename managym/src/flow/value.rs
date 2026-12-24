@@ -172,7 +172,7 @@ fn read_bound_value(env: &impl ValueEnv, value: &EffectValue) -> Option<i32> {
                 env.game()
                     .state
                     .turn
-                    .damage_dealt_this_turn
+                    .damage_dealt_this_turn()
                     .iter()
                     .filter(|dealt| {
                         players.contains(&dealt.controller)

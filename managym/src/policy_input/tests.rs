@@ -5747,8 +5747,8 @@ fn input_projects_damage_dealt_this_turn_when_the_roster_reads_it() {
             }
         }
         assert_eq!(
-            fork.state.turn.damage_dealt_this_turn,
-            game.state.turn.damage_dealt_this_turn
+            fork.state.turn.damage_dealt_this_turn(),
+            game.state.turn.damage_dealt_this_turn()
         );
         if !reads {
             continue;

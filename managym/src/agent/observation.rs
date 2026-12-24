@@ -2113,7 +2113,7 @@ impl Observation {
                     (definition, facts.is_legendary)
                 })
                 .collect(),
-            damage_dealt_this_turn: if game.state.turn.damage_dealt_this_turn.is_empty() {
+            damage_dealt_this_turn: if game.state.turn.damage_dealt_this_turn().is_empty() {
                 Vec::new()
             } else {
                 game.state.turn.damage_totals(player).collect()

@@ -186,7 +186,12 @@ pub(super) fn checkpoints(root: &Env, r: &Recipe) -> Vec<(String, Env)> {
             rows.push(("resolution".into(), pass));
             let temple = r.state == "ojer-history";
             assert_eq!(
-                e.fixture_game_mut().state.turn.damage_dealt_this_turn.len(),
+                e.fixture_game_mut()
+                    .state
+                    .turn
+                    .damage_dealt_this_turn
+                    .as_deref()
+                    .map_or(0, Vec::len),
                 if temple { n } else { 0 }
             );
             if temple {

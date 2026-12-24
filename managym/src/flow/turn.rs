@@ -745,8 +745,10 @@ pub struct TurnState {
     pub combat_hit_sources: EcoVec<CombatHitSource>,
     /// Each positive damage event a source dealt this turn, in the order
     /// dealt (CR 120.2). Written only for matches whose cards read it.
-    #[serde(skip_serializing_if = "EcoVec::is_empty")]
-    pub damage_dealt_this_turn: EcoVec<RecordedDamageDealt>,
+    /// Shared via `Option<Arc<Vec<_>>>` (8 bytes inline, CoW on fork) to stay
+    /// within `TrackedState`'s inline footprint ceiling.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damage_dealt_this_turn: Option<Arc<Vec<RecordedDamageDealt>>>,
     /// Sorted by exact battlefield appearance, incremented only at declaration commit.
     #[serde(
         skip_serializing_if = "EcoVec::is_empty",
@@ -973,7 +975,7 @@ impl TurnState {
         // The combat bit sorts above the five source color bits.
         const MASKS: usize = 1 << crate::state::mana::Color::COLORS.len();
         let mut totals = [0u32; 2 * MASKS];
-        for damage in &self.damage_dealt_this_turn {
+        for damage in self.damage_dealt_this_turn() {
             if damage.controller == player {
                 totals[usize::from(damage.combat) * MASKS + usize::from(damage.colors)] +=
                     damage.amount;
@@ -1124,7 +1126,7 @@ impl TurnState {
             damage_pairs: Default::default(),
             damage_controllers: None,
             combat_hit_sources: EcoVec::new(),
-            damage_dealt_this_turn: EcoVec::new(),
+            damage_dealt_this_turn: None,
             history: Default::default(),
             graveyard_arrivals: EcoVec::new(),
             drawn_this_turn: EcoVec::new(),
@@ -1220,6 +1222,20 @@ impl TurnState {
         self.damage_controllers
             .as_deref()
             .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn damage_dealt_this_turn(&self) -> &[RecordedDamageDealt] {
+        self.damage_dealt_this_turn
+            .as_deref()
+            .map_or(&[], Vec::as_slice)
+    }
+
+    pub(crate) fn push_damage_dealt(&mut self, damage: RecordedDamageDealt) {
+        Arc::make_mut(
+            self.damage_dealt_this_turn
+                .get_or_insert_with(|| Arc::new(Vec::new())),
+        )
+        .push(damage);
     }
 
     /// Current combat includes ordinary combat so an
@@ -1486,7 +1502,7 @@ impl TurnState {
         self.damage_pairs.0.clear();
         self.damage_controllers = None;
         self.combat_hit_sources.clear();
-        self.damage_dealt_this_turn.clear();
+        self.damage_dealt_this_turn = None;
         self.attacks_this_turn.clear();
         self.crewed_this_turn.clear();
         self.counters_put_this_turn.clear();
@@ -1591,7 +1607,7 @@ mod schedule_tests {
             (0, true, 0, 3),
             (0, false, 9, 5),
         ] {
-            turn.damage_dealt_this_turn.push(RecordedDamageDealt {
+            turn.push_damage_dealt(RecordedDamageDealt {
                 controller: PlayerId(seat),
                 combat,
                 colors,

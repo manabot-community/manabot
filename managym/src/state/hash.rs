@@ -220,7 +220,7 @@ impl<'a> From<&'a TurnState> for CanonicalTurn<'a> {
             casts: &turn.casts,
             damage_pairs: &turn.damage_pairs,
             combat_hit_sources: &turn.combat_hit_sources,
-            damage_dealt_this_turn: &turn.damage_dealt_this_turn,
+            damage_dealt_this_turn: turn.damage_dealt_this_turn(),
             attacks_this_turn: &turn.attacks_this_turn,
             crewed_this_turn: &turn.crewed_this_turn,
             counters_put_this_turn: &turn.counters_put_this_turn,
