@@ -2678,3 +2678,17 @@ mod phantom_interference {
         assert!(!castable(&mut s, spell));
     }
 }
+
+/// Scorching Shot deals five to a creature and offers no player target.
+#[test]
+fn scorching_shot_deals_five_to_a_creature_only() {
+    use crate::support::inspect::card_of;
+    let mut s = five_color_setup(&["Scorching Shot", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = card_of(&s, wurm);
+    cast(&mut s, "Scorching Shot");
+    assert!(!s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+}

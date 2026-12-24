@@ -3662,3 +3662,71 @@ fn control_magic_steals_until_it_leaves() {
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
 }
+
+/// Regrowth returns any card from your own graveyard, never an opponent's.
+#[test]
+fn regrowth_returns_any_card_type_from_your_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::offered_targets,
+        play::{cast, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Regrowth", "Lightning Bolt", "Gray Ogre"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Regrowth");
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(
+        !offered.contains(&Target::GraveyardCard(theirs)),
+        "{offered:?}"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(bolt)), "{offered:?}");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+}
+
+/// Blue Elemental Blast counters a red spell and nothing else.
+#[test]
+fn blue_elemental_blast_counters_only_a_red_spell() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{now, zone_of},
+        play::{cast, castable, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Blue Elemental Blast", "Wind Drake", "Gray Ogre"]);
+    cast(&mut s, "Wind Drake");
+    spend_colorless(&mut s);
+    let blast = move_to_hand(&mut s, "Blue Elemental Blast");
+    assert!(!castable(&mut s, blast));
+    let mut s = five_color_setup(&["Blue Elemental Blast", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    cast(&mut s, "Blue Elemental Blast");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// The second mode destroys a red permanent and nothing else.
+#[test]
+fn blue_elemental_blast_destroys_only_a_red_permanent() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Blue Elemental Blast", "Wind Drake", "Gray Ogre"]);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Blue Elemental Blast");
+    choose_mode(&mut s, 1);
+    assert!(!s.choose_target(Target::Permanent(drake)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+}

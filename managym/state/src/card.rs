@@ -7,9 +7,8 @@ use strum::VariantArray;
 
 use super::{
     ability::{
-        effect_target_clauses, effect_target_requirements, Ability, Actor, Condition, Effect,
-        EffectValue, ObjectSelector, PaymentCost, PlayerSelector, TargetClauses, TargetRequirement,
-        TargetSpec, Whose,
+        Ability, Actor, Condition, Effect, EffectValue, ObjectSelector, PaymentCost,
+        PlayerSelector, TargetClauses, TargetRequirement, TargetSpec, Whose,
     },
     game_object::{ObjectId, PlayerId},
     mana::{Color, Colors, Mana, ManaCost},
@@ -1576,6 +1575,9 @@ pub enum DamageSource {
     /// "A source of your choice" (CR 609.7a): the source the enclosing
     /// `ChooseDamageSource` picked, pinned to `Exact` as the effect is created.
     Selected,
+    /// "Target spell" or "target permanent" as the damage source (CR 115.1):
+    /// the enclosing clause's first target, pinned to `Exact` as the effect is created.
+    Target,
     /// The chosen source of damage (CR 609.7a).
     #[author(runtime)]
     Exact(#[serde(serialize_with = "crate::game_object::exact")] crate::game_object::ObjectId),
@@ -1603,7 +1605,7 @@ impl DamageSource {
     pub fn predicate(&self) -> Option<&CardPredicate> {
         match self {
             Self::Matching { predicate, .. } => predicate.as_deref(),
-            Self::This | Self::Attached | Self::Selected | Self::Exact(_) => None,
+            Self::This | Self::Attached | Self::Selected | Self::Target | Self::Exact(_) => None,
         }
     }
 }
@@ -3327,14 +3329,14 @@ impl ActivatedAbilityDefinition {
         self.target_requirements_for_modes(&[])
     }
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
-        effect_target_requirements(self.effects.in_modes(chosen))
+        self.effects.target_requirements_in_modes(chosen)
     }
 
     pub fn target_clauses(&self) -> TargetClauses<'_> {
         self.target_clauses_for_modes(&[])
     }
     pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
-        effect_target_clauses(self.effects.in_modes(chosen))
+        self.effects.target_clauses_in_modes(chosen)
     }
 
     pub fn has_target_requirements(&self) -> bool {
@@ -6325,26 +6327,23 @@ impl PrintedCharacteristics {
     }
 
     pub fn target_requirements_for_modes(&self, chosen: &[usize]) -> Cow<'_, [TargetRequirement]> {
-        if chosen.is_empty() {
-            return self.target_requirements();
-        }
-        effect_target_requirements(self.spell_effects.in_modes(chosen))
+        self.spell_effects.target_requirements_in_modes(chosen)
     }
 
     /// Explicit clauses bind distinct targets; repeated effects on "that"
     /// target share the inferred single clause.
     pub fn target_requirements(&self) -> Cow<'_, [TargetRequirement]> {
         // Modal spells declare no target until their modes are announced.
-        effect_target_requirements(self.spell_effects.in_modes(&[]))
+        self.target_requirements_for_modes(&[])
     }
 
     /// `target_requirements`, borrowed.
     pub fn target_clauses(&self) -> TargetClauses<'_> {
-        effect_target_clauses(self.spell_effects.in_modes(&[]))
+        self.target_clauses_for_modes(&[])
     }
 
     pub fn target_clauses_for_modes(&self, chosen: &[usize]) -> TargetClauses<'_> {
-        effect_target_clauses(self.spell_effects.in_modes(chosen))
+        self.spell_effects.target_clauses_in_modes(chosen)
     }
 
     /// A Saga (CR 715.1): an enchantment with the Saga subtype.

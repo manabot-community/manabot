@@ -553,6 +553,7 @@ fn stack(
             }];
             StackObject::ActivatedAbility(ActivatedAbilityOnStack {
                 chosen_modes: Vec::new(),
+                requirement_bases: None,
                 copiable_ability: None,
                 effects: game.state[source_object].activated_abilities[0]
                     .effects
@@ -13523,5 +13524,95 @@ fn pitch_evoke_single_card_preserves_the_pending_cost_wire_shape() {
     assert_eq!(
         serde_json::to_value(parts).unwrap(),
         serde_json::json!([{"ExileFromHand":predicate}])
+    );
+}
+
+/// CR 700.2: a later bullet's leading empty clause still moves the cursor to
+/// that bullet, so its trailing effects read bullet-local clauses.
+#[test]
+fn bullet_start_clause_moves_the_cursor_even_when_empty() {
+    use crate::state::ability::TargetRequirement;
+    use crate::state::ability::TargetSpec;
+    let clause = |effects| Effect::TargetClause {
+        requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
+        effects,
+    };
+    let program = vec![
+        clause(vec![Effect::deal_damage(
+            1,
+            ObjectSelector::ClauseTarget(0),
+        )]),
+        clause(vec![]),
+        clause(vec![]),
+    ];
+    let frame = crate::flow::decision::EffectFrame::for_stack(
+        PlayerId(0),
+        program,
+        Vec::new(),
+        Some(vec![0, 1, 1].into()),
+    );
+    let selects: Vec<_> = frame
+        .queue
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::SelectTargetRequirement { index } => Some(index),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(selects, [&0, &1]);
+}
+
+#[test]
+fn activated_modal_requirements_shift_relations_by_their_bullet_base() {
+    use crate::state::ability::TargetRelation;
+
+    let player = PlayerId(0);
+    let (mut game, first, _) = fixture(player);
+    let source_object = game.state.permanents[first].as_ref().unwrap().object;
+    let related = Effect::TargetClause {
+        requirement: Box::new(TargetRequirement {
+            relation: Some(TargetRelation::SameControllerAs(0)),
+            ..TargetRequirement::one(TargetSpec::creature())
+        }),
+        effects: Vec::new(),
+    };
+    let id = game.state.id_gen.next_id();
+    let ability = |requirement_bases| {
+        StackObject::ActivatedAbility(ActivatedAbilityOnStack {
+            chosen_modes: vec![0, 1],
+            requirement_bases,
+            copiable_ability: None,
+            effects: vec![clause(TargetSpec::creature(), Vec::new()), related.clone()],
+            program: false,
+            cant_be_copied: false,
+            source_transforms: 0,
+            inherited_from: None,
+            id,
+            controller: player,
+            source_definition_id: game.state[source_object].definition_id,
+            source_object,
+            ability_index: 0,
+            answers: TargetAnswers {
+                chosen: Vec::new(),
+                clauses: Vec::new(),
+                divisions: Vec::new(),
+            },
+            attached: None,
+            x: 0,
+            loyalty_change: None,
+            linked_set: None,
+            acquired: None,
+            paid: Default::default(),
+        })
+    };
+    let relation =
+        |stacked: &StackObject| game.stack_target_requirements(stacked, None)[1].relation;
+    assert_eq!(
+        relation(&ability(None)),
+        Some(TargetRelation::SameControllerAs(0))
+    );
+    assert_eq!(
+        relation(&ability(Some(vec![0, 1].into()))),
+        Some(TargetRelation::SameControllerAs(1))
     );
 }

@@ -444,3 +444,36 @@ mod seal_of_fire {
         s.assert_life(0, 20);
     }
 }
+
+/// Submerge puts a creature on top of its owner's library and is free only
+/// when an opponent controls a Forest and you control an Island.
+#[test]
+fn submerge_is_free_only_with_opposing_forest_and_your_island() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast_card, castable, resolve_top},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    for (forest, island) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut s = five_color_unfunded_setup(&["Submerge", "Gray Ogre", "Forest", "Island"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if forest {
+            s.force_permanent_on_battlefield(1, "Forest");
+        }
+        if island {
+            s.force_permanent_on_battlefield(0, "Island");
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Submerge");
+        assert_eq!(castable(&mut s, spell), forest && island);
+        if forest && island {
+            let card = card_of(&s, ogre);
+            cast_card(&mut s, spell);
+            let _ = s.choose_target(Target::Permanent(ogre));
+            assert_eq!(top_spell(&s).spent.total(), 0);
+            resolve_top(&mut s);
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Library));
+        }
+    }
+}

@@ -1097,6 +1097,29 @@
     "text_box": "{T}: Add {G}.\nFerocious — {T}: Add {G}{G}{G}{G}. Activate only if you control a creature with power 4 or greater.\nEternalize {2}{G}{G} ({2}{G}{G}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Druid with no mana cost. Eternalize only as a sorcery.)"
   },
   {
+    "key": "mh3.flare_of_denial",
+    "scryfall_id": "71a98efb-9b0a-496b-ac21-8d70527ea544",
+    "name": "Flare of Denial",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {
+            "cost": "Sacrifice",
+            "predicate": {
+              "colors_any": ["Blue"],
+              "none_of": [{"token": true}],
+              "card_type": "Creature"
+            }
+          }
+        }
+      }
+    ],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "text_box": "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost.\nCounter target spell."
+  },
+  {
     "key": "mh3.flare_of_fortitude",
     "scryfall_id": "37b41b59-0296-443b-8a62-8d5c4641ef66",
     "name": "Flare of Fortitude",
@@ -2850,6 +2873,18 @@
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Forest, Plains, or Island card, put it onto the battlefield tapped, then shuffle.\nCycling {G}{W}{U} ({G}{W}{U}, Discard this card: Draw a card.)"
   },
   {
+    "key": "mh3.tune_the_narrative",
+    "scryfall_id": "7ad6d5d0-2b45-4d89-8335-f238f6454201",
+    "name": "Tune the Narrative",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 1},
+      {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 2}
+    ],
+    "text_box": "Draw a card. You get {E}{E} (two energy counters)."
+  },
+  {
     "key": "mh3.twisted_landscape",
     "scryfall_id": "d0e3e7b3-7ba9-47a2-b46c-a40bffb445e2",
     "name": "Twisted Landscape",
@@ -3011,6 +3046,34 @@
       "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
       "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {W}."
     }
+  },
+  {
+    "key": "mh3.wrath_of_the_skies",
+    "scryfall_id": "096e3a66-d59e-43f8-9ce1-054680f5d46b",
+    "name": "Wrath of the Skies",
+    "mana_cost": "{X}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": "X"},
+      {
+        "effect": "ChooseValue",
+        "kind": {"PlayerCountersToPay": "energy"},
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "card_types_any": ["Artifact", "Creature", "Enchantment"]
+              },
+              "max_mana_value": "ChosenNumber"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "You get X {E} , then you may pay any amount of {E}. Destroy each artifact, creature, and enchantment with mana value less than or equal to the amount of {E} paid this way."
   },
   {
     "key": "mh3.writhing_chrysalis",

@@ -1,5 +1,29 @@
 [
   {
+    "key": "trc.deliver_from_chaos",
+    "scryfall_id": "be626968-2f2d-4126-b686-f1567f1ca0dc",
+    "name": "Deliver from Chaos",
+    "mana_cost": "{3}{W}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Artifact", "Creature"]
+        },
+        "to": "Exile"
+      },
+      {
+        "effect": "CreateToken",
+        "token": "token.borg",
+        "count": {"value": "Property", "of": "Target", "property": "ManaValue"}
+      }
+    ],
+    "text_box": "Exile target artifact or creature. Create X 1/1 colorless Borg artifact creature tokens, where X is that permanent's mana value."
+  },
+  {
     "key": "trc.voq_torchbearer",
     "scryfall_id": "0b4d2344-d615-4982-b656-44419565121a",
     "name": "Voq, Torchbearer",

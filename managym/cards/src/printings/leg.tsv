@@ -5,3 +5,4 @@ leg.karakas	59119143-c0fa-49dd-adf0-e2fd3029c48b	ema j12 ltc me3 olgc prm puma t
 leg.chain_lightning	8785f42f-87b9-4a0a-89ce-ea423649ba9c	aa3 bbd dmr ema jmp mb2 me3 mp2 pd2 sld td0 vma	bbd dmr ema jmp leg me3 vma
 leg.mana_drain	74d3277a-38e5-4732-afed-084a56148f20	2x2 cmr ima j16 me3 otp prm vma	2x2 cmr ima leg me3 vma
 leg.force_spike	896ea218-3019-47e4-b0a0-2487335872bb	5ed 7ed aa3 ddj f07 j21 me3 plst prm wc98	5ed 7ed leg me3
+leg.eureka	917f2b4b-79ec-4ded-b4c8-cbcf363cb23b	me1 prm vma	leg me1 vma

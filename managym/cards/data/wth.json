@@ -1,5 +1,21 @@
 [
   {
+    "key": "wth.disrupt",
+    "scryfall_id": "c6cc89b0-9acf-452b-ac1a-bc7e90eb32fc",
+    "name": "Disrupt",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "CounterUnlessPays",
+        "what": {"select": "Target", "zones": ["Stack"], "card_types_any": ["Instant", "Sorcery"]},
+        "cost": {"Mana": "{1}"}
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Counter target instant or sorcery spell unless its controller pays {1}.\nDraw a card."
+  },
+  {
     "key": "wth.doomsday",
     "scryfall_id": "5b3c6d87-9383-450b-bba5-33435b6b0d08",
     "name": "Doomsday",

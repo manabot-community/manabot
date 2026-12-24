@@ -972,6 +972,33 @@
     "text_box": "This spell can't be countered.\nTrample\nThrun can't be the target of nongreen spells your opponents control or abilities from nongreen sources your opponents control.\nDuring your turn, Thrun has indestructible."
   },
   {
+    "key": "one.tyvars_stand",
+    "scryfall_id": "c7b362a5-382a-4016-b4f2-aa7b683354c4",
+    "name": "Tyvar's Stand",
+    "mana_cost": "{X}{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "whose": {"controlled_by": "You"},
+          "card_type": "Creature"
+        },
+        "modification": {"ModifyPt": {"power": "X", "toughness": "X"}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["hexproof", "indestructible"]},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Target creature you control gets +X/+X and gains hexproof and indestructible until end of turn."
+  },
+  {
     "key": "one.vraska_betrayals_sting",
     "scryfall_id": "f59f2b07-47ad-4efd-ae8c-1c04b9265024",
     "name": "Vraska, Betrayal's Sting",

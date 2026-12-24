@@ -77,6 +77,67 @@
     "text_box": "Sacrifice this enchantment: It deals 2 damage to any target."
   },
   {
+    "key": "nem.submerge",
+    "scryfall_id": "d2741fe4-37fe-427f-ae85-5107991d4eee",
+    "name": "Submerge",
+    "mana_cost": "{4}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {"Mana": "{0}"},
+          "condition": {
+            "AllOf": [
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "Opponent"},
+                      "card_type": "Land",
+                      "subtype": "Forest"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              },
+              {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Land",
+                      "subtype": "Island"
+                    }
+                  }
+                },
+                "op": "Ge",
+                "right": 1
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "library_end": "Top",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "to": "Library"
+      }
+    ],
+    "text_box": "If an opponent controls a Forest and you control an Island, you may cast this spell without paying its mana cost.\nPut target creature on top of its owner's library."
+  },
+  {
     "key": "nem.tangle_wire",
     "scryfall_id": "ad62f313-8a8a-4ffa-ada2-b12b76288729",
     "name": "Tangle Wire",

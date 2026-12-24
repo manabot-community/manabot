@@ -15,3 +15,4 @@ tmp.corpse_dance	59b02ca7-e7bd-4820-ac32-87ea1a8c64c0	tpr wc99	tmp tpr
 tmp.altar_of_dementia	d64e9152-ef24-4394-aeb0-9c3befc56549	brr cns mh1	bro cns mh1 tmp
 tmp.living_death	9e6a3df4-67a3-452e-a6ef-f04dbadb21ef	40k a25 brb cm2 cmd dde dsc g03 ltc plst prm tdc tpr v14 vma	a25 tmp tpr vma
 tmp.perish	dd84d291-cb7a-4f44-81cd-9f1181bb5ae5	6ed plst wc99	6ed tmp
+tmp.dismiss	5c828a5e-10ae-4f63-86fd-2f160af43cc3	c13 c14 cn2 j21 j22 pal01 prm tpr wc98	cn2 j21 j22 tmp tpr

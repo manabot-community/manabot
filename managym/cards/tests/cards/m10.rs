@@ -541,3 +541,22 @@ mod harms_way {
         s.assert_life(0, 18);
     }
 }
+
+#[test]
+fn doom_blade_destroys_only_a_nonblack_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Doom Blade", "Gray Ogre", "Typhoid Rats"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let rats = s.force_permanent_on_battlefield(1, "Typhoid Rats");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Doom Blade");
+    assert!(!s.choose_target(Target::Permanent(rats)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+}

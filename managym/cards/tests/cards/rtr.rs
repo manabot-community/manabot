@@ -1098,3 +1098,32 @@ mod mizzium_mortars {
         assert!(s.game().state.permanents[foe_b].is_none());
     }
 }
+
+/// A Counterspell cast at Supreme Verdict does nothing (CR 101.2): the Verdict
+/// still resolves and destroys every creature.
+#[test]
+fn supreme_verdict_survives_a_real_counterspell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, top_spell, zone_of},
+        play::{cast, cast_card, resolve_top},
+    };
+    use managym::state::{game_object::Target, player::ManaPayment, zone::ZoneType};
+    let mut s = five_color_setup(&["Supreme Verdict", "Gray Ogre", "Craw Wurm", "Counterspell"]);
+    s.game_mut().mana_payment = [ManaPayment::Auto; 2];
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let (a, b) = (card_of(&s, mine), card_of(&s, theirs));
+    let verdict_card = cast(&mut s, "Supreme Verdict");
+    let verdict = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(verdict)));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, counter), Some(ZoneType::Graveyard));
+    resolve_top(&mut s);
+    assert_eq!(zone_of(&s, verdict_card), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, a), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, b), Some(ZoneType::Graveyard));
+}

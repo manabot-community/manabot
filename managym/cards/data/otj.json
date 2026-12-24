@@ -970,6 +970,21 @@
     "text_box": "Whenever you cast a modal spell, choose up to X, where X is the number of times you chose a mode for that spell —\n• Exile the top card of your library. Until the end of your next turn, you may play it.\n• Put a +1/+1 counter on Riku. It gains trample until end of turn.\n• Create a 1/1 blue Bird creature token with flying."
   },
   {
+    "key": "otj.scorching_shot",
+    "scryfall_id": "f93d8357-83bd-4157-a389-68e4aa4985c8",
+    "name": "Scorching Shot",
+    "mana_cost": "{R}{R}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "text_box": "Scorching Shot deals 5 damage to target creature."
+  },
+  {
     "key": "otj.shoot_the_sheriff",
     "scryfall_id": "180d6528-c524-4bb8-8a72-b3775cd2c177",
     "name": "Shoot the Sheriff",

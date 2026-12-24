@@ -16,3 +16,4 @@ tsp.greater_gargadon	406b4b1d-756b-4062-897d-3693832086a0	2x2 clb mma plst tsr	2
 tsp.chromatic_star	fedbd40b-e3a5-449c-a8a3-b42e9da191a9	10e 2xm brr plst tsr	10e 2xm bro tsp tsr
 tsp.grapeshot	ebd2d760-5ad8-4027-b124-171822f3edfe	dds dmr mma msc plst sld sta tsr	dmr mma stx tsp tsr
 tsp.lightning_axe	81b90905-fbc0-426a-a084-c3300533abb4	2xm inr j22 jmp plst sir soi tsr	2xm inr j22 jmp soi tsp tsr
+tsp.dread_return	352b64d2-2ae5-44ee-a64f-94932ef545d3	2xm 40k c14 cmm ddq dmr pd3 plst prm sld td0 tsr	2xm cmm dmr tsp tsr

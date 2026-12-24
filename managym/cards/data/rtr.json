@@ -570,6 +570,21 @@
     "text_box": "Destroy target artifact or enchantment, then populate. (Create a token that's a copy of a creature token you control.)"
   },
   {
+    "key": "rtr.supreme_verdict",
+    "scryfall_id": "4e9648f9-7a67-4717-bca1-861d1f7fed43",
+    "name": "Supreme Verdict",
+    "mana_cost": "{1}{W}{W}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {"select": "Each", "clause": {"zones": ["Battlefield"], "card_type": "Creature"}}
+      }
+    ],
+    "statics": ["CantBeCountered"],
+    "text_box": "This spell can't be countered.\nDestroy all creatures."
+  },
+  {
     "key": "rtr.worldspine_wurm",
     "scryfall_id": "543d55cb-3a6b-4620-af25-10ae74ed32c4",
     "name": "Worldspine Wurm",

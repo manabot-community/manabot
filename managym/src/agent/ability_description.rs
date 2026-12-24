@@ -6238,6 +6238,16 @@ fn continuous_replacement_description(
             "Prevent all damage that would be dealt by {}{until}",
             subject.to_lowercase()
         ),
+        ReplacementEffect::ModifyDamage {
+            transform: DamageTransform::PreventAll,
+            source: DamageSource::Target,
+            ..
+        } => format!("Prevent all damage that target source would deal{until}"),
+        ReplacementEffect::ModifyDamage {
+            transform: DamageTransform::PreventAll,
+            source: DamageSource::Selected | DamageSource::Exact(_),
+            ..
+        } => format!("Prevent all damage the chosen source would deal{until}"),
         ReplacementEffect::ModifyDamage { transform: DamageTransform::PreventAll, recipient: DamageRecipient::This, kind, .. } => {
             let combat = if *kind == DamageKind::Combat { "combat " } else { "" };
             format!("Prevent all {combat}damage that would be dealt to {}{until}", subject.to_lowercase())

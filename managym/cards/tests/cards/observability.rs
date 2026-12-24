@@ -5227,6 +5227,45 @@ fn vines_of_vastwood_names_the_casters_opponents_for_both_viewers() {
     }
 }
 
+/// CR 615.1: Dromoka's Command's first bullet names the targeted spell as the
+/// prevented damage source for both viewers, after the spell has resolved.
+#[test]
+fn dromokas_command_shield_names_the_targeted_spell_for_both_viewers() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{
+            cast, cast_card, choose_mode, resolve_everything, spend_colorless, target_opponent,
+        },
+    };
+    use managym::state::game_object::Target;
+
+    let mut s = five_color_setup(&["Dromoka's Command", "Lightning Bolt", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    cast(&mut s, "Lightning Bolt");
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    let bolt = s.game().state.stack_objects.last().unwrap().as_target();
+    let card = force_new_card_in_hand(&mut s, 0, "Dromoka's Command");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 0);
+    choose_mode(&mut s, 2);
+    assert!(s.choose_target(bolt));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    resolve_everything(&mut s);
+    for viewer in 0..2 {
+        let shared = observe(&s, viewer).shared_effects.unwrap();
+        let described: Vec<_> = shared
+            .iter()
+            .filter_map(|shared| shared.effect.description.as_deref())
+            .collect();
+        assert_eq!(
+            described,
+            ["Prevent all damage Lightning Bolt would deal"],
+            "viewer {viewer}"
+        );
+    }
+}
+
 /// Gray Ogres for both players, tapped, in player 0's main phase.
 fn ogre_state() -> (Scenario, PermanentId) {
     let mut s = five_color_unfunded_setup(&["Gray Ogre"]);
@@ -7881,6 +7920,7 @@ fn foundations_replacement_programs_identify_their_subject_and_amount() {
                 "DamageTransform::PreventNext",
             ][..],
         ),
+        ("Dromoka's Command", &["DamageSource::Target"][..]),
         (
             "Library of Leng",
             &["ReplacementEffect::DiscardedInstead"][..],

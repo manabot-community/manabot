@@ -1409,3 +1409,44 @@ fn clone_returning_with_living_death_copies_only_the_returned_bear_cub() {
     let c = s.game().characteristics(permanent);
     assert_eq!((c.power, c.toughness), (2, 2), "copied Bear Cub");
 }
+
+/// Dismiss counters the target spell and draws a card, even when the spell can't be countered.
+#[test]
+fn dismiss_counters_the_spell_and_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dismiss", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    cast(&mut s, "Dismiss");
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    spend_colorless(&mut s);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+}
+
+#[test]
+fn dismiss_draws_even_when_the_spell_cannot_be_countered() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::now,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dismiss", "Howlpack Piper"]);
+    let piper = cast(&mut s, "Howlpack Piper");
+    spend_colorless(&mut s);
+    cast(&mut s, "Dismiss");
+    assert!(s.choose_target(Target::StackSpell(now(&s, piper))));
+    spend_colorless(&mut s);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Howlpack Piper").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+}

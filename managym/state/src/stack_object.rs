@@ -541,6 +541,10 @@ pub struct ActivatedAbilityOnStack {
     pub chosen_modes: Vec<usize>,
     /// Chosen effects, captured before costs; resolution never re-reads a source.
     pub effects: Vec<Effect>,
+    /// A modal ability's `ClauseTarget(i)` is local to its bullet: the global
+    /// requirement index where each requirement's bullet starts (CR 700.2).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requirement_bases: Option<Box<[usize]>>,
     /// The exact activated ability when its effect makes it a copiable value.
     #[serde(rename = "copy_ability", skip_serializing_if = "Option::is_none")]
     pub copiable_ability: Option<std::sync::Arc<crate::effect::CopyException>>,

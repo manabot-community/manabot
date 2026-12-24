@@ -32,6 +32,25 @@
     "text_box": "Draw two cards."
   },
   {
+    "key": "m10.doom_blade",
+    "scryfall_id": "6e19acff-f3dd-417a-a9ab-ea3e36c1ba61",
+    "name": "Doom Blade",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "Destroy",
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "none_of": [{"colors_any": ["Black"]}],
+          "card_type": "Creature"
+        }
+      }
+    ],
+    "text_box": "Destroy target nonblack creature."
+  },
+  {
     "key": "m10.elvish_archdruid",
     "scryfall_id": "544bc214-e32d-4370-a15f-62812a0420be",
     "notes": [

@@ -941,5 +941,70 @@
       }
     ],
     "text_box": "Ninjutsu {1}{R} ({1}{R}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhen Yuffie enters, gain control of target noncreature artifact for as long as you control Yuffie. Then you may attach an Equipment you control to Yuffie."
+  },
+  {
+    "key": "fic.yunas_decision",
+    "scryfall_id": "599bea5b-ec99-441b-99d4-08dd1ec97f1c",
+    "name": "Yuna's Decision",
+    "mana_cost": "{3}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "Sacrifice",
+              "what": {
+                "select": "Chosen",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              }
+            },
+            {
+              "effect": "If",
+              "condition": "Moved",
+              "then": [
+                {"effect": "DrawCards", "count": 1},
+                {
+                  "effect": "SelectCards",
+                  "from": {"Zone": "Hand"},
+                  "slots": [{"card_type": "Creature"}, {"card_type": "Land"}],
+                  "max": 2,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Battlefield"}]
+                }
+              ]
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Graveyard"],
+                  "whose": {"owned_by": "You"},
+                  "card_types_any": [
+                    "Artifact",
+                    "Battle",
+                    "Creature",
+                    "Enchantment",
+                    "Land",
+                    "Planeswalker"
+                  ]
+                },
+                "min": 1,
+                "max": 2
+              },
+              "effects": [{"effect": "Move", "what": "Targets", "to": "Hand"}]
+            }
+          ]
+        ],
+        "min": 1,
+        "up_to": 1
+      }
+    },
+    "text_box": "Choose one —\n• Continue the Pilgrimage — Sacrifice a creature. If you do, draw a card, then you may put a creature card and/or a land card from your hand onto the battlefield.\n• Find Another Way — Return one or two target permanent cards from your graveyard to your hand."
   }
 ]

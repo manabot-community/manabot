@@ -2285,3 +2285,113 @@ fn dusk_rose_reliquary_exiles_nothing_if_it_leaves_before_its_ability_resolves()
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Hill Giant").len(), 1);
 }
+
+/// Dreadmaw's Ire targets an attacking creature, which gets +2/+2 and trample and destroys an
+/// artifact the damaged player controls when it deals combat damage to that player.
+#[test]
+fn dreadmaws_ire_pumps_an_attacker_and_destroys_the_defenders_artifact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, keywords, pt_modifications, zone_of},
+        play::{attack_with, cast, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{card::Keyword, game_object::Target, zone::ZoneType},
+    };
+    let mut s = five_color_setup(&["Dreadmaw's Ire", "Gray Ogre", "Sol Ring"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, ogre);
+    let mine = s.force_permanent_on_battlefield(0, "Sol Ring");
+    let theirs = s.force_permanent_on_battlefield(1, "Sol Ring");
+    let (mine, theirs) = (card_of(&s, mine), card_of(&s, theirs));
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, ogre);
+    s.set_player_mana_pool(0, "RR");
+    cast(&mut s, "Dreadmaw's Ire");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(pt_modifications(&s, ogre), (2, 2));
+    assert!(keywords(&s, ogre).has(Keyword::Trample));
+    s.advance_to_active_step(0, StepKind::PostcombatMain);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, theirs), Some(ZoneType::Graveyard));
+    assert_eq!(zone_of(&s, mine), Some(ZoneType::Battlefield));
+}
+
+/// A creature that isn't attacking is not a legal target.
+#[test]
+fn dreadmaws_ire_cannot_target_a_creature_that_is_not_attacking() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["Dreadmaw's Ire", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ire = crate::support::game::move_to_hand(&mut s, "Dreadmaw's Ire");
+    let _ = ogre;
+    assert!(!crate::support::play::castable(&mut s, ire));
+}
+
+/// Mode 1: one of the top four goes to hand, the other three to the graveyard.
+#[test]
+fn confounding_riddle_keeps_one_of_the_top_four() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::zone_of,
+        play::{cast, choose_mode, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Confounding Riddle", "Forest", "Divination"]);
+    let top = pin_top(
+        &mut s,
+        &["Divination", "Forest", "Divination", "Divination"],
+    );
+    cast(&mut s, "Confounding Riddle");
+    choose_mode(&mut s, 0);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    for other in [top[0], top[2], top[3]] {
+        assert_eq!(zone_of(&s, other), Some(ZoneType::Graveyard));
+    }
+}
+
+/// Mode 2: counter target spell unless its controller pays {4}.
+#[test]
+fn confounding_riddle_counters_a_spell_unless_four_is_paid() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::{stack_spell_card, zone_of},
+        play::{cast, cast_card, choose_mode, settle, spend_colorless, target_opponent},
+    };
+    use managym::{
+        agent::action::ActionType,
+        state::{game_object::Target, zone::ZoneType},
+    };
+    for spare in [0usize, 4] {
+        let mut s = five_color_unfunded_setup(&["Confounding Riddle", "Lightning Bolt"]);
+        s.set_player_mana_pool(0, "R");
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        let bolt = stack_spell_card(&s, "Lightning Bolt");
+        s.set_player_mana_pool(0, "2U");
+        cast(&mut s, "Confounding Riddle");
+        choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::StackSpell(bolt)));
+        s.set_player_mana_pool(0, &spare.to_string());
+        s.pass_priority();
+        s.pass_priority();
+        if spare == 0 {
+            settle(&mut s);
+            assert_eq!(zone_of(&s, bolt), Some(ZoneType::Graveyard));
+            assert_eq!(s.life(1), 20);
+        } else {
+            assert!(s.take_action_by_type(ActionType::PayCost));
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(s.life(1), 17);
+        }
+    }
+}
