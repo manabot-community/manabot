@@ -4272,7 +4272,7 @@ fn pym_particles_draws_only_while_its_target_is_legal() {
 
 /// X counts every Squirrel you control, Squirrel Girl herself included.
 #[test]
-fn squirrel_girl_makes_a_squirrel_on_entry_and_counts_herself() {
+fn squirrel_girl_makes_a_squirrel_on_entry_and_doubles_the_swarm_until_the_token_cap() {
     use crate::support::{
         game::five_color_setup,
         play::{activate, enter_and_settle},
@@ -4280,12 +4280,23 @@ fn squirrel_girl_makes_a_squirrel_on_entry_and_counts_herself() {
     let mut s = five_color_setup(&["The Unbeatable Squirrel Girl"]);
     enter_and_settle(&mut s, "The Unbeatable Squirrel Girl");
     let girl = s.battlefield_permanents_named(0, "The Unbeatable Squirrel Girl")[0];
-    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 1);
-    activate(&mut s, girl, 0);
-    crate::support::play::spend_colorless(&mut s);
-    settle(&mut s);
-    // Girl + 1 Squirrel token = 2 Squirrels, so two more tokens.
-    assert_eq!(s.battlefield_permanents_named(0, "Squirrel Token").len(), 3);
+    let mut tokens = 1;
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Squirrel Token").len(),
+        tokens
+    );
+    let before = s.game().state.objects.len();
+    for _ in 0..30 {
+        s.set_player_mana_pool(0, "1GGG");
+        activate(&mut s, girl, 0);
+        settle(&mut s);
+        tokens = (2 * tokens + 1).min(250);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Squirrel Token").len(),
+            tokens
+        );
+        assert_eq!(s.game().state.objects.len(), before + tokens - 1);
+    }
 }
 
 /// Only attacking creature tokens gain first strike: not a nontoken

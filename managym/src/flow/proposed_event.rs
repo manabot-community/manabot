@@ -47,6 +47,10 @@ use crate::{
     },
 };
 
+/// The CR has no token limit. Bound creation per controller before repeated
+/// doublers can allocate exponentially many objects (docs/engine.md#token-creation-limit).
+pub const TOKEN_CREATION_LIMIT: usize = 250;
+
 /// The instruction that made a hand departure a discard, retained when its
 /// destination changes. A resolving cost is caused by the resolving ability.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -2576,15 +2580,20 @@ impl Game {
                     count,
                     added,
                     entry,
-                } = &pending.event
+                } = &batch.events[member].event
                 {
                     // CR 616.1g: replace the creation with its entries only after
                     // its own replacements finish. Earlier question indices stay valid.
-                    let ordinal = pending.ordinal;
-                    let mut entries = self.allocate_tokens(definition, *controller, *count, entry);
-                    for (source, extra) in added.as_deref().into_iter().flatten() {
-                        entries.extend(self.allocate_tokens(source, *controller, *extra, entry));
-                    }
+                    let ordinal = batch.events[member].ordinal;
+                    let primary =
+                        std::iter::repeat_n(definition.as_ref(), (*count).max(0) as usize);
+                    let extras = added.iter().flat_map(|tokens| tokens.iter()).flat_map(
+                        |(source, extra)| std::iter::repeat_n(source, (*extra).max(0) as usize),
+                    );
+                    let room =
+                        self.token_creation_room(batch, entry.controller.unwrap_or(*controller));
+                    let entries =
+                        self.allocate_tokens(primary.chain(extras).take(room), *controller, entry);
                     batch.events.splice(
                         member..=member,
                         entries
@@ -4059,17 +4068,44 @@ impl Game {
             && !self.layer_board().has_layers_before_power
     }
 
+    fn token_creation_room(&self, batch: &EventBatch, controller: PlayerId) -> usize {
+        // Include phased-out tokens and entries awaiting the simultaneous
+        // commit, even if a replacement choice resumed an earlier member.
+        let queued = batch
+            .events
+            .iter()
+            .filter_map(|pending| match &pending.event {
+                ProposedEvent::ZoneMove {
+                    object_id,
+                    to: ZoneType::Battlefield,
+                    entry,
+                    ..
+                } if self.entry_controller(*object_id, entry) == controller => Some(*object_id),
+                _ => None,
+            });
+        let reserved = self
+            .state
+            .zones
+            .battlefield_objects(controller)
+            .iter()
+            .copied()
+            .chain(queued)
+            .filter(|&id| self.state.entry_object(id).kind() == ObjectKind::Token)
+            .take(TOKEN_CREATION_LIMIT)
+            .count();
+        TOKEN_CREATION_LIMIT - reserved
+    }
+
     /// The physical tokens of a creation whose replacements have finished,
     /// allocated outside every zone, as entry proposals under its terms.
-    fn allocate_tokens(
+    fn allocate_tokens<'a>(
         &mut self,
-        definition: &TokenSource,
+        definitions: impl Iterator<Item = &'a TokenSource>,
         controller: PlayerId,
-        count: i32,
         entry: &ZoneEntry,
     ) -> Vec<ProposedEvent> {
         let mut entries = Vec::new();
-        for _ in 0..count {
+        for definition in definitions {
             let object = match definition {
                 TokenSource::Registered { key, base_pt } => {
                     self.prepare_token(key, controller, *base_pt)
@@ -9070,6 +9106,99 @@ mod tests {
             }],
         );
         (game, batch)
+    }
+
+    #[test]
+    fn token_cap_fills_primary_before_added_tokens_and_binds_only_arrivals() {
+        use crate::{
+            flow::decision::{EffectFrame, FrameCompletion},
+            state::{
+                ability::{Effect, ObjectSelector},
+                predicate::CardPredicate,
+            },
+        };
+        let (mut game, ogre) = game_with_ogre();
+        let player = PlayerId(0);
+        let object = game.permanent_object(ogre).unwrap();
+        game.state[object].replacement_effects = vec![ReplacementEffect::AddTokens {
+            predicate: CardPredicate::creature(),
+            token: "token.frog".into(),
+            count: 1,
+            per_token: true,
+        }];
+        let before = game.state.objects.len();
+        let life = game.state.players[0].life;
+        let mut frame = EffectFrame::new(
+            player,
+            vec![
+                Effect::create_tokens("token.treasure", 245),
+                Effect::create_tokens("token.soldier", 3),
+                Effect::gain_life(ObjectSelector::CreatedThisWay.count()),
+                Effect::create_tokens("token.soldier", 1),
+                Effect::gain_life(ObjectSelector::CreatedThisWay.count()),
+            ],
+        );
+        frame.completion = FrameCompletion::Continue;
+        game.run_frame(frame);
+
+        assert_eq!(game.state.players[0].life, life + 5);
+        assert_eq!(game.state.objects.len(), before + 250);
+        let names: Vec<_> = game
+            .state
+            .latest_objects()
+            .skip(before + 245)
+            .map(|(_, object)| object.name.as_str())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Soldier Token",
+                "Soldier Token",
+                "Soldier Token",
+                "Frog Token",
+                "Frog Token"
+            ]
+        );
+    }
+
+    #[test]
+    fn token_cap_counts_queued_and_phased_out_tokens_by_entry_controller() {
+        let (mut game, _) = game_with_ogre();
+        let owner = PlayerId(0);
+        let opponent = PlayerId(1);
+        let phased = game.create_token("token.soldier", opponent).unwrap();
+        game.phase_out([phased]);
+        let create = |controller, count| ProposedEvent::CreateTokens {
+            definition: Box::new(super::TokenSource::Registered {
+                key: "token.soldier".into(),
+                base_pt: None,
+            }),
+            controller: owner,
+            count,
+            added: None,
+            entry: ZoneEntry {
+                controller,
+                ..Default::default()
+            },
+        };
+        let batch = game.event_batch(
+            EventBinding::None,
+            [
+                create(Some(opponent), 245),
+                create(Some(opponent), 20),
+                create(None, 250),
+            ],
+        );
+        let before = game.state.objects.len();
+        let results = game.complete_immediate_batch(batch);
+        assert_eq!(results.len(), 249 + 250);
+        assert_eq!(game.state.objects.len(), before + results.len());
+        assert_eq!(game.battlefield_permanents(opponent).len(), 249);
+        assert_eq!(game.battlefield_permanents(owner).len(), 251); // includes the Ogre
+        assert!(game.create_token("token.soldier", opponent).is_none());
+        let leaving = game.battlefield_permanents(opponent)[0];
+        game.move_object(game.permanent_object(leaving).unwrap(), ZoneType::Graveyard);
+        assert!(game.create_token("token.soldier", opponent).is_some());
     }
 
     #[test]
