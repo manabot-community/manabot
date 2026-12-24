@@ -4605,6 +4605,55 @@ mod virtues {
         assert_eq!(copy.answers.divisions, &[3, 1]);
     }
 
+    /// CR 707.10: Vantress Visions copies Mentor of the Meek's trigger; the
+    /// copy's optional {1} is paid separately from the original's.
+    #[test]
+    fn vantress_visions_copy_of_a_payment_trigger_pays_separately() {
+        use managym::agent::action::{Action, ActionSpaceKind, ActionType};
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Mentor of the Meek", "Gray Ogre"]);
+        s.allow_priority_floats();
+        s.force_permanent_on_battlefield(0, "Mentor of the Meek");
+        let card = move_to_hand(&mut s, "Virtue of Knowledge");
+        crate::support::play::cast(&mut s, "Gray Ogre");
+        crate::support::play::spend_colorless(&mut s);
+        s.pass_priority();
+        s.advance_until(
+            |s| {
+                s.action_space().player == Some(PlayerId(0))
+                    && s.game()
+                        .state
+                        .stack_objects
+                        .iter()
+                        .any(|o| matches!(o, StackObject::TriggeredAbility(_)))
+            },
+            "Mentor's trigger is on the stack".into(),
+        );
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let abilities = crate::support::inspect::offered_targets(&s);
+        assert_eq!(abilities.len(), 1);
+        assert!(s.choose_target(abilities[0].clone()));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        let hand = s.zone_size(0, ZoneType::Hand);
+        s.set_player_mana_pool(0, "2");
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        crate::support::play::choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            pay_rest(&mut s);
+        }
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1, "copy drew");
+        assert_eq!(s.game().state.players[0].mana_pool.total(), 1);
+        crate::support::play::pass_until(&mut s, ActionSpaceKind::PayOrNot);
+        assert!(s.take_action_by_type(ActionType::DeclineChoice));
+        settle(&mut s);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Hand),
+            hand + 1,
+            "original declined"
+        );
+    }
+
     /// CR 120.2, 608.2h: noncombat damage to an opponent exiles that many cards
     /// you may play this turn; combat damage does not trigger it.
     #[test]
