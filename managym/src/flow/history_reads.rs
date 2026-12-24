@@ -462,6 +462,13 @@ impl HistoryReads {
                 facts = facts.union(Self::program(&trigger.ability).intersection(Self::DRAWN));
             }
         }
+        // CR 601.2h: which source asks where the spell's mana came from.
+        if possible.reads(Self::MANA_SOURCES) {
+            for trigger in &view.triggered_abilities {
+                facts = facts
+                    .union(Self::program(&trigger.ability).intersection(Self::MANA_SOURCES));
+            }
+        }
         if possible.reads(Self::SOURCE_FACTS) {
             for trigger in &view.triggered_abilities {
                 facts =
@@ -503,7 +510,7 @@ pub(crate) fn spent_mana_read(program: &impl Walk) -> Option<SpentManaRead> {
             match name {
                 "ColorsSpentToCast" | "ColorsSpent" | "NoteManaTypeSpent" => self.colors = true,
                 "ManaSpentToCast" => self.amount = true,
-                "SpellManaFrom" => self.sources = true,
+                "SpellManaFrom" | "TriggeringSpellManaFrom" => self.sources = true,
                 _ => {}
             }
         }

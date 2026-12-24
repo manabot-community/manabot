@@ -2462,10 +2462,10 @@ fn gnome_soldier_token_size_tracks_artifacts_and_creatures_you_control() {
 }
 
 /// CR 601.2h: spending Barracks' own mana on an artifact or creature spell makes a
-/// Gnome Soldier. Auto-payment currently taps a Plains and never offers Barracks
-/// as the producer, so the trigger is unreachable (plan.md M2).
+/// Gnome Soldier. Auto-payment never offers Barracks as the producer, so the test
+/// floats its mana under manual payment (plan.md M2).
 #[test]
-#[ignore = "lci.thousand_moons_smithy: cast auto-pays with Plains; Barracks never offered as producer (adding MANA_SOURCES to source_abilities alone did not change this)"]
+#[ignore = "lci.thousand_moons_smithy: manual-payment float of Barracks now reaches the cast, but the TriggeringSpellManaFrom trigger does not fire (token count stays 1)"]
 fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
     use crate::support::play::enter_and_settle;
     let mut s = five_color_setup(&["Thousand Moons Smithy", "Savannah Lions"]);
@@ -2473,6 +2473,11 @@ fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
     let barracks = crate::support::inspect::permanent_named(&s, "Thousand Moons Smithy");
     s.game_mut()
         .transform_permanent(barracks, managym::flow::zones::TransformCause::Instruction);
+    // Floating Barracks' mana is how the player chooses to spend it (CR 106.4).
+    s.game_mut().mana_payment[0] = managym::state::player::ManaPayment::Manual;
+    s.allow_priority_floats();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    crate::support::play::tap_for_mana(&mut s, barracks);
     cast(&mut s, "Savannah Lions");
     settle(&mut s);
     assert!(tapped(&s, barracks));
