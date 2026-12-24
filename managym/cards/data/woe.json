@@ -177,6 +177,31 @@
     "text_box": "Flying\nWard {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\nWhen this creature enters, scry 2."
   },
   {
+    "key": "woe.archon_of_the_wild_rose",
+    "scryfall_id": "00174be7-0dc8-43b9-81b6-f25a8c3fb4eb",
+    "name": "Archon of the Wild Rose",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Archon"],
+    "power": 4,
+    "toughness": 4,
+    "keywords": ["flying"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "enchanted_by_you": true},
+            "another": true
+          }
+        },
+        "modifications": [{"SetBasePt": {"power": 4, "toughness": 4}}, {"AddKeywords": ["flying"]}]
+      }
+    ],
+    "text_box": "Flying\nOther creatures you control that are enchanted by Auras you control have base power and toughness 4/4 and have flying."
+  },
+  {
     "key": "woe.archons_glory",
     "scryfall_id": "e71768e7-4ef7-4fb2-838b-eb3a7f662d38",
     "name": "Archon's Glory",
@@ -1387,6 +1412,63 @@
       }
     ],
     "text_box": "{1}, Sacrifice this creature: Create a Young Hero Role token attached to another target creature. (If you control another Role on it, put that one into the graveyard. Enchanted creature has \"Whenever this creature attacks, if its toughness is 3 or less, put a +1/+1 counter on it.\")"
+  },
+  {
+    "key": "woe.eriette_of_the_charmed_apple",
+    "scryfall_id": "ecead4cd-47ae-4c42-b15c-1b29b5caba18",
+    "name": "Eriette of the Charmed Apple",
+    "mana_cost": "{1}{W}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 2,
+    "toughness": 4,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": "EachOpponent",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Aura"
+                  }
+                }
+              }
+            },
+            {
+              "effect": "GainLife",
+              "amount": {
+                "value": "Objects",
+                "of": {
+                  "select": "Each",
+                  "clause": {
+                    "zones": ["Battlefield"],
+                    "whose": {"controlled_by": "You"},
+                    "subtype": "Aura"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": {"Matching": {"predicate": {"card_type": "Creature", "enchanted_by_you": true}}},
+        "kind": "CantAttackYouOrPlaneswalkers"
+      }
+    ],
+    "text_box": "Each creature that's enchanted by an Aura you control can't attack you or planeswalkers you control.\nAt the beginning of your end step, each opponent loses X life and you gain X life, where X is the number of Auras you control."
   },
   {
     "key": "woe.experimental_confectioner",
@@ -3684,87 +3766,5 @@
       }
     },
     "text_box": "When this creature enters, draw a card."
-  }
-  ,{
-    "key": "woe.archon_of_the_wild_rose",
-    "scryfall_id": "00174be7-0dc8-43b9-81b6-f25a8c3fb4eb",
-    "name": "Archon of the Wild Rose",
-    "mana_cost": "{2}{W}{W}",
-    "types": ["Creature"],
-    "subtypes": ["Archon"],
-    "power": 4,
-    "toughness": 4,
-    "keywords": ["flying"],
-    "statics": [
-      {
-        "static": "Continuous",
-        "scope": {
-          "Matching": {
-            "whose": {"controlled_by": "You"},
-            "predicate": {"card_type": "Creature", "enchanted_by_you": true},
-            "another": true
-          }
-        },
-        "modifications": [{"SetBasePt": {"power": 4, "toughness": 4}}, {"AddKeywords": ["flying"]}]
-      }
-    ],
-    "text_box": "Flying\nOther creatures you control that are enchanted by Auras you control have base power and toughness 4/4 and have flying."
-  },
-  {
-    "key": "woe.eriette_of_the_charmed_apple",
-    "scryfall_id": "ecead4cd-47ae-4c42-b15c-1b29b5caba18",
-    "name": "Eriette of the Charmed Apple",
-    "mana_cost": "{1}{W}{B}",
-    "supertypes": ["Legendary"],
-    "types": ["Creature"],
-    "subtypes": ["Human", "Warlock"],
-    "power": 2,
-    "toughness": 4,
-    "statics": [
-      {
-        "static": "Restriction",
-        "scope": {"Matching": {"predicate": {"card_type": "Creature", "enchanted_by_you": true}}},
-        "kind": "CantAttackYouOrPlaneswalkers"
-      }
-    ],
-    "abilities": [
-      {
-        "Triggered": {
-          "condition": {"when": "BeginningOf", "step": "End", "whose": "You"},
-          "program": [
-            {
-              "effect": "LoseLife",
-              "player": "EachOpponent",
-              "amount": {
-                "value": "Objects",
-                "of": {
-                  "select": "Each",
-                  "clause": {
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "subtype": "Aura"
-                  }
-                }
-              }
-            },
-            {
-              "effect": "GainLife",
-              "amount": {
-                "value": "Objects",
-                "of": {
-                  "select": "Each",
-                  "clause": {
-                    "zones": ["Battlefield"],
-                    "whose": {"controlled_by": "You"},
-                    "subtype": "Aura"
-                  }
-                }
-              }
-            }
-          ]
-        }
-      }
-    ],
-    "text_box": "Each creature that's enchanted by an Aura you control can't attack you or planeswalkers you control.\nAt the beginning of your end step, each opponent loses X life and you gain X life, where X is the number of Auras you control."
   }
 ]
