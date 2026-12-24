@@ -4480,7 +4480,7 @@ mod adventure_witnesses {
     use crate::support::{
         game::{five_color_setup, move_card, move_from_library, move_to_hand, pin_top, Scenario},
         inspect::{counters_of, offer_labels, zone_of},
-        play::{bolt, cast_card, cast_profile, pay_rest, settle},
+        play::{bolt, cast_profile, pay_rest, settle},
     };
     use managym::{
         flow::turn::StepKind,
@@ -4543,16 +4543,23 @@ mod adventure_witnesses {
     #[test]
     fn devouring_sugarmaw_sacrifices_an_artifact_enchantment_or_token() {
         for (label, name) in [
-            ("Sacrifice Food Token", "Food"),
+            ("Sacrifice Food Token", "Food Token"),
             ("Sacrifice Virtue of Knowledge", "Virtue of Knowledge"),
-            ("Sacrifice Human Token", "Human"),
+            ("Sacrifice Human Token", "Human Token"),
         ] {
             let mut s = upkeep(false);
+            assert!(
+                !offer_labels(&s).iter().any(|l| l.contains("Gray Ogre")),
+                "nontoken creature must not be offered"
+            );
+            assert_eq!(s.battlefield_permanents_named(0, name).len(), 1, "{name}");
             pick(&mut s, label);
             settle(&mut s);
             assert!(!sugarmaw_tapped(&s), "{name}");
-            let still = s.battlefield_permanents_named(0, name).len();
-            assert!(still <= 1, "{name} was sacrificed");
+            assert!(
+                s.battlefield_permanents_named(0, name).is_empty(),
+                "{name} was sacrificed"
+            );
         }
     }
 
@@ -4566,9 +4573,10 @@ mod adventure_witnesses {
         assert!(sugarmaw_tapped(&s));
 
         let mut s = upkeep(true);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
         pick(&mut s, "Sacrifice Food Token");
         settle(&mut s);
-        assert!(s.battlefield_permanents_named(0, "Food").is_empty());
+        assert!(s.battlefield_permanents_named(0, "Food Token").is_empty());
     }
 
     /// Storm Reading: draw four, then discard two (net +2); the Adventure
@@ -4657,7 +4665,6 @@ mod adventure_witnesses {
         pick(&mut s, "Select Picklock Prankster");
         settle(&mut s);
         assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Hand));
-        let _ = cast_card;
     }
 
     /// CR 701.17c: Rest in Peace exiles the milled cards, yet Free the Fae
