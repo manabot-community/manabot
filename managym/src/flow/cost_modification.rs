@@ -155,6 +155,27 @@ fn reduce_spell_cost(
 }
 
 impl Game {
+    /// CR 601.2f: a spell's own reduction reads the costs announced at
+    /// CR 601.2b by the cast being priced, not by a spell already on the stack.
+    fn cast_modifier_condition(
+        &self,
+        modifier: &CostModification,
+        controller: PlayerId,
+        object: ObjectId,
+        cast: &CastChoices,
+    ) -> bool {
+        modifier.condition.as_ref().is_none_or(|condition| {
+            let mut frame = super::decision::EffectFrame::at_announcement(
+                controller,
+                None,
+                i32::from(cast.x),
+                false,
+            );
+            frame.announced_costs = cast.announced_costs.clone();
+            self.condition_holds(condition, controller, Some(&frame), Some(object), None)
+        })
+    }
+
     fn modifier_condition(
         &self,
         modifier: &CostModification,
@@ -249,12 +270,12 @@ impl Game {
             })
     }
 
-    fn own_spell_modifiers(
-        &self,
+    fn own_spell_modifiers<'a>(
+        &'a self,
         player: PlayerId,
         object: ObjectId,
-        cast: &CastChoices,
-    ) -> impl Iterator<Item = &CostModification> {
+        cast: &'a CastChoices,
+    ) -> impl Iterator<Item = &'a CostModification> {
         cast.spell(&self.state[object])
             .statics
             .iter()
@@ -262,7 +283,7 @@ impl Game {
                 let modifier = cost_modification(ability)?;
                 (matches!(modifier.subject, CostSubject::This)
                     && self.static_ability_functions(object, ability)
-                    && self.modifier_condition(modifier, player, Some(object)))
+                    && self.cast_modifier_condition(modifier, player, object, cast))
                 .then_some(modifier)
             })
     }

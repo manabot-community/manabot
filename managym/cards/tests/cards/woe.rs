@@ -4421,3 +4421,122 @@ fn become_brutes_with_one_target_makes_one_role() {
     assert_eq!(roles_on(&s, 0, ogre), ["Monster"]);
     assert_eq!(s.battlefield_permanents_named(0, "Monster").len(), 1);
 }
+
+/// Brave the Wilds names a land only when bargained (CR 601.2c): unbargained
+/// the clause has no targets, and bargaining is not offered without a land
+/// to target. Either way the basic land is fetched.
+#[test]
+fn brave_the_wilds_targets_a_land_only_when_bargained() {
+    // No land to target: castable, but never bargained.
+    let mut s = five_color_unfunded_setup(&["Brave the Wilds", "Forest"]);
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "G");
+    let spell = force_new_card_in_hand(&mut s, 0, "Brave the Wilds");
+    cast_card(&mut s, spell);
+    assert!(!has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let found = offered_cards(&s)[0];
+    select_card(&mut s, found);
+    settle(&mut s);
+    assert_eq!(
+        zone_of(&s, found),
+        Some(ZoneType::Hand),
+        "the basic land is searched into hand"
+    );
+
+    for bargain in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Brave the Wilds", "Forest"]);
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        let token = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, "G");
+        let spell = force_new_card_in_hand(&mut s, 0, "Brave the Wilds");
+        cast_card(&mut s, spell);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        choose(&mut s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+        if bargain {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(forest)));
+            let fodder = card_of(&s, token);
+            select_card(&mut s, fodder);
+        } else {
+            assert_ne!(
+                s.action_space().kind,
+                ActionSpaceKind::ChooseTarget,
+                "an unbargained cast has no target"
+            );
+        }
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let found = offered_cards(&s)[0];
+        select_card(&mut s, found);
+        settle(&mut s);
+        let view = s.game().characteristics(forest);
+        assert_eq!(view.is_creature(), bargain);
+        assert!(view.is_land());
+        if bargain {
+            assert_eq!((view.power, view.toughness), (3, 3));
+            assert!(view.keywords.has(Keyword::Haste));
+        }
+    }
+}
+
+/// Johann's Stopgap costs {2} less only once bargain is announced
+/// (CR 601.2b, 601.2f): {1}{U} casts it only bargained, and the one Treasure
+/// cannot both pay for the bargain and fund the mana.
+#[test]
+fn johanns_stopgap_costs_two_less_when_bargained() {
+    for (pool, treasure, castable_expected, optional) in [
+        ("UU", false, false, false),
+        ("UU", true, true, false),
+        ("UUUU", true, true, true),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Johann's Stopgap", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if treasure {
+            s.game_mut()
+                .create_token("token.treasure", PlayerId(0))
+                .unwrap();
+        }
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, pool);
+        let spell = force_new_card_in_hand(&mut s, 0, "Johann's Stopgap");
+        assert_eq!(
+            castable(&mut s, spell),
+            castable_expected,
+            "{pool} {treasure}"
+        );
+        if !castable_expected {
+            continue;
+        }
+        cast_card(&mut s, spell);
+        assert_eq!(s.action_space().kind == ActionSpaceKind::PayOrNot, optional);
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        }
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        let treasure_card = card_of(&s, s.battlefield_permanents_named(0, "Treasure Token")[0]);
+        select_card(&mut s, treasure_card);
+        let stack = top_spell(&s);
+        assert_eq!(
+            stack.spent.mana().len(),
+            2,
+            "{{1}}{{U}} paid, not {{3}}{{U}}"
+        );
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    }
+}

@@ -1,5 +1,5 @@
 use crate::permission::{LeaveStack, PlayCost, PlayDuration, PlayTerms};
-use crate::stack_object::AdditionalCostKind;
+use crate::stack_object::{AdditionalCostKind, AnnouncedCosts};
 use std::{borrow::Cow, sync::LazyLock};
 
 use super::card::{CardType, Keyword, Keywords};
@@ -7376,6 +7376,10 @@ pub struct TargetRequirement {
     pub max_mana_value: Option<Box<EffectValue>>,
     /// "With mana value X" (exactly), read like `max_mana_value`.
     pub exact_mana_value: Option<Box<EffectValue>>,
+    /// CR 601.2c, 702.166a: the clause names targets only when this optional
+    /// additional cost was paid (Brave the Wilds); unpaid, it has none and
+    /// its effects are skipped.
+    pub only_if_paid: Option<AdditionalCostKind>,
 }
 
 // The token encoder needs a named struct. Serde flatten would emit a map
@@ -7399,6 +7403,7 @@ impl serde::Serialize for TargetRequirement {
             relation,
             max_mana_value,
             exact_mana_value,
+            only_if_paid,
         } = self;
         macro_rules! fields {
             ($($name:literal => $value:expr),+ $(,)?) => {{
@@ -7425,6 +7430,7 @@ impl serde::Serialize for TargetRequirement {
             "relation" => relation.as_ref(),
             "max_mana_value" => max_mana_value.as_ref(),
             "exact_mana_value" => exact_mana_value.as_ref(),
+            "only_if_paid" => only_if_paid.as_ref(),
         }
     }
 }
@@ -7833,13 +7839,15 @@ impl TargetRequirement {
             relation,
             max_mana_value,
             exact_mana_value,
+            only_if_paid,
         } = self;
         (*chooser == TargetChooser::TriggeringPlayer && read == ContextRead::TriggeringEventValue)
             || condition.as_ref().is_some_and(|c| c.reads(read))
             || (read == ContextRead::SourceRecordedState && spec.exiled_with_source)
             || (read == ContextRead::AnnouncedX && *max_x)
             || (read == ContextRead::SourceObject && *another)
-            || (read == ContextRead::SourceCastPayment && up_to_if_kicked.is_some())
+            || (read == ContextRead::SourceCastPayment
+                && (up_to_if_kicked.is_some() || only_if_paid.is_some()))
             || relation.as_ref().is_some_and(|r| r.reads(read))
             || division.as_ref().is_some_and(|v| v.reads(read))
             || total_mana_value_at_most
@@ -7876,6 +7884,7 @@ impl TargetRequirement {
             relation: None,
             max_mana_value: None,
             exact_mana_value: None,
+            only_if_paid: None,
         }
     }
 
@@ -7898,9 +7907,17 @@ impl TargetRequirement {
         self.max_x && self.min > 0
     }
 
+    /// Whether this clause's gating additional cost went unpaid (CR 601.2c).
+    pub fn unpaid(&self, costs: &AnnouncedCosts) -> bool {
+        self.only_if_paid
+            .is_some_and(|kind| costs.paid_count(kind) == 0)
+    }
+
     /// The fewest targets this requirement allows with X announced as `x`.
-    pub fn min_for(&self, x: i32, kicked: bool) -> usize {
-        if kicked && self.up_to_if_kicked.is_some() {
+    pub fn min_for(&self, x: i32, costs: &AnnouncedCosts) -> usize {
+        if self.unpaid(costs)
+            || (costs.has_optional_additional_cost() && self.up_to_if_kicked.is_some())
+        {
             0
         } else if self.exact_x() {
             usize::try_from(x).unwrap_or(0)
@@ -7910,7 +7927,11 @@ impl TargetRequirement {
     }
 
     /// The most targets this requirement allows with X announced as `x`.
-    pub fn max_for(&self, x: i32, kicked: bool) -> usize {
+    pub fn max_for(&self, x: i32, costs: &AnnouncedCosts) -> usize {
+        if self.unpaid(costs) {
+            return 0;
+        }
+        let kicked = costs.has_optional_additional_cost();
         let max = if let Some(max) = self.up_to_if_kicked.filter(|_| kicked) {
             max as usize
         } else if self.max_x {
@@ -10402,11 +10423,14 @@ impl<'a> TargetClauseRef<'a> {
     pub fn needs_partner(self) -> bool {
         self.bounds.needs_partner()
     }
-    pub fn min_for(self, x: i32, kicked: bool) -> usize {
-        self.bounds.min_for(x, kicked)
+    pub fn min_for(self, x: i32, costs: &AnnouncedCosts) -> usize {
+        self.bounds.min_for(x, costs)
     }
-    pub fn max_for(self, x: i32, kicked: bool) -> usize {
-        self.bounds.max_for(x, kicked)
+    pub fn max_for(self, x: i32, costs: &AnnouncedCosts) -> usize {
+        self.bounds.max_for(x, costs)
+    }
+    pub fn only_if_paid(self) -> Option<AdditionalCostKind> {
+        self.bounds.only_if_paid
     }
 }
 
@@ -11253,11 +11277,12 @@ mod tests {
             panic!("one inferred clause");
         };
         let one = TargetRequirement::one(TargetSpec::any_target());
+        let kicked = crate::stack_object::AnnouncedCosts::from_legacy_kicked(None);
         assert!(clause.explicit().is_none());
         assert_eq!(*clause.spec, one.spec);
         assert_eq!(
-            (clause.min_for(3, true), clause.max_for(3, true)),
-            (one.min_for(3, true), one.max_for(3, true))
+            (clause.min_for(3, &kicked), clause.max_for(3, &kicked)),
+            (one.min_for(3, &kicked), one.max_for(3, &kicked))
         );
         assert_eq!(
             (clause.another(), clause.chooser(), clause.relation()),

@@ -321,6 +321,72 @@
     "text_box": "{T}: Add {G}.\n{1}{G}, {T}, Discard a card: Return this creature to its owner's hand."
   },
   {
+    "key": "woe.brave_the_wilds",
+    "scryfall_id": "821b9e86-d108-42e5-b642-c5e07ab16c37",
+    "name": "Brave the Wilds",
+    "mana_cost": "{G}",
+    "types": ["Sorcery"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {
+            "zones": ["Battlefield"],
+            "whose": {"controlled_by": "You"},
+            "card_type": "Land"
+          },
+          "min": 1,
+          "max": 1,
+          "only_if_paid": "Bargain"
+        }
+      },
+      {
+        "effect": "If",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": "BecomeCreature",
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"SetBasePt": {"power": 3, "toughness": 3}},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddSubtypes": ["Elemental"]},
+            "duration": "Indefinite"
+          },
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["haste"]},
+            "duration": "Indefinite"
+          }
+        ]
+      },
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "Move", "what": "Selected", "to": "Hand"},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nIf this spell was bargained, target land you control becomes a 3/3 Elemental creature with haste that's still a land.\nSearch your library for a basic land card, reveal it, put it into your hand, then shuffle."
+  },
+  {
     "key": "woe.callous_sell_sword",
     "scryfall_id": "770ee3da-d33e-466f-9a2e-ad2d08ef5012",
     "name": "Callous Sell-Sword",
@@ -1393,6 +1459,31 @@
       }
     ],
     "text_box": "Draw three cards. Create a 1/1 blue Faerie creature token with flying and \"This token can block only creatures with flying.\""
+  },
+  {
+    "key": "woe.johanns_stopgap",
+    "scryfall_id": "31408397-36f5-479f-b822-fa97411b7872",
+    "name": "Johann's Stopgap",
+    "mana_cost": "{3}{U}",
+    "types": ["Sorcery"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "Move",
+        "what": {"select": "Target", "zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+        "to": "Hand"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "change": {"Reduce": {"amount": {"Generic": 2}}}
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {2} less to cast if it's bargained.\nReturn target nonland permanent to its owner's hand. Draw a card."
   },
   {
     "key": "woe.lich_knights_conquest",

@@ -2514,6 +2514,7 @@ fn bounded_return_description(
         max_x: false,
         max_value: None,
         up_to_if_kicked: None,
+        only_if_paid: None,
         total_mana_value_at_most: None,
         chooser: TargetChooser::Controller,
         condition: None,
@@ -4675,6 +4676,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
                 max_x,
                 max_value,
                 up_to_if_kicked: _,
+                only_if_paid,
                 total_mana_value_at_most: _,
                 chooser, condition,
                 division,
@@ -4707,6 +4709,10 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
             if let Some(condition) = condition {
                 text.push_str(" where ");
                 text.push_str(&condition_text_in(triggering, condition));
+            }
+            if let Some(kind) = only_if_paid {
+                text.push_str(" only if ");
+                text.push_str(&condition_text_in(triggering, &Condition::AdditionalCostPaid(*kind)));
             }
             if let Some(bound) = max_mana_value {
                 text.push_str(" with mana value at most ");

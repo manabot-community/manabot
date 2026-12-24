@@ -12,6 +12,7 @@ use crate::{
         card::{ActivatedAbilityDefinition, CardDefId, PrintedCharacteristics},
         mana::ManaCost,
         payment::Toward,
+        stack_object::AnnouncedCosts,
         zone::ZoneType,
     },
 };
@@ -310,8 +311,21 @@ fn clauses_match(clauses: &[TargetRequirement], announced: &Announced) -> bool {
             .iter()
             .zip(&announced.target_groups)
             .all(|(clause, targets)| {
-                clause.division.is_none()
-                    && (clause.min_for(x, announced.kicked)..=clause.max_for(x, announced.kicked))
-                        .contains(&targets.len())
+                // The protocol carries one optional-cost bit, which also answers
+                // a clause gated on a paid additional cost.
+                let costs = if announced.kicked {
+                    AnnouncedCosts::from_legacy_kicked(None)
+                } else {
+                    AnnouncedCosts::NONE
+                };
+                let gated_unpaid = clause.only_if_paid.is_some() && !announced.kicked;
+                let (min, max) = if gated_unpaid {
+                    (0, 0)
+                } else if clause.only_if_paid.is_some() {
+                    (clause.min, clause.max)
+                } else {
+                    (clause.min_for(x, &costs), clause.max_for(x, &costs))
+                };
+                clause.division.is_none() && (min..=max).contains(&targets.len())
             })
 }
