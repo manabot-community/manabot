@@ -5522,6 +5522,34 @@ fn embereth_veteran_young_hero_role_counts_only_at_low_toughness() {
     }
 }
 
+/// Young Hero's trigger has an intervening "if": a toughness pump in response
+/// that lifts the creature above 3 means no counter on resolution (CR 603.4).
+#[test]
+fn young_hero_intervening_if_rechecks_toughness_on_resolution() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with};
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_unfunded_setup(&["Embereth Veteran", "Gray Ogre", "Giant Growth"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.allow_priority_floats();
+    let veteran = s.force_permanent_on_battlefield(0, "Embereth Veteran");
+    let host = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, host);
+    s.set_player_mana_pool(0, "R");
+    activate(&mut s, veteran, 0);
+    resolve_choosing(&mut s, Some(Target::Permanent(host)), 0);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::DeclareAttackers);
+    attack_with(&mut s, host);
+    let growth = force_new_card_in_hand(&mut s, 0, "Giant Growth");
+    s.set_player_mana_pool(0, "G");
+    cast_card(&mut s, growth);
+    resolve_choosing(&mut s, Some(Target::Permanent(host)), 0);
+    assert_eq!(pt(&s, host), (5, 5));
+    assert_eq!(
+        crate::support::inspect::counters_of(&s, host, CounterKind::PlusOnePlusOne),
+        0
+    );
+}
+
 /// Elvish Archivist grows once a turn for artifacts and draws once a turn
 /// for enchantments.
 #[test]
