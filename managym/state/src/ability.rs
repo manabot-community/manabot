@@ -518,7 +518,7 @@ impl Program {
         lists.iter().flatten()
     }
 
-    pub(crate) fn reads(&self, read: ContextRead) -> bool {
+    pub fn reads(&self, read: ContextRead) -> bool {
         self.modes().is_some_and(|modes| modes.reads_header(read))
             || read.in_effects(self.all_effects())
     }
@@ -2023,7 +2023,7 @@ impl Condition {
         )
     }
 
-    pub fn reads(&self, read: ContextRead) -> bool {
+    pub(crate) fn reads(&self, read: ContextRead) -> bool {
         match self {
             Self::Compare { left, right, .. } => left.reads(read) || right.reads(read),
             Self::ObjectsShareColor { of }
