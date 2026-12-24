@@ -3249,6 +3249,20 @@ impl Game {
 
     /// Answer a condition asked by the exact source, such as a spell discount
     /// or a trigger gated by the source's current state.
+    pub(crate) fn check_source_condition_announced(
+        &self,
+        condition: &Condition,
+        controller: PlayerId,
+        source: ObjectId,
+        announced: Option<&crate::state::stack_object::AnnouncedCosts>,
+    ) -> bool {
+        debug_assert!(
+            condition.needs().fits(ValueNeeds::SOURCE),
+            "condition needs more than its source: {condition:?}"
+        );
+        self.condition_holds_announced(condition, controller, None, Some(source), None, announced)
+    }
+
     pub(crate) fn check_source_condition(
         &self,
         condition: &Condition,
@@ -3328,10 +3342,25 @@ impl Game {
         source: Option<ObjectId>,
         triggering: Option<super::value::TriggeringContext>,
     ) -> bool {
+        self.condition_holds_announced(condition, controller, frame, source, triggering, None)
+    }
+
+    /// As `condition_holds`, reading `announced` as the costs chosen so far
+    /// while a spell is still being priced (CR 601.2b, 601.2f).
+    pub(crate) fn condition_holds_announced(
+        &self,
+        condition: &Condition,
+        controller: PlayerId,
+        frame: Option<&EffectFrame>,
+        source: Option<ObjectId>,
+        triggering: Option<super::value::TriggeringContext>,
+        announced: Option<&crate::state::stack_object::AnnouncedCosts>,
+    ) -> bool {
         let triggering_target = triggering.and_then(|context| context.target);
         let source_id = || source.and_then(|source| self.lookup_current_permanent(source).ok());
         let source_permanent = || source_id().and_then(|id| self.state.permanents[id].as_ref());
         let announced_costs = || match frame {
+            _ if announced.is_some() => announced,
             Some(frame) => Some(&frame.announced_costs),
             None => source.and_then(|object| {
                 self.spell_on_stack(object)
@@ -3549,13 +3578,13 @@ impl Game {
                 source_permanent().is_some_and(|permanent| permanent.history.dealt_damage())
             }
             Condition::AllOf(conditions) => conditions.iter().all(|condition| {
-                self.condition_holds(condition, controller, frame, source, triggering)
+                self.condition_holds_announced(condition, controller, frame, source, triggering, announced)
             }),
             Condition::AnyOf(conditions) => conditions.iter().any(|condition| {
-                self.condition_holds(condition, controller, frame, source, triggering)
+                self.condition_holds_announced(condition, controller, frame, source, triggering, announced)
             }),
             Condition::Not(condition) => {
-                !self.condition_holds(condition, controller, frame, source, triggering)
+                !self.condition_holds_announced(condition, controller, frame, source, triggering, announced)
             }
             Condition::CastFrom { zone, owner } => {
                 source.is_some_and(|object| match self.spell_on_stack(object) {
