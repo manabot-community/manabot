@@ -1,0 +1,10 @@
+<h1>QA: token creation limit (MSH Squirrel Girl)</h1>
+<p>Driven at HEAD (a4c2e216db) with a freshly built native extension. Random play through <code>managym.Env</code> in a deck of 8 The Unbeatable Squirrel Girl and 32 Forest per seat, favouring the Squirrel Girl offers (script in ignored <code>.runs/squirrel_qa.py</code>).</p>
+<table border=1 cellpadding=4><tr><th>seed</th><th>decisions</th><th>ability activations</th><th>wall</th><th>peak RSS</th><th>result</th></tr>
+<tr><td>1</td><td>799</td><td>107</td><td>82.8 s</td><td>266 MB</td><td>game finished</td></tr>
+<tr><td>2</td><td>141</td><td>11</td><td>3.8 s</td><td>169 MB</td><td>game finished</td></tr></table>
+<p>107 activations would be 2^107 tokens uncapped; memory stayed flat and the game ended normally.</p>
+<h2>Found, not a bug in the change</h2>
+<p>With the default 262,144-byte budget, <code>capture_text_decision</code> raises on a 250-token board (seed 1 at decision 343). That is the text renderer's own cap, which fails closed; I did not change it.</p>
+<h2>Not reached</h2>
+<p>MSH deals 1/4/14 held-out eval sweep, release-mode <code>bench_states token-swarm</code> and the full nextest suite are left to CI/review. Earlier passes covered debug <code>bench_states</code> and vector checkpoints.</p>
