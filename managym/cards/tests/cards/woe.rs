@@ -4512,6 +4512,99 @@ mod virtues {
         );
     }
 
+    fn top_trigger(
+        s: &crate::support::game::Scenario,
+    ) -> &managym::state::stack_object::TriggeredAbilityOnStack {
+        s.game()
+            .state
+            .stack_objects
+            .iter()
+            .rev()
+            .find_map(|o| match o {
+                StackObject::TriggeredAbility(t) => Some(t),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    /// CR 707.10: Vantress Visions copies a modal triggered ability with its
+    /// mode already chosen; the copy asks for no second modal choice.
+    #[test]
+    fn vantress_visions_copy_of_a_modal_trigger_keeps_the_mode() {
+        use crate::support::play::choose_mode;
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Charming Prince"]);
+        s.allow_priority_floats();
+        crate::support::play::cast(&mut s, "Charming Prince");
+        crate::support::play::spend_colorless(&mut s);
+        s.pass_priority();
+        crate::support::play::pass_until(&mut s, managym::agent::action::ActionSpaceKind::Modal);
+        choose_mode(&mut s, 1);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        let card = move_to_hand(&mut s, "Virtue of Knowledge");
+        let life = s.life(0);
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let abilities = crate::support::inspect::offered_targets(&s);
+        assert_eq!(abilities.len(), 1);
+        assert!(s.choose_target(abilities[0].clone()));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        let modes: Vec<_> = s
+            .game()
+            .state
+            .stack_objects
+            .iter()
+            .filter_map(|o| match o {
+                StackObject::TriggeredAbility(t) => Some(t.chosen_modes.clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            modes,
+            [vec![1], vec![1]],
+            "original and copy share the mode"
+        );
+        settle(&mut s);
+        assert_eq!(s.life(0), life + 6);
+    }
+
+    /// CR 707.10: a copy of a divided-damage trigger keeps its division and
+    /// the number of targets when it chooses new ones.
+    #[test]
+    fn vantress_visions_copy_of_a_divided_trigger_keeps_the_division() {
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Fury", "Hill Giant"]);
+        s.allow_priority_floats();
+        let giants = [
+            s.force_permanent_on_battlefield(1, "Hill Giant"),
+            s.force_permanent_on_battlefield(1, "Hill Giant"),
+        ];
+        let card = move_to_hand(&mut s, "Virtue of Knowledge");
+        crate::support::play::cast(&mut s, "Fury");
+        crate::support::play::spend_colorless(&mut s);
+        s.pass_priority();
+        crate::support::play::pass_until(
+            &mut s,
+            managym::agent::action::ActionSpaceKind::ChooseTarget,
+        );
+        assert!(s.choose_target(Target::Permanent(giants[0])));
+        assert!(s.choose_target(Target::Permanent(giants[1])));
+        assert!(s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice));
+        crate::support::play::choose_mode(&mut s, 3);
+        assert_eq!(top_trigger(&s).answers.divisions, &[3, 1]);
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let abilities = crate::support::inspect::offered_targets(&s);
+        assert_eq!(abilities.len(), 1);
+        assert!(s.choose_target(abilities[0].clone()));
+        pay_rest(&mut s);
+        s.pass_priority();
+        s.pass_priority();
+        assert!(s.choose_target(Target::Permanent(giants[1])));
+        assert!(s.choose_target(Target::Permanent(giants[0])));
+        let copy = top_trigger(&s);
+        assert_eq!(copy.answers.chosen.len(), 2);
+        assert_eq!(copy.answers.divisions, &[3, 1]);
+    }
+
     /// CR 120.2, 608.2h: noncombat damage to an opponent exiles that many cards
     /// you may play this turn; combat damage does not trigger it.
     #[test]
