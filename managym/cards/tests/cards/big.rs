@@ -1272,6 +1272,23 @@ mod worldwalker_helm {
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
         assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
     }
+
+    #[test]
+    fn non_map_artifact_tokens_and_only_the_controllers_tokens_count() {
+        let mut s = five_color_setup(&["Worldwalker Helm"]);
+        s.force_permanent_on_battlefield(0, "Worldwalker Helm");
+        s.game_mut()
+            .create_token("token.clue", PlayerId(0))
+            .unwrap();
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
+        assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+        s.game_mut()
+            .create_token("token.clue", PlayerId(1))
+            .unwrap();
+        assert_eq!(s.battlefield_permanents_named(1, "Clue Token").len(), 1);
+        assert!(s.battlefield_permanents_named(1, "Map Token").is_empty());
+        assert_eq!(s.battlefield_permanents_named(0, "Map Token").len(), 1);
+    }
 }
 
 /// Molten Duplication: a hasty artifact copy that is sacrificed at the next

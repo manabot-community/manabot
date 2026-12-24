@@ -1083,3 +1083,19 @@ fn torpor_orb_artifact_creature_entry_does_not_trigger_artifact_watchers() {
     enter_and_settle(&mut s, "Hangarback Walker");
     s.assert_life(1, 20);
 }
+
+/// Ruling 2024-04-12: replacement effects are unaffected, so a creature that
+/// enters with a counter still receives it under Torpor Orb.
+#[test]
+fn torpor_orb_leaves_enters_with_counters_alone() {
+    use crate::support::{
+        inspect::{counters_of, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Torpor Orb", "Monoskelion"]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    enter_and_settle(&mut s, "Monoskelion");
+    let m = permanent_named(&s, "Monoskelion");
+    assert_eq!(counters_of(&s, m, CounterKind::PlusOnePlusOne), 1);
+}
