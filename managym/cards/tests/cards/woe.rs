@@ -3899,6 +3899,32 @@ fn hyldas_crown_of_winter_taps_for_free_on_your_turn_and_draws_per_tapped_oppone
     assert_eq!(hand(&s, 0).len(), before + 1);
 }
 
+/// Hylda's Crown's tap ability is free only on its controller's turn; on the
+/// opponent's turn it costs {1}.
+#[test]
+fn hyldas_crown_of_winter_costs_one_on_an_opponents_turn() {
+    use crate::support::game::five_color_unfunded_setup;
+    let mut s = five_color_unfunded_setup(&["Hylda's Crown of Winter", "Gray Ogre"]);
+    s.allow_priority_floats();
+    let crown = s.force_permanent_on_battlefield(0, "Hylda's Crown of Winter");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    let offered = |s: &crate::support::game::Scenario| {
+        s.action_space().player == Some(PlayerId(0))
+            && has_action(
+                s,
+                |a| matches!(a, Action::ActivateAbility { permanent, .. } if *permanent == crown),
+            )
+    };
+    s.pass_priority();
+    s.set_player_mana_pool(0, "");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!offered(&s));
+    s.set_player_mana_pool(0, "C");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(offered(&s));
+}
+
 /// Night of the Sweets' Revenge makes a Food, lets Foods tap for {G}, and
 /// pumps by the Foods you control.
 #[test]
