@@ -1211,7 +1211,7 @@ impl Game {
                 && (!blockers.is_empty() || (!attacker_has_trample && defender.is_some()))
                 && self.creature_rule(
                     attacker_id,
-                    &self.characteristics(attacker_id),
+                    board.view(attacker_id),
                     self.live_permanent(attacker_id).controller,
                     CreatureRule::AssignDamageAsUnblocked,
                 )
@@ -1221,7 +1221,7 @@ impl Game {
                         attacker: attacker_ref,
                         blocker: attacker_ref,
                         minimum: 0,
-                        remaining: 1,
+                        remaining: attacker_damage,
                         last: false,
                         unblocked: true,
                     });

@@ -2477,8 +2477,9 @@ fn roar_of_the_fifth_people_chapter_two_grant_has_no_duration() {
     s.game_mut()
         .transform_permanent(saga, managym::flow::zones::TransformCause::Instruction);
     let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
-    let abilities =
-        |s: &crate::support::game::Scenario, p: PermanentId| s.game().characteristics(p).activated_abilities.len();
+    let abilities = |s: &crate::support::game::Scenario, p: PermanentId| {
+        s.game().characteristics(p).activated_abilities.len()
+    };
     let before = abilities(&s, ogre);
     reach_chapter(&mut s, saga, 2);
     resolve_top(&mut s);
@@ -2554,8 +2555,7 @@ fn gnome_soldier_token_size_tracks_artifacts_and_creatures_you_control() {
 }
 
 /// CR 601.2h: spending Barracks' own mana on an artifact or creature spell makes a
-/// Gnome Soldier. Auto-payment never offers Barracks as the producer, so the test
-/// floats its mana under manual payment (plan.md M2).
+/// Gnome Soldier. The test floats its mana under manual payment so the producer is explicit.
 #[test]
 fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
     use crate::support::play::enter_and_settle;
@@ -2577,7 +2577,9 @@ fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
     // caused it, so it resolves first.
     assert!(matches!(
         s.game().state.stack_objects.last(),
-        Some(managym::state::stack_object::StackObject::TriggeredAbility(_))
+        Some(managym::state::stack_object::StackObject::TriggeredAbility(
+            _
+        ))
     ));
     assert_eq!(s.game().state.stack_objects.len(), 2);
     settle(&mut s);
@@ -2587,4 +2589,29 @@ fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
             .len(),
         2
     );
+}
+
+/// CR 601.2h under `ManaPayment::Auto`: Barracks pays for the cheapest available
+/// spell and triggers only for artifact and creature spells.
+#[test]
+fn barracks_of_the_thousand_auto_payment_triggers_only_for_artifacts_and_creatures() {
+    use crate::support::play::enter_and_settle;
+    for (spell, gnomes) in [("Savannah Lions", 2), ("Honor of the Pure", 1)] {
+        let mut s =
+            crate::support::game::five_color_unfunded_setup(&["Thousand Moons Smithy", spell]);
+        enter_and_settle(&mut s, "Thousand Moons Smithy");
+        let barracks = crate::support::inspect::permanent_named(&s, "Thousand Moons Smithy");
+        s.game_mut()
+            .transform_permanent(barracks, managym::flow::zones::TransformCause::Instruction);
+        s.force_permanent_on_battlefield(0, "Plains");
+        s.force_permanent_on_battlefield(0, "Plains");
+        cast(&mut s, spell);
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Gnome Soldier Token")
+                .len(),
+            gnomes,
+            "{spell}"
+        );
+    }
 }

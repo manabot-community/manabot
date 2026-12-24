@@ -5771,13 +5771,19 @@ mod cube_rooms {
         pay_rest(&mut s);
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(!s.game().state.stack_objects.is_empty());
-        assert!(!can_play_land(&s, forest), "no land play with a spell on the stack");
+        assert!(
+            !can_play_land(&s, forest),
+            "no land play with a spell on the stack"
+        );
         settle(&mut s);
         s.game_mut().scenario_refresh_priority().unwrap();
         assert!(can_play_land(&s, forest));
         s.advance_to_step(StepKind::BeginningOfCombat);
         s.game_mut().scenario_refresh_priority().unwrap();
-        assert!(!can_play_land(&s, forest), "no land play outside a main phase");
+        assert!(
+            !can_play_land(&s, forest),
+            "no land play outside a main phase"
+        );
     }
 
     /// Ruling 2024-09-20: Walk-In Closet allows playing graveyard lands, not
@@ -5793,9 +5799,10 @@ mod cube_rooms {
         settle(&mut s);
         s.game_mut().scenario_refresh_priority().unwrap();
         let triome = crate::support::inspect::now(&s, triome);
-        let offered = s.action_space().actions.iter().any(|a| {
-            matches!(a, Action::ActivateCardAbility { object, .. } if *object == triome)
-        });
+        let offered =
+            s.action_space().actions.iter().any(
+                |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == triome),
+            );
         assert!(!offered, "cycling is not offered from the graveyard");
     }
 
@@ -5821,7 +5828,11 @@ mod cube_rooms {
         s.game_mut().move_object(token, ZoneType::Graveyard);
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Goblin Token").len(), 1);
-        assert_eq!(s.zone_size(0, ZoneType::Exile), exiled, "a token is not exiled");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            exiled,
+            "a token is not exiled"
+        );
     }
 
     fn zone_of_card(s: &Scenario, id: managym::state::game_object::ObjectId) -> Option<ZoneType> {

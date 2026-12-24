@@ -1,6 +1,7 @@
 //! Combatants, their defenders and the damage assigned so far this step.
 use super::{
     answer, choices::unsupported, number, AnswerLabel, AskTerm, EdgeKind, PolicyInputError,
+    TextTerm,
     Projection,
 };
 use crate::{
@@ -69,11 +70,19 @@ impl Projection<'_> {
                 let target = self.target(defender);
                 self.context.push((answer(AnswerLabel::Defender), target));
             }
+            self.remaining = Some(split.remaining);
             return self.offers(actions, |_, action| {
                 let Action::ChooseMode { mode, .. } = action else {
                     return Err(unsupported(action));
                 };
-                Ok((number(*mode as i32), None))
+                Ok((
+                    if *mode == 0 {
+                        vec![TextTerm::Decline.word()]
+                    } else {
+                        number(split.remaining)
+                    },
+                    None,
+                ))
             });
         }
         let blocker = self.card(split.blocker)?;

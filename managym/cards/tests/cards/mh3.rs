@@ -7370,7 +7370,11 @@ fn sundering_eruption_indestructible_land_survives_but_still_searches_and_stops_
     assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
     assert_eq!(s.battlefield_permanents_named(1, "Forest").len(), 1);
     let asked = blocks_against(&mut s, attacker);
-    assert_eq!(asked, [(ogre, vec![])], "the Ogre is offered no attacker to block");
+    assert_eq!(
+        asked,
+        [(ogre, vec![])],
+        "the Ogre is offered no attacker to block"
+    );
 }
 
 /// Ruling 2024-06-07: creatures without flying that enter later in the turn

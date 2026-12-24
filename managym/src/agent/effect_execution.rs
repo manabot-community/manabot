@@ -2808,9 +2808,11 @@ fn project_decision(out: &mut Projection<'_>, decision: &Decision) -> Result<(),
                     }
                 }
             }
-            out.field(field::MINIMUM_ASSIGNMENT, minimum);
+            if !*unblocked {
+                out.field(field::MINIMUM_ASSIGNMENT, minimum);
+                out.field(field::LAST_BLOCKER, last);
+            }
             out.field(field::REMAINING, remaining);
-            out.field(field::LAST_BLOCKER, last);
             out.field(field::ASSIGNED_COMBAT_DAMAGE, assigned);
         }
         Decision::OrderEntryChoices { questions, .. } => {

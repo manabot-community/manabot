@@ -790,7 +790,9 @@ fn nicol_bolas_the_ravager_is_only_its_front_face_off_the_battlefield() {
     assert_eq!(s.game().state[object].name, "Nicol Bolas, the Ravager");
     assert_eq!(
         s.game().state[object].colors(),
-        [Color::Blue, Color::Black, Color::Red].into_iter().collect()
+        [Color::Blue, Color::Black, Color::Red]
+            .into_iter()
+            .collect()
     );
 }
 

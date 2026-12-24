@@ -2837,7 +2837,11 @@ fn the_restoration_of_eiganjo_chapter_two_can_return_the_card_it_discarded() {
         game::five_color_setup,
         play::{reach_chapter, resolve_top},
     };
-    let mut s = five_color_setup(&["The Restoration of Eiganjo", "Savannah Lions", "Lightning Bolt"]);
+    let mut s = five_color_setup(&[
+        "The Restoration of Eiganjo",
+        "Savannah Lions",
+        "Lightning Bolt",
+    ]);
     let saga = s.force_permanent_on_battlefield(0, "The Restoration of Eiganjo");
     let lions = crate::support::game::force_new_card_in_hand(&mut s, 0, "Savannah Lions");
     reach_chapter(&mut s, saga, 2);
@@ -2856,13 +2860,13 @@ fn the_restoration_of_eiganjo_chapter_two_can_return_the_card_it_discarded() {
         })
         .collect();
     assert_eq!(offered.len(), 1);
-    assert!(matches!(offered[0], managym::state::game_object::Target::GraveyardCard(_)));
+    assert!(matches!(
+        offered[0],
+        managym::state::game_object::Target::GraveyardCard(_)
+    ));
     assert!(s.choose_target(offered[0]));
     resolve_top(&mut s);
-    assert!(s
-        .battlefield_permanents_named(0, "Savannah Lions")
-        .len()
-        == 1);
+    assert!(s.battlefield_permanents_named(0, "Savannah Lions").len() == 1);
 }
 
 /// CR 712.14: The Restoration of Eiganjo's chapter III returns it as Architect

@@ -3911,7 +3911,9 @@ impl Game {
             } => ActionSpace {
                 player: Some(*player),
                 kind: ActionSpaceKind::Modal,
-                actions: (*minimum..=*remaining)
+                // CR 510.1c: the unblocked choice is 0 (among blockers) or 1
+                // (as though unblocked); `remaining` is the damage at stake.
+                actions: (if *unblocked { 0..=1 } else { *minimum..=*remaining })
                     .map(|amount| Action::ChooseMode {
                         player: *player,
                         mode: amount as usize,
