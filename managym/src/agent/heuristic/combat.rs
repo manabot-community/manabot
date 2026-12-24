@@ -273,7 +273,7 @@ pub(super) fn assign_damage(
         // CR 510.1c: the unblocked choice names no blocker. Mode 1 sends
         // all damage to the defender; take it as a blocked attacker that
         // may do so is usually better off than splitting among blockers.
-        return board.actions.iter().position(|a| a.mode == 1);
+        return board.actions.iter().position(|a| a.mode_index == Some(1));
     }
     let [attacker_id, blocker_id, ..] = focus else {
         return None;
