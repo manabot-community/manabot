@@ -1319,6 +1319,25 @@ mod molten_duplication {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [ogre]);
     }
+
+    #[test]
+    fn copying_a_token_copies_its_original_characteristics() {
+        let mut s = five_color_setup(&["Molten Duplication"]);
+        let clue = s
+            .game_mut()
+            .create_token("token.clue", managym::state::game_object::PlayerId(0))
+            .unwrap();
+        let _ = clue;
+        let clue = s.battlefield_permanents_named(0, "Clue Token")[0];
+        let card = force_new_card_in_hand(&mut s, 0, "Molten Duplication");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(clue)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 2);
+        s.advance_to_step(StepKind::End);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Clue Token"), [clue]);
+    }
 }
 
 /// Territory Forge: exiles an artifact or land when cast and borrows its
