@@ -249,6 +249,57 @@
     "text_box": "Flying\nWhen this creature enters, target opponent reveals their hand. You choose a noncreature, nonland card from it. Exile that card until this creature leaves the battlefield."
   },
   {
+    "key": "xln.legions_landing",
+    "scryfall_id": "05e2a5e6-3aaa-4096-bdd0-fcc1afe5a36c",
+    "name": "Legion's Landing",
+    "mana_cost": "{W}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {"effect": "CreateToken", "token": "token.vampire_1_1_w_lifelink", "count": 1}
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": {"AtLeast": 3}
+          },
+          "program": [{"effect": "Transform", "what": "This"}]
+        }
+      }
+    ],
+    "text_box": "When Legion's Landing enters, create a 1/1 white Vampire creature token with lifelink.\nWhen you attack with three or more creatures, transform Legion's Landing.",
+    "back_face": {
+      "name": "Adanto, the First Fort",
+      "supertypes": ["Legendary"],
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{2}{W}",
+          "effects": [
+            {"effect": "CreateToken", "token": "token.vampire_1_1_w_lifelink", "count": 1}
+          ]
+        }
+      ],
+      "mana_abilities": [{"mana": "{W}"}],
+      "text_box": "(Transforms from Legion's Landing.)\n{T}: Add {W}.\n{2}{W}, {T}: Create a 1/1 white Vampire creature token with lifelink."
+    }
+  },
+  {
     "key": "xln.new_horizons",
     "scryfall_id": "15b12c75-1248-4c81-90cf-28e341a885cf",
     "name": "New Horizons",
@@ -424,6 +475,71 @@
       }
     ],
     "text_box": "Return all nonland permanents target player controls to their owner's hand."
+  },
+  {
+    "key": "xln.search_for_azcanta",
+    "scryfall_id": "1056ab38-416c-450b-9e99-1a3eefc39f32",
+    "name": "Search for Azcanta",
+    "mana_cost": "{1}{U}",
+    "supertypes": ["Legendary"],
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {"effect": "Surveil", "count": 1},
+            {
+              "effect": "If",
+              "condition": {
+                "if": "Compare",
+                "left": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                  }
+                },
+                "op": "Ge",
+                "right": 7
+              },
+              "then": [{"effect": "Transform", "what": "This", "may": true}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your upkeep, surveil 1. Then if you have seven or more cards in your graveyard, you may transform Search for Azcanta. (Look at the top card of your library. You may put that card into your graveyard.)",
+    "back_face": {
+      "name": "Azcanta, the Sunken Ruin",
+      "supertypes": ["Legendary"],
+      "types": ["Land"],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{2}{U}",
+          "effects": [
+            {
+              "effect": "SelectCards",
+              "from": {"LibraryTop": 4},
+              "predicate": {"none_of": [{"card_type": "Creature"}, {"card_type": "Land"}]},
+              "max": 1,
+              "may": true,
+              "effects": [
+                {"effect": "Reveal", "what": "Selected"},
+                {"effect": "Move", "what": "Selected", "to": "Hand"},
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ],
+              "if_declined": [
+                {"effect": "Move", "library_end": "Bottom", "what": "Unselected", "to": "Library"}
+              ]
+            }
+          ]
+        }
+      ],
+      "mana_abilities": [{"mana": "{U}"}],
+      "text_box": "(Transforms from Search for Azcanta.)\n{T}: Add {U}.\n{2}{U}, {T}: Look at the top four cards of your library. You may reveal a noncreature, nonland card from among them and put it into your hand. Put the rest on the bottom of your library in any order."
+    }
   },
   {
     "key": "xln.settle_the_wreckage",

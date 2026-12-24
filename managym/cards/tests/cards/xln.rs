@@ -1312,3 +1312,66 @@ mod rampaging_ferocidon {
         s.assert_life(0, 19);
     }
 }
+
+/// CR 603.2, 701.27: attacking with three creatures transforms Legion's Landing
+/// into Adanto; two attackers do not.
+#[test]
+fn legions_landing_transforms_when_you_attack_with_three_creatures() {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        inspect::{card_of, permanent_named},
+        play::{attack_with_group, enter_and_settle, settle},
+    };
+    use managym::flow::turn::StepKind;
+    for (count, transformed) in [(2, false), (3, true)] {
+        let mut s = combat_priority_setup(&["Legion's Landing", "Gray Ogre"]);
+        enter_and_settle(&mut s, "Legion's Landing");
+        let landing = permanent_named(&s, "Legion's Landing");
+        let ogres: Vec<_> = (0..count)
+            .map(|_| {
+                let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+                clear_summoning_sickness(&mut s, ogre);
+                ogre
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with_group(&mut s, &ogres);
+        settle(&mut s);
+        assert_eq!(
+            s.game().state[card_of(&s, landing)].is_transformed(),
+            transformed,
+            "attackers={count}"
+        );
+    }
+}
+
+/// CR 111.1: Legion's Landing enters with a 1/1 lifelink Vampire.
+#[test]
+fn legions_landing_creates_a_lifelink_vampire() {
+    use crate::support::{game::five_color_setup, play::enter_and_settle};
+    let mut s = five_color_setup(&["Legion's Landing"]);
+    enter_and_settle(&mut s, "Legion's Landing");
+    assert_eq!(s.battlefield_permanents_named(0, "Vampire Token").len(), 1);
+}
+
+/// CR 712.8, 701.27: Search for Azcanta transforms into Azcanta, the Sunken
+/// Ruin, a land that is no longer an enchantment.
+#[test]
+fn search_for_azcanta_transforms_into_a_land() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::card::CardType;
+    let mut s = five_color_setup(&["Search for Azcanta"]);
+    enter_and_settle(&mut s, "Search for Azcanta");
+    let permanent = permanent_named(&s, "Search for Azcanta");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    let object = card_of(&s, permanent);
+    assert_eq!(s.game().state[object].name, "Azcanta, the Sunken Ruin");
+    let characteristics = s.game().characteristics(permanent);
+    assert!(characteristics.types.types.contains(&CardType::Land));
+    assert!(!characteristics.types.types.contains(&CardType::Enchantment));
+}

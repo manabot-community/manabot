@@ -5096,9 +5096,11 @@ mod cube_rooms {
         pay_rest(&mut s);
         settle(&mut s);
         assert!(castable(&mut s, ogre), "spells castable from the graveyard");
-        assert!(!s.action_space().actions.iter().any(
-            |a| matches!(a, Action::PlayLand { object, .. } if *object == forest)
-        ));
+        assert!(!s
+            .action_space()
+            .actions
+            .iter()
+            .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == forest)));
         let bolt = move_to_hand(&mut s, "Lightning Bolt");
         cast_card(&mut s, bolt);
         assert!(s.choose_target(Target::Player(PlayerId(1))));

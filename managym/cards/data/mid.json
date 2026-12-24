@@ -1324,6 +1324,56 @@
     "text_box": "Whenever this creature enters or attacks, exile up to one target card from a graveyard.\nCoven — {1}{W}: Choose a color. This creature gains hexproof from that color until end of turn and can't be blocked by creatures of that color this turn. Activate only if you control three or more creatures with different powers."
   },
   {
+    "key": "mid.suspicious_stowaway",
+    "scryfall_id": "5305fc4a-30c6-4aaf-b98c-9a2d273014fc",
+    "name": "Suspicious Stowaway",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue", "Werewolf"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["daybound"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsDamage",
+            "kind": "Combat",
+            "source": "This",
+            "to": {"Player": "AnyPlayer"}
+          },
+          "program": [{"effect": "DrawCards", "count": 1}, {"effect": "Discard"}]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlocked"}],
+    "text_box": "This creature can't be blocked.\nWhenever this creature deals combat damage to a player, draw a card, then discard a card.\nDaybound (If a player casts no spells during their own turn, it becomes night next turn.)",
+    "back_face": {
+      "name": "Seafaring Werewolf",
+      "color_override": ["Green"],
+      "types": ["Creature"],
+      "subtypes": ["Werewolf"],
+      "power": 2,
+      "toughness": 1,
+      "keywords": ["nightbound"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "DealsDamage",
+              "kind": "Combat",
+              "source": "This",
+              "to": {"Player": "AnyPlayer"}
+            },
+            "program": [{"effect": "DrawCards", "count": 1}]
+          }
+        }
+      ],
+      "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlocked"}],
+      "text_box": "This creature can't be blocked.\nWhenever this creature deals combat damage to a player, draw a card.\nNightbound (If a player casts at least two spells during their own turn, it becomes day next turn.)"
+    }
+  },
+  {
     "key": "mid.the_meathook_massacre",
     "scryfall_id": "08950015-eee5-4327-888c-82dfd13bb9ad",
     "name": "The Meathook Massacre",
