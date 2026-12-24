@@ -1524,6 +1524,21 @@ mod transmutation_font {
         assert_eq!(s.battlefield_permanents_named(0, "Clue Token").len(), 1);
     }
 
+    /// A Treasure that must pay the last {1} cannot also be the third name.
+    #[test]
+    fn a_treasure_paying_mana_cannot_also_be_a_distinct_sacrifice() {
+        let (mut s, font) = board(&["token.treasure", "token.clue", "token.food"]);
+        s.set_player_mana_pool(0, "2");
+        assert!(!offers_ability(&mut s, font, 1));
+    }
+
+    #[test]
+    fn a_spare_name_lets_a_treasure_pay_mana() {
+        let (mut s, font) = board(&["token.treasure", "token.clue", "token.blood", "token.food"]);
+        s.set_player_mana_pool(0, "2");
+        assert!(offers_ability(&mut s, font, 1));
+    }
+
     /// Ruling: the tutor ability is sorcery-speed only.
     #[test]
     fn the_tutor_ability_is_not_offered_outside_a_main_phase() {

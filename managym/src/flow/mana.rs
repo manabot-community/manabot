@@ -7665,15 +7665,15 @@ impl Game {
         // A distinct-names cost completes only if enough names remain, and
         // then any remaining name can be chosen next.
         let candidates = if cost.distinct_names
-            && candidates
-                .iter()
-                .map(|&id| self.characteristics(id))
-                .collect::<Vec<_>>()
-                .iter()
-                .map(|c| c.name.as_str())
-                .collect::<std::collections::BTreeSet<_>>()
-                .len()
-                < cost.count
+            && super::statics::count_distinct_names(
+                candidates
+                    .iter()
+                    .map(|&id| self.characteristics(id))
+                    .collect::<Vec<_>>()
+                    .iter()
+                    .map(|c| c.name.as_str()),
+                cost.count,
+            ) < cost.count
         {
             Vec::new()
         } else {
@@ -7720,10 +7720,12 @@ impl Game {
                 if cost.count == 1 {
                     return payable(model, 0);
                 }
+                let name = &self.characteristics(permanent).name;
                 let rest: Vec<_> = candidates[..index]
                     .iter()
                     .chain(&candidates[index + 1..])
                     .copied()
+                    .filter(|&id| !cost.distinct_names || self.characteristics(id).name != *name)
                     .collect();
                 Self::sacrifices_payable(model, &rest, cost.count - 1, feeds.as_ref(), payable)
             };
