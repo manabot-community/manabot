@@ -5636,6 +5636,33 @@ fn hamlet_glutton_costs_two_less_when_bargained() {
     }
 }
 
+/// Lodestone Golem's {1} tax lands before Bargain's {2} reduction (CR 601.2f):
+/// bargained Hamlet Glutton costs {4}{G}{G}, unbargained {6}{G}{G}.
+#[test]
+fn hamlet_glutton_bargain_discount_composes_with_a_cost_increase() {
+    for (mana, food, castable_expected) in [
+        ("CCCGG", true, false),
+        ("CCCCGG", true, true),
+        ("CCCCCGG", false, false),
+        ("CCCCCCGG", false, true),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Hamlet Glutton", "Lodestone Golem"]);
+        s.force_permanent_on_battlefield(1, "Lodestone Golem");
+        s.set_player_mana_pool(0, mana);
+        if food {
+            s.game_mut()
+                .create_token("token.food", PlayerId(0))
+                .unwrap();
+        }
+        let glutton = force_new_card_in_hand(&mut s, 0, "Hamlet Glutton");
+        assert_eq!(
+            castable(&mut s, glutton),
+            castable_expected,
+            "{mana} {food}"
+        );
+    }
+}
+
 /// Cast Rapier Wit (tap target creature) at `target`, answering any
 /// "you may pay {1}" with `pay` and choosing `mode` for a reflexive modal.
 fn rapier_wit_and_answer(
