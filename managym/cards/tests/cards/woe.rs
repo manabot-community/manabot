@@ -3840,9 +3840,9 @@ fn rankles_prank_makes_each_player_discard_lose_life_and_sacrifice() {
     }
     crate::support::play::spend_colorless(&mut s);
     settle(&mut s);
-    for seat in 0..2 {
+    for (seat, start_life) in life.iter().enumerate().take(2) {
         assert_eq!(s.zone_size(seat, ZoneType::Hand), 1, "seat {seat} hand");
-        assert_eq!(s.life(seat), life[seat] - 4, "seat {seat} life");
+        assert_eq!(s.life(seat), start_life - 4, "seat {seat} life");
         let creatures = s.battlefield_permanents_named(seat, "Gray Ogre").len()
             + s.battlefield_permanents_named(seat, "Hill Giant").len();
         assert_eq!(creatures, 1, "seat {seat} creatures");
