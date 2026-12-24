@@ -2302,8 +2302,15 @@ mod zilortha_unblocked_damage {
             .collect();
         assert_eq!(modes, vec![0, 1], "never one offer per point of damage");
         let Some(Decision::AssignCombatDamage {
-            remaining, unblocked, ..
-        }) = s.game().state.suspended_decision.as_ref().map(|d| &d.decision)
+            remaining,
+            unblocked,
+            ..
+        }) = s
+            .game()
+            .state
+            .suspended_decision
+            .as_ref()
+            .map(|d| &d.decision)
         else {
             panic!("expected the unblocked choice");
         };
@@ -2323,7 +2330,10 @@ mod zilortha_unblocked_damage {
         assert_eq!(s.life(1), life - 2);
         assert!(matches!(
             fork.state.suspended_decision.as_ref().map(|d| &d.decision),
-            Some(Decision::AssignCombatDamage { unblocked: true, .. })
+            Some(Decision::AssignCombatDamage {
+                unblocked: true,
+                ..
+            })
         ));
         assert_eq!(fork.state.players[1].life, life);
     }

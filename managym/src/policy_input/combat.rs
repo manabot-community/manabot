@@ -1,8 +1,7 @@
 //! Combatants, their defenders and the damage assigned so far this step.
 use super::{
     answer, choices::unsupported, number, AnswerLabel, AskTerm, EdgeKind, PolicyInputError,
-    TextTerm,
-    Projection,
+    Projection, TextTerm,
 };
 use crate::{
     agent::action::Action,

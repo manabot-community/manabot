@@ -3913,12 +3913,16 @@ impl Game {
                 kind: ActionSpaceKind::Modal,
                 // CR 510.1c: the unblocked choice is 0 (among blockers) or 1
                 // (as though unblocked); `remaining` is the damage at stake.
-                actions: (if *unblocked { 0..=1 } else { *minimum..=*remaining })
-                    .map(|amount| Action::ChooseMode {
-                        player: *player,
-                        mode: amount as usize,
-                    })
-                    .collect(),
+                actions: (if *unblocked {
+                    0..=1
+                } else {
+                    *minimum..=*remaining
+                })
+                .map(|amount| Action::ChooseMode {
+                    player: *player,
+                    mode: amount as usize,
+                })
+                .collect(),
                 // CR 510.1c: the unblocked choice names no blocker.
                 focus: if *unblocked {
                     vec![self.observed_object_id(*attacker)]
