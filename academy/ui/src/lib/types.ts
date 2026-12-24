@@ -21,6 +21,7 @@ export interface CardState {
   /** Mana cost of the active prototype characteristics. */
   prototype_cost?: string | null;
   printed_loyalty?: number | null;
+  printed_defense?: number | null;
   text_box?: string;
   id: number;
   registry_key: number;
@@ -176,6 +177,7 @@ export interface PermanentState {
   color_sources?: string[];
   definition_key?: string;
   printed_loyalty?: number | null;
+  printed_defense?: number | null;
   loyalty_activated_this_turn?: boolean;
   further_loyalty_activations_this_turn?: number;
   attacked_permanent?: number;
@@ -200,6 +202,8 @@ export interface PermanentState {
   phased_out?: boolean;
   /** Designations held, by lowercase name. */
   designations?: string[];
+  /** Mana types last noted by the permanent's linked ability, e.g. blue, colorless. */
+  noted_mana_types?: string[];
   /** Class level; absent is level 1 or not a Class. */
   class_level?: number;
   /** Modes a modal trigger already chose on this permanent. */
@@ -405,6 +409,8 @@ export interface PlayerState {
   extra_turns_begun?: number;
   /** Whether this player has cast a spell in an earlier turn of the game. */
   cast_in_earlier_turn?: boolean;
+  /** Spell names this player has cast this game; a name cast twice repeats. */
+  names_cast?: string[];
   /** Additional combat phases still to come this turn. */
   additional_combats?: number;
   /** Additional upkeep steps still to come this turn. */
@@ -511,6 +517,7 @@ export interface StackEntryView {
   sneak_defender?: SubjectRef;
   gift_recipient?: SubjectRef;
   buyback?: boolean;
+  evidence_collected?: boolean;
   /** A prepare spell, including copies of a prepare spell. */
   from_prepared?: boolean;
   flash_cleanup_sacrifice?: boolean;

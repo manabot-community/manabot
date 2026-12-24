@@ -1729,15 +1729,23 @@ fn crucible_bonecrusher_triggers_once_for_repeated_target() {
 }
 
 #[test]
-fn crucible_borrower_without_a_target_offers_neither_face_for_two_islands() {
-    use crate::support::game::{five_color_unfunded_setup, move_to_hand};
+fn brazen_borrower_faces_require_enough_mana_and_a_legal_adventure_target() {
     use crate::support::play::cast_profiles;
+    use managym::state::card::SpellProfile::{Adventure, Front};
 
-    let mut s = five_color_unfunded_setup(&["Brazen Borrower"]);
-    s.force_permanent_on_battlefield(0, "Island");
-    s.force_permanent_on_battlefield(0, "Island");
+    let mut s = five_color_unfunded_setup(&["Brazen Borrower", "Hill Giant"]);
     let borrower = move_to_hand(&mut s, "Brazen Borrower");
+    s.force_permanent_on_battlefield(0, "Island");
+    let mut without_target = s.clone();
+    without_target.force_permanent_on_battlefield(0, "Island");
+    assert!(cast_profiles(&mut without_target, borrower).is_empty());
+
+    s.force_permanent_on_battlefield(1, "Hill Giant");
     assert!(cast_profiles(&mut s, borrower).is_empty());
+    s.force_permanent_on_battlefield(0, "Island");
+    assert_eq!(cast_profiles(&mut s, borrower), [Adventure]);
+    s.force_permanent_on_battlefield(0, "Island");
+    assert_eq!(cast_profiles(&mut s, borrower), [Front, Adventure]);
 }
 
 #[test]
@@ -3009,7 +3017,7 @@ fn robber_of_the_rich_attacking_a_planeswalker_compares_its_controllers_hand() {
 /// after Robber leaves the battlefield.
 #[test]
 fn robber_of_the_rich_permission_returns_when_another_rogue_attacks_later() {
-    let (mut s, robber, cards) = robber_attacks(&["Lightning Bolt", "Gray Ogre"], false);
+    let (mut s, robber, cards) = robber_attacks(&["Lightning Bolt", "Faerie Mastermind"], false);
     let card = crate::support::inspect::card_of(&s, robber);
     crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
     s.advance_to_active_step(0, StepKind::Upkeep);
@@ -3018,12 +3026,19 @@ fn robber_of_the_rich_permission_returns_when_another_rogue_attacks_later() {
     s.advance_to_active_step(0, StepKind::Draw);
     s.set_player_mana_pool(0, "5");
     assert!(!can_cast(&s, cards[0]), "no Rogue has attacked this turn");
-    let second = s.force_permanent_on_battlefield(0, "Robber of the Rich");
+    let second = s.force_permanent_on_battlefield(0, "Faerie Mastermind");
     crate::support::game::clear_summoning_sickness(&mut s, second);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     crate::support::play::attack_with(&mut s, second);
     s.set_player_mana_pool(0, "5");
     assert!(can_cast(&s, cards[0]));
+    let before = s.life(1);
+    cast_card(&mut s, cards[0]);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    crate::support::play::pay_rest(&mut s);
+    settle(&mut s);
+    assert_eq!(s.life(1), before - 3);
+    assert_eq!(zone_of(&s, cards[0]), Some(ZoneType::Graveyard));
 }
 
 /// Oracle ruling: the trigger does nothing if the defender no longer has more
@@ -4272,4 +4287,263 @@ fn embereth_shieldbreaker_battle_display_destroys_an_artifact_then_the_creature_
     assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
     s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
     assert_eq!(cast_profiles(&mut s, card), vec![SpellProfile::Front]);
+}
+
+/// Korvold sacrifices another permanent on entering, which triggers his own counter-and-draw.
+#[test]
+fn korvold_sacrifices_another_permanent_to_grow_and_draw() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::counters_of,
+        play::{enter_and_settle, settle},
+    };
+    use managym::state::{permanent::CounterKind, zone::ZoneType};
+
+    let mut s = five_color_setup(&["Korvold, Fae-Cursed King", "Gray Ogre", "Island"]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    enter_and_settle(&mut s, "Korvold, Fae-Cursed King");
+    settle(&mut s);
+    let korvold = s.battlefield_permanents_named(0, "Korvold, Fae-Cursed King")[0];
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+}
+
+/// Emry mills four cards when it enters.
+#[test]
+fn emry_lurker_of_the_loch_mills_four_on_entering() {
+    use crate::support::play::{enter_and_settle, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Emry, Lurker of the Loch"]);
+    let graveyard = s.zone_size(0, ZoneType::Graveyard);
+    enter_and_settle(&mut s, "Emry, Lurker of the Loch");
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard + 4);
+}
+
+/// Emry's tap ability lets its controller cast an artifact card from their graveyard this turn.
+#[test]
+fn emry_lurker_of_the_loch_taps_to_allow_casting_an_artifact_from_the_graveyard() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        play::{activate, castable, resolve_everything},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Emry, Lurker of the Loch", "Sol Ring"]);
+    let emry = s.force_permanent_on_battlefield(0, "Emry, Lurker of the Loch");
+    clear_summoning_sickness(&mut s, emry);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    assert!(!castable(&mut s, ring), "no permission before Emry taps");
+    activate(&mut s, emry, 0);
+    let target = Target::GraveyardCard(ring);
+    assert!(s.choose_target(target));
+    resolve_everything(&mut s);
+    assert!(castable(&mut s, ring));
+}
+
+/// Korvold's last ability is a triggered ability: it fires for any sacrifice, including
+/// one paid as a cost (resolving before the sacrificing ability), the sacrifice of Korvold
+/// itself (drawing without a counter), and it never asks for a sacrifice that cannot be made.
+#[test]
+fn korvold_fae_cursed_king_triggers_on_every_sacrifice_but_forces_none() {
+    use crate::support::{
+        game::{clear_summoning_sickness, force_new_card_in_hand},
+        inspect::counters_of,
+        play::{activate, attack_with, resolve_top, select_cost_cards, settle, spend_colorless},
+    };
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind, state::zone::ZoneType};
+    const KORVOLD: &str = "Korvold, Fae-Cursed King";
+
+    // A sacrifice paid as a cost resolves Korvold's trigger before the ability itself.
+    let mut s = five_color_setup(&[KORVOLD, "Goblin Bombardment", "Gray Ogre"]);
+    let korvold = s.force_permanent_on_battlefield(0, KORVOLD);
+    let bombardment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, bombardment, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    crate::support::play::select_card(&mut s, ogre_card);
+    spend_colorless(&mut s);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(
+        s.game().state.stack_objects.len(),
+        2,
+        "trigger over the ability"
+    );
+    resolve_top(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 1);
+    s.assert_life(1, 20);
+    settle(&mut s);
+    s.assert_life(1, 19);
+
+    // Sacrificing Korvold draws a card and puts the counter nowhere.
+    let mut s = five_color_setup(&[KORVOLD, "Goblin Bombardment"]);
+    let korvold = s.force_permanent_on_battlefield(0, KORVOLD);
+    let bombardment = s.force_permanent_on_battlefield(0, "Goblin Bombardment");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, bombardment, 0);
+    assert!(s.choose_target(managym::state::game_object::Target::Player(
+        managym::state::game_object::PlayerId(1)
+    )));
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, KORVOLD).is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand + 1);
+    let _ = korvold;
+
+    // With no other permanent to sacrifice, Korvold still attacks and nothing happens.
+    let mut s = five_color_setup(&[KORVOLD]);
+    let korvold = s.force_permanent_on_battlefield(0, KORVOLD);
+    clear_summoning_sickness(&mut s, korvold);
+    let hand = s.zone_size(0, ZoneType::Hand);
+    let _ = force_new_card_in_hand;
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, korvold);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+    assert_eq!(counters_of(&s, korvold, CounterKind::PlusOnePlusOne), 0);
+}
+
+const EMRY: &str = "Emry, Lurker of the Loch";
+
+/// Affinity reduces only the generic part of Emry's cost, after cost increases are added
+/// (CR 601.2f), and never changes the spell's mana value.
+#[test]
+fn emry_lurker_of_the_loch_cost_reduction_applies_after_increases_and_only_to_generic() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{cast_card, castable_with_pool, choose_entry_value, resolve_top, spend_colorless},
+    };
+    let mut s = five_color_setup(&[EMRY, "Colossus Hammer", "Disruptor Flute"]);
+    for _ in 0..4 {
+        s.force_permanent_on_battlefield(0, "Colossus Hammer");
+    }
+    let emry = force_new_card_in_hand(&mut s, 0, EMRY);
+    assert!(
+        castable_with_pool(&mut s, "U", emry),
+        "four artifacts leave only {{U}}"
+    );
+    assert!(
+        !castable_with_pool(&mut s, "2", emry),
+        "colored mana is still required"
+    );
+
+    let flute = force_new_card_in_hand(&mut s, 0, "Disruptor Flute");
+    s.set_player_mana_pool(0, "2");
+    cast_card(&mut s, flute);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, EMRY);
+    // {2}{U} + {3} = {5}{U}; five artifacts then reduce the generic part to nothing.
+    assert!(castable_with_pool(&mut s, "U", emry));
+    assert!(!castable_with_pool(&mut s, "", emry));
+    s.set_player_mana_pool(0, "U");
+    cast_card(&mut s, emry);
+    assert_eq!(
+        s.game().state[crate::support::inspect::now(&s, emry)].mana_value_with_x(0),
+        3,
+        "mana value ignores the reduction"
+    );
+}
+
+/// Emry grants permission to cast, not play: an artifact land in the graveyard cannot be
+/// played, and a cast artifact leaves the graveyard as a new object so it cannot be cast
+/// again from there this turn.
+#[test]
+fn emry_lurker_of_the_loch_casts_artifacts_not_lands_and_each_permission_is_used_once() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        inspect::can_play_land,
+        play::{activate, castable, resolve_everything},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&[EMRY, "Power Depot", "Sol Ring"]);
+    let emry = s.force_permanent_on_battlefield(0, EMRY);
+    clear_summoning_sickness(&mut s, emry);
+    let land = plant_in_graveyard(&mut s, 0, "Power Depot");
+    activate(&mut s, emry, 0);
+    assert!(s.choose_target(Target::GraveyardCard(land)));
+    resolve_everything(&mut s);
+    assert!(!can_play_land(&s, land), "granted permission is to cast");
+    assert!(!castable(&mut s, land));
+
+    // An artifact that was cast leaves the graveyard as a new object; once it returns,
+    // Emry's permission no longer covers it this turn.
+    let mut s = five_color_setup(&[EMRY, "Sol Ring"]);
+    let emry = s.force_permanent_on_battlefield(0, EMRY);
+    clear_summoning_sickness(&mut s, emry);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    activate(&mut s, emry, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ring)));
+    resolve_everything(&mut s);
+    s.set_player_mana_pool(0, "1");
+    crate::support::play::cast_card(&mut s, ring);
+    crate::support::play::spend_colorless(&mut s);
+    resolve_everything(&mut s);
+    let permanent = s.battlefield_permanents_named(0, "Sol Ring")[0];
+    let object = crate::support::inspect::card_of(&s, permanent);
+    let returned = crate::support::play::move_and_settle(
+        &mut s,
+        object,
+        managym::state::zone::ZoneType::Graveyard,
+    );
+    assert!(!castable(&mut s, returned));
+}
+
+/// Emry's permission is only to cast: the artifact keeps its normal timing, so a sorcery-speed
+/// artifact is not castable before the main phase even after the permission is granted.
+#[test]
+fn emry_lurker_of_the_loch_keeps_the_casting_timing_of_the_artifact() {
+    use crate::support::{
+        game::{clear_summoning_sickness, plant_in_graveyard},
+        play::{activate, castable, resolve_everything},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::Target};
+    let mut s = five_color_setup(&[EMRY, "Sol Ring"]);
+    let emry = s.force_permanent_on_battlefield(0, EMRY);
+    clear_summoning_sickness(&mut s, emry);
+    let ring = plant_in_graveyard(&mut s, 0, "Sol Ring");
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    s.set_player_mana_pool(0, "1");
+    activate(&mut s, emry, 0);
+    assert!(s.choose_target(Target::GraveyardCard(ring)));
+    resolve_everything(&mut s);
+    assert!(!castable(&mut s, ring), "upkeep is not sorcery timing");
+    s.advance_to_active_step(0, StepKind::Main);
+    s.set_player_mana_pool(0, "1");
+    assert!(castable(&mut s, ring), "the main phase is");
+}
+
+#[test]
+fn once_upon_a_time_can_pay_or_cast_free_and_take_a_creature() {
+    use crate::support::{game::pin_top, play::resolve_top};
+    for paid in [false, true] {
+        let mut s = five_color_unfunded_setup(&["Once Upon a Time", "Gray Ogre"]);
+        let spell = force_new_card_in_hand(&mut s, 0, "Once Upon a Time");
+        let ogre = pin_top(&mut s, &["Gray Ogre"])[0];
+        s.set_player_mana_pool(0, "1G");
+        cast_card(&mut s, spell);
+        choose(&mut s, |a| {
+            if paid {
+                matches!(a, Action::Decline { .. })
+            } else {
+                matches!(a, Action::PayCost { .. })
+            }
+        });
+        assert_eq!(
+            s.game().state.players[0].mana_pool.total(),
+            if paid { 0 } else { 2 }
+        );
+        resolve_top(&mut s);
+        select_card(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
 }

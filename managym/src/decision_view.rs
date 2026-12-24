@@ -591,11 +591,12 @@ impl Game {
     ) -> Result<(), AgentError> {
         // The source of the previous suspended part, which a payment with no
         // source of its own is paying for.
+        let visible = self.visible_objects(viewer);
         let mut parent_source = None;
         let caller = self.state.cast_caller.as_deref();
         if let Some(suspended) = caller {
             for part in suspended.continuation() {
-                parent_source = self.read_suspended(part, viewer, holder, parent_source);
+                parent_source = self.read_suspended(part, &visible, holder, parent_source);
             }
         }
 
@@ -609,7 +610,7 @@ impl Game {
 
         if let Some(suspended) = &self.state.suspended_decision {
             for part in suspended.continuation() {
-                parent_source = self.read_suspended(part, viewer, holder, parent_source);
+                parent_source = self.read_suspended(part, &visible, holder, parent_source);
             }
         }
 
@@ -633,13 +634,21 @@ impl Game {
     fn read_suspended(
         &self,
         part: ResolutionRef<'_>,
-        viewer: PlayerId,
+        visible: &crate::flow::selection_sampling::VisibleObjects<'_>,
         holder: &mut DecisionHolder,
         parent_source: Option<i32>,
     ) -> Option<i32> {
+        let viewer = visible.viewer;
         match part {
             ResolutionRef::Frame(effect) => {
-                let program = self.effect_program(effect, viewer);
+                let program = self.effect_program(
+                    effect,
+                    viewer,
+                    visible.frame_references(
+                        effect,
+                        holder.programs.last().map(|p| p.remembered.as_slice()),
+                    ),
+                );
                 let source = program.source.object;
                 holder.programs.push(program);
                 source
@@ -990,7 +999,7 @@ impl Game {
         current.into_iter().chain(queued).collect()
     }
 
-    fn delegation(&self) -> Option<Delegation> {
+    pub(crate) fn delegation(&self) -> Option<Delegation> {
         if self.is_game_over() {
             return None;
         }
@@ -1000,7 +1009,12 @@ impl Game {
         (player != chooser).then_some(Delegation { chooser, player })
     }
 
-    pub(crate) fn effect_program(&self, effect: &EffectFrame, viewer: PlayerId) -> DecisionProgram {
+    pub(crate) fn effect_program(
+        &self,
+        effect: &EffectFrame,
+        viewer: PlayerId,
+        remembered: Vec<VisibleReference>,
+    ) -> DecisionProgram {
         let mut program =
             DecisionProgram::new(ProgramHolder::Resolution, effect.controller, viewer);
         program.source = self.effect_source_reference(effect, viewer);
@@ -1025,7 +1039,7 @@ impl Game {
                 division: slot.division,
             })
             .collect();
-        program.remembered = self.remembered_references(&effect.remembered, viewer);
+        program.remembered = remembered;
         program.context = effect.context.map(|t| self.target_reference(t, viewer));
         program
     }

@@ -10,6 +10,7 @@
 //! the policy or text view.
 
 use crate::state::permission::PlayCost;
+use crate::state::stack_object::AdditionalCostKind;
 use crate::state::stack_object::TargetAnswers;
 use serde::Serialize;
 
@@ -670,7 +671,8 @@ impl<'a> Projection<'a> {
             let name = if spell.profile.is_front() {
                 Self::label(definition)
             } else {
-                game.recorded_spell_printing(spell.object, spell.profile)
+                game.state
+                    .recorded_spell_printing(spell.object, spell.profile)
                     .name
                     .clone()
             };
@@ -2336,7 +2338,9 @@ impl Game {
         let (_, _, count) = costs.printed().find(|(index, _, _)| *index == slot)?;
         let value = match cost {
             AdditionalCost::Multikicker(_) => EffectValue::TimesKicked,
-            AdditionalCost::Squad(_) => EffectValue::TimesSquadPaid,
+            AdditionalCost::Squad(_) => {
+                EffectValue::TimesAdditionalCostPaid(AdditionalCostKind::Squad)
+            }
             _ => return None,
         };
         Some((value, count))
@@ -3538,6 +3542,7 @@ mod tests {
                 ability: ActivatedAbilityOnStack {
                     chosen_modes: Vec::new(),
                     effects: Vec::new(),
+                    requirement_bases: None,
                     copiable_ability: None,
                     program: false,
                     cant_be_copied: false,

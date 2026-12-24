@@ -1026,6 +1026,274 @@ mod soul_scar_mage {
     }
 }
 
+mod approach_of_the_second_sun {
+    use crate::support::game::{five_color_setup, plant_in_graveyard, shorten_library};
+    use crate::support::inspect::library;
+    use crate::support::play::{cast, resolve_top, spend_colorless};
+    use managym::flow::turn::StepKind;
+    use managym::state::game_object::PlayerId;
+    use managym::state::zone::ZoneType;
+
+    const APPROACH: &str = "Approach of the Second Sun";
+
+    fn name_at(s: &crate::support::game::Scenario, index: usize) -> String {
+        let object = library(s, 0)[index];
+        s.game().state[object].name.to_string()
+    }
+
+    /// The first cast gains 7 and goes seventh from the top: six cards come
+    /// off before it.
+    #[test]
+    fn first_cast_gains_seven_and_goes_seventh_from_the_top() {
+        let mut s = five_color_setup(&[APPROACH]);
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_life(0, 27);
+        let cards = library(&s, 0);
+        assert_eq!(name_at(&s, cards.len() - 7), APPROACH);
+        s.assert_zone_size(0, ZoneType::Graveyard, 0);
+    }
+
+    /// A library of fewer than six cards puts it on the bottom (CR 401.4).
+    #[test]
+    fn short_library_puts_it_on_the_bottom() {
+        let mut s = five_color_setup(&[APPROACH]);
+        let hand_card = crate::support::game::move_to_hand(&mut s, APPROACH);
+        shorten_library(&mut s, 0, 3);
+        crate::support::play::cast_card(&mut s, hand_card);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(name_at(&s, 0), APPROACH);
+        assert_eq!(library(&s, 0).len(), 4);
+    }
+
+    /// The second cast from hand wins, in the same turn or a later one.
+    #[test]
+    fn second_cast_from_hand_wins_in_the_same_turn() {
+        let mut s = five_color_setup(&[APPROACH]);
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    #[test]
+    fn second_cast_from_hand_wins_after_the_turn_changes() {
+        let mut s = five_color_setup(&[APPROACH]);
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    /// The opponent's cast of the same name does not count for you.
+    #[test]
+    fn the_opponents_cast_does_not_count() {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::play::cast_card;
+        let mut s = five_color_setup(&[APPROACH]);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.set_player_mana_pool(1, "20WWWWUUUUBBBBRRRRGGGG");
+        let theirs = force_new_card_in_hand(&mut s, 1, APPROACH);
+        cast_card(&mut s, theirs);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.game().winner_index().is_none());
+        s.assert_life(0, 27);
+    }
+
+    /// Cast Approach, counter it with a Counterspell the caster also holds:
+    /// the cast is recorded even though the spell never resolves.
+    fn cast_and_counter_approach(s: &mut crate::support::game::Scenario) {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::play::cast_card;
+        use managym::state::game_object::Target;
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(s, APPROACH);
+        spend_colorless(s);
+        let approach = crate::support::inspect::top_spell(s).object;
+        let counter = force_new_card_in_hand(s, 0, "Counterspell");
+        cast_card(s, counter);
+        assert!(s.choose_target(Target::StackSpell(approach)));
+        spend_colorless(s);
+        resolve_top(s);
+        assert!(s.game().winner_index().is_none());
+    }
+
+    /// The second Approach checks that the first was cast, not that it
+    /// resolved: a countered first cast still counts.
+    #[test]
+    fn a_countered_first_cast_still_counts() {
+        let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
+        cast_and_counter_approach(&mut s);
+        assert_eq!(
+            s.game()
+                .state
+                .turn
+                .casts
+                .times_cast_named(PlayerId(0), APPROACH),
+            1
+        );
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    /// A countered second Approach never resolves, so it wins nothing.
+    #[test]
+    fn a_countered_second_cast_does_not_win() {
+        let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        cast_and_counter_approach(&mut s);
+        assert_eq!(
+            s.game()
+                .state
+                .turn
+                .casts
+                .times_cast_named(PlayerId(0), APPROACH),
+            2
+        );
+        assert!(s.game().winner_index().is_none());
+    }
+
+    /// A copy of a spell is not cast, so it adds nothing to the history.
+    #[test]
+    fn a_copy_is_not_cast_and_does_not_count() {
+        use crate::support::game::force_new_card_in_hand;
+        use crate::support::play::cast_card;
+        use managym::state::ability::{CopyTargets, Effect, ObjectSelector, TargetSpec};
+        use managym::state::game_object::Target;
+        let mut s = five_color_setup(&[APPROACH, "Counterspell"]);
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        let original = crate::support::inspect::top_spell(&s).object;
+        let copier = force_new_card_in_hand(&mut s, 0, "Counterspell");
+        s.game_mut().state[copier].spell_effects = vec![Effect::CopySpell {
+            what: ObjectSelector::target(TargetSpec::spell()),
+            exceptions: vec![],
+            targets: CopyTargets::MayChooseNew,
+        }]
+        .into();
+        cast_card(&mut s, copier);
+        assert!(s.choose_target(Target::StackSpell(original)));
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert_ne!(crate::support::inspect::top_spell(&s).object, original);
+        assert_eq!(
+            s.game()
+                .state
+                .turn
+                .casts
+                .times_cast_named(PlayerId(0), APPROACH),
+            1,
+            "only the original was cast"
+        );
+        let size = library(&s, 0).len();
+        resolve_top(&mut s);
+        s.assert_life(0, 27);
+        assert_eq!(library(&s, 0).len(), size);
+        resolve_top(&mut s);
+        s.assert_life(0, 34);
+        assert_eq!(library(&s, 0).len(), size + 1);
+        assert!(s.game().winner_index().is_none());
+    }
+
+    #[test]
+    fn drawing_and_recasting_the_same_approach_wins() {
+        use crate::support::{inspect::now, play::cast_card};
+        let mut s = five_color_setup(&[APPROACH]);
+        let card = cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        s.game_mut().draw_cards(PlayerId(0), 7);
+        let drawn = now(&s, card);
+        s.set_player_mana_pool(0, "6W");
+        cast_card(&mut s, drawn);
+        resolve_top(&mut s);
+        s.assert_winner(0);
+    }
+
+    #[test]
+    fn approach_cast_outside_hand_counts_but_cannot_win() {
+        use crate::support::{
+            game::{force_new_card_in_hand, move_card},
+            play::{cast_card, pass_until, settle},
+        };
+        use managym::{
+            agent::action::ActionSpaceKind,
+            flow::cast_permission::PlayGrant,
+            state::{game_object::Target, permission::PlayDuration},
+        };
+        const MASTERY: &str = "Mizzix's Mastery";
+        for copy in [false, true] {
+            let mut s = five_color_setup(&[APPROACH, MASTERY]);
+            for life in [27, 34] {
+                let card = force_new_card_in_hand(&mut s, 0, APPROACH);
+                let grave = move_card(&mut s, card, ZoneType::Graveyard);
+                let mastery = copy.then(|| force_new_card_in_hand(&mut s, 0, MASTERY));
+                let size = library(&s, 0).len();
+                if let Some(mastery) = mastery {
+                    s.set_player_mana_pool(0, "3R");
+                    cast_card(&mut s, mastery);
+                    assert!(s.choose_target(Target::GraveyardCard(grave)));
+                    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+                    s.step_action(0);
+                } else {
+                    s.game_mut().state.cast_permissions.grant(PlayGrant::new(
+                        grave,
+                        PlayerId(0),
+                        PlayDuration::ThisTurn,
+                        Default::default(),
+                    ));
+                    s.set_player_mana_pool(0, "6W");
+                    cast_card(&mut s, grave);
+                }
+                settle(&mut s);
+                assert!(s.game().winner_index().is_none());
+                s.assert_life(0, life);
+                assert_eq!(library(&s, 0).len(), size + usize::from(!copy));
+            }
+            s.set_player_mana_pool(0, "6W");
+            cast(&mut s, APPROACH);
+            resolve_top(&mut s);
+            s.assert_winner(0);
+        }
+    }
+
+    /// A card in the graveyard that was never cast does not count either.
+    #[test]
+    fn an_uncast_copy_in_the_graveyard_does_not_count() {
+        let mut s = five_color_setup(&[APPROACH]);
+        plant_in_graveyard(&mut s, 0, APPROACH);
+        cast(&mut s, APPROACH);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        assert!(s.game().winner_index().is_none());
+    }
+}
+
 /// Commit tucks a spell or nonland permanent second from the top; Memory is
 /// aftermath and resets both players to seven cards.
 #[test]
@@ -1146,4 +1414,128 @@ fn commit_tucks_uncounterable_spells_into_any_library_and_copies_cease() {
         Some(ZoneType::Graveyard),
         "the original resolved"
     );
+}
+
+/// Hazoret the Fervent attacks only while its controller holds one or fewer
+/// cards, and its attack stays declared when the hand refills afterwards.
+#[test]
+fn hazoret_the_fervent_attacks_only_with_one_or_fewer_cards_in_hand() {
+    use crate::support::{
+        game::{clear_hand, clear_summoning_sickness},
+        play::{attack_with, offers_attack},
+    };
+    use managym::flow::turn::StepKind;
+
+    for (hand, attacks) in [(0, true), (1, true), (2, false)] {
+        let mut s = five_color_setup(&["Hazoret the Fervent", "Gray Ogre"]);
+        let god = s.force_permanent_on_battlefield(0, "Hazoret the Fervent");
+        clear_summoning_sickness(&mut s, god);
+        clear_hand(&mut s, 0);
+        for _ in 0..hand {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        assert_eq!(offers_attack(&mut s, god), attacks, "{hand} cards in hand");
+    }
+
+    let mut s = five_color_setup(&["Hazoret the Fervent", "Gray Ogre"]);
+    let god = s.force_permanent_on_battlefield(0, "Hazoret the Fervent");
+    clear_summoning_sickness(&mut s, god);
+    clear_hand(&mut s, 0);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with(&mut s, god);
+    for _ in 0..3 {
+        force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    }
+    assert!(crate::support::inspect::tapped(&s, god), "still attacking");
+}
+
+/// Hazoret's discard ability deals 2 damage to each opponent.
+#[test]
+fn hazoret_the_fervent_discards_a_card_to_hit_each_opponent_for_two() {
+    use crate::support::{
+        game::clear_hand,
+        play::{activate, select_cost_cards, settle, spend_colorless},
+    };
+
+    let mut s = five_color_setup(&["Hazoret the Fervent", "Gray Ogre"]);
+    let god = s.force_permanent_on_battlefield(0, "Hazoret the Fervent");
+    clear_hand(&mut s, 0);
+    s.force_card_in_hand(0, "Gray Ogre");
+    let before = s.life(1);
+    activate(&mut s, god, 0);
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, before - 2);
+    s.assert_life(0, 20);
+    s.assert_zone_size(0, ZoneType::Hand, 0);
+    s.assert_zone_size(0, ZoneType::Graveyard, 1);
+}
+
+fn censor_against_ogre(
+    spare: usize,
+) -> (
+    crate::support::game::Scenario,
+    managym::state::game_object::ObjectId,
+) {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::stack_spell_card,
+        play::{cast, cast_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_unfunded_setup(&["Censor", "Gray Ogre"]);
+    s.set_player_mana_pool(0, "2R");
+    let ogre = move_to_hand(&mut s, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    let ogre = stack_spell_card(&s, "Gray Ogre");
+    s.set_player_mana_pool(0, "1U");
+    cast(&mut s, "Censor");
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    s.set_player_mana_pool(0, &spare.to_string());
+    s.pass_priority();
+    s.pass_priority();
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    assert_eq!(s.action_space().player, Some(PlayerId(0)));
+    (s, ogre)
+}
+
+#[test]
+fn censor_counters_unless_its_controller_pays_one() {
+    use crate::support::{
+        inspect::zone_of,
+        play::{settle, spend_colorless},
+    };
+    use managym::{agent::action::ActionType, state::zone::ZoneType};
+    let (mut s, ogre) = censor_against_ogre(1);
+    assert!(s.take_action_by_type(ActionType::DeclineChoice));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    let (mut s, _) = censor_against_ogre(1);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+}
+
+#[test]
+fn censor_cycles_for_blue() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, move_to_hand},
+        inspect::zone_of,
+        play::{activate_card, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_unfunded_setup(&["Censor", "Gray Ogre"]);
+    let censor = move_to_hand(&mut s, "Censor");
+    s.set_player_mana_pool(0, "U");
+    let library = s.zone_size(0, ZoneType::Library);
+    activate_card(&mut s, censor, 0);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, censor), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
 }

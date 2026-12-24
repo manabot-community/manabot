@@ -11,6 +11,7 @@ use crate::support::{
         select_card, selection_command, settle, spend_colorless,
     },
 };
+use managym::state::stack_object::AdditionalCostKind;
 use managym::{
     agent::{
         action::{Action, ActionSpaceKind},
@@ -1579,7 +1580,10 @@ fn offspring_requires_payment_and_the_ability_on_entry() {
                     }
                 });
                 assert_eq!(
-                    top_spell(s).announced_costs.was_offspring_paid(),
+                    top_spell(s)
+                        .announced_costs
+                        .paid_count(AdditionalCostKind::Offspring)
+                        > 0,
                     case != Declined
                 );
                 resolve_top(s);
@@ -4795,5 +4799,151 @@ mod dragonhawk_fates_tempest {
         // One card per ability, so 2 damage each; the legend rule leaves one Dragonhawk,
         // yet both delayed triggers still fire.
         s.assert_life(1, 20 - 2 - 2);
+    }
+}
+
+/// Beza's four comparisons each look at the board as it stands when they
+/// resolve: an opponent ahead on lands, life, creatures and cards in hand
+/// pays out all four, and an even table pays out none.
+#[test]
+fn beza_the_bounding_spring_rewards_each_deficit_independently() {
+    use crate::support::{game::clear_hand, play::enter_and_settle};
+    for behind in [true, false] {
+        let mut s = five_color_setup(&["Beza, the Bounding Spring", "Gray Ogre", "Mountain"]);
+        clear_hand(&mut s, 0);
+        clear_hand(&mut s, 1);
+        // Opponent: 2 lands, 2 creatures, 2 cards, 30 life. Beza itself is our
+        // only creature, so a second opposing creature is the lead.
+        let (lands, ogres, hand) = if behind { (2, 2, 2) } else { (0, 1, 0) };
+        for _ in 0..lands {
+            s.force_permanent_on_battlefield(1, "Mountain");
+        }
+        for _ in 0..ogres {
+            s.force_permanent_on_battlefield(1, "Gray Ogre");
+        }
+        for _ in 0..hand {
+            crate::support::game::force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        s.game_mut()
+            .scenario_set_life(PlayerId(1), if behind { 30 } else { 20 });
+        s.game_mut().scenario_set_life(PlayerId(0), 20);
+        enter_and_settle(&mut s, "Beza, the Bounding Spring");
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Treasure Token").len(),
+            behind as usize
+        );
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Fish Token").len(),
+            2 * behind as usize
+        );
+        s.assert_life(0, if behind { 24 } else { 20 });
+        assert_eq!(s.zone_size(0, ZoneType::Hand), behind as usize);
+    }
+}
+
+/// Fell is a sorcery that destroys any creature, black or not.
+#[test]
+fn fell_destroys_a_black_creature_at_sorcery_speed() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{card_of, zone_of},
+        play::{cast, castable, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Fell", "Typhoid Rats", "Gray Ogre"]);
+    let rats = s.force_permanent_on_battlefield(1, "Typhoid Rats");
+    let rats_card = card_of(&s, rats);
+    cast(&mut s, "Gray Ogre");
+    crate::support::play::spend_colorless(&mut s);
+    let fell = move_to_hand(&mut s, "Fell");
+    assert!(!castable(&mut s, fell));
+    settle(&mut s);
+    cast(&mut s, "Fell");
+    assert!(s.choose_target(Target::Permanent(rats)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, rats_card), Some(ZoneType::Graveyard));
+}
+
+fn cache_grab_food(s: &crate::support::game::Scenario) -> usize {
+    s.battlefield_permanents_named(0, "Food Token").len()
+}
+
+/// Mill four, then only a permanent card may be taken; no Squirrel, no Food.
+#[test]
+fn cache_grab_takes_a_milled_permanent_but_no_food_without_a_squirrel() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{offered_cards, zone_of},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Cache Grab", "Forest", "Divination"]);
+    let top = pin_top(
+        &mut s,
+        &["Divination", "Forest", "Divination", "Divination"],
+    );
+    cast(&mut s, "Cache Grab");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    assert_eq!(
+        offered_cards(&s).len(),
+        1,
+        "only the permanent card is offered"
+    );
+    select_card(&mut s, top[1]);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, top[1]), Some(ZoneType::Hand));
+    assert_eq!(cache_grab_food(&s), 0);
+}
+
+/// Returning a milled Squirrel creates Food.
+#[test]
+fn cache_grab_returning_a_squirrel_creates_food() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        play::{cast, resolve_top, select_card, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Cache Grab", "Bakersbane Duo", "Divination"]);
+    let top = pin_top(
+        &mut s,
+        &["Bakersbane Duo", "Divination", "Divination", "Divination"],
+    );
+    cast(&mut s, "Cache Grab");
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    select_card(&mut s, top[0]);
+    settle(&mut s);
+    assert_eq!(cache_grab_food(&s), 1);
+}
+
+/// Declining a milled Squirrel with none on the battlefield makes no Food; with
+/// one on the battlefield, Food is created whether or not a card is taken.
+#[test]
+fn cache_grab_makes_food_when_a_squirrel_is_controlled_even_if_declined() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        play::{cast, choose, resolve_top, settle, spend_colorless},
+    };
+    use managym::agent::action::Action;
+    for (controls_squirrel, food) in [(false, 0), (true, 1)] {
+        let mut s = five_color_setup(&["Cache Grab", "Bakersbane Duo", "Divination"]);
+        if controls_squirrel {
+            s.force_permanent_on_battlefield(0, "Bakersbane Duo");
+        }
+        pin_top(
+            &mut s,
+            &["Bakersbane Duo", "Divination", "Divination", "Divination"],
+        );
+        cast(&mut s, "Cache Grab");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Food Token").len(),
+            food,
+            "{controls_squirrel}"
+        );
     }
 }

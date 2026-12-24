@@ -835,11 +835,61 @@ fn pelt_collector_grows_only_for_strictly_greater_power() {
     use crate::support::{inspect::counters_of, play::enter_and_settle};
     use managym::state::permanent::CounterKind;
     let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    let opposing = s.force_permanent_on_battlefield(1, "Pelt Collector");
     enter_and_settle(&mut s, "Gray Ogre");
     assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
     enter_and_settle(&mut s, "Gray Ogre");
     // Pelt is now 2/2: a second 2-power Ogre is not greater.
     assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 1);
+    assert_eq!(s.game().characteristics(opposing).pt(), (1, 1));
+    assert!(!s
+        .game()
+        .characteristics(pelt)
+        .keywords
+        .has(managym::state::card::Keyword::Trample));
+}
+
+#[test]
+fn pelt_collector_compares_both_creatures_after_an_anthem() {
+    use crate::support::{game::static_over, play::enter_and_settle};
+    use managym::state::{effect::Modification, predicate::CardPredicate};
+    let (mut s, pelt) = pelt_collector_with("Gray Ogre");
+    static_over(&mut s, CardPredicate::creature(), Modification::pump(1, 1));
+    enter_and_settle(&mut s, "Gray Ogre");
+    let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    for id in [pelt, ogre] {
+        assert_eq!(s.game().characteristics(id).pt(), (3, 3));
+    }
+}
+
+#[test]
+fn pelt_collector_compares_entry_and_dying_power_separately() {
+    use crate::support::{
+        inspect::counters_of,
+        play::{bolt, choose_mode, enter_and_settle},
+    };
+    use managym::state::permanent::CounterKind::PlusOnePlusOne;
+    for (name, expected) in [
+        ("Gray Ogre", 1),
+        ("Hill Giant", 2),
+        ("Stonecoil Serpent", 2),
+    ] {
+        let (mut s, pelt) = pelt_collector_with(name);
+        if name == "Stonecoil Serpent" {
+            s.set_player_mana_pool(0, "3");
+            cast(&mut s, name);
+            choose_mode(&mut s, 3);
+            settle(&mut s);
+        } else {
+            enter_and_settle(&mut s, name);
+        }
+        assert_eq!(counters_of(&s, pelt, PlusOnePlusOne), 1);
+        let creature = s.battlefield_permanents_named(0, name)[0];
+        bolt(&mut s, creature);
+        settle(&mut s);
+        assert!(s.battlefield_permanents_named(0, name).is_empty());
+        assert_eq!(counters_of(&s, pelt, PlusOnePlusOne), expected, "{name}");
+    }
 }
 
 /// Last-known power counts when another creature dies, and three counters
@@ -926,6 +976,11 @@ fn pelt_collector_rechecks_power_on_resolution() {
     use managym::state::{effect::Modification, permanent::CounterKind};
     let (mut s, pelt) = pelt_collector_with("Gray Ogre");
     ogre_enters_with_pelt_trigger_on_stack(&mut s);
+    let mut weakened = s.clone();
+    let ogre = weakened.battlefield_permanents_named(0, "Gray Ogre")[0];
+    until_end_of_turn(&mut weakened, ogre, Modification::pump(-1, -1));
+    settle(&mut weakened);
+    assert_eq!(counters_of(&weakened, pelt, CounterKind::PlusOnePlusOne), 0);
     until_end_of_turn(&mut s, pelt, Modification::pump(3, 3));
     settle(&mut s);
     assert_eq!(counters_of(&s, pelt, CounterKind::PlusOnePlusOne), 0);

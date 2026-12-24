@@ -1380,6 +1380,10 @@ class _Renderer:
                 )
             if player.cast_in_earlier_turn:
                 lines.append("Has cast a spell in an earlier turn of this game.")
+            if player.names_cast:
+                lines.append(
+                    "Has cast this game: " + ", ".join(player.names_cast) + "."
+                )
             if player.additional_combats:
                 lines.append(
                     f"Has {player.additional_combats} additional combat phase(s) "
@@ -1441,6 +1445,8 @@ class _Renderer:
                 optional += f"; keywords {keywords}"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
+            if characteristics.printed_defense is not None:
+                optional += f"; printed defense {characteristics.printed_defense}"
             if card.face_down and card.zone == ZoneEnum.COMMAND:
                 optional += "; face down"
             elif card.face_down:
@@ -1596,6 +1602,8 @@ class _Renderer:
                 optional += "; phased out"
             for designation in permanent.designations:
                 optional += f"; {designation.replace('_', '-')}"
+            if permanent.noted_mana_types:
+                optional += f"; noted mana {', '.join(permanent.noted_mana_types)}"
             if permanent.class_level:
                 optional += f"; class level {permanent.class_level}"
             if permanent.chosen_modes:
@@ -1613,6 +1621,8 @@ class _Renderer:
                 optional += "; targeted by an opponent this turn"
             if characteristics.printed_loyalty is not None:
                 optional += f"; printed loyalty {characteristics.printed_loyalty}"
+            if characteristics.printed_defense is not None:
+                optional += f"; printed defense {characteristics.printed_defense}"
             if permanent.loyalty_activated_this_turn:
                 optional += "; activated a loyalty ability this turn"
             if permanent.further_loyalty_activations_this_turn:
@@ -1849,6 +1859,8 @@ class _Renderer:
                 optional += f"; toughness {definition.toughness}"
             if definition.printed_loyalty is not None:
                 optional += f"; printed loyalty {definition.printed_loyalty}"
+            if definition.printed_defense is not None:
+                optional += f"; printed defense {definition.printed_defense}"
             if definition.subtypes:
                 optional += f"; subtypes {', '.join(definition.subtypes)}"
             if keywords := _keywords(definition.keywords):
@@ -2011,6 +2023,8 @@ class _Renderer:
                 details.append(f"spent {item.mana_spent} mana to cast")
             if item.buyback:
                 details.append("buyback paid")
+            if item.evidence_collected:
+                details.append("evidence collected")
             if count := item.additional_cost_count:
                 label = "kicked" if item.kicked else "squad"
                 details.append(f"{label} {count}")
@@ -2051,6 +2065,8 @@ class _Renderer:
                 keywords = _keywords(card.keywords)
                 if card.printed_loyalty is not None:
                     details.append(f"printed loyalty {card.printed_loyalty}")
+                if card.printed_defense is not None:
+                    details.append(f"printed defense {card.printed_defense}")
                 cost = self._occurrence_cost(
                     card.mana_cost, item.source_card_registry_key, spell_name=card.name
                 )

@@ -2110,6 +2110,120 @@ fn elvish_reclaimer_grows_with_graveyard_lands_and_fetches_tapped() {
     assert!(tapped(&s, fetched[0]));
 }
 
+mod aether_gust {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, offered_targets, zone_of},
+        play::{cast_card, choose, pay_rest, resolve_top},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    /// Only red or green objects are legal; the owner picks top or bottom.
+    #[test]
+    fn puts_a_red_permanent_into_its_owners_library() {
+        let mut s = five_color_setup(&["Aether Gust", "Gray Ogre", "Serra Angel"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let angel = s.force_permanent_on_battlefield(1, "Serra Angel");
+        let ogre_card = card_of(&s, ogre);
+        let spell = force_new_card_in_hand(&mut s, 0, "Aether Gust");
+        cast_card(&mut s, spell);
+        let offered = offered_targets(&s);
+        assert!(offered.contains(&Target::Permanent(ogre)));
+        assert!(!offered.contains(&Target::Permanent(angel)));
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        choose(&mut s, |_: &Action| true);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Library));
+    }
+
+    /// Cast Lightning Bolt at the opponent, then Aether Gust it in response;
+    /// the Bolt's owner then chooses top or bottom (`position`).
+    fn gust_a_bolt(position: usize) -> crate::support::game::Scenario {
+        use crate::support::{game::Scenario, inspect::top_spell};
+        let mut s: Scenario = five_color_setup(&["Aether Gust", "Lightning Bolt"]);
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        pay_rest(&mut s);
+        let bolt_spell = top_spell(&s).object;
+        let gust = force_new_card_in_hand(&mut s, 0, "Aether Gust");
+        cast_card(&mut s, gust);
+        assert!(s.choose_target(Target::StackSpell(bolt_spell)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        let choices = s.action_space().actions.len();
+        assert!(choices >= 2, "top or bottom: {:?}", s.action_space());
+        s.step_action(position);
+        s
+    }
+
+    fn library_names(s: &crate::support::game::Scenario) -> Vec<String> {
+        use managym::state::game_object::PlayerId;
+        s.game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .iter()
+            .map(|object| s.game().state[*object].name.to_string())
+            .collect()
+    }
+
+    /// CR 701.5 / 608.2: a spell put into a library is removed from the
+    /// stack, not countered, so it never resolves and is not in the graveyard.
+    #[test]
+    fn a_spell_put_into_a_library_is_not_countered_and_does_not_resolve() {
+        let s = gust_a_bolt(0);
+        s.assert_life(1, 20);
+        assert!(library_names(&s).iter().any(|n| n == "Lightning Bolt"));
+        assert!(!s
+            .game()
+            .state
+            .zones
+            .zone_objects(
+                ZoneType::Graveyard,
+                managym::state::game_object::PlayerId(0)
+            )
+            .iter()
+            .any(|o| s.game().state[*o].name == "Lightning Bolt"));
+    }
+
+    /// An uncounterable spell is not countered by being put into a library,
+    /// so Aether Gust still removes it and its effect never happens.
+    #[test]
+    fn a_spell_that_cannot_be_countered_is_still_put_into_a_library() {
+        use crate::support::inspect::top_spell;
+        let mut s = five_color_setup(&["Aether Gust", "Abrupt Decay", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        let decay = force_new_card_in_hand(&mut s, 0, "Abrupt Decay");
+        cast_card(&mut s, decay);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        let decay_spell = top_spell(&s).object;
+        let gust = force_new_card_in_hand(&mut s, 0, "Aether Gust");
+        cast_card(&mut s, gust);
+        assert!(s.choose_target(Target::StackSpell(decay_spell)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        s.step_action(0);
+        assert!(library_names(&s).iter().any(|n| n == "Abrupt Decay"));
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Battlefield));
+    }
+
+    /// The owner picks the top or the bottom of their library.
+    #[test]
+    fn the_owner_chooses_top_or_bottom() {
+        let top = library_names(&gust_a_bolt(0));
+        let bottom = library_names(&gust_a_bolt(1));
+        assert_eq!(top.last().map(String::as_str), Some("Lightning Bolt"));
+        assert_eq!(bottom.first().map(String::as_str), Some("Lightning Bolt"));
+    }
+}
+
 /// Field of the Dead needs seven differently named lands; the entering
 /// land counts (CR 603.4 intervening if).
 #[test]
@@ -2312,4 +2426,114 @@ fn cavalier_of_thorns_may_decline_to_exile_itself() {
     settle(&mut s);
     assert_eq!(zone_of(&s, now(&s, ogre)), Some(ZoneType::Graveyard));
     assert_eq!(zone_of(&s, now(&s, card)), Some(ZoneType::Graveyard));
+}
+
+/// Mystic Forge casts only artifact and colorless spells from the top of the
+/// library, and `{T}`, pay 1 life exiles the top card.
+#[test]
+fn mystic_forge_casts_artifacts_and_colorless_from_the_top() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::{can_cast, zone_of},
+        play::{activate, settle},
+    };
+    use managym::state::zone::ZoneType;
+
+    for (top, castable) in [("Sol Ring", true), ("Gray Ogre", false)] {
+        let mut s = five_color_setup(&["Mystic Forge", "Sol Ring", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Mystic Forge");
+        let [card] = pin_top(&mut s, &[top]).try_into().unwrap();
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, card), castable, "{top}");
+    }
+
+    let mut s = five_color_setup(&["Mystic Forge", "Gray Ogre"]);
+    let forge = s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let [card] = pin_top(&mut s, &["Gray Ogre"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, forge, 0);
+    settle(&mut s);
+    s.assert_life(0, 19);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+}
+
+/// Mystic Forge rulings 2019-07-12: the top card is visible to its controller
+/// even without priority, cast spells keep normal timing and additional costs,
+/// a face-down morph is colorless, and an artifact land is never cast.
+#[test]
+fn mystic_forge_keeps_timing_costs_and_land_plays_from_the_top() {
+    use crate::support::{
+        game::{five_color_setup, pin_top},
+        inspect::can_cast,
+        play::{cast_card, cast_profiles, pay_rest, select_card, settle},
+    };
+    use managym::{
+        agent::action::Action,
+        agent::observation::Observation,
+        flow::turn::StepKind,
+        state::{card::SpellProfile, game_object::PlayerId, zone::ZoneType},
+    };
+
+    let sees = |s: &crate::support::game::Scenario,
+                player: usize,
+                object: managym::state::game_object::ObjectId| {
+        let id = s.game().state[object].id.0 as i32;
+        let observation = Observation::for_player(s.game(), PlayerId(player));
+        observation
+            .agent_cards
+            .iter()
+            .chain(&observation.opponent_cards)
+            .any(|c| c.id == id && c.zone == ZoneType::Library)
+    };
+
+    // Looking needs no priority; casting keeps sorcery timing for a creature.
+    let mut s = five_color_setup(&["Mystic Forge", "Hangarback Walker"]);
+    s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let [walker] = pin_top(&mut s, &["Hangarback Walker"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(can_cast(&s, walker));
+    s.advance_to_active_step(1, StepKind::Main);
+    assert!(sees(&s, 0, walker), "visible without priority");
+    assert!(!sees(&s, 1, walker), "private to its controller");
+    assert!(!can_cast(&s, walker), "creature spells keep their timing");
+
+    // An artifact land is played, not cast, so the top card stays put.
+    let mut s = five_color_setup(&["Mystic Forge", "Treasure Vault"]);
+    s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let [vault] = pin_top(&mut s, &["Treasure Vault"]).try_into().unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!can_cast(&s, vault));
+    assert!(!s
+        .action_space()
+        .actions
+        .iter()
+        .any(|a| matches!(a, Action::PlayLand { object, .. } if *object == vault)));
+
+    // Additional costs are still paid.
+    let mut s = five_color_setup(&["Mystic Forge", "Dusk Rose Reliquary", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = crate::support::inspect::card_of(&s, ogre);
+    let [reliquary] = pin_top(&mut s, &["Dusk Rose Reliquary"])
+        .try_into()
+        .unwrap();
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, reliquary);
+    select_card(&mut s, ogre_card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Dusk Rose Reliquary")
+            .len(),
+        1
+    );
+
+    // A colored morph is castable face down, since it is colorless then.
+    let mut s = five_color_setup(&["Mystic Forge", "Grim Haruspex"]);
+    s.force_permanent_on_battlefield(0, "Mystic Forge");
+    let [haruspex] = pin_top(&mut s, &["Grim Haruspex"]).try_into().unwrap();
+    s.set_player_mana_pool(0, "3");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert_eq!(cast_profiles(&mut s, haruspex), [SpellProfile::FaceDown]);
 }

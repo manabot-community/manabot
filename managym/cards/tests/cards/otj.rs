@@ -1552,6 +1552,9 @@ fn doc_aurlock_reduces_the_generic_part_of_a_plot_cost() {
         "Plot {{1}}{{R}} costs two without Doc"
     );
     s.force_permanent_on_battlefield(0, "Doc Aurlock, Grizzled Genius");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Upkeep);
+    assert!(!plottable(&mut s, "R"), "plot requires main phase timing");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
     assert!(!plottable(&mut s, "1"), "colored mana is not reduced");
     assert!(plottable(&mut s, "R"));
     assert!(offer_labels(&s)
@@ -1568,6 +1571,12 @@ fn doc_aurlock_reduces_the_generic_part_of_a_plot_cost() {
         s.game().state[now(&s, bird)].mana_value_with_x(0),
         mana_value
     );
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::Main);
+    let plotted = now(&s, bird);
+    cast_card(&mut s, plotted);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bird), Some(ZoneType::Battlefield));
 }
 
 /// Doc Aurlock's first ability reduces only the generic part of a spell cast
@@ -2091,6 +2100,83 @@ fn getaway_glamer_returns_a_stolen_creature_under_its_owners_control() {
     );
 }
 
+mod this_town_ain_t_big_enough {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+
+    /// Targeting a permanent you control makes it cost {1}{U}; two targets
+    /// return both to their owners' hands.
+    #[test]
+    fn costs_three_less_when_targeting_your_own_permanent() {
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let (mine_card, theirs_card) = (card_of(&s, mine), card_of(&s, theirs));
+        s.set_player_mana_pool(0, "UU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(zone_of(&s, mine_card), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, theirs_card), Some(ZoneType::Hand));
+    }
+
+    /// Finishing with no target would cost {4}{U}, which {U}{U} cannot pay;
+    /// the offer keeps the discounted choice and withholds the empty one.
+    #[test]
+    fn cannot_finish_without_a_target_when_only_the_discount_is_funded() {
+        use managym::agent::action::Action;
+        let declines = |s: &crate::support::game::Scenario| {
+            s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::Decline { .. }))
+        };
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "UU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(!declines(&s), "no target leaves the full price unpaid");
+        assert!(s.choose_target(Target::Permanent(mine)));
+        assert!(
+            declines(&s),
+            "one own target already paid the discounted price"
+        );
+
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUUUU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(declines(&s), "full price is funded");
+    }
+
+    fn pool_total(s: &crate::support::game::Scenario) -> u16 {
+        s.game().state.players[0].mana_pool.mana().total()
+    }
+
+    /// Targeting only the opponent's permanent pays the full {4}{U}.
+    #[test]
+    fn costs_full_price_when_targeting_only_their_permanent() {
+        let mut s = five_color_unfunded_setup(&["This Town Ain't Big Enough", "Gray Ogre"]);
+        let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        s.set_player_mana_pool(0, "UUUUUU");
+        let spell = force_new_card_in_hand(&mut s, 0, "This Town Ain't Big Enough");
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(theirs)));
+        pay_rest(&mut s);
+        assert_eq!(pool_total(&s), 1, "paid {{4}}{{U}} out of six mana");
+    }
+}
+
 /// Assimilation Aegis (XMage flow): the entry trigger exiles a creature; each
 /// time the Aegis becomes attached, the host copies it for as long as it stays
 /// attached. Re-equipping reverts the old host and copies on the new one, and
@@ -2374,4 +2460,60 @@ fn enter_until_target_aegis(s: &mut Scenario) {
     crate::support::play::enter_until_target(s, "Assimilation Aegis");
     s.choose_target_named("Craw Wurm");
     settle(s);
+}
+
+/// Gisa, the Hellraiser: a crime makes two tapped Zombie Rogues once each
+/// turn, and her lord ability pumps them (2/2 base, +1/+1 as Zombies).
+#[test]
+fn gisa_the_hellraiser_makes_two_pumped_zombies_once_per_turn() {
+    let mut s = five_color_setup(&["Gisa, the Hellraiser", "Disenchant", "Sol Ring"]);
+    s.force_permanent_on_battlefield(0, "Gisa, the Hellraiser");
+    let rings = [
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+        s.force_permanent_on_battlefield(1, "Sol Ring"),
+    ];
+    for victim in rings {
+        cast(&mut s, "Disenchant");
+        target(&mut s, &[Target::Permanent(victim)]);
+        spend_colorless(&mut s);
+        settle(&mut s);
+    }
+    let zombies = s.battlefield_permanents_named(0, "Zombie Rogue Token");
+    assert_eq!(zombies.len(), 2);
+    for z in zombies {
+        assert!(crate::support::inspect::tapped(&s, z));
+        let c = s.game().characteristics(z);
+        assert_eq!((c.power, c.toughness), (3, 3));
+    }
+}
+
+/// Gisa has Ward—{2}, Pay 2 life herself, and the Zombies she pumps gain menace.
+#[test]
+fn gisa_the_hellraiser_has_ward_and_gives_zombies_menace() {
+    use managym::state::card::{Keyword, StaticAbility};
+    let mut s = five_color_setup(&["Gisa, the Hellraiser", "Hungry Ghoul"]);
+    let gisa = s.force_permanent_on_battlefield(0, "Gisa, the Hellraiser");
+    assert!(s
+        .game()
+        .characteristics(gisa)
+        .static_abilities
+        .iter()
+        .any(|a| matches!(a, StaticAbility::Ward(_))));
+    assert!(!crate::support::inspect::keywords(&s, gisa).has(Keyword::Menace));
+    let zombie = s.force_permanent_on_battlefield(0, "Hungry Ghoul");
+    assert!(crate::support::inspect::keywords(&s, zombie).has(Keyword::Menace));
+}
+
+/// Scorching Shot deals five to a creature and offers no player target.
+#[test]
+fn scorching_shot_deals_five_to_a_creature_only() {
+    use crate::support::inspect::card_of;
+    let mut s = five_color_setup(&["Scorching Shot", "Craw Wurm"]);
+    let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+    let card = card_of(&s, wurm);
+    cast(&mut s, "Scorching Shot");
+    assert!(!s.choose_target(Target::Player(PlayerId(1))));
+    assert!(s.choose_target(Target::Permanent(wurm)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }

@@ -177,6 +177,10 @@ pub enum SourceRelation {
     /// "power less than or equal to Earthshaker Khenra's power"; CR 608.2b
     /// rechecks it on resolution). Read like `PowerGreaterThanSource`.
     PowerAtMostSource,
+    /// Shares a color with the asking source (CR 105.2, 202.2: "a card that
+    /// shares a color with the spell", Dream Halls). Colorless objects share
+    /// none. Read from `PredicateSource::colors`.
+    SharesColorWithSource,
 }
 
 #[derive(Clone, Copy)]
@@ -198,6 +202,9 @@ pub struct PredicateSource<'a> {
     pub object: Option<ObjectId>,
     /// Mana spent to cast the asking source's spell (CR 601.2h), when read.
     pub mana_spent: Option<i32>,
+    /// The asking source's color bits (CR 105.2), read by
+    /// `SourceRelation::SharesColorWithSource`.
+    pub colors: u8,
 }
 
 impl SourceRelation {
@@ -206,7 +213,7 @@ impl SourceRelation {
         self,
         source: &PredicateSource<'_>,
         name: &str,
-        has_color: impl FnOnce(Color) -> bool,
+        has_color: impl Fn(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
@@ -265,6 +272,9 @@ impl SourceRelation {
             Self::PowerAtMostSource => source
                 .power
                 .is_some_and(|source_power| power() <= source_power),
+            Self::SharesColorWithSource => Color::COLORS
+                .into_iter()
+                .any(|color| source.colors & color.bit() != 0 && has_color(color)),
             Self::ManaValueEqualsSourcePower => source
                 .power
                 .is_some_and(|source_power| i32::from(mana_value()) == source_power),
@@ -942,7 +952,10 @@ impl CardPredicate {
     pub fn reads_colors(&self) -> bool {
         !self.colors_any.is_empty()
             || self.min_colors.is_some()
-            || matches!(self.source_relation, Some(SourceRelation::ChosenColor))
+            || matches!(
+                self.source_relation,
+                Some(SourceRelation::ChosenColor | SourceRelation::SharesColorWithSource)
+            )
             || self.any_child(Self::reads_colors)
     }
 
@@ -983,7 +996,7 @@ impl CardPredicate {
         &self,
         source: Option<&PredicateSource<'_>>,
         name: &str,
-        has_color: impl FnOnce(Color) -> bool,
+        has_color: impl Fn(Color) -> bool,
         has_subtype: impl FnOnce(&str) -> bool,
         has_type: impl Fn(CardType) -> bool,
         mana_value: impl FnOnce() -> u8,
@@ -1181,6 +1194,7 @@ mod tests {
             controller: None,
             object: None,
             mana_spent: None,
+            colors: 0,
         };
         let predicate = CardPredicate {
             colors_any: vec![Color::Red],
@@ -1340,6 +1354,7 @@ mod tests {
             controller: None,
             object: None,
             mana_spent: None,
+            colors: 0,
         });
         let printing = PrintedCharacteristics::default();
         let matches = |p: CardPredicate| {
@@ -1470,6 +1485,7 @@ mod tests {
             controller: None,
             object: None,
             mana_spent: None,
+            colors: 0,
         };
         CardPredicate::default()
             .with_source(SourceRelation::SharesNoLandTypeWithYourLands)
@@ -1491,6 +1507,7 @@ mod tests {
             controller: None,
             object: Some(source_id),
             mana_spent: None,
+            colors: 0,
         };
         let this = CardPredicate::default().with_source(SourceRelation::This);
         let other = CardPredicate::default().with_source(SourceRelation::Other);
@@ -1540,6 +1557,7 @@ mod tests {
             controller: None,
             object: None,
             mana_spent: None,
+            colors: 0,
         })));
         if !cfg!(debug_assertions) {
             assert!(!matches(&predicate, ObjectKind::Card, false));

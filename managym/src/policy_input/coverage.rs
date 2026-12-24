@@ -9,6 +9,8 @@ use crate::agent::observation::{
     StackTargetData, TurnData,
 };
 use crate::agent::shared_effects::{EffectMembership, EffectObject, SharedEffectData};
+use crate::decision_view::PendingPrograms;
+use crate::flow::turn::PlayerControl;
 
 #[derive(Clone, Copy)]
 #[cfg_attr(not(test), allow(dead_code))]
@@ -264,6 +266,25 @@ viewer_fields!(EventData {
     target_incarnation,
 });
 
+coverage!(PENDING, PendingPrograms {
+    opening => Derived("opening player facts and bottom prompt"),
+    stack => EffectNode,
+    delayed => EffectNode,
+    turns => Term(TextTerm::ExtraTurn),
+    combats => Term(TextTerm::AdditionalCombat),
+    controls => EffectNode,
+    delegation => Edge(EdgeKind::Answers),
+    offered_triggers => Program,
+});
+
+coverage!(CONTROL, PlayerControl {
+    player => Edge(EdgeKind::Affects),
+    controller => Column("viewer_controls"),
+    duration => Program,
+    active => Term(TextTerm::PlayerControlActive),
+    extra_turn_after => Program,
+});
+
 coverage!(TURN, TurnData {
     creature_died_this_turn => Derived("either player has a current CreaturesDied history fact"),
     day_night => Program,
@@ -317,6 +338,7 @@ coverage!(PLAYER, PlayerData {
     extra_turns => Term(TextTerm::ExtraTurn),
     extra_turns_begun => Term(TextTerm::ExtraTurnsBegun),
     cast_in_earlier_turn => Term(TextTerm::CastInEarlierTurn),
+    names_cast => Term(TextTerm::CastNamed),
     additional_combats => Term(TextTerm::AdditionalCombat),
     additional_upkeep_steps => Term(TextTerm::AdditionalUpkeepSteps),
     additional_end_steps => Term(TextTerm::AdditionalEndSteps),
@@ -355,6 +377,7 @@ coverage!(PERMANENT, PermanentData {
     power_up_activations => Term(TextTerm::PowerUpActivations),
     phased_out => Term(TextTerm::PhasedOut),
     designations => Derived("one flag word per Designation"),
+    noted_mana_types => Term(TextTerm::NotedManaType),
     class_level => Term(TextTerm::ClassLevel),
     chosen_modes => Term(TextTerm::ChosenMode),
     once_each_turn_used => Derived("UsedAbility and AbilityTriggered programs"),
@@ -406,6 +429,7 @@ coverage!(PERMANENT, PermanentData {
 
 coverage!(CHARACTERISTICS, CharacteristicsData {
     printed_loyalty => Definition,
+    printed_defense => Definition,
     name => Definition,
     text_box => Definition,
     power => Column("power"),
@@ -469,6 +493,7 @@ coverage!(STACK_OBJECT, StackObjectData {
     sneak_defender => Edge(EdgeKind::Attacks),
     gift_recipient => Edge(EdgeKind::Affects),
     buyback => Term(TextTerm::CastWith),
+    evidence_collected => Term(TextTerm::CastWith),
     from_prepared => Column("from_prepared"),
     flash_cleanup_sacrifice => Term(TextTerm::CastWith),
     flashback => Program,
@@ -492,6 +517,8 @@ coverage!(SPELL, SpellData {
 // Keep type checking the declarations in production builds.
 const _: () = {
     let _ = (
+        PENDING,
+        CONTROL,
         TURN,
         PLAYER,
         PERMANENT,
@@ -512,6 +539,8 @@ fn input_coverage_columns_and_gap_count() {
     let words = super::vocabulary_words();
     let mut omissions = Vec::new();
     for (record, kind, fields) in [
+        ("PendingPrograms", NodeKind::Turn, PENDING),
+        ("PlayerControl", NodeKind::Effect, CONTROL),
         ("TurnData", NodeKind::Turn, TURN),
         ("PlayerData", NodeKind::Player, PLAYER),
         ("PermanentData", NodeKind::Object, PERMANENT),

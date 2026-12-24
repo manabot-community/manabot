@@ -260,6 +260,9 @@ impl Serialize for CardJson<'_> {
         if let Some(loyalty) = value.printed_loyalty {
             map.serialize_entry("printed_loyalty", &loyalty)?;
         }
+        if let Some(defense) = value.printed_defense {
+            map.serialize_entry("printed_defense", &defense)?;
+        }
         if value.put_into_graveyard_this_turn {
             map.serialize_entry("put_into_graveyard_this_turn", &true)?;
         }
@@ -472,6 +475,9 @@ impl Serialize for StackObjectJson<'_> {
         }
         if value.buyback {
             map.serialize_entry("buyback", &true)?;
+        }
+        if value.evidence_collected {
+            map.serialize_entry("evidence_collected", &true)?;
         }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
@@ -1021,6 +1027,8 @@ pub(super) struct WireCardData {
     pub toughness: i32,
     #[serde(default)]
     pub printed_loyalty: Option<i32>,
+    #[serde(default)]
+    pub printed_defense: Option<i32>,
     /// Set for an object that is no card: a token or a copy of a spell.
     pub is_token: bool,
     pub is_legendary: bool,
@@ -1141,6 +1149,8 @@ pub(super) struct WirePermanentData {
     pub phased_out: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub designations: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub noted_mana_types: Vec<String>,
     #[serde(default, skip_serializing_if = "crate::state::is_zero")]
     pub class_level: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1335,6 +1345,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub buyback: bool,
     #[serde(default)]
+    pub evidence_collected: bool,
+    #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
     #[serde(default)]
     pub flashback: bool,
@@ -1383,6 +1395,7 @@ impl From<WireCardData> for CardData {
                 power: w.power,
                 toughness: w.toughness,
                 printed_loyalty: w.printed_loyalty,
+                printed_defense: w.printed_defense,
                 is_legendary: w.is_legendary,
                 is_ally: w.is_ally,
                 is_lesson: w.is_lesson,
@@ -1398,10 +1411,12 @@ impl From<WireCardData> for CardData {
     }
 }
 
-impl From<WirePermanentData> for PermanentData {
-    fn from(w: WirePermanentData) -> Self {
+impl TryFrom<WirePermanentData> for PermanentData {
+    type Error = String;
+
+    fn try_from(w: WirePermanentData) -> Result<Self, Self::Error> {
         let card = w.card;
-        Self {
+        Ok(Self {
             chosen: w.chosen,
             front_mana_value: w.front_mana_value,
             back_face_up: w.back_face_up,
@@ -1429,6 +1444,7 @@ impl From<WirePermanentData> for PermanentData {
             power_up_activations: w.power_up_activations,
             phased_out: w.phased_out,
             designations: w.designations,
+            noted_mana_types: crate::state::mana::ManaTypeSet::from_names(&w.noted_mana_types)?,
             class_level: w.class_level,
             chosen_modes: w.chosen_modes,
             once_each_turn_used: w.once_each_turn_used,
@@ -1488,7 +1504,7 @@ impl From<WirePermanentData> for PermanentData {
                 },
                 |c| c.characteristics,
             ),
-        }
+        })
     }
 }
 
@@ -1552,6 +1568,7 @@ impl Serialize for PermanentData {
             power_up_activations: self.power_up_activations,
             phased_out: self.phased_out,
             designations: self.designations.clone(),
+            noted_mana_types: self.noted_mana_types.names().map(str::to_owned).collect(),
             class_level: self.class_level,
             chosen_modes: self.chosen_modes.clone(),
             once_each_turn_used: self.once_each_turn_used,
@@ -1634,6 +1651,7 @@ impl From<WireStackObjectData> for StackObjectData {
             gift_recipient: w.gift_recipient,
             from_prepared: w.from_prepared,
             buyback: w.buyback,
+            evidence_collected: w.evidence_collected,
             flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,

@@ -965,6 +965,63 @@ fn wasteland_taps_for_colorless_and_stays() {
     assert_eq!(s.battlefield_permanents_named(0, "Wasteland").len(), 1);
 }
 
+fn painted_grindstone(cards: &[&str]) -> crate::support::game::Scenario {
+    use crate::support::{
+        game::{five_color_setup, move_card, pin_library_top},
+        inspect::library,
+        play::{activate_named, cast, choose_entry_value, resolve_top, settle, target_opponent},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Grindstone", "Painter's Servant", cards[0]]);
+    s.force_permanent_on_battlefield(0, "Grindstone");
+    let keep = pin_library_top(&mut s, 1, cards);
+    for card in library(&s, 1) {
+        if !keep.contains(&card) {
+            move_card(&mut s, card, ZoneType::Exile);
+        }
+    }
+    s.set_player_mana_pool(0, "2");
+    cast(&mut s, "Painter's Servant");
+    resolve_top(&mut s);
+    choose_entry_value(&mut s, "Blue");
+    settle(&mut s);
+    s.set_player_mana_pool(0, "3");
+    activate_named(&mut s, "Grindstone", 0);
+    target_opponent(&mut s);
+    s
+}
+
+#[test]
+fn grindstone_cannot_follow_progenitus_into_the_library() {
+    use crate::support::play::settle;
+    use managym::state::zone::ZoneType;
+    // CR 701.17c only follows milled cards into public zones.
+    for count in 1..=2 {
+        let mut s = painted_grindstone(&vec!["Progenitus"; count]);
+        settle(&mut s);
+        assert!(!s.game().is_game_over());
+        assert_eq!(s.zone_size(1, ZoneType::Library), count);
+        assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    }
+}
+
+#[test]
+fn grindstone_finishes_before_ulamogs_shuffle_triggers() {
+    use crate::support::play::{resolve_top, settle};
+    use managym::state::zone::ZoneType;
+    let mut s = painted_grindstone(&[
+        "Ulamog, the Infinite Gyre",
+        "Ulamog, the Infinite Gyre",
+        "Plains",
+        "Forest",
+    ]);
+    resolve_top(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 4);
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 0);
+    assert_eq!(s.zone_size(1, ZoneType::Library), 4);
+}
+
 #[test]
 fn grindstone_mills_two_and_repeats_while_the_milled_cards_share_a_color() {
     use crate::support::{
@@ -1169,4 +1226,96 @@ fn corpse_dance_cast_during_end_step_loses_haste_before_next_exile() {
     assert!(!keywords(&s, permanent).has(Keyword::Haste));
     s.advance_to_active_step(0, StepKind::Main);
     assert_eq!(zone_of(&s, ogre), Some(ZoneType::Exile));
+}
+
+/// Altar of Dementia mills the sacrificed creature's power in cards.
+#[test]
+fn altar_of_dementia_mills_the_sacrificed_creatures_power() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{library, zone_of},
+        play::{activate, select_card, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Altar of Dementia", "Hill Giant"]);
+    let altar = s.force_permanent_on_battlefield(0, "Altar of Dementia");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    let giant_card = crate::support::inspect::card_of(&s, giant);
+    let before = library(&s, 1).len();
+    activate(&mut s, altar, 0);
+    target_opponent(&mut s);
+    select_card(&mut s, giant_card);
+    settle(&mut s);
+    assert_eq!(library(&s, 1).len(), before - 3, "Hill Giant has power 3");
+}
+
+/// Altar of Dementia mills the sacrificed creature's last known power,
+/// counters included, and a library shorter than that is simply emptied.
+#[test]
+fn altar_of_dementia_uses_last_known_power_and_a_short_library_survives() {
+    use crate::support::{
+        game::{five_color_setup, set_counters, shorten_library},
+        inspect::{card_of, library},
+        play::{activate, select_card, settle, target_opponent},
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s = five_color_setup(&["Altar of Dementia", "Hill Giant"]);
+    let altar = s.force_permanent_on_battlefield(0, "Altar of Dementia");
+    let giant = s.force_permanent_on_battlefield(0, "Hill Giant");
+    set_counters(&mut s, giant, CounterKind::PlusOnePlusOne, 2);
+    shorten_library(&mut s, 1, 4);
+    let giant_card = card_of(&s, giant);
+    activate(&mut s, altar, 0);
+    target_opponent(&mut s);
+    select_card(&mut s, giant_card);
+    settle(&mut s);
+    assert_eq!(
+        library(&s, 1).len(),
+        0,
+        "power 5 empties a four-card library"
+    );
+    assert!(
+        !s.game().is_game_over(),
+        "no draw from an empty library yet"
+    );
+}
+
+/// Dismiss counters the target spell and draws a card, even when the spell can't be countered.
+#[test]
+fn dismiss_counters_the_spell_and_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, zone_of},
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dismiss", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    cast(&mut s, "Dismiss");
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    spend_colorless(&mut s);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+}
+
+#[test]
+fn dismiss_draws_even_when_the_spell_cannot_be_countered() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::now,
+        play::{cast, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Dismiss", "Howlpack Piper"]);
+    let piper = cast(&mut s, "Howlpack Piper");
+    spend_colorless(&mut s);
+    cast(&mut s, "Dismiss");
+    assert!(s.choose_target(Target::StackSpell(now(&s, piper))));
+    spend_colorless(&mut s);
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Howlpack Piper").len(), 1);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
 }

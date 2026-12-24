@@ -261,6 +261,22 @@ describe('the command zone', () => {
   });
 });
 
+it('lists the spell names cast this game, repeating a name cast twice', () => {
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+    names_cast: ['Approach of the Second Sun', 'Approach of the Second Sun'],
+  };
+  const props = {
+    player, name: 'You', caption: null, offers: [], live: true, side: 'you' as const,
+    onactivate: () => {}, onzone: () => {},
+  };
+  expect(render(Plate, { props }).body)
+    .toContain('data-testid="player-names-cast">Cast Approach of the Second Sun, Approach of the Second Sun</span>');
+  expect(render(Plate, { props: { ...props, player: { ...player, names_cast: [] } } }).body)
+    .not.toContain('player-names-cast');
+});
+
 it('shows the monarch and city’s blessing independently', () => {
   const player: PlayerState = {
     id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
@@ -285,4 +301,22 @@ it('shows the monarch and city’s blessing independently', () => {
   expect(body).toContain('data-testid="player-citys-blessing">City’s blessing</span>');
   expect(render(Plate, { props: { ...props, player: { ...player, citys_blessing: false } } }).body)
     .not.toContain('player-citys-blessing');
+});
+
+it('hands a promised extra turn off to the queue when control begins', () => {
+  const player: PlayerState = {
+    id: 0, player_index: 0, is_active: true, is_agent: true, life: 20,
+    hand: [], library_count: 30, zone_counts: {}, graveyard: [], exile: [], stack: [], battlefield: [],
+  };
+  const plate = (active: boolean) => render(Plate, { props: {
+    player: { ...player, extra_turns: active ? 1 : 0 },
+    controls: [{ player: 0, controller: 1, whole_turn: true, active, effective: active, extra_turn_after: !active }],
+    name: 'You', otherName: 'Ada', caption: null, offers: [], live: true, side: 'you',
+    onactivate: () => {}, onzone: () => {},
+  } }).body;
+  expect(plate(false)).toContain('>Next turn controlled by Ada, then an extra turn</span>');
+  const active = plate(true);
+  expect(active).toContain('>Controlled by Ada</span>');
+  expect(active).toContain('>1 extra turn queued</span>');
+  expect(active).not.toContain('then an extra turn');
 });

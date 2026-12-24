@@ -978,6 +978,65 @@
     "text_box": "At the beginning of combat on your turn, exile up to one target card from a graveyard.\n{1}{B}: Adapt 2.\nWhenever one or more +1/+1 counters are put on this creature, put a creature card exiled with this creature onto the battlefield under your control with a finality counter on it. It gains haste. Sacrifice it at the beginning of the next end step."
   },
   {
+    "key": "mh3.etherium_pteramander",
+    "scryfall_id": "3abd093b-c1d6-400e-bc26-1aa045fe47b8",
+    "name": "Etherium Pteramander",
+    "mana_cost": "{B}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Salamander", "Drake"],
+    "power": 1,
+    "toughness": 1,
+    "keywords": ["flying"],
+    "activated_abilities": [
+      {
+        "cost_modifications": [
+          {
+            "subject": "This",
+            "change": {
+              "Reduce": {
+                "amount": {
+                  "Generic": {
+                    "value": "Objects",
+                    "of": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "card_type": "Artifact"
+                      },
+                      "except": "This"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "mana_cost": "{6}{B}",
+        "effects": [
+          {
+            "effect": "If",
+            "condition": {
+              "if": "Compare",
+              "left": {
+                "value": "Property",
+                "of": "This",
+                "property": {"Counters": "plus_one_plus_one"}
+              },
+              "op": "Eq",
+              "right": 0
+            },
+            "then": [
+              {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 4}
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"BlockRestriction": {"CantBlock": {"none_of": [{"keyword": "flying"}]}}}],
+    "text_box": "Flying\nThis creature can block only creatures with flying.\n{6}{B}: Adapt 4. This ability costs {1} less to activate for each other artifact you control. (If this creature has no +1/+1 counters on it, put four +1/+1 counters on it.)"
+  },
+  {
     "key": "mh3.fanatic_of_rhonas",
     "scryfall_id": "1f9fb33a-3b39-4aff-93b8-aedafe0ea694",
     "name": "Fanatic of Rhonas",
@@ -1036,6 +1095,29 @@
       }
     ],
     "text_box": "{T}: Add {G}.\nFerocious — {T}: Add {G}{G}{G}{G}. Activate only if you control a creature with power 4 or greater.\nEternalize {2}{G}{G} ({2}{G}{G}, Exile this card from your graveyard: Create a token that's a copy of it, except it's a 4/4 black Zombie Snake Druid with no mana cost. Eternalize only as a sorcery.)"
+  },
+  {
+    "key": "mh3.flare_of_denial",
+    "scryfall_id": "71a98efb-9b0a-496b-ac21-8d70527ea544",
+    "name": "Flare of Denial",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Instant"],
+    "alternative_costs": [
+      {
+        "Pay": {
+          "cost": {
+            "cost": "Sacrifice",
+            "predicate": {
+              "colors_any": ["Blue"],
+              "none_of": [{"token": true}],
+              "card_type": "Creature"
+            }
+          }
+        }
+      }
+    ],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "text_box": "You may sacrifice a nontoken blue creature rather than pay this spell's mana cost.\nCounter target spell."
   },
   {
     "key": "mh3.flare_of_fortitude",
@@ -1895,6 +1977,37 @@
     "text_box": "Haste\nLandfall — Whenever a land you control enters, this creature gains battle cry until end of turn. (Whenever this creature attacks, each other attacking creature gets +1/+0 until end of turn. Each instance of battle cry triggers separately.)"
   },
   {
+    "key": "mh3.ripples_of_undeath",
+    "scryfall_id": "a201d1bc-e3fe-4f59-bd48-3683996ac308",
+    "name": "Ripples of Undeath",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {"effect": "MillCards", "count": 3},
+            {
+              "effect": "OptionalPayment",
+              "cost": {"All": [{"Mana": "{1}"}, {"Life": 3}]},
+              "if_paid": [
+                {
+                  "effect": "SelectCards",
+                  "from": "CardsThisWay",
+                  "min": 1,
+                  "max": 1,
+                  "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "At the beginning of your first main phase, mill three cards. Then you may pay {1} and 3 life. If you do, put a card from among those cards into your hand."
+  },
+  {
     "key": "mh3.sheltering_landscape",
     "scryfall_id": "0fe070f4-8877-4280-b8fd-869f3ac34ab6",
     "name": "Sheltering Landscape",
@@ -2597,6 +2710,70 @@
     }
   },
   {
+    "key": "mh3.thraben_charm",
+    "scryfall_id": "dd28a646-f38f-4cdf-948c-969cd979e5e6",
+    "name": "Thraben Charm",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "spell_effects": {
+      "Modes": {
+        "modes": [
+          [
+            {
+              "effect": "DealDamage",
+              "amount": {
+                "value": "Arithmetic",
+                "op": "Mul",
+                "left": 2,
+                "right": {
+                  "value": "Objects",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  }
+                }
+              },
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+            }
+          ],
+          [
+            {
+              "effect": "Destroy",
+              "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Enchantment"}
+            }
+          ],
+          [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "AnyPlayer"}, "max": 2},
+              "effects": [
+                {
+                  "effect": "ForPlayer",
+                  "player": {"TargetClause": 0},
+                  "effects": [
+                    {
+                      "effect": "Move",
+                      "what": {
+                        "select": "Each",
+                        "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+                      },
+                      "to": "Exile"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        ]
+      }
+    },
+    "text_box": "Choose one —\n• Thraben Charm deals damage equal to twice the number of creatures you control to target creature.\n• Destroy target enchantment.\n• Exile any number of target players' graveyards."
+  },
+  {
     "key": "mh3.tranquil_landscape",
     "scryfall_id": "113f48b9-a972-4e2c-af95-05ab078e01f2",
     "name": "Tranquil Landscape",
@@ -2632,6 +2809,18 @@
     ],
     "mana_abilities": [{"mana": "{C}"}],
     "text_box": "{T}: Add {C}.\n{T}, Sacrifice this land: Search your library for a basic Forest, Plains, or Island card, put it onto the battlefield tapped, then shuffle.\nCycling {G}{W}{U} ({G}{W}{U}, Discard this card: Draw a card.)"
+  },
+  {
+    "key": "mh3.tune_the_narrative",
+    "scryfall_id": "7ad6d5d0-2b45-4d89-8335-f238f6454201",
+    "name": "Tune the Narrative",
+    "mana_cost": "{U}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {"effect": "DrawCards", "count": 1},
+      {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": 2}
+    ],
+    "text_box": "Draw a card. You get {E}{E} (two energy counters)."
   },
   {
     "key": "mh3.twisted_landscape",
@@ -2795,6 +2984,34 @@
       "replacement_effects": [{"EntersTappedUnless": {"Pay": {"Life": 3}}}],
       "text_box": "As this land enters, you may pay 3 life. If you don't, it enters tapped.\n{T}: Add {W}."
     }
+  },
+  {
+    "key": "mh3.wrath_of_the_skies",
+    "scryfall_id": "096e3a66-d59e-43f8-9ce1-054680f5d46b",
+    "name": "Wrath of the Skies",
+    "mana_cost": "{X}{W}{W}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {"effect": "PutCounters", "on": {"Players": "You"}, "kind": "energy", "amount": "X"},
+      {
+        "effect": "ChooseValue",
+        "kind": {"PlayerCountersToPay": "energy"},
+        "effects": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "card_types_any": ["Artifact", "Creature", "Enchantment"]
+              },
+              "max_mana_value": "ChosenNumber"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "You get X {E} , then you may pay any amount of {E}. Destroy each artifact, creature, and enchantment with mana value less than or equal to the amount of {E} paid this way."
   },
   {
     "key": "mh3.writhing_chrysalis",

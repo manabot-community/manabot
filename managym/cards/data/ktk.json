@@ -1,5 +1,22 @@
 [
   {
+    "key": "ktk.become_immense",
+    "scryfall_id": "5e17b65e-56c3-4e12-a774-780514dfd8ba",
+    "name": "Become Immense",
+    "mana_cost": "{5}{G}",
+    "types": ["Instant"],
+    "mana_assists": ["Delve"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 6, "toughness": 6}},
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "Delve (Each card you exile from your graveyard while casting this spell pays for {1}.)\nTarget creature gets +6/+6 until end of turn."
+  },
+  {
     "key": "ktk.bloodfell_caves",
     "scryfall_id": "15a7b30a-c59f-4a87-9e8a-b29daea27422",
     "name": "Bloodfell Caves",
@@ -125,6 +142,23 @@
       }
     ],
     "text_box": "Crackling Doom deals 2 damage to each opponent. Each opponent sacrifices a creature with the greatest power among creatures that player controls."
+  },
+  {
+    "key": "ktk.defiant_strike",
+    "scryfall_id": "39ec83fa-5cb4-4633-8827-36d874a2d2e7",
+    "name": "Defiant Strike",
+    "mana_cost": "{W}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {"effect": "DrawCards", "count": 1}
+    ],
+    "text_box": "Target creature gets +1/+0 until end of turn.\nDraw a card."
   },
   {
     "key": "ktk.deflecting_palm",

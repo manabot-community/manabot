@@ -1,5 +1,7 @@
 //! Audit the bindings and target slots authored card programs can read.
 
+use std::borrow::Cow;
+
 use managym::agent::continuation::delayed_event_code;
 use managym::flow::modification_has_layer;
 use managym::flow::trigger::DelayedTriggerEvent;
@@ -7,9 +9,9 @@ use managym::state::cost_modification::{CostModification, CostSubject};
 use managym::state::subtype::is_basic_land_type;
 use managym::state::{
     ability::{
-        effect_target_requirements, Ability, Actor, Aggregate, Condition, ContextRead,
-        DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop, Modes,
-        ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
+        clause_requirements, effect_target_requirements, Ability, Actor, Aggregate, Condition,
+        ContextRead, DelayedEvent, Effect, EffectValue, EntersUnder, EntryCounters, ExileStop,
+        Modes, ObjectClause, ObjectProperty, ObjectSelector, PaymentCost, PlayerSelector, Program,
         TargetRelation, TargetRequirement, TriggerCondition, TurnStep, ValueNeeds,
     },
     card::{
@@ -118,22 +120,6 @@ fn counter_prices_require_a_window_and_player_costs_name_your_counters() {
             "player counter costs require You and a counter kind"
         );
     }
-}
-
-fn names_a_clause_index(effect: &Effect) -> bool {
-    #[derive(Default)]
-    struct Indexes(bool);
-    impl Visitor for Indexes {
-        fn variant(&mut self, ty: &'static str, name: &'static str) {
-            self.0 |= matches!(
-                (ty, name),
-                ("ObjectSelector", "ClauseTarget") | ("PlayerSelector", "TargetClause")
-            );
-        }
-    }
-    let mut indexes = Indexes::default();
-    effect.walk(&mut indexes);
-    indexes.0
 }
 
 /// The JSON walk reaches inset spells, nested grants and effect programs. Slots
@@ -650,6 +636,58 @@ fn authored_definitions() -> impl Iterator<Item = &'static PrintedCharacteristic
         .chain(MELD_RESULTS.iter().map(|meld| &meld.printed))
 }
 
+#[test]
+fn additional_cost_queries_match_the_printed_face() {
+    use managym::state::stack_object::{AdditionalCostKind, AnnouncedCosts};
+
+    struct Queries<'a> {
+        name: &'a str,
+        available: AnnouncedCosts,
+    }
+
+    impl Visitor for Queries<'_> {
+        fn node(&mut self, node: &dyn Any) {
+            use AdditionalCostKind::{Bargain, Entwine, Gift, Kicker, Offspring, Optional};
+
+            // compatibility: remove in 0.5.0 (additional-cost conditions)
+            let kind = match (node.downcast_ref(), node.downcast_ref()) {
+                (Some(Condition::AdditionalCostPaid(kind)), _) => {
+                    assert!(
+                        !matches!(kind, Kicker | Entwine | Optional | Offspring | Gift),
+                        "{} must use the published condition for {kind:?}",
+                        self.name
+                    );
+                    *kind
+                }
+                (_, Some(EffectValue::TimesAdditionalCostPaid(kind))) => {
+                    assert_ne!(*kind, Kicker, "{} must use TimesKicked", self.name);
+                    *kind
+                }
+                (Some(Condition::Kicked), _) if self.available.paid_count(Bargain) > 0 => {
+                    panic!("{} must use AdditionalCostPaid(Bargain)", self.name);
+                }
+                _ => return,
+            };
+            assert!(
+                self.available.paid_count(kind) > 0,
+                "{} reads missing {kind:?}",
+                self.name
+            );
+        }
+    }
+
+    for face in authored_definitions() {
+        let mut available = AnnouncedCosts::NONE;
+        for (slot, cost) in face.additional_costs.iter().enumerate() {
+            available.record_additional(slot, cost, 1);
+        }
+        face.walk(&mut Queries {
+            name: &face.name,
+            available,
+        });
+    }
+}
+
 /// `Target` reads one chosen target and `Targets` every one, so an
 /// instruction under a clause that takes several says `Targets` (CR 601.2c).
 #[test]
@@ -969,7 +1007,7 @@ impl TargetAudit {
     }
 
     fn program(&mut self, effects: &[Effect], path: &str) {
-        self.placement(effects.iter(), path);
+        self.placement(effects.iter(), effect_target_requirements(effects), path);
     }
 
     fn modal(&mut self, modes: &Modes, path: &str) {
@@ -984,12 +1022,6 @@ impl TargetAudit {
             Some(EffectValue::Fixed(n)) => (*min, (*n).max(0) as usize),
             Some(_) => (*min, bullets.len()),
         };
-        // A clause index counts across every chosen bullet, so only the first
-        // printed bullet knows where its own clauses fall (CR 700.2d).
-        if max > 1 && bullets.iter().skip(1).flatten().any(names_a_clause_index) {
-            self.reject(path, "a later bullet names a target clause by index");
-        }
-
         if max > 1 {
             let targeted: Vec<_> = bullets
                 .iter()
@@ -1009,24 +1041,34 @@ impl TargetAudit {
             }
         }
 
-        // Check each placed program with only its chosen effects.
+        // Always audit each bullet alone because clause indices are local to it.
         let mut choices = vec![Vec::new()];
         for i in 0..bullets.len() {
             for j in 0..choices.len() {
-                if choices[j].len() < max {
+                if choices[j].len() < max.max(1) {
                     let mut chosen = choices[j].clone();
                     chosen.push(i);
                     choices.push(chosen);
                 }
             }
         }
-        for chosen in choices.into_iter().filter(|modes| modes.len() >= min) {
-            self.placement(modes.selected(&chosen), &format!("{path}/modes/{chosen:?}"));
+        for chosen in choices {
+            if chosen.len() == 1 || chosen.len() >= min {
+                self.placement(
+                    modes.selected(&chosen),
+                    clause_requirements(modes.selected_clauses(&chosen)),
+                    &format!("{path}/modes/{chosen:?}"),
+                );
+            }
         }
     }
 
-    fn placement<'a>(&mut self, effects: impl Iterator<Item = &'a Effect> + Clone, path: &str) {
-        let clauses = effect_target_requirements(effects.clone());
+    fn placement<'a>(
+        &mut self,
+        effects: impl Iterator<Item = &'a Effect> + Clone,
+        clauses: Cow<'_, [TargetRequirement]>,
+        path: &str,
+    ) {
         let explicit = effects
             .clone()
             .any(|effect| matches!(effect, Effect::TargetClause { .. }));
@@ -1201,6 +1243,7 @@ impl TargetAudit {
                 | Effect::ForEachColor { effects }
                 | Effect::RepeatWhile { effects, .. }
                 | Effect::Simultaneously { effects }
+                | Effect::Sequence { effects }
                 | Effect::ChooseValue { effects, .. }
                 | Effect::OpponentChoosesRevealed { effects, .. }
                 | Effect::Vote { effects, .. }
@@ -1360,6 +1403,7 @@ impl TargetAudit {
                 | Effect::AddManaCombination { .. }
                 | Effect::Fight { .. }
                 | Effect::ShuffleLibrary
+                | Effect::NoteManaTypeSpent
                 | Effect::ShuffleAndPlace { .. }
                 | Effect::ShuffleIntoLibrary { .. }
                 | Effect::RemoveCounters { .. }
@@ -1808,33 +1852,6 @@ fn rejects_invalid_target_provenance() {
     );
 
     let mut audit = TargetAudit::default();
-    audit.modal(
-        &Modes {
-            min: 1,
-            up_to: Some(2.into()),
-            modes: vec![
-                vec![Effect::declare_target(TargetRequirement::one(
-                    creature.clone(),
-                ))],
-                vec![
-                    Effect::declare_target(TargetRequirement::one(creature.clone())),
-                    damage(ObjectSelector::ClauseTarget(0)),
-                ],
-            ],
-            ..Default::default()
-        },
-        "/fixture",
-    );
-    assert!(
-        audit
-            .findings
-            .iter()
-            .any(|finding| finding.ends_with("a later bullet names a target clause by index")),
-        "{:?}",
-        audit.findings
-    );
-
-    let mut audit = TargetAudit::default();
     audit.program(
         &[Effect::CounterUnlessPays {
             what: ObjectSelector::target(TargetSpec::ability()),
@@ -1900,6 +1917,36 @@ fn modal_trigger_cannot_read_targets_from_its_caller_or_another_mode() {
     assert!(
         finding.ends_with("target clause index is out of bounds"),
         "{finding}"
+    );
+}
+
+/// `ClauseTarget(i)` is local to its bullet (CR 700.2): an index that fits
+/// another bullet's clauses but not its own is rejected.
+#[test]
+fn modal_bullet_clause_index_must_fit_its_own_bullet() {
+    use managym::state::ability::TargetSpec;
+
+    let clause = |effects| Effect::TargetClause {
+        requirement: Box::new(TargetRequirement::one(TargetSpec::creature())),
+        effects,
+    };
+    let damage = |index| Effect::deal_damage(1, ObjectSelector::ClauseTarget(index));
+    let modes = Modes {
+        min: 2,
+        up_to: Some(2.into()),
+        modes: vec![vec![clause(vec![damage(0)])], vec![clause(vec![damage(1)])]],
+        ..Default::default()
+    };
+    let mut audit = TargetAudit::default();
+    audit.modal(&modes, "/fixture");
+    assert!(
+        audit
+            .findings
+            .iter()
+            .any(|finding| finding.contains("/modes/[1]/")
+                && finding.ends_with("target clause index is out of bounds")),
+        "{:?}",
+        audit.findings
     );
 }
 
@@ -2313,64 +2360,42 @@ fn named_subtypes(value: &Value, key: Option<&str>, found: &mut Vec<String>) {
     }
 }
 
-/// Each `BlockRestriction` anywhere in `value` (printed statics, granted
-/// abilities, effect programs) as its JSON pointer and attacker predicate.
-fn block_restrictions<'a>(value: &'a Value, path: &str, found: &mut Vec<(String, &'a Value)>) {
-    match value {
-        Value::Object(map) => {
-            for (key, child) in map {
-                let path = format!("{path}/{key}");
-                if let ("BlockRestriction" | "ScopedBlockRestriction", Value::Object(restriction)) =
-                    (key.as_str(), child)
-                {
-                    let restriction = restriction
-                        .get("restriction")
-                        .and_then(Value::as_object)
-                        .unwrap_or(restriction);
-                    for (kind, predicate) in restriction {
-                        found.push((format!("{path}/{kind}"), predicate));
-                    }
-                }
-                block_restrictions(child, &path, found);
-            }
-        }
-        Value::Array(items) => {
-            for (index, child) in items.iter().enumerate() {
-                block_restrictions(child, &format!("{path}/{index}"), found);
-            }
-        }
-        _ => {}
-    }
-}
-
-/// An empty attacker predicate makes "can't block [predicate]" read as an
-/// unconditional "can't block", which only `Restriction::CantBlock` reports
-/// to eligibility and Academy.
+/// An empty predicate bypasses the unconditional restrictions reported to
+/// eligibility and Academy.
 #[test]
 fn every_block_restriction_has_a_nonempty_predicate() {
-    let empty = serde_json::to_value(CardPredicate::default()).expect("predicates serialize");
-    let mut empties = Vec::new();
-    let mut scanned = 0;
-    let mut check = |definition: &PrintedCharacteristics| {
-        let value = serde_json::to_value(definition).expect("definitions serialize");
-        let mut found = Vec::new();
-        block_restrictions(&value, "", &mut found);
-        scanned += found.len();
-        for (path, predicate) in found {
-            if *predicate == empty {
-                empties.push(format!("{}: {path}", definition.name));
+    use managym::state::card::BlockRestriction;
+    struct Check<'a> {
+        name: &'a str,
+        scanned: usize,
+    }
+    impl Visitor for Check<'_> {
+        fn node(&mut self, node: &dyn std::any::Any) {
+            if let Some(rule) = node.downcast_ref::<BlockRestriction>() {
+                let (BlockRestriction::CantBlock(predicate)
+                | BlockRestriction::CantBeBlockedBy(predicate)) = rule;
+                assert_ne!(
+                    predicate,
+                    &CardPredicate::default(),
+                    "{}: {rule:?}",
+                    self.name
+                );
+                self.scanned += 1;
             }
         }
+    }
+    let mut check = Check {
+        name: "",
+        scanned: 0,
     };
-    authored_definitions().for_each(&mut check);
-    for meld in (managym_card_sets().meld_results)() {
-        check(&meld.printed);
+    for definition in authored_definitions() {
+        check.name = &definition.name;
+        definition.walk(&mut check);
     }
     assert!(
-        scanned >= 3,
+        check.scanned >= 3,
         "the scan reaches the catalog's block restrictions"
     );
-    assert!(empties.is_empty(), "{}", empties.join("\n"));
 }
 
 /// CR 205.3: the shared subtype table classifies every subtype the catalog
@@ -3166,6 +3191,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Meek Attack",
             "Memory Jar",
             "Mimic Vat",
+            "Mishra's Research Desk",
             "Morningtide's Light",
             "Mystifying Maze",
             "Nightblade Brigade",
@@ -3186,6 +3212,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Rotting Rats",
             "S.H.I.E.L.D. Flying Car",
             "Salt Road Skirmish",
+            "Satya, Aetherflux Genius",
             "Scrapwork Mutt",
             "Shallow Grave",
             "Shock Brigade",
@@ -3265,6 +3292,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Esper Terra",
             "Foggy Swamp Visions",
             "Mardu Siegebreaker",
+            "Necropotence",
             "The Eternal Wanderer",
             "Will Riker, First in the Field",
         ],
@@ -3280,6 +3308,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Don't Move",
             "Dorothea's Retribution",
             "Dorothea, Vengeful Victim",
+            "Feral Encounter",
             "Flitterwing Nuisance",
             "Flitterwing Nuisance",
             "Forth Eorlingas!",

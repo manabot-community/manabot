@@ -13296,3 +13296,30 @@ fn daydream_ruling_leaves_auras_and_equipment_behind() {
     assert_eq!(returned.len(), 1);
     assert_ne!(card_of(&s, returned[0]), ogre_card);
 }
+
+#[test]
+fn lorehold_miracle_casts_fire_for_two_generic_mana() {
+    use crate::support::{
+        inspect::top_spell,
+        play::{choose, resolve_top, target_opponent},
+    };
+    use managym::{agent::action::Action, state::card::SpellProfile};
+
+    let mut s = miracle_draw(&["Fire // Ice", "Gray Ogre"]);
+    assert!(s.take_action_by_type(ActionType::PayCost));
+    resolve_top(&mut s);
+    choose(&mut s, |a| {
+        matches!(
+            a,
+            Action::CastSpell {
+                profile: SpellProfile::SplitLeft,
+                ..
+            }
+        )
+    });
+    target_opponent(&mut s);
+    choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+    assert_eq!(top_spell(&s).spent.total(), 2);
+    settle(&mut s);
+    s.assert_life(1, 18);
+}

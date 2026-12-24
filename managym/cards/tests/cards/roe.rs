@@ -2252,3 +2252,121 @@ mod vengevine {
         assert_eq!(zone_of(&s, exiled), Some(ZoneType::Exile));
     }
 }
+
+mod ulamog_the_infinite_gyre {
+    use super::*;
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::card_of,
+        play::{attack_with, pass_until, select_card},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    const ULAMOG: &str = "Ulamog, the Infinite Gyre";
+
+    /// Annihilator 4: the defender sacrifices exactly four permanents at the declare-attackers
+    /// step and keeps the fifth.
+    #[test]
+    fn annihilator_four_sacrifices_four_of_five_permanents() {
+        let mut s = five_color_setup(&[ULAMOG]);
+        let ulamog = s.force_permanent_on_battlefield(0, ULAMOG);
+        clear_summoning_sickness(&mut s, ulamog);
+        let lands: Vec<_> = ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+            .into_iter()
+            .map(|name| {
+                let id = s.force_permanent_on_battlefield(1, name);
+                card_of(&s, id)
+            })
+            .collect();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ulamog);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        assert_eq!(s.current_step(), StepKind::DeclareAttackers);
+        for &land in &lands[..4] {
+            select_card(&mut s, land);
+        }
+        settle(&mut s);
+        let gone = lands
+            .iter()
+            .filter(|&&id| zone_of(&s, id) == Some(ZoneType::Graveyard))
+            .count();
+        assert_eq!(gone, 4);
+    }
+
+    /// Its owner shuffles their graveyard into their library when it is put into a graveyard.
+    #[test]
+    fn dying_shuffles_the_owners_graveyard_into_their_library() {
+        let mut s = five_color_setup(&[ULAMOG, "Gray Ogre"]);
+        plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let ulamog = s.force_permanent_on_battlefield(0, ULAMOG);
+        let library = s.zone_size(0, ZoneType::Library);
+        let card = card_of(&s, ulamog);
+        crate::support::play::move_and_settle(&mut s, card, ZoneType::Graveyard);
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), 0);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library + 2);
+    }
+}
+
+/// Ulamog's cast trigger resolves before the spell and without it; indestructible does not
+/// stop the legend rule from putting a copy into the graveyard (CR 704.5j).
+#[test]
+fn ulamog_the_infinite_gyre_cast_trigger_is_independent_and_the_legend_rule_still_applies() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, now},
+        play::{cast_card, resolve_everything},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    const ULAMOG: &str = "Ulamog, the Infinite Gyre";
+    let mut s = five_color_setup(&[ULAMOG]);
+    let victim = s.force_permanent_on_battlefield(1, "Plains");
+    let victim_card = card_of(&s, victim);
+    let spell = force_new_card_in_hand(&mut s, 0, ULAMOG);
+    s.set_player_mana_pool(0, "CCCCCCCCCCC");
+    cast_card(&mut s, spell);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    // The spell leaves the stack (as if countered); the trigger still resolves.
+    let spell_now = now(&s, spell);
+    crate::support::game::move_card(&mut s, spell_now, ZoneType::Graveyard);
+    resolve_everything(&mut s);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, victim_card),
+        Some(ZoneType::Graveyard)
+    );
+
+    let mut s = five_color_setup(&[ULAMOG]);
+    s.force_permanent_on_battlefield(0, ULAMOG);
+    s.force_permanent_on_battlefield(0, ULAMOG);
+    s.pass_priority();
+    assert_eq!(
+        s.action_space().kind,
+        managym::agent::action::ActionSpaceKind::LegendRule,
+        "the legend rule asks which copy to keep"
+    );
+    let keep = crate::support::inspect::offered_cards(&s)[0];
+    crate::support::play::select_card(&mut s, keep);
+    resolve_everything(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, ULAMOG).len(), 1);
+}
+
+#[test]
+fn countering_ulamog_shuffles_it_away_but_leaves_the_cast_trigger() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    const ULAMOG: &str = "Ulamog, the Infinite Gyre";
+    let mut s = five_color_setup(&[ULAMOG, "Counterspell"]);
+    let victim = s.force_permanent_on_battlefield(1, "Island");
+    let island = card_of(&s, victim);
+    s.set_player_mana_pool(0, "11");
+    s.set_player_mana_pool(1, "UU");
+    let spell = cast(&mut s, ULAMOG);
+    assert!(s.choose_target(Target::Permanent(victim)));
+    crate::counter_pending_spell(&mut s, spell, 1);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, spell), Some(ZoneType::Library));
+    assert_eq!(zone_of(&s, island), Some(ZoneType::Graveyard));
+}

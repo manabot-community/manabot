@@ -2291,6 +2291,64 @@ fn bomat_courier_leaving_keeps_its_cache_exiled() {
     assert_eq!(zone_of(&s, top[0]), Some(ZoneType::Exile));
 }
 
+mod attune_with_aether {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{hand, library_card, offered_cards},
+        play::{cast_owned, resolve_top, select_card, settle, spend_colorless},
+    };
+    use managym::state::permanent::CounterKind;
+
+    fn energy(s: &crate::support::game::Scenario) -> i32 {
+        s.game().state.players[0].counters.get(CounterKind::Energy)
+    }
+
+    #[test]
+    fn fetches_a_basic_land_to_hand_and_gets_two_energy() {
+        let mut s = five_color_setup(&["Attune with Aether", "Wasteland"]);
+        let forest = library_card(&s, 0, "Forest");
+        let waste = library_card(&s, 0, "Wasteland");
+        cast_owned(&mut s, "Attune with Aether");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let offered = offered_cards(&s);
+        assert!(offered.contains(&forest));
+        assert!(!offered.contains(&waste));
+        select_card(&mut s, forest);
+        settle(&mut s);
+        assert!(hand(&s, 0).contains(&crate::support::inspect::now(&s, forest)));
+        assert_eq!(energy(&s), 2);
+    }
+
+    #[test]
+    fn energy_persists_across_steps_and_turns() {
+        use managym::flow::turn::StepKind;
+        let mut s = five_color_setup(&["Attune with Aether"]);
+        cast_owned(&mut s, "Attune with Aether");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let last = s.action_space().actions.len() - 1;
+        s.step_action(last);
+        settle(&mut s);
+        assert_eq!(energy(&s), 2);
+        s.advance_to_active_step(1, StepKind::Main);
+        s.advance_to_active_step(0, StepKind::Main);
+        assert_eq!(energy(&s), 2, "energy is not mana and does not empty");
+    }
+
+    #[test]
+    fn failing_to_find_still_gets_energy() {
+        let mut s = five_color_setup(&["Attune with Aether"]);
+        cast_owned(&mut s, "Attune with Aether");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        let last = s.action_space().actions.len() - 1;
+        s.step_action(last);
+        settle(&mut s);
+        assert_eq!(energy(&s), 2);
+    }
+}
+
 /// Paradoxical Outcome returns any number of nonland, nontoken permanents you
 /// control (the land is not a legal target) and draws one card per card
 /// returned, counting only cards that reached your hand.
@@ -2578,4 +2636,102 @@ mod gonti_lord_of_luxury {
         s.set_player_mana_pool(0, "BBBB");
         assert!(castable(&mut s, card));
     }
+}
+
+/// Aetherflux Reservoir gains life equal to the spells its controller has
+/// cast this turn, counting the one just cast, and pays 50 life for 50 damage.
+#[test]
+fn aetherflux_reservoir_gains_life_per_spell_cast_this_turn() {
+    use crate::support::{
+        game::force_new_card_in_hand,
+        play::{activate, cast_card, target_opponent},
+    };
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt"]);
+    let reservoir = s.force_permanent_on_battlefield(0, "Aetherflux Reservoir");
+    s.set_player_mana_pool(0, "RR");
+    for expected in [21, 23] {
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        settle(&mut s);
+        s.assert_life(0, expected);
+    }
+    s.game_mut().state.players[0].life = 50;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, reservoir, 0);
+    target_opponent(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 0);
+    assert!(s.game().is_game_over(), "paying 50 life at 50 life loses");
+}
+
+/// Aetherflux Reservoir counts spells when its trigger resolves (so a
+/// response spell raises both gains), includes spells cast before it entered,
+/// and does not trigger on casting itself.
+#[test]
+fn aetherflux_reservoir_counts_spells_when_the_trigger_resolves() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, pay_rest, settle, target_opponent},
+    };
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt"]);
+    s.set_player_mana_pool(0, "4RR");
+    let reservoir = force_new_card_in_hand(&mut s, 0, "Aetherflux Reservoir");
+    cast_card(&mut s, reservoir);
+    settle(&mut s);
+    s.assert_life(0, 20);
+    for _ in 0..2 {
+        s.set_player_mana_pool(0, "R");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        cast_card(&mut s, bolt);
+        target_opponent(&mut s);
+        pay_rest(&mut s);
+    }
+    settle(&mut s);
+    s.assert_life(0, 26);
+}
+
+/// Aetherflux Reservoir's gain counts every spell cast this turn when the
+/// trigger resolves, including one that was countered. Only your own spells count.
+#[test]
+fn aetherflux_reservoir_counts_a_countered_spell() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::top_spell,
+        play::{cast_card, pay_rest, settle, target_opponent},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Aetherflux Reservoir", "Lightning Bolt", "Counterspell"]);
+    s.force_permanent_on_battlefield(0, "Aetherflux Reservoir");
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    let bolt = top_spell(&s).object;
+    s.pass_priority();
+    let counter = force_new_card_in_hand(&mut s, 1, "Counterspell");
+    cast_card(&mut s, counter);
+    assert!(s.choose_target(Target::StackSpell(bolt)));
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 21);
+    s.assert_life(1, 20);
+    s.set_player_mana_pool(0, "R");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    target_opponent(&mut s);
+    pay_rest(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 23);
+}
+
+#[test]
+fn unlicensed_disintegration_without_an_artifact_leaves_an_indestructible_target_and_life_intact() {
+    let (s, card) = unlicensed_disintegration(false, true);
+    assert_eq!(
+        crate::support::inspect::zone_of(&s, card),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
+    s.assert_life(1, 20);
 }

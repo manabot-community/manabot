@@ -398,6 +398,26 @@ fn clone_enters_as_a_copy_and_leaves_as_clone() {
     assert!(s.game().state[clone].copy().is_none());
 }
 
+/// CR 702.79a, 707.2. The nonactive player's Clone returns first, with
+/// nothing left to copy. The original still has its own persist trigger.
+#[test]
+fn clone_persists_before_the_original_after_a_wipe() {
+    let mut s = five_color_setup(&["Clone", "Kitchen Finks", "Day of Judgment"]);
+    let original = s.force_permanent_on_battlefield(1, "Kitchen Finks");
+    let clone = cast_clone_as(&mut s, original);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Main);
+    let wipe = crate::support::game::force_new_card_in_hand(&mut s, 1, "Day of Judgment");
+    s.set_player_mana_pool(1, "2WW");
+    cast_card(&mut s, wipe);
+    resolve_top(&mut s);
+    assert_eq!(s.game().state.stack_objects.len(), 2, "both copies persist");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, clone), Some(ZoneType::Graveyard));
+    let returned = s.battlefield_permanents_named(1, "Kitchen Finks");
+    assert_eq!(returned.len(), 1);
+    assert_eq!(s.game().characteristics(returned[0]).pt(), (2, 1));
+}
+
 /// The copied creature's own entry replacement applies (CR 614.12): a copy
 /// of Wolf Cove Villager enters tapped. Declining leaves a 0/0 Clone, which
 /// dies.
@@ -2442,8 +2462,8 @@ fn animate_dead_blink_separates_old_sacrifice_and_new_return_in_both_orders() {
 #[test]
 fn animate_dead_returned_creatures_entry_trigger_survives_its_death() {
     for kill in [false, true] {
-        let mut s = five_color_setup(&["Animate Dead", "Archaeomancer", "Lightning Bolt"]);
-        let wizard = library_card(&s, 0, "Archaeomancer");
+        let mut s = five_color_setup(&["Animate Dead", "Eternal Witness", "Lightning Bolt"]);
+        let wizard = library_card(&s, 1, "Eternal Witness");
         let recovered = library_card(&s, 0, "Lightning Bolt");
         let wizard = move_card(&mut s, wizard, ZoneType::Graveyard);
         let recovered = move_card(&mut s, recovered, ZoneType::Graveyard);
@@ -3196,14 +3216,32 @@ mod hypnotic_specter {
 }
 
 #[test]
-fn wrath_of_god_destroys_every_creature() {
+fn wrath_of_god_bypasses_regeneration_but_spares_indestructible() {
     use crate::support::{inspect::card_of, play::cast};
-    let mut s = five_color_setup(&["Wrath of God", "Gray Ogre", "Hill Giant"]);
+    let mut s = five_color_setup(&[
+        "Wrath of God",
+        "Gray Ogre",
+        "Hill Giant",
+        "Darksteel Colossus",
+    ]);
     let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
     let theirs = s.force_permanent_on_battlefield(1, "Hill Giant");
     let victims = [card_of(&s, mine), card_of(&s, theirs)];
+    let survivor = s.force_permanent_on_battlefield(1, "Darksteel Colossus");
+    let colossus = card_of(&s, survivor);
+    crate::support::game::until_end_of_turn(
+        &mut s,
+        theirs,
+        managym::state::effect::Modification::Replacement(Box::new(
+            managym::state::card::ReplacementEffect::Regenerate,
+        )),
+    );
     cast(&mut s, "Wrath of God");
     settle(&mut s);
+    assert_eq!(
+        zone_of(&s, colossus),
+        Some(managym::state::zone::ZoneType::Battlefield)
+    );
     for victim in victims {
         assert_eq!(
             zone_of(&s, victim),
@@ -3623,4 +3661,72 @@ fn control_magic_steals_until_it_leaves() {
     move_card(&mut s, object, ZoneType::Graveyard);
     settle(&mut s);
     assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+}
+
+/// Regrowth returns any card from your own graveyard, never an opponent's.
+#[test]
+fn regrowth_returns_any_card_type_from_your_graveyard() {
+    use crate::support::{
+        game::plant_in_graveyard,
+        inspect::offered_targets,
+        play::{cast, settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Regrowth", "Lightning Bolt", "Gray Ogre"]);
+    let bolt = plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let theirs = plant_in_graveyard(&mut s, 1, "Gray Ogre");
+    cast(&mut s, "Regrowth");
+    spend_colorless(&mut s);
+    let offered = offered_targets(&s);
+    assert!(
+        !offered.contains(&Target::GraveyardCard(theirs)),
+        "{offered:?}"
+    );
+    assert!(s.choose_target(Target::GraveyardCard(bolt)), "{offered:?}");
+    settle(&mut s);
+    assert_eq!(zone_of(&s, bolt), Some(ZoneType::Hand));
+}
+
+/// Blue Elemental Blast counters a red spell and nothing else.
+#[test]
+fn blue_elemental_blast_counters_only_a_red_spell() {
+    use crate::support::{
+        game::{five_color_setup, move_to_hand},
+        inspect::{now, zone_of},
+        play::{cast, castable, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Blue Elemental Blast", "Wind Drake", "Gray Ogre"]);
+    cast(&mut s, "Wind Drake");
+    spend_colorless(&mut s);
+    let blast = move_to_hand(&mut s, "Blue Elemental Blast");
+    assert!(!castable(&mut s, blast));
+    let mut s = five_color_setup(&["Blue Elemental Blast", "Gray Ogre"]);
+    let ogre = cast(&mut s, "Gray Ogre");
+    spend_colorless(&mut s);
+    cast(&mut s, "Blue Elemental Blast");
+    choose_mode(&mut s, 0);
+    assert!(s.choose_target(Target::StackSpell(now(&s, ogre))));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre), Some(ZoneType::Graveyard));
+}
+
+/// The second mode destroys a red permanent and nothing else.
+#[test]
+fn blue_elemental_blast_destroys_only_a_red_permanent() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, zone_of},
+        play::{cast, choose_mode, settle},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    let mut s = five_color_setup(&["Blue Elemental Blast", "Wind Drake", "Gray Ogre"]);
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let ogre_card = card_of(&s, ogre);
+    cast(&mut s, "Blue Elemental Blast");
+    choose_mode(&mut s, 1);
+    assert!(!s.choose_target(Target::Permanent(drake)));
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
 }

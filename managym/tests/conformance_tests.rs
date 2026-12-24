@@ -12,11 +12,14 @@ use std::path::Path;
 
 use managym::cards::content_pack::{default_content_pack, DefinitionKind};
 use managym::state::{
+    ability::{Effect, EffectValue, ObjectSelector},
     card::{
-        AdditionalCost, InsetSpell, Keyword, PrintedCharacteristics, StaticAbility, StaticScope,
+        AdditionalCost, AlternativeCost, InsetSpell, Keyword, PrintedCharacteristics,
+        StaticAbility, StaticScope,
     },
     effect::Modification,
     mana::ManaCost,
+    permanent::CounterKind,
 };
 
 /// Registered rules fixtures that are not real Magic cards
@@ -216,6 +219,11 @@ fn check_face(
         .statics
         .iter()
         .any(|a| matches!(a, StaticAbility::HexproofFrom(_)));
+    macro_rules! printed {
+        ($field:ident, $ty:ident::$keyword:ident $($args:tt)*) => {
+            (stringify!($keyword), def.$field.iter().any(|item| matches!(item, $ty::$keyword $($args)*)))
+        };
+    }
     let checks = [
         ("Changeling", def.keywords.has(Keyword::Changeling)),
         ("Compleated", def.keywords.has(Keyword::Compleated)),
@@ -266,11 +274,37 @@ fn check_face(
         ("Ward", def.ward().is_some()),
         ("Madness", def.madness_cost().is_some()),
         ("Miracle", def.miracle_costs().next().is_some()),
+        printed!(additional_costs, AdditionalCost::Kicker(_)),
+        printed!(additional_costs, AdditionalCost::Buyback(_)),
+        printed!(additional_costs, AdditionalCost::Multikicker(_)),
+        printed!(additional_costs, AdditionalCost::Squad(_)),
+        printed!(additional_costs, AdditionalCost::Casualty { .. }),
+        printed!(additional_costs, AdditionalCost::Gift(_)),
+        printed!(additional_costs, AdditionalCost::Replicate(_)),
+        printed!(additional_costs, AdditionalCost::Entwine(_)),
+        printed!(additional_costs, AdditionalCost::Offspring(_)),
+        printed!(additional_costs, AdditionalCost::Bargain),
+        printed!(alternative_costs, AlternativeCost::Blitz(_)),
+        printed!(alternative_costs, AlternativeCost::Emerge { .. }),
+        printed!(alternative_costs, AlternativeCost::Bestow(_)),
+        printed!(statics, StaticAbility::Fading(_)),
+        printed!(statics, StaticAbility::Splice { .. }),
+        printed!(statics, StaticAbility::Toxic(_)),
         (
-            "Kicker",
-            def.additional_costs
-                .iter()
-                .any(|cost| matches!(cost, AdditionalCost::Kicker(_))),
+            "Level Up",
+            def.activated_abilities.iter().any(|ability| {
+                ability.restrictions.sorcery_timing
+                    && ability.effects.all_effects().any(|effect| {
+                        matches!(
+                            effect,
+                            Effect::PutCounters {
+                                on: ObjectSelector::This,
+                                kind: CounterKind::Level,
+                                amount: EffectValue::Fixed(1)
+                            }
+                        )
+                    })
+            }),
         ),
     ];
     for (keyword, has) in checks {

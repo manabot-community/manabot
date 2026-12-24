@@ -188,6 +188,8 @@ def _serialize_object(card: managym.Card | managym.StackObject) -> dict[str, Any
             details["chosen"] = choice
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
+    if characteristics.printed_defense is not None:
+        details["printed_defense"] = characteristics.printed_defense
     if announced_x is not None:
         details["x"] = int(announced_x)
     return {
@@ -218,6 +220,8 @@ def _serialize_permanent(
         details = {"types": types, "is_token": bool(permanent.is_token)}
     if characteristics.printed_loyalty is not None:
         details["printed_loyalty"] = characteristics.printed_loyalty
+    if characteristics.printed_defense is not None:
+        details["printed_defense"] = characteristics.printed_defense
     if (cost := permanent.prototype_mana_cost) is not None:
         details["prototype_cost"] = _mana_symbols(cost)
     if permanent.loyalty_activated_this_turn:
@@ -245,7 +249,7 @@ def _serialize_permanent(
         },
         **{
             field: list(getattr(permanent, field))
-            for field in ("designations", "chosen_modes")
+            for field in ("designations", "noted_mana_types", "chosen_modes")
             if getattr(permanent, field)
         },
         **({"phased_out": True} if permanent.phased_out else {}),
@@ -597,6 +601,7 @@ def _serialize_player(
             else {}
         ),
         **({"cast_in_earlier_turn": True} if player.cast_in_earlier_turn else {}),
+        **({"names_cast": list(player.names_cast)} if player.names_cast else {}),
         **(
             {"additional_combats": player.additional_combats}
             if player.additional_combats
@@ -864,6 +869,7 @@ def stack_entries(
             if entry.gift_recipient is not None
             else None,
             "buyback": entry.buyback,
+            "evidence_collected": entry.evidence_collected,
             "from_prepared": entry.from_prepared,
             "flash_cleanup_sacrifice": entry.flash_cleanup_sacrifice,
             "flashback": entry.flashback and entry.cast_with != "BeamMeUp",

@@ -44,6 +44,39 @@ fn next_upkeep(s: &mut Scenario, owner: usize, chooser: usize) {
 }
 
 #[test]
+fn emrakul_cast_on_the_opponents_turn_controls_only_their_next_turn() {
+    let teferi = "Teferi, Mage of Zhalfir";
+    let mut s = five_color_setup(&[EMRAKUL, teferi]);
+    s.force_permanent_on_battlefield(1, teferi);
+    let card = force_new_card_in_hand(&mut s, 1, EMRAKUL);
+    s.set_player_mana_pool(1, "13");
+    s.pass_priority();
+    cast_card(&mut s, card);
+    assert!(s.choose_target(Target::Player(PlayerId(0))));
+    settle(&mut s);
+    next_upkeep(&mut s, 1, 1);
+    next_upkeep(&mut s, 0, 1);
+    next_upkeep(&mut s, 0, 0);
+}
+
+#[test]
+fn emrakul_cost_reduction_applies_on_top_of_the_library() {
+    use crate::support::game::{enter_battlefield, pin_library_top};
+    let vivien = "Vivien, Monsters' Advocate";
+    let mut s = five_color_setup(&[EMRAKUL, vivien, "Gray Ogre", "Lightning Bolt"]);
+    enter_battlefield(&mut s, vivien);
+    plant_in_graveyard(&mut s, 0, "Gray Ogre");
+    plant_in_graveyard(&mut s, 0, "Lightning Bolt");
+    let card = pin_library_top(&mut s, 0, &[EMRAKUL])[0];
+    assert!(!castable_with_pool(&mut s, "10", card));
+    assert!(castable_with_pool(&mut s, "11", card));
+    cast_card(&mut s, card);
+    target_opponent(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Battlefield));
+}
+
+#[test]
 fn emrakul_counts_distinct_owned_graveyard_types() {
     let mut s = five_color_setup(&[
         EMRAKUL,
@@ -1487,5 +1520,165 @@ mod cryptbreaker {
         let breaker = s.force_permanent_on_battlefield(0, "Cryptbreaker");
         s.force_permanent_on_battlefield(0, "Carrion Feeder");
         assert!(!offers_ability(&mut s, breaker, 1));
+    }
+}
+
+/// [2016-07-13] The searched creature's mana value may be at most the sacrificed
+/// creature's plus two; Eldritch Evolution exiles itself on resolution.
+#[test]
+fn eldritch_evolution_searches_up_to_two_more_mana_value_and_exiles_itself() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{now, offered_cards, zone_of},
+        play::{cast, pass_until, resolve_top, select_card, select_cost_cards, settle},
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&[
+        "Eldritch Evolution",
+        "Gray Ogre",
+        "Serra Angel",
+        "Craw Wurm",
+    ]);
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let spell = cast(&mut s, "Eldritch Evolution");
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    resolve_top(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    let names: Vec<_> = offered_cards(&s)
+        .iter()
+        .map(|id| s.game().state[*id].name.clone())
+        .collect();
+    assert!(names.iter().any(|n| n == "Serra Angel"), "{names:?}");
+    assert!(!names.iter().any(|n| n == "Craw Wurm"), "{names:?}");
+    let angel = offered_cards(&s)
+        .into_iter()
+        .find(|id| s.game().state[*id].name == "Serra Angel")
+        .unwrap();
+    select_card(&mut s, angel);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Serra Angel").len(), 1);
+    assert_eq!(zone_of(&s, now(&s, spell)), Some(ZoneType::Exile));
+}
+
+/// [2016-07-13] No player acts while a spell is being cast: the sacrifice is
+/// paid atomically, so the opponent first gets priority with the creature
+/// already in the graveyard and Eldritch Evolution on the stack.
+#[test]
+fn eldritch_evolution_gives_the_opponent_no_priority_before_the_sacrifice_is_paid() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{can_cast, zone_of},
+        play::{cast, select_cost_cards, spend_colorless},
+    };
+    use managym::state::{game_object::PlayerId, zone::ZoneType};
+    let mut s = five_color_setup(&["Eldritch Evolution", "Gray Ogre", "Lightning Bolt"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let ogre_card = s.game().permanent_object(ogre).expect("ogre object");
+    let bolt = force_new_card_in_hand(&mut s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, "R");
+    cast(&mut s, "Eldritch Evolution");
+    select_cost_cards(&mut s);
+    spend_colorless(&mut s);
+    // Everything so far was the caster's; the sacrifice is already done.
+    assert_eq!(s.action_space().actions[0].player(), PlayerId(0));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+    assert_eq!(s.game().state.stack_objects.len(), 1);
+    s.pass_priority();
+    assert_eq!(s.action_space().actions[0].player(), PlayerId(1));
+    assert!(can_cast(&s, bolt));
+    assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
+}
+
+/// The sacrifice is a cost: with no creature, it cannot be cast.
+#[test]
+fn eldritch_evolution_requires_a_creature_to_sacrifice() {
+    use crate::support::{game::five_color_setup, game::move_to_hand, play::castable};
+    let mut s = five_color_setup(&["Eldritch Evolution"]);
+    let spell = move_to_hand(&mut s, "Eldritch Evolution");
+    assert!(!castable(&mut s, spell));
+}
+
+mod eldritch_evolution_mana_value {
+    use crate::support::game::Scenario;
+    use crate::support::{
+        game::five_color_setup,
+        inspect::offered_cards,
+        play::{cast, pass_until, resolve_top, select_cost_cards, settle, spend_colorless},
+    };
+    use managym::agent::action::ActionSpaceKind;
+
+    fn offered_names(s: &Scenario) -> Vec<String> {
+        offered_cards(s)
+            .iter()
+            .map(|id| s.game().state[*id].name.clone())
+            .collect()
+    }
+
+    fn search(s: &mut Scenario) -> Vec<String> {
+        cast(s, "Eldritch Evolution");
+        select_cost_cards(s);
+        spend_colorless(s);
+        resolve_top(s);
+        pass_until(s, ActionSpaceKind::LookAndSelect);
+        offered_names(s)
+    }
+
+    /// [2016-07-13] A token that is not a copy has mana value 0, so only
+    /// creature cards with mana value 2 or less are found.
+    #[test]
+    fn a_noncopy_token_has_mana_value_zero() {
+        let mut s = five_color_setup(&["Eldritch Evolution", "Runeclaw Bear", "Gray Ogre"]);
+        s.game_mut()
+            .create_token("token.cadet", managym::state::game_object::PlayerId(0))
+            .unwrap();
+        let names = search(&mut s);
+        assert!(names.iter().any(|n| n == "Runeclaw Bear"), "{names:?}");
+        assert!(!names.iter().any(|n| n == "Gray Ogre"), "{names:?}");
+    }
+
+    /// [2016-07-13] {X} in a mana cost is 0 on the battlefield, and for a card
+    /// in the library: a sacrificed Walking Ballista allows mana value 2, and a
+    /// Ballista in the library is found without paying for X.
+    #[test]
+    fn x_in_a_mana_cost_is_zero_on_the_battlefield_and_in_the_library() {
+        let mut s = five_color_setup(&["Eldritch Evolution", "Walking Ballista", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Walking Ballista");
+        let names = search(&mut s);
+        assert!(names.iter().any(|n| n == "Walking Ballista"), "{names:?}");
+        assert!(!names.iter().any(|n| n == "Gray Ogre"), "{names:?}");
+        let ballista = offered_cards(&s)
+            .into_iter()
+            .find(|id| s.game().state[*id].name == "Walking Ballista")
+            .unwrap();
+        crate::support::play::select_card(&mut s, ballista);
+        settle(&mut s);
+        // Entered with X = 0, so no counters: it dies as a state-based action.
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, ballista),
+            Some(managym::state::zone::ZoneType::Graveyard)
+        );
+    }
+
+    /// [2016-07-13] A transformed double-faced permanent has the mana value of
+    /// its front face: Delver of Secrets (1) allows mana value 3 even with its
+    /// 0-cost back face up.
+    #[test]
+    fn a_back_face_up_permanent_uses_the_front_face_mana_value() {
+        use crate::support::inspect::permanent_named;
+        use managym::flow::zones::TransformCause;
+        let mut s = five_color_setup(&[
+            "Eldritch Evolution",
+            "Delver of Secrets",
+            "Gray Ogre",
+            "Craw Wurm",
+        ]);
+        s.force_permanent_on_battlefield(0, "Delver of Secrets");
+        let delver = permanent_named(&s, "Delver of Secrets");
+        s.game_mut()
+            .transform_permanent(delver, TransformCause::Instruction);
+        let names = search(&mut s);
+        assert!(names.iter().any(|n| n == "Gray Ogre"), "{names:?}");
+        assert!(!names.iter().any(|n| n == "Craw Wurm"), "{names:?}");
     }
 }

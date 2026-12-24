@@ -1165,6 +1165,7 @@ describe('stack provenance', () => {
 
   it('names a prepare spell even when it spent no mana, and names flashback separately', () => {
     expect(stackProvenance({ ...spell, buyback: true, flashback: true })).toEqual(['buyback paid', 'flashback']);
+    expect(stackProvenance({ ...spell, evidence_collected: true })).toEqual(['evidence collected']);
     expect(stackProvenance({ ...spell, from_prepared: true })).toEqual(['prepare spell']);
     expect(stackProvenance({ ...spell, from_prepared: true, mana_spent: 3 })).toEqual(['prepare spell']);
     expect(stackProvenance(spell)).toEqual([]);

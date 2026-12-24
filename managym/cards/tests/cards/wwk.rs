@@ -1420,3 +1420,113 @@ mod arbor_elf {
         assert!(!tapped(&s, pool));
     }
 }
+
+/// Lodestone Golem taxes nonartifact spells for both players and leaves
+/// artifact spells alone (it is a static cost increase, CR 601.2f).
+#[test]
+fn lodestone_golem_taxes_nonartifact_spells_of_both_players() {
+    for golem_controller in [0, 1] {
+        let mut s = five_color_setup(&["Lodestone Golem", "Lightning Bolt", "Ichor Wellspring"]);
+        s.force_permanent_on_battlefield(golem_controller, "Lodestone Golem");
+        let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        let artifact = force_new_card_in_hand(&mut s, 0, "Ichor Wellspring");
+        s.set_player_mana_pool(0, "R");
+        assert!(!castable(&mut s, bolt), "{{R}} plus the Golem's {{1}}");
+        s.set_player_mana_pool(0, "1R");
+        assert!(castable(&mut s, bolt));
+        s.set_player_mana_pool(0, "2");
+        assert!(castable(&mut s, artifact), "artifact spells are untaxed");
+    }
+}
+
+/// Lodestone Golem rulings 2010-03-01: the tax adds to the total cost without
+/// changing X, and increases apply before reductions.
+#[test]
+fn lodestone_golem_tax_keeps_x_and_applies_before_reductions() {
+    use crate::support::{
+        inspect::hand,
+        play::{cast_card, choose_mode},
+    };
+    let mut s = five_color_setup(&["Lodestone Golem", "Prosperity"]);
+    s.force_permanent_on_battlefield(0, "Lodestone Golem");
+    let card = force_new_card_in_hand(&mut s, 0, "Prosperity");
+    let before = hand(&s, 1).len();
+    s.set_player_mana_pool(0, "3U");
+    cast_card(&mut s, card);
+    choose_mode(&mut s, 2);
+    settle(&mut s);
+    assert_eq!(hand(&s, 1).len(), before + 2, "X stays 2 with the tax paid");
+    assert_eq!(s.game().state.players[0].mana_pool.total(), 0);
+
+    let mut s = five_color_setup(&["Lodestone Golem", "Mocking Sprite", "Lightning Bolt"]);
+    s.force_permanent_on_battlefield(0, "Lodestone Golem");
+    s.force_permanent_on_battlefield(0, "Mocking Sprite");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    s.set_player_mana_pool(0, "R");
+    assert!(castable(&mut s, bolt), "{{R}} + {{1}} - {{1}}");
+}
+
+/// [2017-03-14] Explore draws a card and lets its controller play a second land.
+#[test]
+fn explore_draws_and_allows_exactly_one_additional_land() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::{cast, play_land, settle},
+    };
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Explore", "Forest"]);
+    cast(&mut s, "Explore");
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    play_land(&mut s, "Forest");
+    play_land(&mut s, "Forest");
+    let third = force_new_card_in_hand(&mut s, 0, "Forest");
+    assert!(!can_play_land(&s, third));
+}
+
+/// [2017-03-14] Two Explores stack: three land plays this turn.
+#[test]
+fn two_explores_allow_three_land_plays() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::{cast, play_land, settle},
+    };
+    let mut s = five_color_setup(&["Explore", "Forest"]);
+    cast(&mut s, "Explore");
+    settle(&mut s);
+    cast(&mut s, "Explore");
+    settle(&mut s);
+    for _ in 0..3 {
+        play_land(&mut s, "Forest");
+    }
+    let fourth = force_new_card_in_hand(&mut s, 0, "Forest");
+    assert!(!can_play_land(&s, fourth));
+}
+
+/// [2017-03-14] Cast on another player's turn (here with Leyline of
+/// Anticipation), Explore still draws a card but grants no extra land play.
+#[test]
+fn explore_on_another_players_turn_draws_but_allows_no_extra_land() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::{cast, play_land, settle},
+    };
+    use managym::{flow::turn::StepKind, state::zone::ZoneType};
+    let mut s = five_color_setup(&["Explore", "Forest", "Leyline of Anticipation"]);
+    s.force_permanent_on_battlefield(0, "Leyline of Anticipation");
+    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.pass_priority();
+    s.set_player_mana_pool(0, "2G");
+    cast(&mut s, "Explore");
+    let library = s.zone_size(0, ZoneType::Library);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Library), library - 1);
+    s.advance_to_active_step(0, StepKind::Main);
+    play_land(&mut s, "Forest");
+    let second = force_new_card_in_hand(&mut s, 0, "Forest");
+    assert!(!can_play_land(&s, second));
+}

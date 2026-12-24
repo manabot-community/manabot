@@ -1246,6 +1246,83 @@ mod exhume_tests {
     }
 }
 
+mod rain_of_filth {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, tapped, zone_of},
+        play::{cast_owned, resolve_top, settle, spend_colorless, tap_for_mana},
+    };
+    use managym::{
+        agent::action::Action,
+        state::{game_object::PermanentId, mana::Mana, zone::ZoneType},
+    };
+
+    fn offers(s: &crate::support::game::Scenario, land: PermanentId) -> usize {
+        s.action_space()
+            .actions
+            .iter()
+            .filter(|a| {
+                matches!(a, Action::ActivateAbility { permanent, .. }
+                    | Action::TapForMana { permanent, .. } if *permanent == land)
+            })
+            .count()
+    }
+
+    /// The only {W} source cannot be offered for a sacrifice that would leave
+    /// the cost unpayable; it taps for {W} first, then sacrifices.
+    #[test]
+    fn the_only_source_of_a_needed_color_is_not_offered_for_the_sacrifice() {
+        use crate::support::game::five_color_unfunded_setup;
+        let mut s = five_color_unfunded_setup(&["Rain of Filth", "Plains", "Savannah Lions"]);
+        s.allow_priority_floats();
+        let plains = s.force_permanent_on_battlefield(0, "Plains");
+        s.set_player_mana_pool(0, "B");
+        cast_owned(&mut s, "Rain of Filth");
+        resolve_top(&mut s);
+        settle(&mut s);
+        s.set_player_mana_pool(0, "");
+        cast_owned(&mut s, "Savannah Lions");
+        let mut sacrifice = 0;
+        let mut taps = 0;
+        for action in &s.action_space().actions {
+            match action {
+                Action::ActivateAbility { permanent, .. } if *permanent == plains => sacrifice += 1,
+                Action::TapForMana { permanent, .. } if *permanent == plains => taps += 1,
+                _ => {}
+            }
+        }
+        assert_eq!((sacrifice, taps), (0, 1), "{:?}", s.action_space().actions);
+    }
+
+    /// A tapped land still sacrifices itself for {B}; a land that enters
+    /// after the spell resolved does not gain the ability (CR 611.2c).
+    #[test]
+    fn lands_already_in_play_gain_the_sacrifice_ability_but_later_lands_do_not() {
+        let mut s = five_color_setup(&["Rain of Filth", "Mountain", "Forest"]);
+        s.allow_priority_floats();
+        let mountain = s.force_permanent_on_battlefield(0, "Mountain");
+        s.game_mut().state.permanents[mountain]
+            .as_mut()
+            .unwrap()
+            .tapped = true;
+        let land = card_of(&s, mountain);
+        cast_owned(&mut s, "Rain of Filth");
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        settle(&mut s);
+        let late = s.force_permanent_on_battlefield(0, "Forest");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        s.set_player_mana_pool(0, "");
+        assert!(tapped(&s, mountain));
+        assert_eq!(offers(&s, late), 1, "only its own tap ability");
+        assert_eq!(offers(&s, mountain), 1, "only the granted sacrifice");
+        tap_for_mana(&mut s, mountain);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Graveyard));
+        assert_eq!(s.game().state.players[0].mana_pool, Mana::parse("B"));
+    }
+}
+
 /// CR 605.3a: Serra's Sanctum adds {W} for each enchantment its controller
 /// controls (opponents' enchantments do not count).
 #[test]
@@ -1378,4 +1455,45 @@ fn voltaic_key_untaps_any_artifact_including_itself() {
     settle(&mut s);
     assert!(tapped(&s, key), "the tap cost stays paid");
     assert!(!tapped(&s, ring));
+}
+
+#[test]
+fn reflecting_pool_and_gaeas_cradle_each_produce_green_with_one_creature() {
+    let mut s = five_color_setup(&["Gaea's Cradle", "Reflecting Pool", "Gray Ogre"]);
+    let cradle = s.force_permanent_on_battlefield(0, "Gaea's Cradle");
+    let pool = s.force_permanent_on_battlefield(0, "Reflecting Pool");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(tapped_for(&mut s, cradle), Mana::parse("G"));
+    assert_eq!(tapped_for(&mut s, pool), Mana::parse("G"));
+}
+
+/// Turnabout's type (artifact, creature, land) and then tap-or-untap are both
+/// chosen on resolution, and only the target player's permanents of that type
+/// change.
+#[test]
+fn turnabout_untaps_only_the_chosen_type_of_the_target_player() {
+    use crate::support::inspect::tapped;
+    use crate::support::play::{cast, choose_mode, pass_until, settle, spend_colorless};
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{PlayerId, Target},
+    };
+    let mut s = five_color_setup(&["Turnabout", "Plains", "Gray Ogre"]);
+    let land = s.force_permanent_on_battlefield(1, "Plains");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    for id in [land, ogre] {
+        s.game_mut().state.permanents[id].as_mut().unwrap().tapped = true;
+    }
+    cast(&mut s, "Turnabout");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    spend_colorless(&mut s);
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    assert_eq!(s.action_space().actions.len(), 3);
+    choose_mode(&mut s, 2);
+    assert_eq!(s.action_space().actions.len(), 2);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+
+    assert!(!tapped(&s, land));
+    assert!(tapped(&s, ogre));
 }

@@ -682,3 +682,51 @@ fn thought_scour_fizzles_and_orders_mill_before_draw() {
         "the card was milled before the draw"
     );
 }
+
+#[test]
+fn gravecrawler_and_its_copy_cannot_block_after_a_recast() {
+    use crate::support::{
+        cards::walk_block_declaration,
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::{card_of, permanent_of, zone_of},
+        play::{attack_with, cast, cast_card, cast_clone_as, pay_rest, settle},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&[
+        "Gravecrawler",
+        "Rotting Rats",
+        "Lightning Bolt",
+        "Clone",
+        "Gray Ogre",
+    ]);
+    let original = s.force_permanent_on_battlefield(0, "Gravecrawler");
+    let card = card_of(&s, original);
+    let zombie = s.force_permanent_on_battlefield(0, "Rotting Rats");
+    let attacker = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    clear_summoning_sickness(&mut s, attacker);
+    cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(original)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+    cast_card(&mut s, card);
+    pay_rest(&mut s);
+    settle(&mut s);
+    let recast = permanent_of(&s, card).unwrap();
+    let copy = cast_clone_as(&mut s, recast);
+    let clone = permanent_of(&s, copy).unwrap();
+    s.advance_to_active_step(1, StepKind::DeclareAttackers);
+    attack_with(&mut s, attacker);
+    let blocks = walk_block_declaration(&mut s);
+    let can_block = |id| {
+        blocks
+            .iter()
+            .any(|(who, targets)| *who == id && targets.contains(&attacker))
+    };
+    assert!(can_block(zombie));
+    assert!(!can_block(recast));
+    assert!(!can_block(clone));
+}

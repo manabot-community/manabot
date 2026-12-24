@@ -427,6 +427,21 @@ pub(super) fn stack_receipt(object: &StackObject) -> Option<&PaymentReceipt> {
 }
 
 impl<'a> VisibleObjects<'a> {
+    pub(crate) fn frame_references(
+        &self,
+        effect: &crate::flow::decision::EffectFrame,
+        parent: Option<&[VisibleReference]>,
+    ) -> Vec<VisibleReference> {
+        let mut remembered = Vec::with_capacity(effect.remembered.len());
+        let suffix = effect.new_captures();
+        if suffix.len() < effect.remembered.len() {
+            remembered.extend_from_slice(parent.unwrap_or_default());
+        }
+        debug_assert_eq!(remembered.len() + suffix.len(), effect.remembered.len());
+        remembered.extend(suffix.iter().map(|b| self.reference(b.object)));
+        remembered
+    }
+
     pub(crate) fn sees_printing(&self, object: ObjectId) -> bool {
         let reference = self.reference(object);
         // A face-up copy of a nameless permanent still has a physical printing.
@@ -1101,10 +1116,14 @@ impl Game {
         programs: &mut FramePrograms<'a>,
         mut parent: Option<usize>,
     ) {
+        let visible = self.visible_objects(viewer);
         for part in suspended.continuation() {
             let mut frame = match part {
                 ResolutionRef::Frame(effect) => {
-                    let mut frame = self.program_frame(self.effect_program(effect, viewer));
+                    let remembered = visible
+                        .frame_references(effect, parent.map(|i| frames[i].remembered.as_slice()));
+                    let mut frame =
+                        self.program_frame(self.effect_program(effect, viewer, remembered));
                     frame.kind = kind::RESOLUTION;
                     programs.write(&effect.program, frames, &mut frame);
                     frame

@@ -227,6 +227,27 @@
     "text_box": "As this creature enters, choose a color.\n{T}: Add {G}.\n{T}: Add one mana of the chosen color."
   },
   {
+    "key": "mir.rampant_growth",
+    "scryfall_id": "a9dd8043-4099-42bb-9d54-4efc8b38fe18",
+    "name": "Rampant Growth",
+    "mana_cost": "{1}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"supertype": "basic", "card_type": "Land"},
+        "max": 1,
+        "effects": [
+          {"effect": "Move", "what": "Selected", "to": "Battlefield", "tapped": true},
+          "ShuffleLibrary"
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle."
+  },
+  {
     "key": "mir.shallow_grave",
     "scryfall_id": "d5c782cc-c951-4c6f-a93f-774ae6c1c214",
     "name": "Shallow Grave",
@@ -264,5 +285,26 @@
       }
     ],
     "text_box": "Return the top creature card of your graveyard to the battlefield. That creature gains haste until end of turn. Exile it at the beginning of the next end step."
+  },
+  {
+    "key": "mir.worldly_tutor",
+    "scryfall_id": "f00115bc-b551-4bf5-a121-bebb37201575",
+    "name": "Worldly Tutor",
+    "mana_cost": "{G}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Library"},
+        "predicate": {"card_type": "Creature"},
+        "max": 1,
+        "effects": [
+          {"effect": "Reveal", "what": "Selected"},
+          {"effect": "ShuffleAndPlace", "what": "Selected", "end": "Top"}
+        ],
+        "if_declined": ["ShuffleLibrary"]
+      }
+    ],
+    "text_box": "Search your library for a creature card, reveal it, then shuffle and put the card on top."
   }
 ]

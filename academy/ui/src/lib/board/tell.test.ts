@@ -495,3 +495,11 @@ describe('segmentsFromText', () => {
     ]);
   });
 });
+
+it('leaves the type of an unnamed attacked permanent open', () => {
+  const attack = event(1, {
+    kind: 'attack_group', attackers: [{ entity: 1, incarnation: 0 }],
+    defender: { kind: 'object', id: { entity: 2, incarnation: 0 } },
+  });
+  expect(segmentText(tell(attack, EMPTY, PLAYERS))).toContain('a permanent');
+});

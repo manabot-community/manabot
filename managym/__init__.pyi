@@ -950,6 +950,8 @@ class Player:
     extra_turns_begun: int
     # Whether this player has cast a spell in an earlier turn of the game.
     cast_in_earlier_turn: bool
+    # Spell names this player has cast this game, a name cast twice or more listed twice (CR 601.2i).
+    names_cast: list[str]
     # Additional combat phases still to come this turn (active player only).
     additional_combats: int
     # Additional upkeep steps still to come this turn (active player only).
@@ -1087,6 +1089,7 @@ class ObservationCharacteristics:
     power: int
     toughness: int
     printed_loyalty: int | None
+    printed_defense: int | None
     is_legendary: bool
     is_ally: bool
     is_lesson: bool
@@ -1225,6 +1228,8 @@ class Permanent:
     phased_out: bool
     # Designations held, by lowercase name (harnessed, suspected, prepared, monstrous, ring_bearer, solved).
     designations: list[str]
+    # Mana types last noted by the permanent's linked ability, lowercase (e.g. blue, colorless).
+    noted_mana_types: list[str]
     # Class level; 0 is level 1 or not a Class.
     class_level: int
     # Modes a modal trigger already chose on this permanent.
@@ -1381,6 +1386,8 @@ class StackObject:
     def gift_recipient(self) -> int | None: ...
     @property
     def buyback(self) -> bool: ...
+    @property
+    def evidence_collected(self) -> bool: ...
     # A prepare spell, including copies of a prepare spell.
     @property
     def from_prepared(self) -> bool: ...

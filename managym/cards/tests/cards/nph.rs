@@ -799,6 +799,29 @@ mod gitaxian_probe_tests {
     }
 }
 
+/// Mutagenic Growth: a {G/P} instant that gives +2/+2 (CR 107.4f).
+mod mutagenic_growth {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::pt_modifications,
+        play::{cast_card, pay_rest, resolve_top},
+    };
+    use managym::state::game_object::Target;
+
+    #[test]
+    fn gives_plus_two_plus_two() {
+        let mut s = five_color_setup(&["Mutagenic Growth", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let spell = force_new_card_in_hand(&mut s, 0, "Mutagenic Growth");
+        assert_eq!(s.game().state[spell].mana_value_with_x(0), 1);
+        cast_card(&mut s, spell);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(pt_modifications(&s, ogre), (2, 2));
+    }
+}
+
 /// Batterskull's living weapon: the Germ is 4/4 with vigilance and lifelink,
 /// and the Equipment's {3} ability returns it to hand, killing the 0/0 Germ.
 #[test]
@@ -879,4 +902,136 @@ fn batterskull_survives_its_germ_and_equipping_elsewhere_kills_the_germ() {
         .battlefield_permanents_named(0, "Phyrexian Germ Token")
         .is_empty());
     assert_eq!(observed(&s, ogre).power, 6);
+}
+
+/// Birthing Pod sacrifices a creature and fetches a creature with mana value
+/// one greater, paying life for the Phyrexian mana when no green is available.
+#[test]
+fn birthing_pod_fetches_a_creature_one_mana_value_higher() {
+    use crate::support::{
+        game::five_color_unfunded_setup,
+        play::{activate, pay_rest, search_select, select_cost_cards},
+    };
+    use managym::state::mana::Mana;
+
+    let mut s =
+        five_color_unfunded_setup(&["Birthing Pod", "Gray Ogre", "Hill Giant", "Shivan Dragon"]);
+    let pod = s.force_permanent_on_battlefield(0, "Birthing Pod");
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.set_player_mana_pool(0, "1");
+    s.game_mut().state.players[0].life = 20;
+    s.game_mut().scenario_refresh_priority().unwrap();
+    activate(&mut s, pod, 0);
+    select_cost_cards(&mut s);
+    pay_rest(&mut s);
+    let offered = search_select(&mut s, |name| name == "Hill Giant");
+    assert!(
+        !offered.is_empty() && offered.iter().all(|name| name == "Hill Giant"),
+        "only mana value 4 creatures: {offered:?}"
+    );
+    assert_eq!(s.life(0), 18);
+    assert_eq!(s.battlefield_permanents_named(0, "Hill Giant").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+    assert_eq!(s.game().state.players[0].mana_pool.mana(), &Mana::parse(""));
+}
+
+/// Birthing Pod reads a sacrificed creature's mana value as it last existed:
+/// a token is 0, `{X}` counts as 0, and a copy has its copied card's value.
+#[test]
+fn birthing_pod_reads_token_x_and_copy_mana_values() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, cast_clone_as, pay_rest, search_select, select_cost_cards},
+    };
+
+    fn pod_offers(s: &mut crate::support::game::Scenario) -> Vec<String> {
+        let pod = s.battlefield_permanents_named(0, "Birthing Pod")[0];
+        s.set_player_mana_pool(0, "1G");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        activate(s, pod, 0);
+        select_cost_cards(s);
+        pay_rest(s);
+        search_select(s, |_| false)
+    }
+
+    let cards = [
+        "Birthing Pod",
+        "Hangarback Walker",
+        "Gray Ogre",
+        "Hill Giant",
+        "Elvish Mystic",
+        "Clone",
+    ];
+    for (fodder, expected) in [
+        ("Hangarback Walker", "Elvish Mystic"),
+        ("Gray Ogre", "Hill Giant"),
+    ] {
+        let mut s = five_color_setup(&cards);
+        s.force_permanent_on_battlefield(0, "Birthing Pod");
+        s.force_permanent_on_battlefield(0, fodder);
+        let offered = pod_offers(&mut s);
+        assert!(
+            offered.iter().all(|n| n == expected || n == "Clone")
+                && offered.contains(&expected.to_string()),
+            "{fodder}: {offered:?}"
+        );
+    }
+
+    let mut s = five_color_setup(&cards);
+    s.force_permanent_on_battlefield(0, "Birthing Pod");
+    s.game_mut()
+        .create_token(
+            "token.construct_1_1_c",
+            managym::state::game_object::PlayerId(0),
+        )
+        .unwrap();
+    let offered = pod_offers(&mut s);
+    assert!(
+        offered.iter().any(|n| n == "Elvish Mystic")
+            && offered.iter().all(|n| n == "Elvish Mystic" || n == "Clone"),
+        "a token has mana value 0, so it fetches mana value 1: {offered:?}"
+    );
+
+    let mut s = five_color_setup(&cards);
+    s.force_permanent_on_battlefield(0, "Birthing Pod");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_clone_as(&mut s, ogre);
+    let offered = pod_offers(&mut s);
+    assert!(
+        offered.iter().any(|n| n == "Hill Giant"),
+        "a Clone of Gray Ogre has mana value 3, not 4: {offered:?}"
+    );
+}
+
+#[test]
+fn metamorph_copying_thragtusk_needs_the_leave_ability_as_it_dies() {
+    use crate::support::{
+        inspect::{permanent_of, zone_of},
+        play::{bolt, enchant_with},
+    };
+    use managym::state::{game_object::Target, zone::ZoneType};
+    for stripped in [false, true] {
+        let mut s = five_color_setup(&[
+            "Phyrexian Metamorph",
+            "Thragtusk",
+            "Witness Protection",
+            "Lightning Bolt",
+        ]);
+        let original = s.force_permanent_on_battlefield(1, "Thragtusk");
+        s.set_player_mana_pool(0, "3");
+        let card = metamorph_copying(&mut s, Some(Target::Permanent(original)));
+        s.assert_life(0, 23);
+        let copy = permanent_of(&s, card).unwrap();
+        if stripped {
+            enchant_with(&mut s, "Witness Protection", "U", copy);
+        }
+        bolt(&mut s, copy);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        assert_eq!(s.battlefield_permanents_named(1, "Thragtusk"), [original]);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Beast Token").len(),
+            usize::from(!stripped)
+        );
+    }
 }

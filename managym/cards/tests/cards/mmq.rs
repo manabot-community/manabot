@@ -725,3 +725,140 @@ fn gush_pays_thalias_tax_with_a_tapped_island_then_returns_both() {
     s.assert_zone_size(0, ZoneType::Hand, hand - 1 + 2 + 2);
     assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
 }
+
+/// Drive the stack to rest, answering each optional trigger with `accept`.
+fn settle_choosing(s: &mut crate::support::game::Scenario, accept: bool) {
+    for _ in 0..40 {
+        let space = s.action_space();
+        if space.kind == ActionSpaceKind::Priority
+            && s.game().state.stack_objects.is_empty()
+            && s.game().state.pending_triggers.is_empty()
+        {
+            return;
+        }
+        match space.kind {
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(s, usize::from(!accept)),
+            ActionSpaceKind::OrderTriggers => s.step_action(0),
+            _ => s.pass_priority(),
+        }
+    }
+    panic!("stack did not settle");
+}
+
+/// Squee returns from the graveyard at its owner's upkeep only if the owner
+/// says so.
+#[test]
+fn squee_goblin_nabob_returns_to_hand_at_your_upkeep_only_if_you_choose() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::flow::turn::StepKind;
+
+    for accept in [false, true] {
+        let mut s = five_color_setup(&["Squee, Goblin Nabob"]);
+        let squee = plant_in_graveyard(&mut s, 0, "Squee, Goblin Nabob");
+        s.advance_to_active_step(1, StepKind::Upkeep);
+        settle_choosing(&mut s, accept);
+        assert_eq!(
+            zone_of(&s, squee),
+            Some(ZoneType::Graveyard),
+            "the opponent's upkeep does not trigger it"
+        );
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        settle_choosing(&mut s, accept);
+        let expected = if accept {
+            ZoneType::Hand
+        } else {
+            ZoneType::Graveyard
+        };
+        assert_eq!(zone_of(&s, squee), Some(expected), "accept {accept}");
+    }
+}
+
+/// A Squee that arrives after the upkeep began has nothing to trigger.
+#[test]
+fn squee_goblin_nabob_does_not_trigger_when_it_arrives_after_upkeep_began() {
+    use crate::support::game::plant_in_graveyard;
+    use managym::flow::turn::StepKind;
+
+    let mut s = five_color_setup(&["Squee, Goblin Nabob"]);
+    s.advance_to_active_step(0, StepKind::Upkeep);
+    settle_choosing(&mut s, true);
+    let squee = plant_in_graveyard(&mut s, 0, "Squee, Goblin Nabob");
+    settle_choosing(&mut s, true);
+    assert_eq!(zone_of(&s, squee), Some(ZoneType::Graveyard));
+    assert!(s.game().state.stack_objects.is_empty());
+}
+
+#[test]
+fn misdirection_returns_the_casters_creature_instead_of_the_opponents() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::{card_of, zone_of},
+        play::{cast, cast_card, pass_until, pay_rest, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{game_object::Target, zone::ZoneType},
+    };
+
+    let mut s = five_color_setup(&["Unsummon", "Gray Ogre", "Misdirection"]);
+    let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let other = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let returned = card_of(&s, own);
+    let saved = card_of(&s, other);
+    let misdirection = force_new_card_in_hand(&mut s, 1, "Misdirection");
+    let bounce = cast(&mut s, "Unsummon");
+    assert!(s.choose_target(Target::Permanent(other)));
+    s.pass_priority();
+    cast_card(&mut s, misdirection);
+    pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(own)));
+    settle(&mut s);
+    assert_eq!(zone_of(&s, returned), Some(ZoneType::Hand));
+    assert_eq!(zone_of(&s, saved), Some(ZoneType::Battlefield));
+    for spell in [bounce, misdirection] {
+        assert_eq!(zone_of(&s, spell), Some(ZoneType::Graveyard));
+    }
+}
+
+#[test]
+fn misdirection_cannot_redirect_opponent_only_discard_to_the_caster() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        inspect::zone_of,
+        play::{
+            cast, cast_card, pass_until, pay_rest, select_card, settle, spend_colorless,
+            target_opponent,
+        },
+    };
+    use managym::{agent::action::ActionSpaceKind, state::zone::ZoneType};
+
+    for redirect in [false, true] {
+        let mut s = five_color_setup(&[
+            "Heartless Pillage",
+            "Gray Ogre",
+            "Hill Giant",
+            "Misdirection",
+        ]);
+        let keep = force_new_card_in_hand(&mut s, 1, "Hill Giant");
+        let discard = [0, 1].map(|_| force_new_card_in_hand(&mut s, 1, "Gray Ogre"));
+        let response = redirect.then(|| force_new_card_in_hand(&mut s, 1, "Misdirection"));
+        cast(&mut s, "Heartless Pillage");
+        target_opponent(&mut s);
+        spend_colorless(&mut s);
+        if let Some(spell) = response {
+            s.pass_priority();
+            cast_card(&mut s, spell);
+            pay_rest(&mut s);
+        }
+        for card in discard {
+            pass_until(&mut s, ActionSpaceKind::Discard);
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        assert_eq!(zone_of(&s, keep), Some(ZoneType::Hand));
+        for card in discard {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Graveyard));
+        }
+    }
+}

@@ -65,6 +65,39 @@
     "text_box": "This spell can't be countered.\nTrample, haste\nDelirium — {2}{G}{G}: Return this card from your graveyard to the battlefield with a finality counter on it. Activate only if there are four or more card types among cards in your graveyard and only as a sorcery."
   },
   {
+    "key": "dsk.betrayers_bargain",
+    "scryfall_id": "7956ae00-8f0c-48f0-8110-19ff53863876",
+    "name": "Betrayer's Bargain",
+    "mana_cost": "{1}{R}",
+    "types": ["Instant"],
+    "additional_costs": [
+      {
+        "Pay": {
+          "AnyOf": [
+            {"cost": "Sacrifice", "predicate": {"card_types_any": ["Creature", "Enchantment"]}},
+            {"Mana": "{2}"}
+          ]
+        }
+      }
+    ],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": 5,
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {
+          "Replacement": {"replace": "GraveyardInstead", "what": "ThisPermanent", "to": "Exile"}
+        },
+        "duration": "EndOfTurn"
+      }
+    ],
+    "text_box": "As an additional cost to cast this spell, sacrifice a creature or enchantment or pay {2}.\nBetrayer's Bargain deals 5 damage to target creature. If that creature would die this turn, exile it instead."
+  },
+  {
     "key": "dsk.blazemire_verge",
     "scryfall_id": "d151c8e2-d715-470d-868a-f45191db9fa0",
     "name": "Blazemire Verge",
@@ -337,6 +370,46 @@
       }
     ],
     "text_box": "Lifelink\nWhenever one or more other creatures you control with power 2 or less enter, draw a card. This ability triggers only once each turn.\nWhen Enduring Innocence dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
+  },
+  {
+    "key": "dsk.enduring_tenacity",
+    "scryfall_id": "d5756d4b-3068-412c-8643-880d3459151e",
+    "name": "Enduring Tenacity",
+    "mana_cost": "{2}{B}{B}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Snake", "Glimmer"],
+    "power": 4,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "GainsLife", "who": "You"},
+          "program": [
+            {
+              "effect": "LoseLife",
+              "player": {"Target": {"players": "Opponent"}},
+              "amount": "TriggeringAmount"
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "intervening_if": {"if": "TriggeringMatches", "card_type": "Creature"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": "This",
+              "to": "Battlefield",
+              "under": "Owner",
+              "entry_modifications": [{"SetTypes": {"types": ["Enchantment"]}}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you gain life, target opponent loses that much life.\nWhen Enduring Tenacity dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)"
   },
   {
     "key": "dsk.enduring_vitality",
@@ -1105,6 +1178,65 @@
     "text_box": "Impending 4—{2}{W}{W} (If you cast this spell for its impending cost, it enters with four time counters and isn't a creature until the last is removed. At the beginning of your end step, remove a time counter from it.)\nWhenever this permanent enters or attacks, create two 2/1 white Insect creature tokens with flying."
   },
   {
+    "key": "dsk.patchwork_beastie",
+    "scryfall_id": "895de583-36d2-43fd-927f-8876d4302c73",
+    "name": "Patchwork Beastie",
+    "mana_cost": "{G}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Beast"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [{"effect": "May", "effects": [{"effect": "MillCards", "count": 1}]}]
+        }
+      }
+    ],
+    "statics": [
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantAttack",
+        "unless": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        }
+      },
+      {
+        "static": "Restriction",
+        "scope": "This",
+        "kind": "CantBlock",
+        "unless": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        }
+      }
+    ],
+    "text_box": "Delirium — This creature can't attack or block unless there are four or more card types among cards in your graveyard.\nAt the beginning of your upkeep, you may mill a card. (You may put the top card of your library into your graveyard.)"
+  },
+  {
     "key": "dsk.razorkin_needlehead",
     "scryfall_id": "bc73b963-23c0-46d2-853a-34a8b463994e",
     "name": "Razorkin Needlehead",
@@ -1231,6 +1363,55 @@
       }
     ],
     "text_box": "Enchant creature you control\nWhen this Aura enters, exile target nonland permanent an opponent controls until this Aura leaves the battlefield.\nEnchanted creature gets +1/+0 and has lifelink and ward {2}."
+  },
+  {
+    "key": "dsk.silent_hallcreeper",
+    "scryfall_id": "aac4f0cc-63be-4f08-956e-39839c9735ba",
+    "name": "Silent Hallcreeper",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature", "Enchantment"],
+    "subtypes": ["Horror"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "This",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [{"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}],
+                [{"effect": "DrawCards", "count": 1}],
+                [
+                  {
+                    "effect": "TargetClause",
+                    "requirement": {
+                      "spec": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "source_relation": "Other",
+                        "card_type": "Creature"
+                      },
+                      "min": 1,
+                      "max": 1
+                    },
+                    "effects": [{"effect": "BecomeCopy", "what": "This", "of": "Target"}]
+                  }
+                ]
+              ],
+              "unchosen": true
+            }
+          }
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "This", "kind": "CantBeBlocked"}],
+    "text_box": "This creature can't be blocked.\nWhenever this creature deals combat damage to a player, choose one that hasn't been chosen —\n• Put two +1/+1 counters on this creature.\n• Draw a card.\n• This creature becomes a copy of another target creature you control."
   },
   {
     "key": "dsk.split_up",
@@ -1481,6 +1662,33 @@
     "text_box": "Enchant creature\nEnchanted creature loses all abilities and is a Toy artifact creature with base power and toughness 0/2 in addition to its other types.\nAs long as enchanted creature is face down, it can't be turned face up."
   },
   {
+    "key": "dsk.under_the_skin",
+    "scryfall_id": "0aaf1ad3-00ad-48ec-a71f-812649d55e14",
+    "name": "Under the Skin",
+    "mana_cost": "{2}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      "ManifestDread",
+      {
+        "effect": "SelectCards",
+        "from": {"Zone": "Graveyard"},
+        "predicate": {
+          "card_types_any": [
+            "Artifact",
+            "Battle",
+            "Creature",
+            "Enchantment",
+            "Land",
+            "Planeswalker"
+          ]
+        },
+        "max": 1,
+        "effects": [{"effect": "Move", "what": "Selected", "to": "Hand"}]
+      }
+    ],
+    "text_box": "Manifest dread.\nYou may return a permanent card from your graveyard to your hand. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
     "key": "dsk.unholy_annex",
     "scryfall_id": "0fb4c734-c698-46f2-bc78-5f036f472e5b",
     "name": "Unholy Annex // Ritual Chamber",
@@ -1607,6 +1815,25 @@
     "text_box": "Flying\nWhen this Vehicle enters, exile up to one target creature with toughness 5 or less.\nWhen this Vehicle leaves the battlefield, the exiled card's owner manifests dread.\nCrew 1"
   },
   {
+    "key": "dsk.unnerving_grasp",
+    "scryfall_id": "5602756d-76d2-4502-965f-36fc44596123",
+    "name": "Unnerving Grasp",
+    "mana_cost": "{2}{U}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "TargetClause",
+        "requirement": {
+          "spec": {"zones": ["Battlefield"], "none_of": [{"card_type": "Land"}]},
+          "max": 1
+        },
+        "effects": [{"effect": "Move", "what": "Target", "to": "Hand"}]
+      },
+      "ManifestDread"
+    ],
+    "text_box": "Return up to one target nonland permanent to its owner's hand. Manifest dread. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
     "key": "dsk.unstoppable_slasher",
     "scryfall_id": "0a30a301-8e87-46e7-89aa-cd55b1a14420",
     "name": "Unstoppable Slasher",
@@ -1662,5 +1889,71 @@
       }
     ],
     "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
+  },
+  {
+    "key": "dsk.valgavoths_onslaught",
+    "scryfall_id": "3518fbe6-5640-4aca-a2fd-e83c82d2e2fd",
+    "name": "Valgavoth's Onslaught",
+    "mana_cost": "{X}{X}{G}",
+    "types": ["Sorcery"],
+    "spell_effects": [
+      {
+        "effect": "Repeat",
+        "count": "X",
+        "then": {
+          "effect": "Sequence",
+          "effects": ["ManifestDread", {"effect": "Remember", "what": "Moved"}]
+        }
+      },
+      {"effect": "PutCounters", "on": "Remembered", "kind": "plus_one_plus_one", "amount": "X"}
+    ],
+    "text_box": "Manifest dread X times, then put X +1/+1 counters on each of those creatures. (To manifest dread, look at the top two cards of your library. Put one onto the battlefield face down as a 2/2 creature and the other into your graveyard. Turn it face up any time for its mana cost if it's a creature card.)"
+  },
+  {
+    "key": "dsk.violent_urge",
+    "scryfall_id": "a47c968b-1edd-45ac-a67c-311647e7e2fc",
+    "name": "Violent Urge",
+    "mana_cost": "{R}",
+    "types": ["Instant"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": 1, "toughness": 0}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "ApplyContinuous",
+        "affected": "Target",
+        "modification": {"AddKeywords": ["first_strike"]},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": {
+          "if": "Compare",
+          "left": {
+            "value": "Property",
+            "of": {
+              "select": "Each",
+              "clause": {"zones": ["Graveyard"], "whose": {"owned_by": "You"}}
+            },
+            "property": "CardTypes",
+            "aggregate": "Distinct"
+          },
+          "op": "Ge",
+          "right": 4
+        },
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"AddKeywords": ["double_strike"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Target creature gets +1/+0 and gains first strike until end of turn.\nDelirium — If there are four or more card types among cards in your graveyard, that creature gains double strike until end of turn."
   }
 ]
