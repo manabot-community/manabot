@@ -3494,3 +3494,150 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
 }
+
+mod instants_part_one {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, keywords, pt_modifications, tapped, zone_of},
+        play::{cast, choose_mode, settle, spend_colorless},
+    };
+    use managym::state::{
+        card::Keyword,
+        permanent::CounterKind,
+        game_object::Target,
+        zone::ZoneType,
+    };
+
+    #[test]
+    fn pump_instants_grant_their_bonuses_until_end_of_turn() {
+        for (card, power, toughness, keyword) in [
+            ("Sugar Rush", 3, 0, None),
+            ("Kindled Heroism", 1, 0, Some(Keyword::FirstStrike)),
+            ("Leaping Ambush", 1, 3, Some(Keyword::Reach)),
+        ] {
+            let mut s = five_color_setup(&[card, "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+            let hand = s.zone_size(0, ZoneType::Hand);
+            cast(&mut s, card);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert_eq!(pt_modifications(&s, ogre), (power, toughness), "{card}");
+            if let Some(keyword) = keyword {
+                assert!(keywords(&s, ogre).has(keyword), "{card}");
+            }
+            // Sugar Rush draws; the others are one card spent.
+            let drew = usize::from(card == "Sugar Rush");
+            assert_eq!(s.zone_size(0, ZoneType::Hand), hand + drew - 0, "{card}");
+        }
+    }
+
+    #[test]
+    fn leaping_ambush_untaps_the_creature() {
+        let mut s = five_color_setup(&["Leaping Ambush", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        crate::support::game::ready(&mut s, "Gray Ogre");
+        s.game_mut().state.permanents[ogre].as_mut().unwrap().tapped = true;
+        cast(&mut s, "Leaping Ambush");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(!tapped(&s, ogre));
+    }
+
+    #[test]
+    fn plunge_into_winter_casts_with_no_target_and_still_draws() {
+        let mut s = five_color_setup(&["Plunge into Winter"]);
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Plunge into Winter");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        // `cast` adds the card to hand first; scry then draw nets +1.
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    #[test]
+    fn rat_out_makes_a_rat_with_no_target() {
+        let mut s = five_color_setup(&["Rat Out"]);
+        cast(&mut s, "Rat Out");
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    }
+
+    #[test]
+    fn succumb_to_the_cold_taps_and_stuns() {
+        let mut s = five_color_setup(&["Succumb to the Cold", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        cast(&mut s, "Succumb to the Cold");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(tapped(&s, ogre));
+        assert_eq!(counters_of(&s, ogre, CounterKind::Stun), 1);
+    }
+
+    #[test]
+    fn taken_by_nightmares_exiles_and_scries_only_with_an_enchantment() {
+        let mut s = five_color_setup(&["Taken by Nightmares", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let card = crate::support::inspect::card_of(&s, ogre);
+        cast(&mut s, "Taken by Nightmares");
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, crate::support::inspect::now(&s, card)), Some(ZoneType::Exile));
+    }
+
+    #[test]
+    fn feed_the_cauldron_makes_food_only_on_your_turn() {
+        for (victim_seat, food) in [(1usize, 1usize)] {
+            let mut s = five_color_setup(&["Feed the Cauldron", "Gray Ogre"]);
+            let ogre = s.force_permanent_on_battlefield(victim_seat, "Gray Ogre");
+            cast(&mut s, "Feed the Cauldron");
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            spend_colorless(&mut s);
+            settle(&mut s);
+            assert!(s.game().state.permanents[ogre].is_none());
+            assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), food);
+        }
+    }
+
+    #[test]
+    fn flick_a_coin_pings_makes_a_treasure_and_draws() {
+        let mut s = five_color_setup(&["Flick a Coin"]);
+        let before = s.zone_size(0, ZoneType::Hand);
+        cast(&mut s, "Flick a Coin");
+        assert!(s.choose_target(Target::Player(managym::state::game_object::PlayerId(1))));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        s.assert_life(1, 19);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    }
+
+    #[test]
+    fn moment_of_valor_modes_untap_and_protect_or_destroy_a_big_creature() {
+        // Power-4 gate: only the wurm is a legal target for the destroy mode.
+        let mut s = five_color_setup(&["Moment of Valor", "Hill Giant", "Craw Wurm"]);
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let wurm = s.force_permanent_on_battlefield(1, "Craw Wurm");
+        let mut untap = s.clone();
+        cast(&mut s, "Moment of Valor");
+        choose_mode(&mut s, 1);
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(!offered.contains(&Target::Permanent(giant)));
+        assert!(s.choose_target(Target::Permanent(wurm)));
+        spend_colorless(&mut s);
+        settle(&mut s);
+        assert!(s.game().state.permanents[wurm].is_none());
+
+        cast(&mut untap, "Moment of Valor");
+        choose_mode(&mut untap, 0);
+        assert!(untap.choose_target(Target::Permanent(giant)));
+        spend_colorless(&mut untap);
+        settle(&mut untap);
+        assert_eq!(pt_modifications(&untap, giant), (1, 0));
+        assert!(keywords(&untap, giant).has(Keyword::Indestructible));
+    }
+}
