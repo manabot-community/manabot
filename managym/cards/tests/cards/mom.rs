@@ -2000,3 +2000,46 @@ fn vorinclex_transforms_into_the_grand_evolution() {
         "The Grand Evolution"
     );
 }
+
+/// CR 712.14: Heliod transforms into Heliod, the Warped Eclipse, a 4/6 blue and
+/// white God.
+#[test]
+fn heliod_the_radiant_dawn_transforms_into_the_warped_eclipse() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::enter_and_settle,
+    };
+    let mut s = five_color_setup(&["Heliod, the Radiant Dawn"]);
+    enter_and_settle(&mut s, "Heliod, the Radiant Dawn");
+    let permanent = permanent_named(&s, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    assert_eq!(
+        s.game().state[card_of(&s, permanent)].name,
+        "Heliod, the Warped Eclipse"
+    );
+    assert_eq!(s.game().characteristics(permanent).pt(), (4, 6));
+}
+
+/// CR 712.14: Rona transforms into Rona, Tolarian Obliterator, a 5/5 trampler.
+#[test]
+fn rona_herald_of_invasion_transforms_into_the_obliterator() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, keywords, permanent_named},
+        play::enter_and_settle,
+    };
+    use managym::state::card::Keyword;
+    let mut s = five_color_setup(&["Rona, Herald of Invasion"]);
+    enter_and_settle(&mut s, "Rona, Herald of Invasion");
+    let permanent = permanent_named(&s, "Rona, Herald of Invasion");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    assert_eq!(
+        s.game().state[card_of(&s, permanent)].name,
+        "Rona, Tolarian Obliterator"
+    );
+    assert_eq!(s.game().characteristics(permanent).pt(), (5, 5));
+    assert!(keywords(&s, permanent).has(Keyword::Trample));
+}

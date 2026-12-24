@@ -696,3 +696,35 @@ fn stitchers_supplier_mills_three_when_it_enters_and_when_it_dies() {
     crate::support::play::resolve_everything(&mut s);
     assert_eq!(library(&s, 0).len(), before - 6, "dies");
 }
+
+/// CR 712.14: Nicol Bolas, the Ravager transforms into a planeswalker whose +2
+/// draws two cards.
+#[test]
+fn nicol_bolas_the_ravager_transforms_into_a_planeswalker_that_draws_two() {
+    use crate::support::{
+        game::{five_color_setup, set_counters},
+        inspect::{card_of, hand, permanent_named},
+        play::{activate, enter_and_settle, settle},
+    };
+    use managym::state::{card::CardType, permanent::CounterKind};
+    let mut s = five_color_setup(&["Nicol Bolas, the Ravager"]);
+    enter_and_settle(&mut s, "Nicol Bolas, the Ravager");
+    let permanent = permanent_named(&s, "Nicol Bolas, the Ravager");
+    s.game_mut()
+        .transform_permanent(permanent, managym::flow::zones::TransformCause::Instruction);
+    assert_eq!(
+        s.game().state[card_of(&s, permanent)].name,
+        "Nicol Bolas, the Arisen"
+    );
+    assert!(s
+        .game()
+        .characteristics(permanent)
+        .types
+        .types
+        .contains(&CardType::Planeswalker));
+    set_counters(&mut s, permanent, CounterKind::Loyalty, 7);
+    let before = hand(&s, 0).len();
+    activate(&mut s, permanent, 0);
+    settle(&mut s);
+    assert_eq!(hand(&s, 0).len(), before + 2);
+}
