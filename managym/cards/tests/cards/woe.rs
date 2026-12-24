@@ -4640,3 +4640,285 @@ fn ashiok_ultimate_exiles_cards_equal_to_total_exiled_mana_value() {
     settle(&mut s);
     assert_eq!(s.zone_size(1, ZoneType::Library), opponent_library - 6);
 }
+
+// ---------------------------------------------------------------------------
+// WOE creatures, part 1: Oracle ruling witnesses
+// ---------------------------------------------------------------------------
+
+/// Whether the card in hand offers its own hand-zone ability (cycling).
+fn offers_hand_ability(
+    s: &mut crate::support::game::Scenario,
+    card: managym::state::game_object::ObjectId,
+) -> bool {
+    s.game_mut().scenario_refresh_priority().unwrap();
+    has_action(
+        s,
+        |a| matches!(a, Action::ActivateCardAbility { object, .. } if *object == card),
+    )
+}
+
+/// Agatha and the Tortoise reduce only abilities of permanents on the
+/// battlefield; cycling from hand keeps its full price.
+#[test]
+fn agatha_and_blossoming_tortoise_leave_cycling_from_hand_unreduced() {
+    for (reducer, cycler, cost) in [
+        ("Agatha of the Vile Cauldron", "Magmakin Artillerist", "1R"),
+        ("Blossoming Tortoise", "Zagoth Triome", "CCC"),
+    ] {
+        for reduced_pool in [&cost[1..], &cost[..cost.len() - 1]] {
+            let mut s = five_color_unfunded_setup(&[reducer, cycler]);
+            s.force_permanent_on_battlefield(0, reducer);
+            let card = force_new_card_in_hand(&mut s, 0, cycler);
+            s.set_player_mana_pool(0, reduced_pool);
+            assert!(
+                !offers_hand_ability(&mut s, card),
+                "{cycler} {reduced_pool}"
+            );
+        }
+        let mut s = five_color_unfunded_setup(&[reducer, cycler]);
+        s.force_permanent_on_battlefield(0, reducer);
+        let card = force_new_card_in_hand(&mut s, 0, cycler);
+        s.set_player_mana_pool(0, cost);
+        assert!(offers_hand_ability(&mut s, card), "{cycler} full price");
+    }
+}
+
+/// Archon's base 4/4 overwrites earlier setters, while `+N/+N` effects and
+/// counters apply on top whichever came first (CR 613.4b-d, 613.7).
+#[test]
+fn archon_base_power_toughness_sits_under_modifiers_of_any_age() {
+    use managym::state::permanent::CounterKind;
+    for rancor_first in [true, false] {
+        let mut s =
+            five_color_unfunded_setup(&["Archon of the Wild Rose", "Cursed Courtier", "Rancor"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let cast = |s: &mut crate::support::game::Scenario, name: &str, pool: &str| {
+            let card = force_new_card_in_hand(s, 0, name);
+            s.set_player_mana_pool(0, pool);
+            cast_card(s, card);
+            resolve_choosing(s, None, 0);
+        };
+        cast(&mut s, "Cursed Courtier", "WWW");
+        let courtier = s.battlefield_permanents_named(0, "Cursed Courtier")[0];
+        let rancor = |s: &mut crate::support::game::Scenario| {
+            let card = force_new_card_in_hand(s, 0, "Rancor");
+            s.set_player_mana_pool(0, "G");
+            cast_card(s, card);
+            resolve_choosing(s, Some(Target::Permanent(courtier)), 0);
+        };
+        if rancor_first {
+            rancor(&mut s);
+            cast(&mut s, "Archon of the Wild Rose", "WWWW");
+        } else {
+            cast(&mut s, "Archon of the Wild Rose", "WWWW");
+            rancor(&mut s);
+        }
+        assert_eq!(pt(&s, courtier), (6, 4), "rancor_first = {rancor_first}");
+        crate::support::game::set_counters(&mut s, courtier, CounterKind::PlusOnePlusOne, 1);
+        assert_eq!(pt(&s, courtier), (7, 5), "rancor_first = {rancor_first}");
+    }
+}
+
+/// A Role token that is destroyed goes to the graveyard first, so Ashiok's
+/// Reaper sees an enchantment you controlled die.
+#[test]
+fn ashioks_reaper_draws_when_a_role_token_you_control_dies() {
+    let mut s = five_color_unfunded_setup(&[
+        "Ashiok's Reaper",
+        "Gray Ogre",
+        "Cursed Courtier",
+        "Disenchant",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Ashiok's Reaper");
+    let courtier = force_new_card_in_hand(&mut s, 0, "Cursed Courtier");
+    s.set_player_mana_pool(0, "WWW");
+    cast_card(&mut s, courtier);
+    resolve_choosing(&mut s, None, 0);
+    let role = s.battlefield_permanents_named(0, "Cursed")[0];
+    let disenchant = force_new_card_in_hand(&mut s, 0, "Disenchant");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    s.set_player_mana_pool(0, "1W");
+    cast_card(&mut s, disenchant);
+    resolve_choosing(&mut s, Some(Target::Permanent(role)), 0);
+    assert!(s.battlefield_permanents_named(0, "Cursed").is_empty());
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand - 1 + 1);
+}
+
+/// Boundary Lands Ranger's intervening "if" is checked again on resolution:
+/// losing the power-4 creature with the trigger on the stack skips the loot.
+#[test]
+fn boundary_lands_ranger_rechecks_power_when_the_trigger_resolves() {
+    use crate::support::game::move_card;
+    use managym::flow::turn::StepKind;
+    let mut s =
+        five_color_unfunded_setup(&["Boundary Lands Ranger", "Archive Dragon", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Boundary Lands Ranger");
+    let dragon = s.force_permanent_on_battlefield(0, "Archive Dragon");
+    force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    let library = s.zone_size(0, ZoneType::Library);
+    s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+    assert!(
+        !s.game().state.stack_objects.is_empty() || !s.game().state.pending_triggers.is_empty(),
+        "the loot trigger is waiting"
+    );
+    let dragon = now_object(&s, dragon);
+    move_card(&mut s, dragon, ZoneType::Graveyard);
+    for _ in 0..20 {
+        match s.action_space().kind {
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            ActionSpaceKind::Priority => s.pass_priority(),
+            _ => select_cost_cards(&mut s),
+        }
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Library), library, "no draw");
+}
+
+/// Discerning Financier's ability fizzles when its Treasure target is gone:
+/// no card is drawn.
+#[test]
+fn discerning_financier_draws_nothing_when_the_treasure_target_is_gone() {
+    use crate::support::game::move_card;
+    let mut s = five_color_unfunded_setup(&["Discerning Financier"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    let financier = s.force_permanent_on_battlefield(0, "Discerning Financier");
+    let treasure = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.set_player_mana_pool(0, "WWW");
+    let hand = s.zone_size(0, ZoneType::Hand);
+    activate(&mut s, financier, 0);
+    assert!(s.choose_target(Target::Permanent(treasure)));
+    let treasure = now_object(&s, treasure);
+    move_card(&mut s, treasure, ZoneType::Graveyard);
+    for _ in 0..6 {
+        settle(&mut s);
+    }
+    assert_eq!(s.zone_size(0, ZoneType::Hand), hand);
+}
+
+/// Eriette's controller controls a Role they put on an opponent's creature:
+/// it bars that creature from attacking them and counts toward the drain.
+#[test]
+fn eriette_counts_and_bars_a_role_you_created_on_an_opponents_creature() {
+    use crate::support::game::clear_summoning_sickness;
+    let mut s = five_color_unfunded_setup(&[
+        "Eriette of the Charmed Apple",
+        "Diminisher Witch",
+        "Gray Ogre",
+    ]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Eriette of the Charmed Apple");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    s.game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    let witch = force_new_card_in_hand(&mut s, 0, "Diminisher Witch");
+    s.set_player_mana_pool(0, "UUU");
+    cast_card(&mut s, witch);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    select_cost_cards(&mut s);
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        pay_rest(&mut s);
+    }
+    resolve_choosing(&mut s, Some(Target::Permanent(ogre)), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Cursed").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Cursed").is_empty());
+    clear_summoning_sickness(&mut s, ogre);
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::End);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::DeclareAttackers);
+    assert!(attack_offers(&s, ogre).iter().all(Option::is_none));
+}
+
+/// Experimental Confectioner counts a nontoken Food creature, and Food is
+/// an artifact type even on a creature.
+#[test]
+fn experimental_confectioner_rewards_sacrificing_a_nontoken_food_creature_once() {
+    use crate::support::inspect::permanent_named;
+    let mut s = five_color_unfunded_setup(&["Experimental Confectioner", "Tough Cookie"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Experimental Confectioner");
+    let cookie = s.force_permanent_on_battlefield(0, "Tough Cookie");
+    crate::support::game::clear_summoning_sickness(&mut s, cookie);
+    let c = s.game().characteristics(cookie);
+    assert!(c.types.is_creature() && c.has_subtype("Food"));
+    assert!(!managym::state::subtype::is_creature_type("Food"));
+    let _ = permanent_named(&s, "Tough Cookie");
+    s.set_player_mana_pool(0, "CC");
+    activate(&mut s, cookie, 1);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Tough Cookie").is_empty());
+}
+
+fn now_object(
+    s: &crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) -> managym::state::game_object::ObjectId {
+    s.game().state.permanents[id].as_ref().unwrap().object
+}
+
+/// Chancellor of Tales copies a targeted Adventure spell; the copy may take
+/// a new target, resolves before the original, and is not cast.
+#[test]
+fn chancellor_of_tales_copy_retargets_resolves_first_and_is_not_cast() {
+    let mut s =
+        five_color_unfunded_setup(&["Chancellor of Tales", "Bonecrusher Giant", "Gray Ogre"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Chancellor of Tales");
+    let first = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = force_new_card_in_hand(&mut s, 0, "Bonecrusher Giant");
+    s.set_player_mana_pool(0, "1R");
+    let profile = crate::support::play::cast_profiles(&mut s, giant)
+        .into_iter()
+        .find(|p| format!("{p:?}").contains("Adventure"))
+        .expect("adventure profile");
+    crate::support::play::cast_profile(&mut s, giant, profile);
+    let mut saw_original_alone = false;
+    for _ in 0..12 {
+        let alive = |s: &crate::support::game::Scenario,
+                     id: managym::state::game_object::PermanentId| {
+            s.game().state.permanents[id].is_some()
+        };
+        match s.action_space().kind {
+            ActionSpaceKind::ChooseTarget => {
+                let pick = if s.game().state.stack_objects.len() == 1 {
+                    first
+                } else {
+                    second
+                };
+                assert!(s.choose_target(Target::Permanent(pick)));
+            }
+            ActionSpaceKind::Priority
+                if s.game().state.stack_objects.is_empty()
+                    && s.game().state.pending_triggers.is_empty() =>
+            {
+                break
+            }
+            ActionSpaceKind::Priority => {
+                if s.game().state.stack_objects.len() == 1 {
+                    // The copy resolved first: only its new target is gone.
+                    assert!(alive(&s, first) && !alive(&s, second));
+                    saw_original_alone = true;
+                }
+                s.pass_priority()
+            }
+            ActionSpaceKind::Modal => crate::support::play::choose_mode(&mut s, 0),
+            _ => panic!("unexpected prompt"),
+        }
+    }
+    assert!(saw_original_alone);
+    assert!(s.game().state.permanents[first].is_none());
+    assert!(s.game().state.permanents[second].is_none());
+    assert_eq!(s.zone_size(1, ZoneType::Graveyard), 2);
+}
