@@ -3527,6 +3527,24 @@ fn into_the_fae_court_draws_three_and_makes_a_flying_faerie() {
     assert!(c.has_subtype("Faerie"));
 }
 
+/// The Faerie token can block only creatures with flying (CR 509.1b).
+#[test]
+fn faerie_token_blocks_only_creatures_with_flying() {
+    for (attacker_name, offered) in [("Gray Ogre", false), ("Wind Drake", true)] {
+        let mut s = crate::support::game::five_color_setup(&[attacker_name]);
+        let attacker = s.force_permanent_on_battlefield(0, attacker_name);
+        s.game_mut()
+            .create_token("token.faerie_1_1_u_flying_blocks_only_flying", PlayerId(1))
+            .unwrap();
+        let faerie = faeries(&s, 1)[0];
+        let blocks = crate::support::cards::blocks_against(&mut s, attacker);
+        let faerie_offered = blocks
+            .iter()
+            .any(|(blocker, attackers)| *blocker == faerie && attackers.contains(&attacker));
+        assert_eq!(faerie_offered, offered, "{attacker_name}");
+    }
+}
+
 /// Freeze in Place taps the target and puts three stun counters on it even if
 /// it was already tapped.
 #[test]
@@ -3597,7 +3615,13 @@ fn spider_food_destroys_a_flyer_and_makes_food_with_or_without_a_target() {
 fn return_from_the_wilds_runs_each_chosen_pair_of_modes() {
     for (pair, lands, humans, foods) in [([0, 1], 1, 1, 0), ([0, 2], 1, 0, 1), ([1, 2], 0, 1, 1)] {
         let mut s = crate::support::game::five_color_setup(&["Return from the Wilds"]);
-        let basics = s.battlefield_permanents_named(0, "Forest").len();
+        let basics = |s: &crate::support::game::Scenario| -> Vec<_> {
+            ["Plains", "Island", "Swamp", "Mountain", "Forest"]
+                .into_iter()
+                .flat_map(|name| s.battlefield_permanents_named(0, name))
+                .collect()
+        };
+        assert!(basics(&s).is_empty());
         let card = force_new_card_in_hand(&mut s, 0, "Return from the Wilds");
         cast_card(&mut s, card);
         for mode in pair {
@@ -3615,7 +3639,12 @@ fn return_from_the_wilds_runs_each_chosen_pair_of_modes() {
             humans
         );
         assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), foods);
-        let _ = basics;
+        // The searched basic enters tapped.
+        let fetched = basics(&s);
+        assert_eq!(fetched.len(), lands);
+        assert!(fetched
+            .iter()
+            .all(|&land| crate::support::inspect::tapped(&s, land)));
     }
 }
 
