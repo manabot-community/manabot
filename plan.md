@@ -200,6 +200,7 @@ All 21 cards authored in `woe.json` with passing `woe::` tests in `managym/cards
 ---
 
 ### `slice-6` — `ObjectProperty::DamageDealtThisTurn` + pool-gated `damage_received_this_turn` + **Tangled Colony** + Handoff Checks
+**PASS 1 DONE (engine core + card):** `ObjectProperty::DamageDealtThisTurn`, `HistoryReads::DAMAGE_RECEIVED_AMOUNT`, `TurnState.damage_received_this_turn` (`Option<Arc<Vec<(ObjectId,u32)>>>`, hash + interchangeable wired), `departed_property` now `&self` (reads LKI object). Card `woe.tangled_colony` ({1}{B} 3/2, printing 77111ce8…); 2 `woe::tangled` tests pass (bolt=3 rats, Go for the Throat=0). Still TODO: size_of check (TrackedState<=4136 passed cargo check, not run), projections (Observation/experience/policy_input/text_observation/Academy/bindings/public_api.json), wither/regen/cumulative/turn-reset witnesses, then all handoff checks below.
 
 - **Card (1):** `3f01c327-ba50-4fc3-a930-fa1fb02e34b9` — **Tangled Colony** (`woe.tangled_colony`)
 - **Engine, projection & catalog edits:**
