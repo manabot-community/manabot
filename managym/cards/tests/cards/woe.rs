@@ -3976,3 +3976,186 @@ mod adventures {
         assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Graveyard));
     }
 }
+
+mod virtues {
+    use crate::support::{
+        game::{
+            clear_summoning_sickness, five_color_setup, five_color_unfunded_setup,
+            force_new_card_in_hand, move_from_library, move_to_hand,
+        },
+        inspect::{can_cast, zone_of},
+        play::{attack_with, cast_card, cast_profile, pay_rest, settle, settle_answering_may},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            card::SpellProfile,
+            game_object::{ObjectId, PlayerId, Target},
+            player::ManaPayment,
+            zone::ZoneType,
+        },
+    };
+
+    fn cast_main(s: &mut crate::support::game::Scenario, name: &str) {
+        let card = move_to_hand(s, name);
+        cast_card(s, card);
+        pay_rest(s);
+    }
+
+    /// Whether `lands` fund Iron Giant ({7}) under `virtues` Virtues of Strength.
+    fn funds_seven(virtues: usize, land: &str, lands: usize, payment: ManaPayment) -> bool {
+        let mut s = five_color_unfunded_setup(&["Virtue of Strength", "Iron Giant", land]);
+        s.game_mut().mana_payment = [payment; 2];
+        for _ in 0..virtues {
+            s.force_permanent_on_battlefield(0, "Virtue of Strength");
+        }
+        for _ in 0..lands {
+            s.force_permanent_on_battlefield(0, land);
+        }
+        let spell = force_new_card_in_hand(&mut s, 0, "Iron Giant");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        can_cast(&s, spell)
+    }
+
+    /// CR 614.1a, 106.12a, in manual and automatic payment: one Virtue makes a
+    /// basic land worth three (3 Forests fund {7}, 2 do not); two Virtues make
+    /// it worth nine (one Forest funds {7}).
+    #[test]
+    fn virtue_of_strength_triples_basic_lands_and_stacks() {
+        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+            assert!(funds_seven(1, "Forest", 3, payment), "{payment:?}");
+            assert!(!funds_seven(1, "Forest", 2, payment), "{payment:?}");
+            assert!(funds_seven(2, "Forest", 1, payment), "{payment:?}");
+            assert!(!funds_seven(1, "Forest", 1, payment), "{payment:?}");
+        }
+    }
+
+    /// A nonbasic land with basic land types is not a basic land.
+    #[test]
+    fn virtue_of_strength_leaves_nonbasic_lands_alone() {
+        for payment in [ManaPayment::Manual, ManaPayment::Auto] {
+            // Four tripled lands would be {12}; untripled they are {4}.
+            assert!(!funds_seven(1, "Breeding Pool", 4, payment), "{payment:?}");
+        }
+    }
+
+    #[test]
+    fn garenbrig_growth_returns_a_creature_or_land_not_a_spell() {
+        let mut s = five_color_setup(&[
+            "Virtue of Strength",
+            "Gray Ogre",
+            "Forest",
+            "Lightning Bolt",
+        ]);
+        let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        let land = move_from_library(&mut s, 0, "Forest", ZoneType::Graveyard);
+        let bolt = move_from_library(&mut s, 0, "Lightning Bolt", ZoneType::Graveyard);
+        let card = move_to_hand(&mut s, "Virtue of Strength");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let offered = crate::support::inspect::offered_targets(&s);
+        assert!(offered.contains(&Target::GraveyardCard(ogre)));
+        assert!(offered.contains(&Target::GraveyardCard(land)));
+        assert!(!offered.contains(&Target::GraveyardCard(bolt)));
+        assert!(s.choose_target(Target::GraveyardCard(land)));
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, land), Some(ZoneType::Hand));
+        assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+    }
+
+    /// CR 603.2d: an enters trigger fires twice with one Virtue of Knowledge.
+    #[test]
+    fn virtue_of_knowledge_repeats_an_enters_trigger() {
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Spellscorn Coven", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Knowledge");
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let before = s.zone_size(1, ZoneType::Hand);
+        cast_main(&mut s, "Spellscorn Coven");
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), before - 2);
+    }
+
+    /// Two Virtues add two extra triggers: three in all, not four.
+    #[test]
+    fn two_virtues_of_knowledge_trigger_three_times() {
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Spellscorn Coven", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Knowledge");
+        s.force_permanent_on_battlefield(0, "Virtue of Knowledge");
+        for _ in 0..4 {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        let before = s.zone_size(1, ZoneType::Hand);
+        cast_main(&mut s, "Spellscorn Coven");
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), before - 3);
+    }
+
+    /// Vantress Visions copies a triggered ability you control (CR 707.10).
+    #[test]
+    fn vantress_visions_copies_your_triggered_ability() {
+        let mut s = five_color_setup(&["Virtue of Knowledge", "Spellscorn Coven", "Gray Ogre"]);
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        }
+        let before = s.zone_size(1, ZoneType::Hand);
+        cast_main(&mut s, "Spellscorn Coven");
+        crate::support::play::resolve_top(&mut s);
+        let card = move_to_hand(&mut s, "Virtue of Knowledge");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        let ability = crate::support::inspect::offered_targets(&s);
+        assert!(
+            !ability.is_empty(),
+            "the trigger on the stack is targetable"
+        );
+        s.choose_target(ability[0].clone());
+        pay_rest(&mut s);
+        settle(&mut s);
+        assert_eq!(s.zone_size(1, ZoneType::Hand), before - 2);
+    }
+
+    /// CR 120.2, 608.2h: noncombat damage to an opponent exiles that many cards
+    /// you may play this turn; combat damage does not trigger it.
+    #[test]
+    fn virtue_of_courage_exiles_cards_equal_to_noncombat_damage() {
+        let mut s = five_color_setup(&["Virtue of Courage", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Courage");
+        let card = move_to_hand(&mut s, "Virtue of Courage");
+        let library = s.zone_size(0, ZoneType::Library);
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle_answering_may(&mut s, true);
+        assert_eq!(s.life(1), 18);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+        // The two exiled cards plus the Adventure card itself.
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 3);
+    }
+
+    #[test]
+    fn virtue_of_courage_may_decline_and_ignores_combat_damage() {
+        let mut s = five_color_setup(&["Virtue of Courage", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Courage");
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let library = s.zone_size(0, ZoneType::Library);
+        clear_summoning_sickness(&mut s, ogre);
+        s.advance_to_step(StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_step(StepKind::EndOfCombat);
+        assert!(s.life(1) < 20);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library);
+
+        let mut s = five_color_setup(&["Virtue of Courage"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Courage");
+        let card = move_to_hand(&mut s, "Virtue of Courage");
+        let library = s.zone_size(0, ZoneType::Library);
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        settle_answering_may(&mut s, false);
+        assert_eq!(s.zone_size(0, ZoneType::Library), library);
+    }
+
+    #[allow(dead_code)]
+    fn _unused(_: ObjectId) {}
+}
