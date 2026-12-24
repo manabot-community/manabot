@@ -2225,3 +2225,114 @@ fn heliod_the_warped_eclipse_leaves_the_cast_spells_mana_value_unchanged() {
     let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
     assert_eq!(observation.stack_objects[0].effective_mana_value(), Some(3));
 }
+
+/// Ruling 2023-04-14: cost increases (here Thalia's {1} on a noncreature
+/// spell) apply before Heliod's reduction (CR 601.2f). With one opposing
+/// draw, Lightning Bolt costs {R}{1} then {R}, not {R} then {R}{1}.
+#[test]
+fn heliod_the_warped_eclipse_reduces_after_cost_increases() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::castable_with_pool,
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&[
+        "Heliod, the Radiant Dawn",
+        "Thalia, Guardian of Thraben",
+        "Lightning Bolt",
+    ]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    s.force_permanent_on_battlefield(1, "Thalia, Guardian of Thraben");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    assert!(
+        !castable_with_pool(&mut s, "R", bolt),
+        "taxed to {{1}}{{R}}"
+    );
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    crate::support::play::settle(&mut s);
+    assert!(
+        castable_with_pool(&mut s, "R", bolt),
+        "reduced after the tax"
+    );
+}
+
+/// Ruling 2023-04-14: Heliod's flash applies only to casting spells, so on the
+/// opponent's turn a creature spell is castable but a land is not playable.
+#[test]
+fn heliod_the_warped_eclipse_grants_flash_only_to_spells() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::can_play_land,
+        play::castable_with_pool,
+    };
+    use managym::flow::turn::StepKind;
+    for with_heliod in [false, true] {
+        let mut s =
+            five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Gray Ogre", "Dryad Arbor"]);
+        if with_heliod {
+            let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+            s.game_mut()
+                .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+        }
+        s.advance_to_active_step(1, StepKind::Main);
+        let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        let arbor = force_new_card_in_hand(&mut s, 0, "Dryad Arbor");
+        s.pass_priority();
+        assert_eq!(castable_with_pool(&mut s, "2R", ogre), with_heliod);
+        assert!(!can_play_land(&s, arbor));
+    }
+}
+
+/// Ruling 2023-04-14: the reduction applies to a flashback cost. Faithless
+/// Looting's {2}{R} flashback costs {R} after two opposing draws.
+#[test]
+fn heliod_the_warped_eclipse_reduces_a_flashback_cost() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, castable_with_pool, settle},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Faithless Looting"]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    let looting = force_new_card_in_hand(&mut s, 0, "Faithless Looting");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, looting);
+    settle(&mut s);
+    assert!(
+        !castable_with_pool(&mut s, "R", looting),
+        "flashback is {{2}}{{R}}"
+    );
+    s.game_mut().draw_cards(PlayerId(1), 2);
+    settle(&mut s);
+    assert!(castable_with_pool(&mut s, "R", looting), "reduced to {{R}}");
+}
+
+/// Ruling 2023-04-14: X is chosen before the total cost is calculated, so one
+/// opposing draw turns Mind Twist's X = 2 cost {2}{B} into {1}{B}, while the
+/// spell's mana value still counts X.
+#[test]
+fn heliod_the_warped_eclipse_reduces_the_total_cost_after_x_is_chosen() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::{cast_card, choose_mode, settle},
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Mind Twist"]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    s.game_mut().draw_cards(PlayerId(1), 1);
+    settle(&mut s);
+    let twist = force_new_card_in_hand(&mut s, 0, "Mind Twist");
+    s.set_player_mana_pool(0, "1B");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, twist);
+    choose_mode(&mut s, 2);
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(observation.stack_objects[0].effective_mana_value(), Some(3));
+}
