@@ -1254,6 +1254,40 @@ mod sword_of_wealth_and_power {
         s.assert_life(1, 16);
         assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
     }
+
+    /// Ruling 2023-11-10: protection from instants and from sorceries stops
+    /// both instant and sorcery spells from targeting the equipped creature.
+    #[test]
+    fn equipped_creature_cannot_be_targeted_by_instants_or_sorceries() {
+        use crate::support::{game::move_to_hand, play::cast_card};
+        use managym::state::game_object::{PlayerId, Target};
+        let mut s = five_color_setup(&[
+            "Sword of Wealth and Power",
+            "Gray Ogre",
+            "Lightning Bolt",
+            "Flame Slash",
+        ]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sword = s.force_permanent_on_battlefield(0, "Sword of Wealth and Power");
+        let donor = card_of(&s, ogre);
+        s.game_mut().state.permanents[sword]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+        s.advance_to_active_step(0, StepKind::Main);
+        s.set_player_mana_pool(0, "RR");
+        let bolt = move_to_hand(&mut s, "Lightning Bolt");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, bolt);
+        assert!(!s.choose_target(Target::Permanent(ogre)), "instant");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        s.set_player_mana_pool(0, "R");
+        let slash = move_to_hand(&mut s, "Flame Slash");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        // Its only legal target would be the protected creature.
+        assert!(!crate::support::inspect::can_cast(&s, slash), "sorcery");
+    }
 }
 
 /// Worldwalker Helm: every artifact token you create arrives with an extra
