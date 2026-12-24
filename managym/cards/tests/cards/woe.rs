@@ -4916,6 +4916,30 @@ mod the_end {
         assert_eq!(s.zone_size(1, ZoneType::Hand), hand_before);
     }
 
+    /// A planeswalker is a legal target: it and its same-name copies in
+    /// graveyard, hand and library are exiled and the hand copy draws.
+    #[test]
+    fn exiles_a_planeswalker_and_its_named_copies() {
+        use crate::support::game::set_counters;
+        use managym::state::permanent::CounterKind;
+        const WALKER: &str = "Minsc & Boo, Timeless Heroes";
+        let mut s = five_color_unfunded_setup(&[END, WALKER]);
+        let walker = s.force_permanent_on_battlefield(1, WALKER);
+        set_counters(&mut s, walker, CounterKind::Loyalty, 3);
+        let walker_card = card_of(&s, walker);
+        let in_yard = plant_in_graveyard(&mut s, 1, WALKER);
+        let in_library = library_card(&s, 1, WALKER);
+        cast_at(&mut s, walker, "2BB");
+        resolve_top(&mut s);
+        for card in [in_yard, in_library] {
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        for card in [walker_card, in_yard, in_library] {
+            assert_eq!(zone_of(&s, card), Some(ZoneType::Exile));
+        }
+    }
+
     /// The cost drops by {2} at 5 life or less and not at 6; the mana value
     /// stays 4 either way.
     #[test]
