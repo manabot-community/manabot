@@ -3120,9 +3120,7 @@
       {
         "static": "CostModification",
         "subject": "This",
-        "change": {
-          "Reduce": {"amount": {"Generic": {"value": "AttackedThisTurnBy", "who": "AnyPlayer"}}}
-        }
+        "change": {"Reduce": {"amount": {"Generic": {"value": "AttackedThisTurnBy"}}}}
       }
     ],
     "text_box": "This spell costs {1} less to cast for each creature that attacked this turn.\nDraw three cards."
