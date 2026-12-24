@@ -479,6 +479,9 @@ impl Serialize for StackObjectJson<'_> {
         if value.evidence_collected {
             map.serialize_entry("evidence_collected", &true)?;
         }
+        if value.cast_condition_met {
+            map.serialize_entry("cast_condition_met", &true)?;
+        }
         if value.from_prepared {
             map.serialize_entry("from_prepared", &true)?;
         }
@@ -1351,6 +1354,8 @@ pub(super) struct WireStackObjectData {
     #[serde(default)]
     pub evidence_collected: bool,
     #[serde(default)]
+    pub cast_condition_met: bool,
+    #[serde(default)]
     pub flash_cleanup_sacrifice: bool,
     #[serde(default)]
     pub flashback: bool,
@@ -1658,6 +1663,7 @@ impl From<WireStackObjectData> for StackObjectData {
             from_prepared: w.from_prepared,
             buyback: w.buyback,
             evidence_collected: w.evidence_collected,
+            cast_condition_met: w.cast_condition_met,
             flash_cleanup_sacrifice: w.flash_cleanup_sacrifice,
             flashback: w.flashback,
             chosen_creature_type: w.chosen_creature_type,

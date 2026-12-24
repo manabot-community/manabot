@@ -3313,6 +3313,7 @@ fn run(
             ("taste-exile" | "jar-hands", "settled")
                 | ("debut-library", "first")
                 | ("courier-return", "priority")
+                | ("woe-end" | "woe-farsight" | "woe-rowan", "pick" | "order")
                 | ("alpha-library", "result")
         );
         let split = recipe.state == "relic-charges" && matches!(checkpoint, "colors" | "last");

@@ -4,8 +4,16 @@ woe.ego_drain
 woe.faerie_slumber_party
 woe.gruff_triplets
 woe.into_the_fae_court
+woe.eerie_interference
+woe.gruff_triplets
+woe.kindled_heroism
+woe.leaping_ambush
 woe.lord_skitter_sewer_king
 woe.quick_study
+woe.rowdy_research
 woe.royal_treatment
 woe.scarecrow_guide
+woe.spell_stutter
+woe.sugar_rush
+woe.taken_by_nightmares
 woe.the_huntsmans_redemption

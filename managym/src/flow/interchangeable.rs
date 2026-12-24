@@ -868,6 +868,7 @@ impl<'a> ReferenceCensus<'a> {
 
     fn walk_spell_on_stack(&mut self, spell: &SpellOnStack) {
         let SpellOnStack {
+            cast_condition_met: _,
             flash_cleanup_sacrifice: _,
             leave_stack: _,
             cast_from: _,
@@ -1614,6 +1615,7 @@ impl<'a> ReferenceCensus<'a> {
             triggering_amount: _,
             triggering_modes: _,
             announced_costs: _,
+            cast_condition_met: _,
             x: _,
             times_paid: _,
             spent,

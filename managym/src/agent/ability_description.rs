@@ -1894,6 +1894,9 @@ fn condition_text_in(triggering: TriggerText, condition: &Condition) -> String {
                 condition_text_in(triggering, condition)
             ),
         },
+        Condition::AsCast(inner) => {
+            format!("{} as it was cast", condition_text_in(triggering, inner))
+        }
         Condition::Kicked => "it was kicked".into(),
         Condition::GiftPromised => "its gift was promised".into(),
         Condition::AdditionalCostPaid(AdditionalCostKind::Bargain) => "it was bargained".into(),
@@ -3231,6 +3234,7 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
             if *another { "other " } else { "" },
             predicate_description(predicate, "permanents"),
         ),
+<<<<<<< HEAD
         EffectValue::AttackedThisTurn(attacked) => match attacked.who {
             Actor::You => format!(
                 "the number of {} you attacked with this turn",
@@ -3245,6 +3249,21 @@ fn value_description(triggering: TriggerText, value: &EffectValue) -> String {
                 predicate_description(&attacked.predicate, "creatures"),
             ),
         },
+=======
+        EffectValue::AttackedThisTurn(predicate) => format!(
+            "the number of {} you attacked with this turn",
+            predicate_description(predicate, "creatures"),
+        ),
+        EffectValue::AttackedThisTurnBy { predicate, who } => format!(
+            "the number of {} {} this turn",
+            predicate_description(predicate, "creatures"),
+            match who {
+                Actor::You => "you attacked with",
+                Actor::Opponent => "an opponent attacked with",
+                Actor::AnyPlayer => "that attacked",
+            },
+        ),
+>>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
         EffectValue::TimesAdditionalCostPaid(kind) => {
             format!(
                 "the number of times {} was paid",

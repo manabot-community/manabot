@@ -1374,6 +1374,11 @@ pub enum Condition {
         who: Actor,
         source: CardPredicate,
     },
+    /// "As you cast this spell, if [condition]": the inner condition judged
+    /// for the caster as the spell finished being cast (CR 601.2i), kept
+    /// through resolution (CR 608.2h). A copy was not cast (CR 707.10), so
+    /// it is false. A face holds at most one distinct inner condition.
+    AsCast(Box<Condition>),
     /// The spell or the spell that became this permanent was kicked (CR 702.33).
     Kicked,
     /// The spell that became this permanent was cast with its offspring cost
@@ -2036,7 +2041,8 @@ impl Condition {
             Self::TriggeringHadCounters
             | Self::TriggeringMatches(_)
             | Self::TriggeringSpellMatches(_) => read == ContextRead::TriggeringObject,
-            Self::Kicked
+            Self::AsCast(_)
+            | Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
             | Self::AdditionalCostPaid(_) => read == ContextRead::SourceCastPayment,
@@ -2131,7 +2137,8 @@ impl Condition {
             } => attachment.needs().union(Needs::predicate(predicate)),
             // The batch rides the trigger itself; declaration judged it first.
             Self::RememberedAttackersAtYou(_) => Needs::TRIGGERING,
-            Self::Kicked
+            Self::AsCast(_)
+            | Self::Kicked
             | Self::OffspringPaid
             | Self::GiftPromised
             | Self::AdditionalCostPaid(_)
@@ -3602,6 +3609,12 @@ pub enum EffectValue {
     TimesPaid,
     /// The announced count of the specified printed additional cost (CR 601.2b).
     TimesAdditionalCostPaid(AdditionalCostKind),
+    /// Matching creatures declared as attackers this turn by the specified actor.
+    AttackedThisTurnBy {
+        #[author(default = Box::<CardPredicate>::default())]
+        predicate: Box<CardPredicate>,
+        who: Actor,
+    },
 }
 
 /// One cost element (CR 118.1), wherever it is paid: an activation's cost,
@@ -10334,7 +10347,8 @@ impl EffectValue {
             | Self::DistinctPermanentNames(_)
             | Self::MostPermanentsSharingName(_)
             | Self::PermanentsEnteredThisTurn { .. }
-            | Self::AttackedThisTurn(_) => false,
+            | Self::AttackedThisTurn(_)
+            | Self::AttackedThisTurnBy { .. } => false,
         }
     }
 
@@ -10343,8 +10357,14 @@ impl EffectValue {
         match self {
             Self::Fixed(_) | Self::GraveyardsAtLeast { .. } => Needs::default(),
             Self::DistinctPermanentNames(predicate)
+<<<<<<< HEAD
             | Self::MostPermanentsSharingName(predicate) => Needs::predicate(predicate),
             Self::AttackedThisTurn(attacked) => Needs::predicate(&attacked.predicate),
+=======
+            | Self::MostPermanentsSharingName(predicate)
+            | Self::AttackedThisTurn(predicate)
+            | Self::AttackedThisTurnBy { predicate, .. } => Needs::predicate(predicate),
+>>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
             Self::PermanentsEnteredThisTurn { predicate, another } => {
                 let needs = Needs::predicate(predicate);
                 if *another {

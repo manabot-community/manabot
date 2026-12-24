@@ -2297,6 +2297,7 @@ fn condition_token(condition: &Condition) -> &'static str {
         Condition::AnyOf(_) => "Condition::AnyOf",
         Condition::CastFrom { .. } => "Condition::CastFrom",
         Condition::Not(_) => "Condition::Not",
+        Condition::AsCast(_) => "Condition::AsCast",
         Condition::Kicked => "Condition::Kicked",
         Condition::AdditionalCostPaid(_) => "Condition::AdditionalCostPaid",
         Condition::GiftPromised => "Condition::GiftPromised",
@@ -2389,6 +2390,7 @@ fn condition_witnesses() -> Vec<Condition> {
         },
         Condition::BentAllFourThisTurn,
         Condition::AllOf(vec![Condition::YourTurn]),
+        Condition::AsCast(Box::new(Condition::YourTurn)),
         Condition::Compare {
             left: Box::new(EffectValue::player(
                 PlayerSelector::You,

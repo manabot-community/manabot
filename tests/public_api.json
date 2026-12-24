@@ -3693,6 +3693,9 @@
           "evidence_collected": {
             "kind": "property"
           },
+          "cast_condition_met": {
+            "kind": "property"
+          },
           "cast_from_graveyard": {
             "kind": "property"
           },

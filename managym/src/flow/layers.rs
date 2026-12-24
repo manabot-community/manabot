@@ -1194,7 +1194,12 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ENTERED_PERMANENTS);
                 self.predicate(predicate);
             }
+<<<<<<< HEAD
             EffectValue::AttackedThisTurn(attacked) => {
+=======
+            EffectValue::AttackedThisTurn(predicate)
+            | EffectValue::AttackedThisTurnBy { predicate, .. } => {
+>>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(&attacked.predicate);
             }
@@ -1372,6 +1377,7 @@ impl ReadSet {
             | Condition::HasEnduringStory { .. }
             | Condition::HasCitysBlessing
             | Condition::Monarch { .. }
+            | Condition::AsCast(_)
             | Condition::Kicked { .. }
             | Condition::OffspringPaid
             | Condition::GiftPromised
@@ -3531,7 +3537,11 @@ impl<I: LayerInput> ValueEnv for LayerValueEnv<'_, '_, '_, I> {
         history + usize::from(arriving)
     }
 
+<<<<<<< HEAD
     fn attacked_creatures(&self, who: Actor, predicate: &CardPredicate) -> usize {
+=======
+    fn attacked_creatures(&self, predicate: &CardPredicate, who: Actor) -> usize {
+>>>>>>> a90dd059c714a4ab2dadc3610609a291c054384b
         let turn = &self.eval.input.game().state.turn;
         if !who.includes(self.controller, turn.active_player) {
             return 0;
