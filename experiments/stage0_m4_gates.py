@@ -1494,16 +1494,16 @@ def _cv_evaluate_probe(
 def _extract_frozen_card_embeddings(
     checkpoint_path: Path, definition_ids: Sequence[int]
 ) -> dict[int, np.ndarray]:
-    """Extract frozen RL `BoardEncoder.encode_card_rules` vectors on Torch CPU."""
+    """Extract frozen RL `Policy.encode_card_rules` vectors on Torch CPU."""
     import torch
 
     from manabot.backends.torch.checkpoint import load_policy
 
-    policy, _ = load_policy(checkpoint_path, device="cpu")
+    policy, _ = load_policy(checkpoint_path)
     policy.eval()
     unique_ids = tuple(sorted(set(definition_ids)))
     with torch.no_grad():
-        vectors = policy.encoder.encode_card_rules(unique_ids).cpu().numpy()
+        vectors = policy.encode_card_rules(unique_ids).cpu().numpy()
     return {def_id: vectors[i] for i, def_id in enumerate(unique_ids)}
 
 
@@ -1590,50 +1590,88 @@ def run_swap_oracle(
                     failures["truncated"] += 1
                     break
     else:
-        from manabot.backends.inference import load_evaluator
+        cache_npz = out_dir / "swap_oracle_games.npz"
+        cache_meta = out_dir / "swap_oracle_games_meta.json"
+        loaded_cache = False
+        if cache_npz.is_file() and cache_meta.is_file():
+            meta = json.loads(cache_meta.read_text())
+            if (
+                meta.get("n_swaps") == n_swaps
+                and meta.get("opponents_per_swap") == opponents_per_swap
+                and meta.get("total_games") == len(games)
+            ):
+                npz = np.load(cache_npz)
+                win_grid = npz["win_grid"]
+                v0_grid = npz["v0_grid"]
+                failures.update(meta.get("failures", {}))
+                loaded_cache = True
 
-        ckpt = checkpoint_path or ensure_checkpoint("geo-fast-u2500")
-        evaluator = load_evaluator(ckpt, precision, device=device)
-        space = evaluator.policy.observation_space
+        if not loaded_cache:
+            from manabot.backends.inference import load_evaluator
 
-        for batch_start in range(0, len(games), streams):
-            batch_end = min(batch_start + streams, len(games))
-            batch_games = games[batch_start:batch_end]
-            batch_seeds = seeds[batch_start:batch_end]
-            seen_hero_v0 = np.zeros(len(batch_games), dtype=bool)
+            ckpt = checkpoint_path or ensure_checkpoint("geo-fast-u2500")
+            evaluator = load_evaluator(ckpt, precision, device=device)
+            space = evaluator.policy.observation_space
+            t_games = perf_counter()
 
-            def _visit_v0(_v: managym.VectorEnv, wave: DecisionWave) -> None:
-                if wave.values is None:
-                    return
-                for row_i, (slot, actor) in enumerate(
-                    zip(wave.slots, wave.actors, strict=True)
-                ):
-                    if seen_hero_v0[slot]:
-                        continue
-                    s_i, v_i, o_i, hero_seat = game_index[batch_start + int(slot)]
-                    if int(actor) == hero_seat:
-                        v0_grid[s_i, v_i, o_i, hero_seat] = float(wave.values[row_i])
-                        seen_hero_v0[slot] = True
+            for batch_idx, batch_start in enumerate(range(0, len(games), streams)):
+                batch_end = min(batch_start + streams, len(games))
+                batch_games = games[batch_start:batch_end]
+                batch_seeds = seeds[batch_start:batch_end]
+                seen_hero_v0 = np.zeros(len(batch_games), dtype=bool)
 
-            outcomes = play_policy_games(
-                space,
-                batch_games,
-                batch_seeds,
-                evaluator.prepare,
-                evaluator.forward,
-                _visit_v0,
-                max_steps=2000,
-                censor_game_errors=True,
-            )
-            for local_i, out in enumerate(outcomes):
-                s_i, v_i, o_i, hero_seat = game_index[batch_start + local_i]
-                if out.failure:
-                    failures[out.failure] += 1
-                else:
-                    w = out.winner
-                    win_grid[s_i, v_i, o_i, hero_seat] = (
-                        0.5 if w is None or w < 0 else float(w == hero_seat)
+                def _visit_v0(_v: managym.VectorEnv, wave: DecisionWave) -> None:
+                    if wave.values is None:
+                        return
+                    for row_i, (slot, actor) in enumerate(
+                        zip(wave.slots, wave.actors, strict=True)
+                    ):
+                        if seen_hero_v0[slot]:
+                            continue
+                        s_i, v_i, o_i, hero_seat = game_index[batch_start + int(slot)]
+                        if int(actor) == hero_seat:
+                            v0_grid[s_i, v_i, o_i, hero_seat] = float(
+                                wave.values[row_i]
+                            )
+                            seen_hero_v0[slot] = True
+
+                outcomes = play_policy_games(
+                    space,
+                    batch_games,
+                    batch_seeds,
+                    evaluator.prepare,
+                    evaluator.forward,
+                    _visit_v0,
+                    max_steps=2000,
+                    censor_game_errors=True,
+                )
+                for local_i, out in enumerate(outcomes):
+                    s_i, v_i, o_i, hero_seat = game_index[batch_start + local_i]
+                    if out.failure:
+                        failures[out.failure] += 1
+                    else:
+                        w = out.winner
+                        win_grid[s_i, v_i, o_i, hero_seat] = (
+                            0.5 if w is None or w < 0 else float(w == hero_seat)
+                        )
+                if (batch_idx + 1) % 16 == 0 or batch_end == len(games):
+                    print(
+                        f"[swap-oracle] {batch_end}/{len(games)} games "
+                        f"({perf_counter() - t_games:.0f}s elapsed, failures={dict(failures)})",
+                        flush=True,
                     )
+
+            out_dir.mkdir(parents=True, exist_ok=True)
+            np.savez(cache_npz, win_grid=win_grid, v0_grid=v0_grid)
+            atomic_json(
+                cache_meta,
+                {
+                    "n_swaps": n_swaps,
+                    "opponents_per_swap": opponents_per_swap,
+                    "total_games": len(games),
+                    "failures": dict(failures),
+                },
+            )
 
     # Paired deltas (only on opponent/seat pairs where both base & swapped completed)
     valid_pair = np.isfinite(win_grid[:, 0]) & np.isfinite(win_grid[:, 1])
@@ -2288,7 +2326,7 @@ def run_search_decomp(
             from manabot.backends.torch.deck_hypothesis import load_deck_hypothesizer
 
             deck_belief = LearnedDeckBelief(
-                load_deck_hypothesizer(deck_ckpt, device="cpu"), fmt
+                load_deck_hypothesizer(deck_ckpt, fmt, device="cpu"), fmt
             )
         elif uniform_deck_fallback:
             deck_belief = UniformDeckBelief(fmt)
