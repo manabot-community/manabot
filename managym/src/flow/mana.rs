@@ -2404,8 +2404,22 @@ impl PaymentModel<'_> {
         names: Option<&dyn Fn(PermanentId) -> String>,
         payable: impl Fn(&Self) -> bool,
     ) -> bool {
+        self.sacrifice_choice_exists_after(candidates, count, names, &[], |model, _| payable(model))
+    }
+
+    /// As [`Self::sacrifice_choice_exists`], with `taken` names already
+    /// sacrificed by an earlier group (CR 201.2a), and `payable` told every
+    /// name this group took so a later group can avoid them.
+    fn sacrifice_choice_exists_after(
+        &self,
+        candidates: impl Iterator<Item = PermanentId>,
+        count: usize,
+        names: Option<&dyn Fn(PermanentId) -> String>,
+        taken: &[String],
+        payable: impl Fn(&Self, &[String]) -> bool,
+    ) -> bool {
         if count == 0 {
-            return payable(self);
+            return payable(self, taken);
         }
         let competes = self.competing_sacrifices();
         let mut needed = count;
@@ -2413,7 +2427,7 @@ impl PaymentModel<'_> {
         // CR 201.2a: a distinct-names cost takes one object per nonempty name.
         // A name with a noncompeting member is a free slot; the rest of its
         // members are redundant. Empty names never share a name.
-        let mut free_names = std::collections::BTreeSet::new();
+        let mut free_names: std::collections::BTreeSet<String> = taken.iter().cloned().collect();
         let mut competing_named = Vec::new();
         for id in candidates {
             let name = names.map(|name| name(id));
@@ -2424,6 +2438,9 @@ impl PaymentModel<'_> {
             if competes(id) {
                 competing_named.push((id, name));
             } else if let Some(name) = name {
+                if taken.contains(&name) {
+                    continue;
+                }
                 if free_names.insert(name) {
                     needed -= 1;
                 }
@@ -2431,7 +2448,8 @@ impl PaymentModel<'_> {
                 needed -= 1;
             }
             if needed == 0 {
-                return payable(self);
+                let used: Vec<String> = free_names.iter().cloned().collect();
+                return payable(self, &used);
             }
         }
         for (id, name) in competing_named {
@@ -2445,10 +2463,10 @@ impl PaymentModel<'_> {
             from: &[(PermanentId, Option<String>)],
             needed: usize,
             used: &mut Vec<String>,
-            payable: &impl Fn(&PaymentModel<'a>) -> bool,
+            payable: &impl Fn(&PaymentModel<'a>, &[String]) -> bool,
         ) -> bool {
             if needed == 0 {
-                return payable(model);
+                return payable(model, used);
             }
             if from.len() < needed {
                 return false;
@@ -2468,7 +2486,8 @@ impl PaymentModel<'_> {
                 found
             })
         }
-        choose(self, &competing, needed, &mut Vec::new(), &payable)
+        let mut used: Vec<String> = free_names.into_iter().collect();
+        choose(self, &competing, needed, &mut used, &payable)
     }
 
     fn reserving_sacrifice(&self, permanent: PermanentId) -> Self {
@@ -7425,11 +7444,21 @@ impl Game {
         };
         let (feeding, other): (Vec<_>, Vec<_>) = candidates.iter().partition(|&&id| feeds(id));
         (0..=count.min(feeding.len())).rev().any(|fed| {
-            model.sacrifice_choice_exists(feeding.iter().copied(), fed, names, |model| {
-                model.sacrifice_choice_exists(other.iter().copied(), count - fed, names, |model| {
-                    payable(model, fed)
-                })
-            })
+            model.sacrifice_choice_exists_after(
+                feeding.iter().copied(),
+                fed,
+                names,
+                &[],
+                |model, taken| {
+                    model.sacrifice_choice_exists_after(
+                        other.iter().copied(),
+                        count - fed,
+                        names,
+                        taken,
+                        |model, _| payable(model, fed),
+                    )
+                },
+            )
         })
     }
 
