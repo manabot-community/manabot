@@ -2690,7 +2690,9 @@ impl Game {
         // order, so each card a discard or sacrifice puts into the graveyard
         // is one more card delve may exile (CR 702.66a): it pays {1} of the
         // generic part and nothing else.
-        let payable = |game: &Game, arrivals: usize, sacrifice: Option<(&[PermanentId], usize)>| {
+        let payable = |game: &Game,
+                       arrivals: usize,
+                       sacrifice: Option<(&[PermanentId], usize, bool)>| {
             let cost = help.cost_after_arrivals(cost, arrivals);
             game.payable_with_help_and_life(
                 player,
@@ -2715,7 +2717,7 @@ impl Game {
             )
         };
         if let SpellPaymentProbe::Sacrifices(ids, count) = probe {
-            return count <= ids.len() && payable(self, 0, Some((ids, count)));
+            return count <= ids.len() && payable(self, 0, Some((ids, count, false)));
         }
         let discards = extra
             .iter()
@@ -2806,12 +2808,20 @@ impl Game {
             let Some(first) = candidates.next() else {
                 return false;
             };
-            if payable(self, discarded, Some((&[first], 1))) {
+            if payable(
+                self,
+                discarded,
+                Some((&[first], 1, sacrifice.distinct_names)),
+            ) {
                 return true;
             }
         }
         let candidates: Vec<_> = candidates.collect();
-        payable(self, discarded, Some((&candidates, owed)))
+        payable(
+            self,
+            discarded,
+            Some((&candidates, owed, sacrifice.distinct_names)),
+        )
     }
 
     /// Whether `player` can forage for `spell` by exiling three graveyard
@@ -2825,7 +2835,7 @@ impl Game {
         spell: ObjectId,
         discarded: usize,
         delve: bool,
-        payable: &dyn Fn(&Game, usize, Option<(&[PermanentId], usize)>) -> bool,
+        payable: &dyn Fn(&Game, usize, Option<(&[PermanentId], usize, bool)>) -> bool,
     ) -> bool {
         let graveyard = self.graveyard_payers(player, spell);
         let needed = usize::from(FORAGE_CARDS);

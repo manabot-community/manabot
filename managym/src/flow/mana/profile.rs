@@ -367,7 +367,8 @@ impl BoardArithmeticProfile {
             | ExtraLoyaltyActivations(_)
             | ExtraBoastActivation
             | PayLifeForMana(_)
-            | CantCastOrActivate => self.writes_non_pt = true,
+            | CantCastOrActivate
+            | CantActivate(_) => self.writes_non_pt = true,
             CantActivatePowerUp
             | CantDraw
             | CantDrawMoreThan(_)
@@ -448,7 +449,6 @@ impl BoardArithmeticProfile {
             | CreatureRule(_)
             | BlockRestriction(_)
             | CantCast(_)
-            | CantActivate(_)
             | CantCastMoreThan { .. }
             | CastOnlyFromHand
             | CantPlayFromHand

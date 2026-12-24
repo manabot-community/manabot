@@ -259,7 +259,7 @@ impl Game {
         source: HelpSource<'_>,
         permissions: CostPermissionContext,
         life: LifeCost,
-        sacrifice: Option<(&[PermanentId], usize)>,
+        sacrifice: Option<(&[PermanentId], usize, bool)>,
         graveyard: Option<GraveyardExile>,
         tapped_return: Option<TappedReturn>,
         taps: Option<(&[PermanentId], usize)>,
@@ -298,19 +298,24 @@ impl Game {
                 ..PaymentQuery::new(pool, &obligations)
             })
         };
+        let name_of = |id: PermanentId| self.characteristics(id).name.to_string();
         match sacrifice {
-            Some((candidates, count)) if help.delve.is_some() => Self::sacrifices_payable(
-                &model,
-                candidates,
-                count,
-                Some(&self.sacrifice_feeds_graveyard(player)),
-                payable,
-            ),
-            Some((candidates, count)) => {
-                model.sacrifice_choice_exists(candidates.iter().copied(), count, |model| {
-                    payable(model, 0)
-                })
+            Some((candidates, count, distinct)) if help.delve.is_some() => {
+                Self::sacrifices_payable(
+                    &model,
+                    candidates,
+                    count,
+                    distinct.then_some(&name_of as &dyn Fn(PermanentId) -> String),
+                    Some(&self.sacrifice_feeds_graveyard(player)),
+                    payable,
+                )
             }
+            Some((candidates, count, distinct)) => model.sacrifice_choice_exists(
+                candidates.iter().copied(),
+                count,
+                distinct.then_some(&name_of as &dyn Fn(PermanentId) -> String),
+                |model| payable(model, 0),
+            ),
             None => payable(&model, 0),
         }
     }

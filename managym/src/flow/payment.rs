@@ -2050,7 +2050,10 @@ impl Game {
         // CR 118.10: identical sacrifices share one set of distinct candidates.
         // Only mixed costs need to match competing claims on the same object.
         if let CostComponent::Sacrifice(cost, _) = first {
-            if parts.len() > 1 && parts[1..].iter().all(|part| part.borrow() == first) {
+            if !cost.distinct_names
+                && parts.len() > 1
+                && parts[1..].iter().all(|part| part.borrow() == first)
+            {
                 let candidates =
                     self.cost_objects(player, Some(source), &frame, first, &receipt, &[]);
                 return candidates.len() >= cost.count.saturating_mul(parts.len());
