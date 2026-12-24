@@ -4659,6 +4659,18 @@ impl Game {
         frame: &EffectFrame,
         chosen: Option<&ValueChoice>,
     ) -> Vec<Mana> {
+        if let Effect::AddManaCombination {
+            amount,
+            colors,
+            restriction,
+        } = effect
+        {
+            return crate::state::card::mana_combination_outputs(
+                self.effect_value(amount, frame),
+                colors,
+                restriction.as_ref(),
+            );
+        }
         let output = self.current_mana_output(effect, frame, chosen);
         mana_output_choices(output.as_ref().unwrap_or(effect))
             .expect("an announced mana ability has a mana output")
@@ -8056,9 +8068,34 @@ impl Game {
     /// `skip_trivial` stay in lockstep.
     pub(crate) fn mana_choice_actions(&self, player: PlayerId, choices: &[Mana]) -> Vec<Action> {
         let model = self.payment_model(player, None);
-        let mut modes: Vec<usize> = (0..choices.len())
-            .filter(|&mode| self.mana_choice_payable(player, &model, choices, mode))
-            .collect();
+        // Only plain outputs share obligations and supply across every mode.
+        let plain = model.coupled.is_none()
+            && matches!(
+                self.state.suspended_decision.as_ref().map(|s| &s.decision),
+                Some(Decision::ManaChoice {
+                    production: ManaProduction::Output { then, tapped, .. }, ..
+                }) if then.is_empty() && tapped.as_ref().is_none_or(|tap| tap.matched.is_empty())
+            );
+        let mut modes: Vec<usize> = if plain {
+            let obligations = self.payment_obligations(player);
+            if obligations.is_empty() {
+                (0..choices.len()).collect()
+            } else {
+                let pool = self.pooled_mana(player);
+                let supply = OnceLock::new();
+                (0..choices.len())
+                    .filter(|&mode| {
+                        let mut after = pool.clone();
+                        after.add(&choices[mode]);
+                        model.payable_with_supply(PaymentQuery::new(&after, &obligations), &supply)
+                    })
+                    .collect()
+            }
+        } else {
+            (0..choices.len())
+                .filter(|&mode| self.mana_choice_payable(player, &model, choices, mode))
+                .collect()
+        };
         if modes.len() > 1
             && model.coupled.is_none()
             && !self.automatic_mana_payment(player)

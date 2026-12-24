@@ -2487,12 +2487,27 @@ pub fn materialize_mana_combination(
     colors: &crate::mana::Colors,
     restriction: Option<&crate::mana::ManaRestriction>,
 ) -> Effect {
+    let outputs = mana_combination_outputs(amount, colors, restriction);
+    match <[Mana; 1]>::try_from(outputs) {
+        Ok([only]) => Effect::add_mana(only),
+        Err(outputs) => Effect::mana_choice(outputs),
+    }
+}
+
+/// Enumerate the same ordered pools directly for payment planning.
+pub fn mana_combination_outputs(
+    amount: i32,
+    colors: &crate::mana::Colors,
+    restriction: Option<&crate::mana::ManaRestriction>,
+) -> Vec<Mana> {
     let amount = amount.clamp(0, u8::MAX as i32) as u8;
     let colors: Vec<Color> = colors.iter().copied().collect();
     if amount == 0 || colors.is_empty() {
-        return Effect::add_mana(Mana::default());
+        return vec![Mana::default()];
     }
-    let mut outputs = Vec::new();
+    // Stars and bars: choose colors.len() - 1 separators among the pips.
+    let count = (1..colors.len()).fold(1usize, |n, i| n * (usize::from(amount) + i) / i);
+    let mut outputs = Vec::with_capacity(count);
     let mut amounts = [0u8; 6];
     fn split(
         colors: &[Color],
@@ -2523,10 +2538,7 @@ pub fn materialize_mana_combination(
         amounts[*color as usize] = 0;
     }
     split(&colors, amount, &mut amounts, &mut outputs, restriction);
-    match <[Mana; 1]>::try_from(outputs) {
-        Ok([only]) => Effect::add_mana(only),
-        Err(outputs) => Effect::mana_choice(outputs),
-    }
+    outputs
 }
 
 /// A single fixed immediate mana output (CR 605.1a).
