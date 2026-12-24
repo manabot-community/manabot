@@ -2829,6 +2829,42 @@ fn tamiyos_safekeeping_protects_a_noncreature_permanent_and_gains_two() {
     s.assert_life(0, 22);
 }
 
+/// Ruling 2022-02-18 (e8f751e27096): the discarded card is a legal target of
+/// the reflexive trigger, which goes on the stack after the discard.
+#[test]
+fn the_restoration_of_eiganjo_chapter_two_can_return_the_card_it_discarded() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{reach_chapter, resolve_top},
+    };
+    let mut s = five_color_setup(&["The Restoration of Eiganjo", "Savannah Lions", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "The Restoration of Eiganjo");
+    let lions = crate::support::game::force_new_card_in_hand(&mut s, 0, "Savannah Lions");
+    reach_chapter(&mut s, saga, 2);
+    resolve_top(&mut s);
+    crate::support::play::choose_mode(&mut s, 0);
+    crate::support::play::select_card(&mut s, lions);
+    // The reflexive trigger is on the stack and the discarded card (new object
+    // in the graveyard) is its only target.
+    let offered: Vec<_> = s
+        .action_space()
+        .actions
+        .iter()
+        .filter_map(|a| match a {
+            managym::agent::action::Action::ChooseTarget { target, .. } => Some(*target),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offered.len(), 1);
+    assert!(matches!(offered[0], managym::state::game_object::Target::GraveyardCard(_)));
+    assert!(s.choose_target(offered[0]));
+    resolve_top(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Savannah Lions")
+        .len()
+        == 1);
+}
+
 /// CR 712.14: The Restoration of Eiganjo's chapter III returns it as Architect
 /// of Restoration, a 3/4 vigilance creature.
 #[test]

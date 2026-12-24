@@ -129,7 +129,7 @@ fn eaten_by_piranhas_stops_a_hasty_creature_attacking_the_turn_it_entered() {
         .actions
         .iter()
         .any(|a| matches!(a, Action::DeclareAttacker { permanent, .. } if *permanent == goblin)));
-    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
     s.advance_to_active_step(0, StepKind::DeclareAttackers);
     assert_eq!(s.action_space().kind, ActionSpaceKind::DeclareAttacker);
 }
@@ -2094,7 +2094,7 @@ fn kutzil_stops_opponents_casting_only_during_its_controllers_turn() {
         !castable(&mut s, twice),
         "blocked on Kutzil's controller's turn"
     );
-    s.advance_to_active_step(1, StepKind::Upkeep);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
     assert!(
         castable(&mut s, twice),
         "allowed on the opponent's own turn"
@@ -2396,6 +2396,32 @@ fn confounding_riddle_counters_a_spell_unless_four_is_paid() {
     }
 }
 
+/// Ruling 2023-11-10 (7096c9931194): Roar of the Fifth People's chapter II
+/// grant has no duration, so it outlasts the turn it was added while the Saga
+/// stays on the battlefield.
+#[test]
+fn roar_of_the_fifth_people_chapter_two_grant_has_no_duration() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{reach_chapter, resolve_top, settle},
+    };
+    use managym::state::game_object::PermanentId;
+    let mut s = five_color_setup(&["Huatli, Poet of Unity", "Gray Ogre", "Lightning Bolt"]);
+    let saga = s.force_permanent_on_battlefield(0, "Huatli, Poet of Unity");
+    s.game_mut()
+        .transform_permanent(saga, managym::flow::zones::TransformCause::Instruction);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let abilities =
+        |s: &crate::support::game::Scenario, p: PermanentId| s.game().characteristics(p).activated_abilities.len();
+    let before = abilities(&s, ogre);
+    reach_chapter(&mut s, saga, 2);
+    resolve_top(&mut s);
+    settle(&mut s);
+    assert!(abilities(&s, ogre) > before);
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert!(abilities(&s, ogre) > before);
+}
+
 /// CR 712.14: `{3}{R/W}{R/W}` exiles Huatli and returns her as the Saga Roar of
 /// the Fifth People, whose chapter I creates two 3/3 Dinosaurs.
 #[test]
@@ -2481,6 +2507,13 @@ fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
     s.game_mut().scenario_refresh_priority().unwrap();
     crate::support::play::tap_for_mana(&mut s, barracks);
     cast(&mut s, "Savannah Lions");
+    // Ruling 2023-11-10 (017a9d567be6): the trigger sits above the spell that
+    // caused it, so it resolves first.
+    assert!(matches!(
+        s.game().state.stack_objects.last(),
+        Some(managym::state::stack_object::StackObject::TriggeredAbility(_))
+    ));
+    assert_eq!(s.game().state.stack_objects.len(), 2);
     settle(&mut s);
     assert!(tapped(&s, barracks));
     assert_eq!(
