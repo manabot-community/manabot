@@ -3668,3 +3668,231 @@ fn ego_drain_discards_a_nonland_card_and_exiles_yours_without_a_faerie() {
         assert_eq!(zone_of(&s, now(&s, mine)), Some(expected));
     }
 }
+
+/// Cast `name` from hand, taking the bargain offer (when one appears) with
+/// `bargain` and sacrificing `fodder`, then pay and leave the spell on the stack.
+fn pay_if_asked(s: &mut crate::support::game::Scenario) {
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        pay_rest(s);
+    }
+}
+
+fn cast_bargained(
+    s: &mut crate::support::game::Scenario,
+    name: &str,
+    bargain: bool,
+) -> managym::state::game_object::ObjectId {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        choose(s, |a| {
+            if bargain {
+                matches!(a, Action::PayCost { .. })
+            } else {
+                matches!(a, Action::Decline { .. })
+            }
+        });
+    }
+    card
+}
+
+/// Back for Seconds returns up to two creature cards to hand; bargained, one
+/// of them with mana value 4 or less may enter the battlefield instead.
+#[test]
+fn back_for_seconds_returns_two_and_bargain_puts_a_cheap_one_onto_the_battlefield() {
+    for bargain in [false, true] {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Back for Seconds",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        let ogre = move_from_library(&mut s, 0, "Gray Ogre", ZoneType::Graveyard);
+        let giant = move_from_library(&mut s, 0, "Hill Giant", ZoneType::Graveyard);
+        let token = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let token = card_of(&s, token);
+        cast_bargained(&mut s, "Back for Seconds", bargain);
+        pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+        assert!(s.choose_target(Target::GraveyardCard(now(&s, ogre))));
+        assert!(s.choose_target(Target::GraveyardCard(now(&s, giant))));
+        if bargain && s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, token);
+        }
+        pay_if_asked(&mut s);
+        if bargain {
+            if s.action_space().kind == ActionSpaceKind::Modal {
+                crate::support::play::spend_colorless(&mut s);
+            }
+            pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let pick = now(&s, ogre);
+            select_card(&mut s, pick);
+        }
+        settle(&mut s);
+        let battlefield = s.battlefield_permanents_named(0, "Gray Ogre").len()
+            + s.battlefield_permanents_named(0, "Hill Giant").len();
+        assert_eq!(battlefield, usize::from(bargain), "bargain={bargain}");
+        let in_hand = [ogre, giant]
+            .iter()
+            .filter(|c| zone_of(&s, now(&s, **c)) == Some(ZoneType::Hand))
+            .count();
+        assert_eq!(in_hand, 2 - usize::from(bargain));
+    }
+}
+
+/// Thunderous Debut digs twenty deep for up to two creatures: into hand, or
+/// onto the battlefield when bargained.
+#[test]
+fn thunderous_debut_finds_two_creatures_and_bargain_puts_them_onto_the_battlefield() {
+    for bargain in [false, true] {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Thunderous Debut",
+            "Gray Ogre",
+            "Hill Giant",
+            "Divination",
+        ]);
+        let top = crate::support::game::pin_top(
+            &mut s,
+            &["Divination", "Gray Ogre", "Hill Giant", "Divination"],
+        );
+        let token = s
+            .game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let token = card_of(&s, token);
+        s.set_player_mana_pool(0, "6GG");
+        cast_bargained(&mut s, "Thunderous Debut", bargain);
+        if bargain && s.action_space().kind == ActionSpaceKind::LookAndSelect {
+            select_card(&mut s, token);
+        }
+        pay_if_asked(&mut s);
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        select_card(&mut s, top[1]);
+        select_card(&mut s, top[2]);
+        settle(&mut s);
+        let expected = if bargain {
+            ZoneType::Battlefield
+        } else {
+            ZoneType::Hand
+        };
+        for creature in [top[1], top[2]] {
+            assert_eq!(zone_of(&s, now(&s, creature)), Some(expected), "{bargain}");
+        }
+        assert_ne!(zone_of(&s, now(&s, top[0])), Some(ZoneType::Hand));
+    }
+}
+
+/// Rankle's Prank runs each chosen mode for every player.
+#[test]
+fn rankles_prank_makes_each_player_discard_lose_life_and_sacrifice() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Rankle's Prank",
+        "Gray Ogre",
+        "Hill Giant",
+        "Divination",
+    ]);
+    for seat in 0..2 {
+        crate::support::game::clear_hand(&mut s, seat);
+        for _ in 0..3 {
+            force_new_card_in_hand(&mut s, seat, "Divination");
+        }
+        for name in ["Gray Ogre", "Hill Giant", "Gray Ogre"] {
+            s.force_permanent_on_battlefield(seat, name);
+        }
+    }
+    let life = [s.life(0), s.life(1)];
+    let card = force_new_card_in_hand(&mut s, 0, "Rankle's Prank");
+    cast_card(&mut s, card);
+    for mode in 0..3 {
+        crate::support::play::choose_mode(&mut s, mode);
+    }
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    for seat in 0..2 {
+        assert_eq!(s.zone_size(seat, ZoneType::Hand), 1, "seat {seat} hand");
+        assert_eq!(s.life(seat), life[seat] - 4, "seat {seat} life");
+        let creatures = s.battlefield_permanents_named(seat, "Gray Ogre").len()
+            + s.battlefield_permanents_named(seat, "Hill Giant").len();
+        assert_eq!(creatures, 1, "seat {seat} creatures");
+    }
+}
+
+/// Lich-Knights' Conquest sacrifices any number of artifacts, enchantments
+/// and tokens and returns that many creature cards from the graveyard.
+#[test]
+fn lich_knights_conquest_returns_one_creature_per_sacrifice() {
+    let mut s = crate::support::game::five_color_setup(&[
+        "Lich-Knights' Conquest",
+        "Gray Ogre",
+        "Hill Giant",
+        "Wind Drake",
+    ]);
+    let dead: Vec<_> = ["Gray Ogre", "Hill Giant", "Wind Drake"]
+        .iter()
+        .map(|n| move_from_library(&mut s, 0, n, ZoneType::Graveyard))
+        .collect();
+    for _ in 0..2 {
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+    }
+    let card = force_new_card_in_hand(&mut s, 0, "Lich-Knights' Conquest");
+    cast_card(&mut s, card);
+    pay_if_asked(&mut s);
+    pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+    for t in s.battlefield_permanents_named(0, "Treasure Token") {
+        let object = card_of(&s, t);
+        select_card(&mut s, object);
+    }
+    settle(&mut s);
+    let back = dead
+        .iter()
+        .filter(|c| zone_of(&s, now(&s, **c)) == Some(ZoneType::Battlefield))
+        .count();
+    assert_eq!(back, 2);
+    assert!(s
+        .battlefield_permanents_named(0, "Treasure Token")
+        .is_empty());
+}
+
+/// Graceful Takedown: enchanted creatures you control, plus up to one other
+/// creature you control, each deal damage equal to their power.
+#[test]
+fn graceful_takedown_adds_enchanted_creatures_and_one_other() {
+    for with_enchanted in [false, true] {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Graceful Takedown",
+            "Monstrous Rage",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        let enchanted = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let plain = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        if with_enchanted {
+            cast_at(&mut s, 0, "Monstrous Rage", enchanted);
+            settle(&mut s);
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Graceful Takedown");
+        cast_card(&mut s, card);
+        let mut wanted = vec![];
+        if with_enchanted {
+            wanted.push(enchanted);
+        }
+        wanted.push(plain);
+        wanted.push(giant);
+        for w in wanted {
+            while !s.choose_target(Target::Permanent(w)) {
+                choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+            }
+        }
+        crate::support::play::spend_colorless(&mut s);
+        settle(&mut s);
+        if with_enchanted {
+            assert!(s.battlefield_permanents_named(1, "Hill Giant").is_empty());
+        } else {
+            assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
+        }
+    }
+}

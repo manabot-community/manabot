@@ -1587,7 +1587,7 @@
               "chooser": "EachPlayer",
               "min": 2,
               "max": 2,
-              "effects": [{"effect": "Sacrifice", "what": "Selected"}]
+              "effects": [{"effect": "Sacrifice", "who": "EachPlayer", "what": "Selected"}]
             }
           ]
         ],
