@@ -1093,9 +1093,12 @@ and `distinct-restrictions` default to 2, 3 and 4: nested-filter search already
 grows sharply there, and the catalog has only four spending restrictions, so
 `distinct-restrictions` accepts no other size and cannot establish a growth
 rate in the number of restrictions. `--sizes 8,16` overrides the sizes of
-every named state (1–64), `--layers actions,step` selects
-layers, and `--list` names the cards and known expensive shapes. Do not
-increase a known expensive cell just to make it run longer.
+every named state (1–64). Only `token-swarm` accepts sizes up to 250. It
+defaults to 64 and 250 Squirrels per seat to measure Teamwork, combat
+declines and untap at the [token creation limit](engine.md#token-creation-limit).
+`--layers actions,step` selects layers, and `--list` names the cards and known
+expensive shapes. Do not increase a known expensive cell just to make it
+run longer.
 
 **States.** Each uses defined cards or registered tokens and is deterministic.
 `--list` names every state with its cards and known growth; the list lives in
