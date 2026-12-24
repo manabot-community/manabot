@@ -723,6 +723,7 @@ impl Game {
             reveals.push(Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::Mana(ManaCost::default())),
                 repeat: false,
+                max_times: None,
                 if_paid: vec![
                     Effect::Reveal {
                         what: ObjectSelector::This,

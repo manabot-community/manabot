@@ -446,3 +446,89 @@ mod pia_nalaar_consul_of_revival {
         assert_eq!(s.battlefield_permanents_named(0, "Thopter Token").len(), 1);
     }
 }
+
+mod tranquil_frillback {
+    use crate::support::{
+        game::{five_color_setup, move_card, Scenario},
+        inspect::library_card,
+        play::{choose, choose_mode, pass_until, pay_committed, settle},
+    };
+    use managym::{
+        agent::action::{Action, ActionSpaceKind},
+        state::zone::ZoneType,
+    };
+
+    fn enter(pool: &str) -> Scenario {
+        let mut s = five_color_setup(&["Tranquil Frillback"]);
+        s.set_player_mana_pool(0, pool);
+        let id = library_card(&mut s, 0, "Tranquil Frillback");
+        move_card(&mut s, id, ZoneType::Battlefield);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        pass_until(&mut s, ActionSpaceKind::Modal);
+        s
+    }
+
+    fn offered_counts(s: &Scenario) -> Vec<usize> {
+        s.action_space()
+            .actions
+            .iter()
+            .filter_map(|a| match a {
+                Action::ChooseMode { mode, .. } => Some(*mode),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// CR 118.12: "up to three times" caps the count at 3 however much
+    /// green mana is available.
+    #[test]
+    fn payment_count_is_capped_at_three() {
+        let s = enter("GGGGG");
+        assert_eq!(offered_counts(&s), vec![1, 2, 3]);
+    }
+
+    /// Only as many counts as can be paid are offered.
+    #[test]
+    fn payment_count_is_limited_by_available_mana() {
+        let s = enter("G");
+        assert_eq!(offered_counts(&s), vec![1]);
+    }
+
+    /// CR 603.12: declining the payment never creates the reflexive trigger.
+    #[test]
+    fn declining_makes_no_reflexive_trigger() {
+        let mut s = enter("GGG");
+        choose(&mut s, |a| matches!(a, Action::Decline { .. }));
+        assert!(s.game().state.stack_objects.is_empty());
+        settle(&mut s);
+        assert_eq!(s.life(0), 20);
+    }
+
+    /// CR 700.2: paying once chooses at most one mode; with no artifact or
+    /// enchantment on the battlefield only the other two are offered.
+    #[test]
+    fn paying_once_chooses_up_to_one_mode() {
+        let mut s = enter("G");
+        choose_mode(&mut s, 1);
+        pay_committed(&mut s);
+        assert_eq!(s.action_space().kind, ActionSpaceKind::Modal);
+        assert_eq!(offered_counts(&s), vec![1, 2]);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert_eq!(s.life(0), 24);
+    }
+
+    /// Paying twice allows two distinct modes, never the same mode twice.
+    #[test]
+    fn paying_twice_chooses_two_distinct_modes() {
+        let mut s = enter("GG");
+        choose_mode(&mut s, 2);
+        pay_committed(&mut s);
+        choose_mode(&mut s, 1);
+        // Modes are chosen in printed order and never repeated.
+        assert_eq!(offered_counts(&s), vec![2]);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert_eq!(s.life(0), 24);
+    }
+}

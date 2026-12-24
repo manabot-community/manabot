@@ -5373,6 +5373,9 @@ pub enum Effect {
         /// was never paid.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         repeat: bool,
+        /// "Up to N times": the most payments a repeating mana cost offers.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_times: Option<u8>,
         if_paid: Vec<Effect>,
         if_declined: Vec<Effect>,
     },
@@ -10973,6 +10976,7 @@ mod tests {
             Effect::OptionalPayment {
                 cost: Box::new(PaymentCost::LifeValue(Box::new(x()))),
                 repeat: false,
+                max_times: None,
                 if_paid: vec![],
                 if_declined: vec![],
             },
@@ -11026,6 +11030,7 @@ mod tests {
                 ObjectSelector::This.property(ObjectProperty::Power, Aggregate::Sum),
             ))),
             repeat: false,
+            max_times: None,
             if_paid: vec![],
             if_declined: vec![],
         };

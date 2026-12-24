@@ -255,5 +255,67 @@
       }
     ],
     "text_box": "Thopters you control have haste.\nWhenever you play a land from exile or cast a spell from exile, create a 1/1 colorless Thopter artifact creature token with flying."
+  },
+  {
+    "key": "mat.tranquil_frillback",
+    "scryfall_id": "5b647377-d47e-4630-8ccc-933ef6127880",
+    "name": "Tranquil Frillback",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Dinosaur"],
+    "power": 3,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{G}"},
+              "repeat": true,
+              "max_times": 3,
+              "if_paid": [
+                {
+                  "effect": "WhenYouDo",
+                  "x": "TimesPaid",
+                  "program": {
+                    "Modes": {
+                      "modes": [
+                        [
+                          {
+                            "effect": "TargetClause",
+                            "requirement": {
+                              "spec": {"zones": ["Battlefield"], "card_types_any": ["Artifact", "Enchantment"]},
+                              "min": 1,
+                              "max": 1
+                            },
+                            "effects": [{"effect": "Destroy", "what": "Targets"}]
+                          }
+                        ],
+                        [
+                          {
+                            "effect": "Move",
+                            "what": {
+                              "select": "ZoneOf",
+                              "player": {"Target": {"players": "AnyPlayer"}},
+                              "zone": "Graveyard"
+                            },
+                            "to": "Exile"
+                          }
+                        ],
+                        [{"effect": "GainLife", "amount": 4}]
+                      ],
+                      "up_to": "X"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, you may pay {G} up to three times. When you pay this cost one or more times, choose up to that many —\n• Destroy target artifact or enchantment.\n• Exile target player's graveyard.\n• You gain 4 life."
   }
 ]
