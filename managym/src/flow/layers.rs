@@ -39,9 +39,10 @@ use crate::{
         zone::ZoneType,
     },
 };
+use smallvec::SmallVec;
 use std::{
     borrow::Cow,
-    cell::{Cell, LazyCell, RefCell},
+    cell::{Cell, LazyCell, OnceCell, RefCell},
     collections::BTreeMap,
     ops::Range,
     sync::Arc,
@@ -730,6 +731,8 @@ struct Eval<'b, 's, I> {
     owned_views: Vec<Option<Characteristics>>,
     live: &'b [PermanentId],
     has_attachments: bool,
+    // Dependency probes share attachment identities, never intermediate characteristics.
+    attachments_by_host: &'b OnceCell<Vec<SmallVec<[PermanentId; 1]>>>,
     reads: StateReads,
     /// Colors the layer 5 pass has added board-wide so far; layer 6 and 7
     /// statics reading off-battlefield cards see them (CR 613.1e).
@@ -2490,6 +2493,7 @@ pub(super) fn evaluate_board<T>(
         owned_views: std::mem::take(owned_views),
         live: battlefield,
         has_attachments,
+        attachments_by_host: &OnceCell::new(),
         reads,
         global_added_colors: 0,
     };
@@ -3761,6 +3765,7 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 owned_views: std::mem::take(probe_views),
                 live: self.live,
                 has_attachments: self.has_attachments,
+                attachments_by_host: self.attachments_by_host,
                 targets: self.targets,
                 input: self.input,
                 reads: self.reads,
@@ -4459,6 +4464,31 @@ impl<I: LayerInput> Eval<'_, '_, I> {
         }
     }
 
+    fn attachments_for_enchantment(&self, host: PermanentId) -> &[PermanentId] {
+        if !self.has_attachments {
+            return &[];
+        }
+        let groups = self.attachments_by_host.get_or_init(|| {
+            let game = self.input.game();
+            // Include an empty slot for a proposed entrant. Only current battlefield
+            // objects participate in Game::attachments.
+            let mut groups = vec![SmallVec::new(); self.objects.len()];
+            for (slot, permanent) in game.state.permanents.iter().enumerate() {
+                let Some(object) = permanent.as_ref().and_then(Permanent::attached_object) else {
+                    continue;
+                };
+                let id = PermanentId(slot);
+                if let Ok(host) = game.lookup_current_permanent(object) {
+                    if !game.is_phased_out(id) {
+                        groups[host.0].push(id);
+                    }
+                }
+            }
+            groups
+        });
+        &groups[host.0]
+    }
+
     fn matches_in_layer(&self, id: PermanentId, query: &LayerPredicate<'_>) -> bool {
         let view = self.view(id);
         let subject = match self.input.entry(id) {
@@ -4498,23 +4528,20 @@ impl<I: LayerInput> Eval<'_, '_, I> {
                 );
             }
             if query.reads_enchanted {
-                let game = self.input.game();
-                view.enchanted = Some(
-                    self.has_attachments
-                        && game.attachments(id).any(|attachment| {
-                            self.view(attachment).subtypes.iter().any(|s| s == "Aura")
-                        }),
-                );
                 let you = query.source.as_ref().and_then(|source| source.controller);
-                view.enchanted_by_you = Some(
-                    self.has_attachments
-                        && you.is_some_and(|you| {
-                            game.attachments(id).any(|attachment| {
-                                self.controller(attachment) == you
-                                    && self.view(attachment).subtypes.iter().any(|s| s == "Aura")
-                            })
-                        }),
-                );
+                let mut enchanted = false;
+                let mut enchanted_by_you = false;
+                for &attachment in self.attachments_for_enchantment(id) {
+                    if self.view(attachment).subtypes.iter().any(|s| s == "Aura") {
+                        enchanted = true;
+                        enchanted_by_you = you == Some(self.controller(attachment));
+                        if enchanted_by_you || you.is_none() {
+                            break;
+                        }
+                    }
+                }
+                view.enchanted = Some(enchanted);
+                view.enchanted_by_you = Some(enchanted_by_you);
             }
             view.matches(query.predicate, query.source.as_ref())
         })
@@ -6022,6 +6049,7 @@ fn turn_entry_thresholds_count_arrivals_after_replacements() {
                 owned_views: board.owned_views.to_vec(),
                 live: &[entry.id],
                 has_attachments: false,
+                attachments_by_host: &OnceCell::new(),
                 reads: board.reads,
                 global_added_colors: board.global_added_colors,
             };
@@ -6068,6 +6096,7 @@ fn effect_value_respects_layer_bindings() {
         owned_views: Vec::new(),
         live: &[],
         has_attachments: false,
+        attachments_by_host: &OnceCell::new(),
         reads: StateReads::default(),
         global_added_colors: 0,
     };

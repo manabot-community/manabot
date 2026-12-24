@@ -5637,6 +5637,44 @@ fn archon_of_the_wild_rose_buffs_other_creatures_enchanted_by_your_auras() {
     assert!(!keywords(&s, foe).has(Keyword::Flying));
 }
 
+#[test]
+fn archon_tracks_only_phased_in_auras_on_the_current_host() {
+    use managym::state::game_object::AttachmentTarget;
+
+    let mut s = five_color_unfunded_setup(&["Archon of the Wild Rose", "Gray Ogre", "Rancor"]);
+    s.force_permanent_on_battlefield(0, "Archon of the Wild Rose");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let host = card_of(&s, ogre);
+    let theirs = s.force_permanent_on_battlefield(1, "Rancor");
+    let mine = s.force_permanent_on_battlefield(0, "Rancor");
+    let attach = |s: &mut Scenario, aura: PermanentId, object| {
+        s.game_mut().state.permanents[aura]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(object));
+    };
+    attach(&mut s, theirs, host);
+    attach(&mut s, mine, host);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    s.game_mut().phase_out([mine]);
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+
+    let exiled = s.game_mut().move_object(host, ZoneType::Exile);
+    let returned = s.game_mut().move_object(exiled, ZoneType::Battlefield);
+    let ogre = s.game().state.permanent_of(returned).unwrap();
+    let aura = s.force_permanent_on_battlefield(0, "Rancor");
+    // A stale attachment must not follow the physical card (CR 400.7).
+    attach(&mut s, aura, host);
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+    attach(&mut s, aura, returned);
+    assert!(keywords(&s, ogre).has(Keyword::Flying));
+    s.game_mut().state.permanents[aura]
+        .as_mut()
+        .unwrap()
+        .attached_to = None;
+    assert!(!keywords(&s, ogre).has(Keyword::Flying));
+}
+
 /// Layer 7b follows timestamps (CR 613.7): a Cursed Role made after Archon
 /// shrinks its creature to 1/1; one made before Archon is overridden by it.
 #[test]
