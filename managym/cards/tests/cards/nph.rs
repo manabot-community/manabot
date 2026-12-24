@@ -1035,3 +1035,27 @@ fn metamorph_copying_thragtusk_needs_the_leave_ability_as_it_dies() {
         );
     }
 }
+
+/// Torpor Orb stops creatures' own and other permanents' enter triggers, but
+/// a noncreature artifact entering still triggers its watchers.
+#[test]
+fn torpor_orb_stops_creature_entry_triggers_only() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&[
+        "Torpor Orb",
+        "Weftstalker Ardent",
+        "Gray Ogre",
+        "Simulacrum Synthesizer",
+        "Fireshrieker",
+    ]);
+    s.force_permanent_on_battlefield(0, "Torpor Orb");
+    s.force_permanent_on_battlefield(0, "Weftstalker Ardent");
+    enter_and_settle(&mut s, "Gray Ogre");
+    s.assert_life(1, 20);
+    s.force_permanent_on_battlefield(0, "Simulacrum Synthesizer");
+    enter_and_settle(&mut s, "Fireshrieker");
+    assert_eq!(
+        s.battlefield_permanents_named(0, "Construct Token").len(),
+        1
+    );
+}

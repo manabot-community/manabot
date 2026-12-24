@@ -390,6 +390,149 @@
     "text_box": "When this artifact enters, it deals 2 damage to any target.\n{2}, {T}, Sacrifice another artifact: Create a 3/3 colorless Golem artifact creature token."
   },
   {
+    "key": "big.lost_jitte",
+    "scryfall_id": "a4a723b3-e93b-499e-a5cf-f79a3634d4da",
+    "name": "Lost Jitte",
+    "mana_cost": "{1}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "DealsCombatDamage", "subject": "Attached", "per": "Object"},
+          "program": [{"effect": "PutCounters", "on": "This", "kind": "charge", "amount": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "RemoveCounters", "from": "This", "kind": "charge", "count": 1}],
+        "mana_cost": "{0}",
+        "effects": {
+          "Modes": {
+            "modes": [
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Land"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [{"effect": "Untap", "what": "Target"}]
+                }
+              ],
+              [
+                {
+                  "effect": "TargetClause",
+                  "requirement": {
+                    "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                    "min": 1,
+                    "max": 1
+                  },
+                  "effects": [
+                    {
+                      "effect": "ApplyContinuous",
+                      "affected": "Target",
+                      "modification": {"Restriction": "CantBlock"},
+                      "duration": "EndOfTurn"
+                    }
+                  ]
+                }
+              ],
+              [
+                {
+                  "effect": "PutCounters",
+                  "on": "Attached",
+                  "kind": "plus_one_plus_one",
+                  "amount": 1
+                }
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "equip": true,
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever equipped creature deals combat damage, put a charge counter on Lost Jitte.\nRemove a charge counter from Lost Jitte: Choose one —\n• Untap target land.\n• Target creature can't block this turn.\n• Put a +1/+1 counter on equipped creature.\nEquip {1}"
+  },
+  {
+    "key": "big.lotus_ring",
+    "scryfall_id": "02267717-66e0-41f7-8009-75586a4aa4be",
+    "name": "Lotus Ring",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "keywords": ["indestructible"],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{3}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 3, "toughness": 3}},
+          {"AddKeywords": ["vigilance"]}
+        ]
+      },
+      {
+        "static": "AttachedHas",
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ChooseOne",
+            "options": [
+              [{"effect": "AddMana", "mana": "{W}{W}{W}"}],
+              [{"effect": "AddMana", "mana": "{U}{U}{U}"}],
+              [{"effect": "AddMana", "mana": "{B}{B}{B}"}],
+              [{"effect": "AddMana", "mana": "{R}{R}{R}"}],
+              [{"effect": "AddMana", "mana": "{G}{G}{G}"}]
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Indestructible\nEquipped creature gets +3/+3 and has vigilance and \"{T}, Sacrifice this creature: Add three mana of any one color.\"\nEquip {3}"
+  },
+  {
     "key": "big.nexus_of_becoming",
     "scryfall_id": "b0f61742-522c-4b36-97db-41d0c412a072",
     "name": "Nexus of Becoming",
@@ -553,6 +696,73 @@
       }
     ],
     "text_box": "When this artifact enters, scry 2.\nWhenever another artifact you control with mana value 3 or greater enters, create a 0/0 colorless Construct artifact creature token with \"This token gets +1/+1 for each artifact you control.\""
+  },
+  {
+    "key": "big.sword_of_wealth_and_power",
+    "scryfall_id": "59193e1f-7231-4967-82eb-1cb0b5494dc7",
+    "name": "Sword of Wealth and Power",
+    "mana_cost": "{3}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "DealsCombatDamage",
+            "subject": "Attached",
+            "to": "AnyPlayer",
+            "per": "Object"
+          },
+          "program": [
+            {"effect": "CreateToken", "token": "token.treasure", "count": 1},
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {
+                "Whenever": {
+                  "when": "Casts",
+                  "who": "You",
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+                }
+              },
+              "frequency": "Once",
+              "expiry": "ThisTurn",
+              "program": ["CopyTriggeringObject"]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [
+          {"ModifyPt": {"power": 2, "toughness": 2}},
+          {"GrantStatic": {"Protection": {"CardType": "Instant"}}},
+          {"GrantStatic": {"Protection": {"CardType": "Sorcery"}}}
+        ]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+2 and has protection from instants and from sorceries.\nWhenever equipped creature deals combat damage to a player, create a Treasure token. When you next cast an instant or sorcery spell this turn, copy that spell. You may choose new targets for the copy.\nEquip {2}"
   },
   {
     "key": "big.vaultborn_tyrant",

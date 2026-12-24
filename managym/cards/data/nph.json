@@ -348,6 +348,15 @@
     "text_box": "({U/P} can be paid with either {U} or 2 life.)\nYou may have this creature enter as a copy of any artifact or creature on the battlefield, except it's an artifact in addition to its other types."
   },
   {
+    "key": "nph.torpor_orb",
+    "scryfall_id": "953610f6-ea96-4e71-969f-50ecac09c091",
+    "name": "Torpor Orb",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "statics": [{"static": "SuppressEntersTriggers", "card_types_any": ["Creature"]}],
+    "text_box": "Creatures entering don't cause abilities to trigger."
+  },
+  {
     "key": "nph.triumph_of_the_hordes",
     "scryfall_id": "c16b90ff-d256-4ac6-b687-3430b8c80dd7",
     "name": "Triumph of the Hordes",

@@ -1077,3 +1077,130 @@ fn ancient_cornucopia_gains_one_life_for_a_monocolor_multi_pip_spell() {
     }
     s.assert_life(0, 21);
 }
+
+/// Lost Jitte: one charge counter per combat damage, spent for its three
+/// modes — untap a land (even an untapped one), a creature that can't block,
+/// or a +1/+1 counter on the equipped creature.
+mod lost_jitte {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup, set_counters, Scenario},
+        inspect::{counters_of, tapped},
+        play::{activate, attack_with, choose_mode, settle, tap},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{
+            game_object::{AttachmentTarget, PermanentId, Target},
+            permanent::CounterKind,
+        },
+    };
+
+    fn equipped_setup() -> (Scenario, PermanentId, PermanentId) {
+        let mut s = five_color_setup(&["Lost Jitte", "Gray Ogre", "Forest"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let jitte = s.force_permanent_on_battlefield(0, "Lost Jitte");
+        let donor = crate::support::inspect::card_of(&s, ogre);
+        s.game_mut().state.permanents[jitte]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+        clear_summoning_sickness(&mut s, ogre);
+        (s, jitte, ogre)
+    }
+
+    #[test]
+    fn combat_damage_adds_one_charge_counter() {
+        let (mut s, jitte, ogre) = equipped_setup();
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        settle(&mut s);
+        assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 1);
+    }
+
+    #[test]
+    fn counter_mode_grows_the_equipped_creature() {
+        let (mut s, jitte, ogre) = equipped_setup();
+        set_counters(&mut s, jitte, CounterKind::Charge, 1);
+        activate(&mut s, jitte, 0);
+        choose_mode(&mut s, 2);
+        settle(&mut s);
+        assert_eq!(s.game().characteristics(ogre).pt(), (3, 3));
+        assert_eq!(counters_of(&s, jitte, CounterKind::Charge), 0);
+    }
+
+    #[test]
+    fn untap_mode_untaps_a_tapped_land() {
+        let (mut s, jitte, _ogre) = equipped_setup();
+        let forest = s.force_permanent_on_battlefield(0, "Forest");
+        tap(&mut s, forest);
+        set_counters(&mut s, jitte, CounterKind::Charge, 1);
+        activate(&mut s, jitte, 0);
+        choose_mode(&mut s, 0);
+        assert!(s.choose_target(Target::Permanent(forest)));
+        settle(&mut s);
+        assert!(!tapped(&s, forest));
+    }
+}
+
+/// Lotus Ring: the equipped creature gets +3/+3 and vigilance, and may tap
+/// and sacrifice itself for three mana of one color; the Ring stays behind.
+mod lotus_ring {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::{cast, settle, tap_for_mana},
+    };
+    use managym::state::game_object::AttachmentTarget;
+
+    #[test]
+    fn equipped_creature_gets_size_and_sacrifices_for_three_mana() {
+        let mut s = five_color_setup(&["Lotus Ring", "Gray Ogre", "Sol Ring"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let ring = s.force_permanent_on_battlefield(0, "Lotus Ring");
+        let donor = card_of(&s, ogre);
+        s.game_mut().state.permanents[ring]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+        clear_summoning_sickness(&mut s, ogre);
+        assert_eq!(s.game().characteristics(ogre).pt(), (5, 5));
+        cast(&mut s, "Sol Ring");
+        tap_for_mana(&mut s, ogre);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Sol Ring").len(), 1);
+        assert!(s.game().state.permanents[ogre].is_none());
+        assert!(s.game().state.permanents[ring].is_some());
+    }
+}
+
+/// Sword of Wealth and Power: +2/+2, a Treasure on combat damage to a player,
+/// and a copy of the next instant or sorcery cast this turn.
+mod sword_of_wealth_and_power {
+    use crate::support::{
+        game::{clear_summoning_sickness, five_color_setup},
+        inspect::card_of,
+        play::{attack_with, settle},
+    };
+    use managym::{flow::turn::StepKind, state::game_object::AttachmentTarget};
+
+    #[test]
+    fn combat_damage_to_a_player_makes_a_treasure() {
+        let mut s = five_color_setup(&["Sword of Wealth and Power", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let sword = s.force_permanent_on_battlefield(0, "Sword of Wealth and Power");
+        let donor = card_of(&s, ogre);
+        s.game_mut().state.permanents[sword]
+            .as_mut()
+            .unwrap()
+            .attached_to = Some(AttachmentTarget::Permanent(donor));
+        clear_summoning_sickness(&mut s, ogre);
+        assert_eq!(s.game().characteristics(ogre).pt(), (4, 4));
+        s.advance_to_active_step(0, StepKind::DeclareAttackers);
+        attack_with(&mut s, ogre);
+        s.advance_to_active_step(0, StepKind::EndOfCombat);
+        settle(&mut s);
+        s.assert_life(1, 16);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+    }
+}

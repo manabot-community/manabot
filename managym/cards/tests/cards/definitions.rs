@@ -3263,6 +3263,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Summon: G.F. Cerberus",
             "Summon: Good King Mog XII",
             "Summon: Good King Mog XII",
+            "Sword of Wealth and Power",
             "Teach by Example",
             "The Clone Saga",
             "The Mirari Conjecture",
