@@ -78422,6 +78422,10 @@
    "sha256": "c290fb0291eead15321fc51540e0f356dd3900fa609b21c0e5644f044b8f6f5b",
    "bytes": 21830724
   },
+  "experiments/data/stage0_m4_gates/standard_sample_v1.json": {
+   "sha256": "1bb2d250a45cf17ff0bce2ce2f01e09a9f0006a79ff18ad4a50759883e2ca3c8",
+   "bytes": 78112
+  },
   "experiments/data/state-representation-5da5f4/allocation.json": {
    "sha256": "b4e386ed185f149b27cfe013452cdd1863c08bcf368939863e9d113bbfa807c4",
    "bytes": 1107
