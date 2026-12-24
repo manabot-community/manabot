@@ -451,6 +451,7 @@ impl BoardArithmeticProfile {
             | CantActivate(_)
             | CantCastMoreThan { .. }
             | CastOnlyFromHand
+            | CantPlayFromHand
             | CastOnlyAsSorcery
             | CantCastOrActivateNonmana
             | HandRevealed

@@ -6701,6 +6701,8 @@ impl Game {
         if offer.remaining == Some(0)
             || self.nonmana_priority_locked(player)
             || self.casts_only_as_sorcery(player)
+            || (offer.cards == OfferedCards::Zone(ZoneType::Hand)
+                && self.cant_play_from_hand(player))
             || (offer.cards != OfferedCards::Zone(ZoneType::Hand)
                 && self.casts_only_from_hand(player))
         {

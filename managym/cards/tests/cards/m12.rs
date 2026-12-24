@@ -1254,11 +1254,7 @@ mod grand_abolisher {
         game::{five_color_unfunded_setup, Scenario},
         inspect::{can_activate, can_activate_card, find_owned_card, has_action},
     };
-    use managym::{
-        agent::action::ActionType,
-        flow::turn::StepKind,
-        state::game_object::PlayerId,
-    };
+    use managym::{agent::action::ActionType, flow::turn::StepKind, state::game_object::PlayerId};
 
     /// The opponent holds Fuel the Flames (cycling {2}) and a Clue, with
     /// either a Sol Ring or two Forests as their only mana, an empty pool.
@@ -1291,8 +1287,7 @@ mod grand_abolisher {
         opponent_has_priority(&mut s);
         let clue = s.battlefield_permanents_named(1, "Clue Token")[0];
         assert!(!can_activate(&s, clue));
-        assert!(!has_action(&s, |a| a.action_type()
-            == ActionType::PriorityCastSpell));
+        assert!(!has_action(&s, |a| a.action_type() == ActionType::PriorityCastSpell));
     }
 
     #[test]

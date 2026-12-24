@@ -1573,3 +1573,99 @@ mod esoteric_duplicator {
         assert!(s.battlefield_permanents_named(0, "Clue Token").is_empty());
     }
 }
+
+mod memory_vessel {
+    use crate::support::{
+        game::{five_color_setup, pin_library_top, Scenario},
+        inspect::{can_cast, can_play_land, hand, now, zone_of},
+        play::{activate, resolve_top, spend_colorless},
+    };
+    use managym::{
+        flow::turn::StepKind,
+        state::{game_object::ObjectId, zone::ZoneType},
+    };
+
+    /// Player 0 has Memory Vessel on the battlefield in their main phase with
+    /// seven known cards on top of each library and a Gray Ogre in hand.
+    fn activated() -> (Scenario, Vec<ObjectId>, Vec<ObjectId>) {
+        let mut s = five_color_setup(&["Memory Vessel", "Forest", "Lightning Bolt", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Memory Vessel");
+        s.force_card_in_hand(0, "Gray Ogre");
+        s.force_card_in_hand(1, "Gray Ogre");
+        let mine = pin_library_top(
+            &mut s,
+            0,
+            &[
+                "Forest",
+                "Forest",
+                "Lightning Bolt",
+                "Lightning Bolt",
+                "Lightning Bolt",
+                "Gray Ogre",
+                "Gray Ogre",
+            ],
+        );
+        let theirs = pin_library_top(
+            &mut s,
+            1,
+            &[
+                "Forest",
+                "Forest",
+                "Lightning Bolt",
+                "Lightning Bolt",
+                "Lightning Bolt",
+                "Gray Ogre",
+                "Gray Ogre",
+            ],
+        );
+        s.advance_to_active_step(0, StepKind::Main);
+        let vessel = s.battlefield_permanents_named(0, "Memory Vessel")[0];
+        activate(&mut s, vessel, 0);
+        spend_colorless(&mut s);
+        resolve_top(&mut s);
+        (s, mine, theirs)
+    }
+
+    /// Ruling: only the seven cards exiled from each library are playable,
+    /// not Memory Vessel itself, which was exiled as a cost.
+    #[test]
+    fn memory_vessel_exiled_cost_card_is_not_playable() {
+        let (s, mine, theirs) = activated();
+        for card in mine.iter().chain(&theirs) {
+            assert_eq!(zone_of(&s, *card), Some(ZoneType::Exile));
+        }
+        let grants = &s.game().state.cast_permissions.grants;
+        assert_eq!(grants.len(), 14);
+        let vessel = grants
+            .iter()
+            .any(|g| s.game().state[g.object].name == "Memory Vessel");
+        assert!(!vessel);
+    }
+
+    /// Hand cards can't be played by either player; exiled cards follow
+    /// normal timing (a land only in the owner's main phase).
+    #[test]
+    fn memory_vessel_exiled_cards_follow_normal_costs_and_timing() {
+        let (mut s, mine, theirs) = activated();
+        let ogre = hand(&s, 0)[0];
+        assert!(!can_cast(&s, ogre));
+        assert!(can_play_land(&s, mine[0]));
+        assert!(can_cast(&s, mine[2]));
+        assert!(!can_play_land(&s, theirs[0]));
+        // Their instant is castable on my turn once they have priority.
+        s.pass_priority();
+        assert!(can_cast(&s, theirs[2]));
+        assert!(!can_cast(&s, hand(&s, 1)[0]));
+        // On their own turn their land is playable and mine is not.
+        s.advance_to_active_step(1, StepKind::Main);
+        assert!(can_play_land(&s, theirs[0]));
+        assert!(!can_cast(&s, hand(&s, 1)[0]));
+        // Both seats' grants end when my next turn begins.
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(s.game().state.cast_permissions.grants.is_empty());
+        assert!(!can_play_land(&s, now(&s, mine[1])));
+        s.set_player_mana_pool(0, "20WWWWUUUUBBBBRRRRGGGG");
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert!(can_cast(&s, ogre));
+    }
+}

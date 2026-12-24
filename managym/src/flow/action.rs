@@ -2277,6 +2277,7 @@ impl Game {
         };
         let hand_front = own_hand
             && !window.can_sneak
+            && !self.cant_play_from_hand(player)
             && rules.hand_route_only(player, card)
             && (window.sorcery_timing
                 || (card.flash_surcharge().is_none()

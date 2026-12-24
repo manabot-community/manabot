@@ -731,6 +731,7 @@ def effect_phrase(effect: managym.ContinuousEffect) -> str:
         "SpendAnyColorToCast": "may spend mana as though it were any color to cast certain spells",
         "SpendAnyColorToActivate": "may spend mana as though it were any color to activate certain abilities",
         "CastOnlyFromHand": "can cast spells only from their hand",
+        "CantPlayFromHand": "can't play cards from their hand",
         "CastOnlyAsSorcery": "can cast spells only any time they could cast a sorcery",
         "CantCastOrActivateNonmana": "can't cast spells or activate nonmana abilities",
         "CantCastOrActivate": "can't cast spells or activate abilities",

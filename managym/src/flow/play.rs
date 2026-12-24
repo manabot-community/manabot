@@ -806,6 +806,11 @@ impl Game {
         self.player_has(player, &Modification::CastOnlyFromHand)
     }
 
+    /// Whether `player` can't play lands or cast spells from their hand.
+    pub(crate) fn cant_play_from_hand(&self, player: PlayerId) -> bool {
+        self.player_has(player, &Modification::CantPlayFromHand)
+    }
+
     /// CR 116.2g, 702.139a: the revealed outside-game card may be put into hand
     /// as a special action during the owner's main phase with an empty stack.
     pub(super) fn take_companion_offer(&self, player: PlayerId) -> Option<ObjectId> {
@@ -1162,15 +1167,16 @@ impl Game {
         let zone = self.state.zones.zone_of(object);
         let routes = self.play_routes(player, object, profile, zone, rules);
         let card = &self.state[object];
-        let spell = (!routes.is_empty())
-            .then(|| crate::cards::content_pack::spell_face(card, profile))
-            .flatten()
-            .filter(|face| {
-                !self.aftermath_prohibits(object, face)
-                    && ((zone == Some(ZoneType::Hand) && card.owner == player)
-                        || face.types.is_land()
-                        || !self.casts_only_from_hand(player))
-            });
+        let spell = (!routes.is_empty()
+            && !(zone == Some(ZoneType::Hand) && self.cant_play_from_hand(player)))
+        .then(|| crate::cards::content_pack::spell_face(card, profile))
+        .flatten()
+        .filter(|face| {
+            !self.aftermath_prohibits(object, face)
+                && ((zone == Some(ZoneType::Hand) && card.owner == player)
+                    || face.types.is_land()
+                    || !self.casts_only_from_hand(player))
+        });
         let compare = routes.len() > 1;
         let mut admitted = Vec::new();
         let mut zone_casts = (0..routes.len()).filter_map(move |index| {

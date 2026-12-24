@@ -5562,6 +5562,8 @@ impl Game {
                         origin,
                         group,
                         keyword: *keyword,
+                        expires_on_turn_of: (*until == PlayDuration::UntilYourNextTurn)
+                            .then_some(frame.controller),
                         source: match until {
                             PlayDuration::WhileControllingSource
                             | PlayDuration::WhileSourceOnBattlefield
