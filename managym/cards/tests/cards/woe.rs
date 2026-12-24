@@ -4143,6 +4143,59 @@ fn rowans_grim_search_looks_before_drawing_only_when_bargained() {
     assert!(graveyard >= 3, "graveyard {graveyard}");
 }
 
+/// Keeping one or two of the top four: the kept cards are drawn, the rest are binned.
+#[test]
+fn rowans_grim_search_bargained_keeps_the_chosen_cards_and_bins_the_rest() {
+    for keep in [1usize, 2] {
+        let mut s = five_color_unfunded_setup(&["Rowan's Grim Search"]);
+        s.game_mut()
+            .create_token("token.treasure", PlayerId(0))
+            .unwrap();
+        let search = force_new_card_in_hand(&mut s, 0, "Rowan's Grim Search");
+        s.set_player_mana_pool(0, "2B");
+        cast_card(&mut s, search);
+        choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+        let sacrifice = offered_cards(&s)[0];
+        select_card(&mut s, sacrifice);
+        settle_payment(&mut s);
+        let mut guard = 0;
+        while s.action_space().kind == ActionSpaceKind::Priority && guard < 8 {
+            s.pass_priority();
+            guard += 1;
+        }
+        assert_eq!(s.action_space().kind, ActionSpaceKind::LookAndSelect);
+        let kept: Vec<_> = offered_cards(&s).into_iter().take(keep).collect();
+        // Moving a card gives it a new object id (CR 400.7): compare by name.
+        let mut kept_names: Vec<String> = kept
+            .iter()
+            .map(|&card| s.game().state[card].name.clone())
+            .collect();
+        for &card in &kept {
+            select_card(&mut s, card);
+        }
+        settle(&mut s);
+        assert_eq!(hand(&s, 0).len(), 2, "keep {keep}");
+        let mut drawn: Vec<String> = hand(&s, 0)
+            .iter()
+            .map(|&card| s.game().state[card].name.clone())
+            .collect();
+        kept_names.sort();
+        drawn.sort();
+        if keep == 2 {
+            assert_eq!(drawn, kept_names, "keep {keep}");
+        } else {
+            assert!(drawn.contains(&kept_names[0]), "keep {keep}");
+        }
+        let graveyard = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Graveyard, PlayerId(0))
+            .len();
+        assert_eq!(graveyard, 1 + (4 - keep), "keep {keep}");
+    }
+}
+
 /// The discount counts instants, sorceries and Adventure cards, each card once.
 #[test]
 fn hearth_elemental_discount_counts_each_instant_sorcery_and_adventure_card_once() {
