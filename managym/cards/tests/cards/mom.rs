@@ -1190,7 +1190,7 @@ mod invasion_of_gobakhan {
         ));
     }
 
-    fn attack_siege(s: &mut Scenario, siege_object: ObjectId, creature: &str) {
+    pub(super) fn attack_siege(s: &mut Scenario, siege_object: ObjectId, creature: &str) {
         let attacker = s.force_permanent_on_battlefield(0, creature);
         clear_summoning_sickness(s, attacker);
         s.advance_to_active_step(0, StepKind::DeclareAttackers);
@@ -2080,6 +2080,94 @@ fn invasion_of_amonkhet_mills_before_the_discard() {
         .collect();
     assert_eq!(graveyard.len(), 4);
     assert_eq!(graveyard.last().map(String::as_str), Some("Gray Ogre"));
+}
+
+/// Invasion of Amonkhet // Lazotep Convert: the defeated Siege is cast
+/// transformed and enters as a copy of a creature card in a graveyard.
+mod lazotep_convert {
+    use super::invasion_of_gobakhan::attack_siege;
+    use crate::support::{
+        game::{combat_priority_setup, plant_in_graveyard, Scenario},
+        play::{choose, enter_and_settle, pass_until, settle},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::game_object::{ObjectId, Target},
+    };
+
+    const SIEGE: &str = "Invasion of Amonkhet";
+
+    /// Casts the defeated Siege transformed and lets it resolve, stopping at
+    /// the copy choice.
+    fn cast_back_face(s: &mut Scenario) {
+        choose(s, |a| {
+            matches!(
+                a,
+                managym::agent::action::Action::CastSpell {
+                    profile: managym::state::card::SpellProfile::BackFace,
+                    ..
+                }
+            )
+        });
+        pass_until(s, ActionSpaceKind::ChooseTarget);
+    }
+
+    /// Defeats the Siege, casts Lazotep Convert, and has it enter as a copy of
+    /// the creature card planted in the controller's graveyard.
+    fn lazotep_copying(creature: &str) -> (Scenario, ObjectId) {
+        let mut s = combat_priority_setup(&[SIEGE, "Serra Angel", creature]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let card = plant_in_graveyard(&mut s, 0, creature);
+        attack_siege(&mut s, siege_object, "Serra Angel");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        cast_back_face(&mut s);
+        assert!(
+            s.choose_target(Target::GraveyardCard(card)),
+            "copy the graveyard card"
+        );
+        settle(&mut s);
+        (s, card)
+    }
+
+    /// Ruling 2023-04-14 (4740561a120e): Lazotep Convert copies exactly what
+    /// was printed on the creature card (name, ability), except it is a 4/4
+    /// and a black Zombie in addition to its other colors and types.
+    #[test]
+    fn lazotep_convert_copies_the_printed_card_with_its_exceptions() {
+        let (s, _) = lazotep_copying("Mindful Biomancer");
+        let copy = s.battlefield_permanents_named(0, "Mindful Biomancer");
+        assert_eq!(copy.len(), 1, "entered as the copied card");
+        assert!(s
+            .battlefield_permanents_named(0, "Lazotep Convert")
+            .is_empty());
+        let c = s.game().characteristics(copy[0]);
+        assert_eq!(c.pt(), (4, 4));
+        assert!(c.has_subtype("Zombie"));
+        assert!(c.has_subtype("Dryad"));
+        assert!(c.colors.contains(&managym::state::mana::Color::Black));
+        assert!(c.colors.contains(&managym::state::mana::Color::Green));
+        assert!(!c.colors.contains(&managym::state::mana::Color::Blue));
+    }
+
+    /// Ruling 2023-04-14 (d6a3e880b66b): the copied card's enters-the-battlefield
+    /// abilities trigger as Lazotep Convert enters.
+    #[test]
+    fn lazotep_convert_triggers_the_copied_enters_ability() {
+        let mut s = combat_priority_setup(&[SIEGE, "Serra Angel", "Cauldron Familiar"]);
+        let siege_object = enter_and_settle(&mut s, SIEGE);
+        let card = plant_in_graveyard(&mut s, 0, "Cauldron Familiar");
+        attack_siege(&mut s, siege_object, "Serra Angel");
+        pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+        let life = s.game().state.players[0].life;
+        cast_back_face(&mut s);
+        assert!(s.choose_target(Target::GraveyardCard(card)));
+        settle(&mut s);
+        assert_eq!(
+            s.game().state.players[0].life,
+            life + 1,
+            "copied ETB gained life"
+        );
+    }
 }
 
 /// Zilortha, Apex of Ikoria (CR 510.1c): a blocked non-Human creature may
