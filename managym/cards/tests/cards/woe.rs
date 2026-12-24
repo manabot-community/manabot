@@ -4622,7 +4622,8 @@ fn life_payment_without_ashiok_still_costs_life() {
 fn ashiok_never_offers_a_life_payment_above_the_life_total() {
     use crate::support::game::{enter_battlefield, shorten_library};
     for (life, offered) in [(1, false), (2, true)] {
-        let mut s = five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Dismember", "Gray Ogre"]);
+        let mut s =
+            five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Dismember", "Gray Ogre"]);
         enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
         s.force_permanent_on_battlefield(1, "Gray Ogre");
         let card = force_new_card_in_hand(&mut s, 0, "Dismember");
@@ -4829,6 +4830,59 @@ fn boundary_lands_ranger_rechecks_power_when_the_trigger_resolves() {
         }
     }
     assert_eq!(s.zone_size(0, ZoneType::Library), library, "no draw");
+}
+
+/// "You may discard a card. If you do, draw a card" (CR 608.2c): declining, or
+/// accepting with nothing to discard, draws nothing; discarding draws inside the
+/// same resolution.
+#[test]
+fn boundary_lands_ranger_draws_only_after_an_actual_discard() {
+    use managym::flow::turn::StepKind;
+    // (cards in hand, decline the May) -> (library delta, graveyard); the hand
+    // size never changes: a discard is replaced by the draw.
+    for (in_hand, decline, library_delta, graveyard) in [
+        (true, false, 1usize, 1usize),
+        (true, true, 0, 0),
+        (false, false, 0, 0),
+    ] {
+        let mut s =
+            five_color_unfunded_setup(&["Boundary Lands Ranger", "Archive Dragon", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Boundary Lands Ranger");
+        s.force_permanent_on_battlefield(0, "Archive Dragon");
+        if in_hand {
+            force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+        }
+        let hand = s.zone_size(0, ZoneType::Hand);
+        let library = s.zone_size(0, ZoneType::Library);
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        for _ in 0..20 {
+            match s.action_space().kind {
+                ActionSpaceKind::Modal => {
+                    crate::support::play::choose_mode(&mut s, usize::from(decline))
+                }
+                ActionSpaceKind::Priority
+                    if s.game().state.stack_objects.is_empty()
+                        && s.game().state.pending_triggers.is_empty() =>
+                {
+                    break
+                }
+                ActionSpaceKind::Priority => s.pass_priority(),
+                _ => select_cost_cards(&mut s),
+            }
+        }
+        let case = format!("in_hand {in_hand}, decline {decline}");
+        assert_eq!(s.zone_size(0, ZoneType::Hand), hand, "{case}");
+        assert_eq!(
+            s.zone_size(0, ZoneType::Library),
+            library - library_delta,
+            "{case}"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard, "{case}");
+        assert!(
+            s.game().state.stack_objects.is_empty(),
+            "{case}: no reflexive trigger"
+        );
+    }
 }
 
 /// Discerning Financier's ability fizzles when its Treasure target is gone:
