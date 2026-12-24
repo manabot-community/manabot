@@ -6366,6 +6366,39 @@ fn collected_evidence_is_public_in_both_layouts_only_when_paid() {
 }
 
 #[test]
+fn faerie_fencing_cast_condition_is_public_in_both_layouts_only_when_it_held() {
+    let player = PlayerId(0);
+    let condition = fact(TextTerm::CastWith, program(&"CastCondition").unwrap());
+    for faerie in [false, true] {
+        let mut game = priority_fixture(&["Faerie Fencing", "Spellstutter Sprite", "Shivan Dragon"]);
+        let dragon = game
+            .scenario_force_battlefield(PlayerId(1), "Shivan Dragon", true)
+            .unwrap();
+        if faerie {
+            game.scenario_force_battlefield(player, "Spellstutter Sprite", true)
+                .unwrap();
+        }
+        let spell = hand_card(&mut game, player, "Faerie Fencing");
+        *game.state.mana_pool_mut(player) = Mana::parse("1B").into();
+        game.scenario_refresh_priority().unwrap();
+        step_offer(
+            &mut game,
+            |a| matches!(a, Action::CastSpell { object, .. } if *object == spell),
+        );
+        step_offer(&mut game, |a| matches!(a, Action::ChooseMode { mode: 1, .. }));
+        step_offer(&mut game, |a| {
+            matches!(a, Action::ChooseTarget { target: Target::Permanent(id), .. } if *id == dragon)
+        });
+        check_views(&game, |input| {
+            assert_eq!(
+                input.nodes.iter().any(|node| node.programs.contains(&condition)),
+                faerie
+            );
+        });
+    }
+}
+
+#[test]
 fn compleated_stack_payment_is_public_in_both_layouts() {
     use crate::flow::decision::Decision;
     const NISSA: &str = "Nissa, Ascended Animist";
