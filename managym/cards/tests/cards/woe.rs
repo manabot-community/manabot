@@ -4660,6 +4660,19 @@ mod adventure_witnesses {
         let _ = cast_card;
     }
 
+    /// CR 701.17c: Rest in Peace exiles the milled cards, yet Free the Fae
+    /// still takes a milled instant, sorcery or Faerie from exile.
+    #[test]
+    fn free_the_fae_still_takes_a_card_rest_in_peace_exiled_while_milling() {
+        let mut s = five_color_setup(&["Picklock Prankster", "Lightning Bolt", "Rest in Peace"]);
+        s.force_permanent_on_battlefield(1, "Rest in Peace");
+        let milled = pin_top(&mut s, &["Lightning Bolt", "Island", "Island", "Island"]);
+        adventure(&mut s, "Picklock Prankster");
+        pick(&mut s, "Select Lightning Bolt");
+        settle(&mut s);
+        assert_eq!(zone_of(&s, milled[0]), Some(ZoneType::Hand));
+    }
+
     /// Virtue of Courage: the exiled cards stay playable this turn (a land
     /// through the land drop, an Adventure card as its creature), and the
     /// grant lapses with the turn.
