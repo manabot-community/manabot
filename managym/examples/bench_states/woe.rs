@@ -1,8 +1,16 @@
 use super::{
-    advance_to, before_resolution, follow, msh::choose, settle, Action, ActionSpaceKind,
-    CounterKind, Env, PlayerId, Recipe, Seat, State, Target, ZoneType,
+    advance_to, before_resolution, follow,
+    msh::{choose, permanent},
+    msh_connive::cast,
+    settle, Action, ActionSpaceKind, AttachmentTarget, CounterKind, Env, ManaFloats, PlayerId,
+    Recipe, Seat, State, Target, ZoneType,
 };
 use managym::state::{mana::Mana, player::ManaPayment};
+
+const AGATHA: &str = "Agatha of the Vile Cauldron";
+const ASHIOK: &str = "Ashiok, Wicked Manipulator";
+const KCI: &str = "Krark-Clan Ironworks";
+const CHANDRA: &str = "Chandra, Torch of Defiance";
 
 pub(super) const STATES: &[State] = &[
     State::new("knowledge-entry", "Spellscorn Coven enters beside two Virtues of Knowledge and N Hinterland Sanctifiers"),
@@ -12,14 +20,55 @@ pub(super) const STATES: &[State] = &[
     State::new("visions-stack", "Vantress Visions copies one of N Goblin Bombardment activations with N surviving targets"),
     State::new("woe-roles", "Croaking Curse replaces one of N Wicked Roles under Doubling Season"),
     State::new("free-the-fae", "Free the Fae mills four eligible cards through Rest in Peace beside N earlier cards"),
+    State::new("woe-agatha", "Boosted Agatha prices N Steel Hellkites"),
+    State::new("woe-auras", "Archon and Eriette with N mixed Roles, Control Magic and an opposing planeswalker"),
+    State::new("woe-auras-control", "Same Roles and Control Magic with Gray Ogres replacing Archon and Eriette"),
+    State::new("woe-ashiok", "Channel with Ashiok, K'rrik, Mana Confluence, Dismember and N extra library cards"),
+    State::new("woe-food", "Sacrifice N Foods to Ironworks with Experimental Confectioner and Elvish Archivist"),
 ];
 
 pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
     // Keep the final pass before resolution observable with trivial skipping.
     seats[1].add("Mountain", 1);
     seats[1].hand.push("Lightning Bolt".into());
+    if matches!(name, "woe-auras" | "woe-auras-control") {
+        seats[0].add("Gray Ogre", n);
+        seats[0].add("Control Magic", 1);
+        seats[1].add("Wind Drake", 1);
+        seats[1].add(CHANDRA, 1);
+        if name == "woe-auras" {
+            seats[0].add("Archon of the Wild Rose", 1);
+            seats[1].add("Eriette of the Charmed Apple", 1);
+        } else {
+            for seat in seats {
+                seat.add("Gray Ogre", 1);
+            }
+        }
+        return;
+    }
     let s = &mut seats[0];
     let spell = match name {
+        "woe-agatha" => {
+            s.add(AGATHA, 1);
+            s.add("Steel Hellkite", n);
+            return;
+        }
+        "woe-ashiok" => {
+            s.add(ASHIOK, 1);
+            s.add("K'rrik, Son of Yawgmoth", 1);
+            s.add("Mana Confluence", 1);
+            s.library_top = vec!["Island".into(); n];
+            s.hand
+                .extend(["Dismember".into(), "Walking Ballista".into()]);
+            "Channel"
+        }
+        "woe-food" => {
+            s.add(KCI, 1);
+            s.add("Experimental Confectioner", 1);
+            s.add("Elvish Archivist", 1);
+            s.cycle(&["token.food"], n);
+            "Chromatic Sphere"
+        }
         "knowledge-entry" => {
             s.add("Virtue of Knowledge", 2);
             s.add("Hinterland Sanctifier", n);
@@ -78,11 +127,65 @@ pub(super) fn seats(name: &str, n: usize, seats: &mut [Seat; 2]) {
 }
 
 pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
+    let name = recipe.state.as_str();
+    if matches!(name, "woe-auras" | "woe-auras-control") {
+        let aura = permanent(env, "Control Magic");
+        let host = permanent(env, "Wind Drake");
+        let walker = permanent(env, CHANDRA);
+        let game = env.fixture_game_mut();
+        let object = game.permanent_object(host).unwrap();
+        game.state.permanents[aura].as_mut().unwrap().attached_to =
+            Some(AttachmentTarget::Permanent(object));
+        game.state.permanents[walker]
+            .as_mut()
+            .unwrap()
+            .change_counters(CounterKind::Loyalty, 4);
+        let bodies = game.state.zones.battlefield_objects(PlayerId(0)).to_vec();
+        for (i, &object) in bodies.iter().take(recipe.size).enumerate() {
+            let host = game.state.permanent_of(object).unwrap();
+            let (role, owner) = if i % 2 == 0 {
+                ("token.wicked_role", PlayerId(0))
+            } else {
+                ("token.cursed_role", PlayerId(1))
+            };
+            game.create_token_attached(role, owner, host).unwrap();
+        }
+        return;
+    }
     let game = env.fixture_game_mut();
     game.mana_payment[0] = ManaPayment::Auto;
     let n = recipe.size;
     let player = PlayerId(0);
-    let pool = match recipe.state.as_str() {
+    let pool = match name {
+        "woe-agatha" | "woe-ashiok" => {
+            let agatha = name == "woe-agatha";
+            let id = permanent(env, if agatha { AGATHA } else { ASHIOK });
+            let game = env.fixture_game_mut();
+            let (kind, amount, mana) = if agatha {
+                (CounterKind::PlusOnePlusOne, 2, "1")
+            } else {
+                game.mana_floats[0] = ManaFloats::All;
+                (CounterKind::Loyalty, 5, "GG")
+            };
+            game.state.permanents[id]
+                .as_mut()
+                .unwrap()
+                .change_counters(kind, amount);
+            game.state.players[0]
+                .mana_pool
+                .add(&Mana::parse(mana), None);
+            return;
+        }
+        "woe-food" => {
+            game.mana_payment[0] = ManaPayment::Manual;
+            let state = &mut *game.state;
+            for (i, p) in state.permanents.iter_mut().flatten().enumerate() {
+                if state.objects[p.object.slot()].name == "Food Token" {
+                    p.change_counters(CounterKind::Charge, i as i32);
+                }
+            }
+            return;
+        }
         "knowledge-entry" => "3B",
         "strength-x" | "heartbeat-x" => return,
         "courage-exile" => {
@@ -144,6 +247,84 @@ pub(super) fn prepare(recipe: &Recipe, env: &mut Env) {
 pub(super) fn checkpoints(root: &Env, recipe: &Recipe) -> Vec<(String, Env)> {
     let mut rows = vec![("priority".into(), root.fork().unwrap())];
     match recipe.state.as_str() {
+        "woe-agatha" => {}
+        "woe-auras" | "woe-auras-control" => {
+            rows.push((
+                "attack".into(),
+                advance_to(root.fork().unwrap(), ActionSpaceKind::DeclareAttacker),
+            ));
+        }
+        "woe-ashiok" => {
+            let mut e = root.fork().unwrap();
+            cast(&mut e, "Channel");
+            e = settle(e);
+            e.fixture_game_mut().mana_payment[0] = ManaPayment::Manual;
+            rows.push(("channel".into(), e.fork().unwrap()));
+            let mut phyrexian = e.fork().unwrap();
+            cast(&mut phyrexian, "Dismember");
+            rows.push(("phyrexian".into(), phyrexian));
+            cast(&mut e, "Walking Ballista");
+            choose(
+                &mut e,
+                |a| matches!(a, Action::ChooseMode {mode, ..} if *mode == recipe.size.div_ceil(2)),
+            );
+            rows.push(("payment".into(), e.fork().unwrap()));
+            for _ in 0..recipe.size {
+                choose(&mut e, |a| matches!(a, Action::PayLifeToAddMana { .. }));
+            }
+            assert_eq!(
+                e.fixture_game_mut()
+                    .state
+                    .zones
+                    .zone_objects(ZoneType::Exile, PlayerId(0))
+                    .len(),
+                recipe.size
+            );
+        }
+        "woe-food" => {
+            let mut e = follow(root, &[("cast", 0)]);
+            let kci = permanent(&mut e, KCI);
+            for i in 0..recipe.size {
+                if !matches!(
+                    super::actions(&mut e).first(),
+                    Some(Action::SelectCard { .. })
+                ) {
+                    choose(
+                        &mut e,
+                        |a| matches!(a, Action::ActivateAbility { permanent, .. } | Action::TapForMana { permanent, .. } if *permanent == kci),
+                    );
+                }
+                if i == 0 {
+                    rows.push(("sacrifice".into(), e.fork().unwrap()));
+                }
+                let food = permanent(&mut e, "Food Token");
+                let target = e.fixture_game_mut().permanent_object(food).unwrap();
+                choose(
+                    &mut e,
+                    |a| matches!(a, Action::SelectCard { object, .. } if *object == target),
+                );
+            }
+            rows.push(("payment".into(), e.fork().unwrap()));
+            choose(&mut e, |a| matches!(a, Action::PayCost { .. }));
+            // One Archivist trigger for the Food entries plus one per sacrifice.
+            {
+                let order = advance_to(e.fork().unwrap(), ActionSpaceKind::OrderTriggers);
+                assert_eq!(order.action_count().unwrap(), recipe.size + 1);
+                rows.push(("order".into(), order));
+            }
+            let mut rats = settle(e);
+            let state = &rats.fixture_game_mut().state;
+            assert_eq!(
+                state
+                    .zones
+                    .battlefield_objects(PlayerId(0))
+                    .iter()
+                    .filter(|&&object| state[object].name == "Rat Token")
+                    .count(),
+                recipe.size
+            );
+            rows.push(("rats".into(), rats));
+        }
         "knowledge-entry" => {
             let entry = before_resolution(follow(root, &[("cast", 0)]), false);
             let order = advance_to(entry.fork().unwrap(), ActionSpaceKind::OrderTriggers);
