@@ -1037,6 +1037,65 @@
     "text_box": "Flying\nWhenever you cast an instant or sorcery spell, this creature gets +1/+1 until end of turn."
   },
   {
+    "key": "woe.gadwicks_first_duel",
+    "scryfall_id": "af07c47f-8b4e-43cb-b469-2efb82aa5590",
+    "name": "Gadwick's First Duel",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.cursed_role",
+                  "count": 1,
+                  "attach_to": {"Permanent": {"ClauseTarget": 0}}
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "CreateDelayedTrigger",
+              "event": {
+                "Whenever": {
+                  "when": "Casts",
+                  "who": "You",
+                  "predicate": {"card_types_any": ["Instant", "Sorcery"], "max_mana_value": 3}
+                }
+              },
+              "frequency": "Once",
+              "expiry": "ThisTurn",
+              "program": ["CopyTriggeringObject"]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a Cursed Role token attached to up to one target creature. (If you control another Role on it, put that one into the graveyard. Enchanted creature is 1/1.)\nII — Scry 2.\nIII — When you next cast an instant or sorcery spell with mana value 3 or less this turn, copy that spell. You may choose new targets for the copy."
+  },
+  {
     "key": "woe.gingerbread_hunter",
     "scryfall_id": "e77a8fd4-af5f-42b3-a87e-788baf2562dd",
     "name": "Gingerbread Hunter",
@@ -1513,6 +1572,53 @@
       }
     },
     "text_box": "When this creature enters, creatures you control get +1/+0 and gain haste until end of turn."
+  },
+  {
+    "key": "woe.korvold_and_the_noble_thief",
+    "scryfall_id": "a811b2cb-ffc7-4100-ac3e-bc4125842bb2",
+    "name": "Korvold and the Noble Thief",
+    "mana_cost": "{3}{R}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [{"effect": "CreateToken", "token": "token.treasure", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+              "effects": [
+                {
+                  "effect": "Move",
+                  "what": {"select": "LibraryTopOf", "player": {"TargetClause": 0}, "count": 3},
+                  "to": "Exile"
+                },
+                {
+                  "effect": "GrantPlay",
+                  "what": "Moved",
+                  "until": "ThisTurn",
+                  "terms": {"play_lands": true}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI, II — Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nIII — Exile the top three cards of target opponent's library. You may play those cards this turn."
   },
   {
     "key": "woe.lord_skitter_sewer_king",
@@ -3129,6 +3235,230 @@
     "text_box": "{T}: Add {C}.\nWhenever a legendary creature you control enters, you may have The Irencrag become a legendary Equipment artifact named Everflame, Heroes' Legacy. If you do, it gains equip {3} and \"Equipped creature gets +3/+3\" and loses all other abilities."
   },
   {
+    "key": "woe.the_princess_takes_flight",
+    "scryfall_id": "dad7bd06-22e4-40f8-bda9-bcdbb2d8f632",
+    "name": "The Princess Takes Flight",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "WithSource"}
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"ModifyPt": {"power": 2, "toughness": 2}},
+                  "duration": "EndOfTurn"
+                },
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["flying"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {"effect": "Move", "what": "ExiledWithSource", "to": "Battlefield", "under": "Owner"}
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Exile up to one target creature.\nII — Target creature you control gets +2/+2 and gains flying until end of turn.\nIII — Return the exiled card to the battlefield under its owner's control."
+  },
+  {
+    "key": "woe.the_witchs_vanity",
+    "scryfall_id": "47ca4926-b5ac-405a-8b58-f8db6df400ff",
+    "name": "The Witch's Vanity",
+    "mana_cost": "{1}{B}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature",
+                  "max_mana_value": 2
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "Destroy", "what": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "CreateToken",
+                  "token": "token.wicked_role",
+                  "count": 1,
+                  "attach_to": {"Permanent": {"ClauseTarget": 0}}
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Destroy target creature an opponent controls with mana value 2 or less.\nII — Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nIII — Create a Wicked Role token attached to target creature you control."
+  },
+  {
+    "key": "woe.three_blind_mice",
+    "scryfall_id": "0d2ba371-854c-4529-b72b-e4a1887e33ab",
+    "name": "Three Blind Mice",
+    "mana_cost": "{2}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "CreateToken", "token": "token.mouse_1_1_w", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "token": true
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [{"effect": "CreateTokenCopy", "of": "Target"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 4},
+          "program": [
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+              "duration": "EndOfTurn"
+            },
+            {
+              "effect": "ApplyContinuous",
+              "affected": {
+                "select": "Each",
+                "clause": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                }
+              },
+              "modification": {"AddKeywords": ["vigilance"]},
+              "duration": "EndOfTurn"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Create a 1/1 white Mouse creature token.\nII, III — Create a token that's a copy of target token you control.\nIV — Creatures you control get +1/+1 and gain vigilance until end of turn."
+  },
+  {
     "key": "woe.three_bowls_of_porridge",
     "scryfall_id": "a508e040-d1e5-46aa-8404-1adc18f0f8bd",
     "name": "Three Bowls of Porridge",
@@ -3420,6 +3750,71 @@
       }
     },
     "text_box": "At the beginning of your upkeep, put target creature card from a graveyard onto the battlefield under your control."
+  },
+  {
+    "key": "woe.welcome_to_sweettooth",
+    "scryfall_id": "8e629a31-2e06-4f95-9628-34670dcf68b9",
+    "name": "Welcome to Sweettooth",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Saga"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 1},
+          "program": [{"effect": "CreateToken", "token": "token.human", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 2},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Chapter", "chapter": 3},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "PutCounters",
+                  "on": "Targets",
+                  "kind": "plus_one_plus_one",
+                  "amount": {
+                    "value": "Arithmetic",
+                    "op": "Add",
+                    "left": 1,
+                    "right": {
+                      "value": "Objects",
+                      "of": {
+                        "select": "Each",
+                        "clause": {
+                          "zones": ["Battlefield"],
+                          "whose": {"controlled_by": "You"},
+                          "subtypes_any": ["Food"]
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 1/1 white Human creature token.\nII — Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\nIII — Put X +1/+1 counters on target creature you control, where X is one plus the number of Foods you control."
   },
   {
     "key": "woe.werefox_bodyguard",

@@ -4148,3 +4148,233 @@ mod burn_together {
         assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Graveyard));
     }
 }
+
+/// Sagas that need chapter-by-chapter turns, cast on the first turn.
+mod sagas {
+    use super::*;
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{counters_of, library},
+        play::{cast, next_precombat_main_of, resolve_top},
+    };
+    use managym::state::{permanent::CounterKind, player::ManaPayment};
+
+    fn start(names: &[&str], saga: &str, mana: &str) -> crate::support::game::Scenario {
+        let mut all = vec![saga];
+        all.extend_from_slice(names);
+        let mut s = five_color_setup(&all);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.set_player_mana_pool(0, mana);
+        s
+    }
+
+    fn pt(
+        s: &crate::support::game::Scenario,
+        p: managym::state::game_object::PermanentId,
+    ) -> (i32, i32) {
+        let c = s.game().characteristics(p);
+        (c.power, c.toughness)
+    }
+
+    /// Chapter I's Cursed Role makes a creature 1/1 (Layer 7b); chapter III
+    /// copies only the next instant or sorcery of mana value 3 or less.
+    #[test]
+    fn gadwicks_first_duel_curses_a_creature_then_copies_one_cheap_spell() {
+        let mut s = start(
+            &["Hill Giant", "Lightning Bolt"],
+            "Gadwick's First Duel",
+            "1U",
+        );
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        cast(&mut s, "Gadwick's First Duel");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(giant)));
+        settle(&mut s);
+        assert_eq!(pt(&s, giant), (1, 1));
+        next_precombat_main_of(&mut s, 0); // II: scry 2
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0); // III
+        settle(&mut s);
+        assert!(s
+            .battlefield_permanents_named(0, "Gadwick's First Duel")
+            .is_empty());
+        force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+        s.set_player_mana_pool(0, "R");
+        cast(&mut s, "Lightning Bolt");
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        resolve_top(&mut s); // delayed trigger
+                             // Keep the original's target on the copy.
+        assert!(s.take_action_by_type(managym::agent::action::ActionType::DeclineChoice));
+        assert_eq!(s.game().state.stack_objects.len(), 2, "spell and its copy");
+        let before = s.life(1);
+        resolve_top(&mut s);
+        resolve_top(&mut s);
+        assert_eq!(s.life(1), before - 6);
+    }
+
+    /// A spell of mana value 4 neither triggers nor consumes chapter III.
+    #[test]
+    fn gadwicks_first_duel_ignores_a_mana_value_four_spell() {
+        let mut s = start(
+            &["Rolling Thunder", "Lightning Bolt"],
+            "Gadwick's First Duel",
+            "1U",
+        );
+        cast(&mut s, "Gadwick's First Duel");
+        resolve_top(&mut s);
+        let _ = s.choose_target(Target::Player(PlayerId(1)));
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        force_new_card_in_hand(&mut s, 0, "Rolling Thunder");
+        s.set_player_mana_pool(0, "2RR");
+        cast(&mut s, "Rolling Thunder");
+        crate::support::play::choose_mode(&mut s, 1);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        settle(&mut s);
+        assert!(
+            s.game().state.stack_objects.len() <= 1,
+            "mana value 4 is not copied"
+        );
+    }
+
+    /// Chapters I and II make Treasure; III exiles three of the opponent's cards to play this turn.
+    #[test]
+    fn korvold_makes_two_treasures_then_exiles_three_cards_to_play() {
+        let mut s = start(&[], "Korvold and the Noble Thief", "3R");
+        cast(&mut s, "Korvold and the Noble Thief");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+        next_precombat_main_of(&mut s, 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 2);
+        let theirs = library(&s, 1).len();
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        // Three exiled by chapter III plus the opponent's own draw step.
+        assert_eq!(library(&s, 1).len(), theirs - 4);
+
+        assert!(s
+            .battlefield_permanents_named(0, "Korvold and the Noble Thief")
+            .is_empty());
+    }
+
+    /// Chapter I exiles, II pumps, III returns the exiled card (CR 607.2a); a Saga
+    /// removed before III leaves it exiled.
+    #[test]
+    fn the_princess_takes_flight_exiles_pumps_and_returns() {
+        let mut s = start(
+            &["Gray Ogre", "Runeclaw Bear"],
+            "The Princess Takes Flight",
+            "2W",
+        );
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let bear = s.force_permanent_on_battlefield(0, "Runeclaw Bear");
+        let ogre_card = card_of(&s, ogre);
+        cast(&mut s, "The Princess Takes Flight");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+        next_precombat_main_of(&mut s, 0);
+        // Runeclaw Bear is the only creature you control, so it is targeted at once.
+        settle(&mut s);
+        assert_eq!(pt(&s, bear), (4, 4));
+        assert!(crate::support::inspect::keywords(&s, bear).has(Keyword::Flying));
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    }
+
+    #[test]
+    fn the_princess_takes_flight_leaves_the_card_exiled_if_the_saga_is_gone() {
+        let mut s = start(&["Gray Ogre"], "The Princess Takes Flight", "2W");
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        let ogre_card = card_of(&s, ogre);
+        cast(&mut s, "The Princess Takes Flight");
+        resolve_top(&mut s);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let saga = s.battlefield_permanents_named(0, "The Princess Takes Flight")[0];
+        let saga_card = card_of(&s, saga);
+        crate::support::game::move_card(&mut s, saga_card, ZoneType::Graveyard);
+        settle(&mut s);
+        next_precombat_main_of(&mut s, 0);
+        next_precombat_main_of(&mut s, 0);
+        assert_eq!(zone_of(&s, ogre_card), Some(ZoneType::Exile));
+    }
+
+    /// Chapter I destroys a small opposing creature, II makes Food, III gives a Wicked Role.
+    #[test]
+    fn the_witchs_vanity_destroys_feeds_and_attaches_a_wicked_role() {
+        let mut s = start(&["Runeclaw Bear", "Hill Giant"], "The Witch's Vanity", "1B");
+        let bear = s.force_permanent_on_battlefield(1, "Runeclaw Bear");
+        let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+        let mine = s.force_permanent_on_battlefield(0, "Hill Giant");
+        let bear_card = card_of(&s, bear);
+        cast(&mut s, "The Witch's Vanity");
+        resolve_top(&mut s);
+        assert!(
+            !s.choose_target(Target::Permanent(giant)),
+            "mana value 3 is illegal"
+        );
+        assert!(s.choose_target(Target::Permanent(bear)));
+        settle(&mut s);
+        assert_eq!(zone_of(&s, bear_card), Some(ZoneType::Graveyard));
+        next_precombat_main_of(&mut s, 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        next_precombat_main_of(&mut s, 0);
+        let _ = s.choose_target(Target::Permanent(mine));
+        settle(&mut s);
+        assert_eq!(pt(&s, mine), (4, 4));
+    }
+
+    /// Chapters II and III copy a token; IV pumps and the Saga is then sacrificed.
+    #[test]
+    fn three_blind_mice_copies_the_token_twice_then_pumps_the_team() {
+        let mut s = start(&[], "Three Blind Mice", "2W");
+        cast(&mut s, "Three Blind Mice");
+        resolve_top(&mut s);
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Mouse Token").len(), 1);
+        next_precombat_main_of(&mut s, 0);
+        let _ = s.choose_target(Target::Permanent(
+            s.battlefield_permanents_named(0, "Mouse Token")[0],
+        ));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Mouse Token").len(), 2);
+        next_precombat_main_of(&mut s, 0);
+        let _ = s.choose_target(Target::Permanent(
+            s.battlefield_permanents_named(0, "Mouse Token")[0],
+        ));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Mouse Token").len(), 3);
+        next_precombat_main_of(&mut s, 0);
+        settle(&mut s);
+        for mouse in s.battlefield_permanents_named(0, "Mouse Token") {
+            assert_eq!(pt(&s, mouse), (2, 2));
+            assert!(crate::support::inspect::keywords(&s, mouse).has(Keyword::Vigilance));
+        }
+        assert!(s
+            .battlefield_permanents_named(0, "Three Blind Mice")
+            .is_empty());
+    }
+
+    /// Chapter III counts one plus the Foods you control.
+    #[test]
+    fn welcome_to_sweettooth_counts_foods_for_its_counters() {
+        let mut s = start(&[], "Welcome to Sweettooth", "1G");
+        cast(&mut s, "Welcome to Sweettooth");
+        resolve_top(&mut s);
+        settle(&mut s);
+        let human = s.battlefield_permanents_named(0, "Human Token")[0];
+        next_precombat_main_of(&mut s, 0);
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+        next_precombat_main_of(&mut s, 0);
+        let _ = s.choose_target(Target::Permanent(human));
+        settle(&mut s);
+        assert_eq!(counters_of(&s, human, CounterKind::PlusOnePlusOne), 2);
+    }
+}
