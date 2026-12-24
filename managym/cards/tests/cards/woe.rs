@@ -3123,7 +3123,8 @@ fn beseech_the_mirror_casts_the_found_card_only_when_bargained_and_small() {
                     select_card(&mut s, first)
                 }
                 _ if s.game().state.stack_objects.is_empty() => break,
-                _ => s.pass_priority(),
+                ActionSpaceKind::Priority => s.pass_priority(),
+                other => panic!("unexpected {other:?}"),
             }
         }
         assert_eq!(zone_of(&s, wanted), Some(expected), "{bargain} {found}");
@@ -5932,5 +5933,73 @@ mod imodane_the_pyrohammer {
         let own = s.force_permanent_on_battlefield(0, "Gray Ogre");
         cast_bolt_at(&mut s, 0, Target::Permanent(own));
         assert_eq!(s.life(1), 17);
+    }
+}
+
+mod ingenious_prodigy_upkeep {
+    use super::*;
+    use crate::support::{game::set_counters, inspect::counters, play::resolve_top};
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+
+    fn hand(s: &Scenario) -> usize {
+        s.zone_size(0, ZoneType::Hand)
+    }
+
+    /// Cast for {U} alone, X is 0: it enters with no counters (CR 107.3b).
+    #[test]
+    fn cast_with_x_zero_enters_without_counters() {
+        let mut s = five_color_unfunded_setup(&["Ingenious Prodigy"]);
+        s.set_player_mana_pool(0, "U");
+        let card = force_new_card_in_hand(&mut s, 0, "Ingenious Prodigy");
+        cast_card(&mut s, card);
+        pay_rest(&mut s);
+        resolve_top(&mut s);
+        let id = s.battlefield_permanents_named(0, "Ingenious Prodigy")[0];
+        assert_eq!(counters(&s, id), 0);
+    }
+
+    /// With no +1/+1 counter the intervening "if" fails, so nothing triggers.
+    #[test]
+    fn upkeep_without_counters_does_nothing() {
+        let mut s = five_color_setup(&["Ingenious Prodigy", "Forest"]);
+        s.force_permanent_on_battlefield(0, "Ingenious Prodigy");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        assert_ne!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+        assert!(s.game().state.stack_objects.is_empty());
+    }
+
+    fn upkeep_with_two_counters(
+        accept: bool,
+    ) -> (Scenario, managym::state::game_object::PermanentId, usize) {
+        let mut s = five_color_setup(&["Ingenious Prodigy", "Forest", "Forest", "Forest"]);
+        let id = s.force_permanent_on_battlefield(0, "Ingenious Prodigy");
+        set_counters(&mut s, id, CounterKind::PlusOnePlusOne, 2);
+        let before = hand(&s);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        for _ in 0..6 {
+            match s.action_space().kind {
+                ActionSpaceKind::Modal => {
+                    crate::support::play::choose_mode(&mut s, if accept { 0 } else { 1 })
+                }
+                _ if s.game().state.stack_objects.is_empty() => break,
+                _ => s.pass_priority(),
+            }
+        }
+        settle(&mut s);
+        (s, id, before)
+    }
+
+    #[test]
+    fn accepting_removes_a_counter_and_draws() {
+        let (s, id, before) = upkeep_with_two_counters(true);
+        assert_eq!(counters(&s, id), 1);
+        assert_eq!(hand(&s), before + 1, "Prodigy's draw");
+    }
+
+    #[test]
+    fn declining_keeps_the_counter_and_draws_nothing() {
+        let (s, id, before) = upkeep_with_two_counters(false);
+        assert_eq!(counters(&s, id), 2);
+        assert_eq!(hand(&s), before);
     }
 }
