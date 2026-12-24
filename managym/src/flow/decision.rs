@@ -809,7 +809,7 @@ impl EffectFrame {
         }
     }
 
-    fn child_scope(&self, effects: Vec<Effect>) -> Self {
+    pub(super) fn child_scope(&self, effects: Vec<Effect>) -> Self {
         self.child_scope_with_targets(effects, self.targets.clone(), self.active_requirement)
     }
 

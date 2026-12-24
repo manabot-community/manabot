@@ -1196,6 +1196,9 @@ impl ReadSet {
                 self.state.history.include(HistoryReads::ATTACKS);
                 self.predicate(predicate);
             }
+            EffectValue::DamageDealtThisTurn { .. } => {
+                self.state.history.include(HistoryReads::DAMAGE_DEALT_LOG);
+            }
             EffectValue::Devotion { .. } => self.fields |= CONTROL,
             EffectValue::Player { quantity, .. } => match quantity {
                 PlayerQuantity::CardsInHand | PlayerQuantity::CardsInLibrary => {

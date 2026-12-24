@@ -6566,22 +6566,13 @@ impl Game {
                 let mut seen = std::collections::HashSet::with_capacity(explorers.len());
                 explorers.retain(|&id| seen.insert(id));
                 let active = self.active_player();
-                let mut controllers: Vec<PlayerId> = explorers
-                    .iter()
-                    .map(|&id| self.conniver_controller(id).unwrap_or(frame.controller))
+                let mut explorers: Vec<(PlayerId, ObjectId)> = explorers
+                    .into_iter()
+                    .map(|id| (self.conniver_controller(id).unwrap_or(frame.controller), id))
                     .collect();
-                controllers.sort_by_key(|&player| player != active);
-                // A lone explorer gets the counter by identity, so the live
-                // controller of the scope does not re-read the selector.
-                let counter_target = match explorers.as_slice() {
-                    &[explorer] => {
-                        frame.remember_exact(explorer);
-                        ObjectSelector::Remembered
-                    }
-                    _ => what.clone(),
-                };
+                explorers.sort_by_key(|&(player, _)| player != active);
                 let top = || ObjectSelector::LibraryTop(Box::new(EffectValue::Fixed(1)));
-                let steps = [
+                let steps = vec![
                     Effect::Reveal { what: top() },
                     Effect::If {
                         condition: Box::new(Condition::CardsThisWayMatch(
@@ -6590,7 +6581,7 @@ impl Game {
                         then: vec![Effect::move_to(top(), ZoneType::Hand)],
                         otherwise: vec![
                             Effect::put_counters(
-                                counter_target.clone(),
+                                ObjectSelector::Remembered,
                                 CounterKind::PlusOnePlusOne,
                                 EffectValue::Fixed(1),
                             ),
@@ -6608,14 +6599,15 @@ impl Game {
                         ],
                     },
                 ];
-                // Build the queue backwards, as `ForPlayer` does, so each
-                // explorer's controller is restored before the next.
-                for &player in controllers.iter().rev() {
-                    frame
-                        .queue
-                        .push_front(Effect::RestoreController(frame.controller));
-                    frame.prepend_effects(steps.iter().cloned());
-                    frame.resolve_for(player);
+                // Each explorer resolves in its own scope, which names only
+                // that explorer, so the counter lands by identity and the
+                // enclosing scope's remembered objects survive. Scopes nest
+                // from the last explorer outward, so the first runs first.
+                for &(player, explorer) in explorers.iter().rev() {
+                    let mut child = frame.child_scope(steps.clone());
+                    child.remember_exact(explorer);
+                    child.resolve_for(player);
+                    frame.enter_child(child);
                 }
                 None
             }
