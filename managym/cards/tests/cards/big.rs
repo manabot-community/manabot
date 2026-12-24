@@ -1928,6 +1928,26 @@ mod transmutation_font {
         assert!(offers_ability(&mut s, font, 1));
     }
 
+    /// A Treasure the {1} still needs cannot be sacrificed as a name: with
+    /// `{2}` in the pool, the first sacrifice choice never leaves the ability
+    /// short of mana or of distinct names.
+    #[test]
+    fn a_needed_treasure_is_not_offered_as_the_first_sacrifice() {
+        use managym::agent::action::Action;
+        let (mut s, font) = board(&["token.treasure", "token.blood", "token.clue", "token.food"]);
+        s.set_player_mana_pool(0, "2");
+        activate(&mut s, font, 1);
+        let treasure = s.battlefield_permanents_named(0, "Treasure Token")[0];
+        let object = s.game().state.permanents[treasure].as_ref().unwrap().object;
+        assert!(
+            !s.action_space()
+                .actions
+                .iter()
+                .any(|a| matches!(a, Action::SelectCard { object: o, .. } if *o == object)),
+            "the Treasure must pay the last {{1}}"
+        );
+    }
+
     /// Ruling: the tutor ability is sorcery-speed only.
     #[test]
     fn the_tutor_ability_is_not_offered_outside_a_main_phase() {
