@@ -902,6 +902,33 @@ impl Game {
         life == 0 || self.life_budget(player).can_pay(life)
     }
 
+    /// CR 614.1a, 119.4: pays `life` as a cost. Under "if you would pay life
+    /// while your library has at least that many cards in it, exile that many
+    /// cards from the top of your library instead", the payment is made by
+    /// exiling the top `life` cards (CR 118.11); otherwise the life is lost.
+    /// Callers have checked [`Self::can_pay_life`].
+    pub(crate) fn pay_life(&mut self, player: PlayerId, life: u32) {
+        if life == 0 {
+            return;
+        }
+        if self.exiles_library_for_life(player, life) {
+            for object in self.library_top_objects(player, life as usize) {
+                self.move_object(object, crate::state::zone::ZoneType::Exile);
+            }
+        } else {
+            self.change_life(player, -(life as i32));
+        }
+    }
+
+    fn exiles_library_for_life(&self, player: PlayerId, life: u32) -> bool {
+        self.player_has(player, &Modification::ExileLibraryInsteadOfPayLife)
+            && self
+                .state
+                .zones
+                .size(crate::state::zone::ZoneType::Library, player)
+                >= life as usize
+    }
+
     /// Whether the permanent is phased out (CR 702.26b): the one authority
     /// battlefield readers consult. `iter_battlefield_permanents`, the layer
     /// board's sources, the trigger index, targeting and combat skip it; the

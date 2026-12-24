@@ -290,6 +290,70 @@
     "text_box": "Haste\nCelebration — Whenever Ash attacks, if two or more nonland permanents entered the battlefield under your control this turn, put a +1/+1 counter on Ash."
   },
   {
+    "key": "woe.ashiok_wicked_manipulator",
+    "scryfall_id": "67d66678-a8e6-4f80-bade-1f1daf4b0610",
+    "name": "Ashiok, Wicked Manipulator",
+    "mana_cost": "{3}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Planeswalker"],
+    "subtypes": ["Ashiok"],
+    "loyalty": 5,
+    "activated_abilities": [
+      {
+        "costs": [{"Loyalty": {"Fixed": 1}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 2},
+            "min": 1,
+            "max": 1,
+            "effects": [
+              {"effect": "Move", "what": "Selected", "to": "Exile"},
+              {"effect": "Move", "what": "Unselected", "to": "Hand"}
+            ],
+            "if_declined": [{"effect": "Move", "what": "Unselected", "to": "Hand"}]
+          }
+        ]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -2}}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "CreateToken", "token": "token.nightmare_1_1_b_exile", "count": 2}]
+      },
+      {
+        "costs": [{"Loyalty": {"Fixed": -7}}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [
+              {
+                "effect": "Move",
+                "what": {
+                  "select": "LibraryTopOf",
+                  "player": "Target",
+                  "count": {
+                    "value": "Property",
+                    "of": {
+                      "select": "Each",
+                      "clause": {"zones": ["Exile"], "whose": {"owned_by": "You"}}
+                    },
+                    "property": "ManaValue"
+                  }
+                },
+                "to": "Exile"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "ExileLibraryInsteadOfPayLife"}],
+    "text_box": "If you would pay life while your library has at least that many cards in it, exile that many cards from the top of your library instead.\n+1: Look at the top two cards of your library. Exile one of them and put the other into your hand.\n−2: Create two 1/1 black Nightmare creature tokens with \"At the beginning of combat on your turn, if a card was put into exile this turn, put a +1/+1 counter on this token.\"\n−7: Target player exiles the top X cards of their library, where X is the total mana value of cards you own in exile."
+  },
+  {
     "key": "woe.ashioks_reaper",
     "scryfall_id": "83957fe0-6500-420c-9b7a-2448a1c1d3b3",
     "name": "Ashiok's Reaper",

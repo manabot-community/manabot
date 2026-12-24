@@ -361,7 +361,9 @@ impl BoardArithmeticProfile {
             AddKeywords(keywords) | LoseKeywords(keywords) => {
                 self.writes_non_pt |= keywords.has(Keyword::Haste);
             }
-            LifeTotalCantChange | CantGainLife => self.life_replacements = true,
+            LifeTotalCantChange | CantGainLife | ExileLibraryInsteadOfPayLife => {
+                self.life_replacements = true
+            }
             FirstCoinFlipWins
             | ReuseExhaustOnceEachTurn
             | ExtraPowerUpActivation

@@ -4537,3 +4537,106 @@ fn eriette_drains_for_each_aura_you_control_at_your_end_step() {
     s.assert_life(1, 19);
     s.assert_life(0, 21);
 }
+
+/// Ashiok exiles that many cards from the top of your library instead of
+/// paying life, but only while the library holds at least that many (CR 614.1a).
+#[test]
+fn ashiok_exiles_library_cards_instead_of_paying_life_when_it_can() {
+    use crate::support::game::{enter_battlefield, shorten_library};
+    for (library, life, exiled) in [(5, 20, 1), (1, 20, 1), (0, 19, 0)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Ashiok, Wicked Manipulator",
+            "Mana Confluence",
+            "Healer's Hawk",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+        s.force_permanent_on_battlefield(0, "Mana Confluence");
+        let hawk = force_new_card_in_hand(&mut s, 0, "Healer's Hawk");
+        shorten_library(&mut s, 0, library);
+        let before = s.zone_size(0, ZoneType::Exile);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        cast_card(&mut s, hawk);
+        settle(&mut s);
+        s.assert_life(0, life);
+        assert_eq!(
+            s.zone_size(0, ZoneType::Exile),
+            before + exiled,
+            "library {library}"
+        );
+        assert_eq!(s.zone_size(0, ZoneType::Library), library - exiled);
+    }
+}
+
+/// Without Ashiok the same payment costs life and exiles nothing.
+#[test]
+fn life_payment_without_ashiok_still_costs_life() {
+    let mut s = five_color_unfunded_setup(&["Mana Confluence", "Healer's Hawk"]);
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.force_permanent_on_battlefield(0, "Mana Confluence");
+    let hawk = force_new_card_in_hand(&mut s, 0, "Healer's Hawk");
+    let before = s.zone_size(0, ZoneType::Exile);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, hawk);
+    settle(&mut s);
+    s.assert_life(0, 19);
+    assert_eq!(s.zone_size(0, ZoneType::Exile), before);
+}
+
+/// Ashiok's Nightmares grow at your beginning of combat only when a card was
+/// put into exile this turn.
+#[test]
+fn ashiok_nightmares_grow_only_after_a_card_was_exiled() {
+    use crate::support::{game::enter_battlefield, inspect::counters_of};
+    use managym::{flow::turn::StepKind, state::permanent::CounterKind};
+    for (exile_first, counters) in [(true, 1), (false, 0)] {
+        let mut s = five_color_unfunded_setup(&[
+            "Ashiok, Wicked Manipulator",
+            "Mana Confluence",
+            "Healer's Hawk",
+        ]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        let ashiok = enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+        activate(&mut s, ashiok, 1);
+        settle(&mut s);
+        let nightmares = s.battlefield_permanents_named(0, "Nightmare Token");
+        assert_eq!(nightmares.len(), 2);
+        if exile_first {
+            s.force_permanent_on_battlefield(0, "Mana Confluence");
+            let hawk = force_new_card_in_hand(&mut s, 0, "Healer's Hawk");
+            s.game_mut().scenario_refresh_priority().unwrap();
+            cast_card(&mut s, hawk);
+            settle(&mut s);
+        }
+        s.advance_to_active_step(0, StepKind::BeginningOfCombat);
+        settle(&mut s);
+        for n in nightmares {
+            assert_eq!(counters_of(&s, n, CounterKind::PlusOnePlusOne), counters);
+        }
+    }
+}
+
+/// Ashiok's -7 exiles the top X cards of the target player's library, X being
+/// the total mana value of cards you own in exile.
+#[test]
+fn ashiok_ultimate_exiles_cards_equal_to_total_exiled_mana_value() {
+    use crate::support::{
+        game::{enter_battlefield, plant_in_graveyard, set_counters},
+        inspect::now,
+    };
+    use managym::state::permanent::CounterKind;
+    let mut s =
+        five_color_unfunded_setup(&["Ashiok, Wicked Manipulator", "Gray Ogre", "Gray Ogre"]);
+    let ashiok = enter_battlefield(&mut s, "Ashiok, Wicked Manipulator");
+    set_counters(&mut s, ashiok, CounterKind::Loyalty, 7);
+    for _ in 0..2 {
+        let ogre = plant_in_graveyard(&mut s, 0, "Gray Ogre");
+        let ogre = now(&s, ogre);
+        s.game_mut().move_object(ogre, ZoneType::Exile);
+    }
+    let opponent_library = s.zone_size(1, ZoneType::Library);
+    activate(&mut s, ashiok, 2);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    settle(&mut s);
+    assert_eq!(s.zone_size(1, ZoneType::Library), opponent_library - 6);
+}

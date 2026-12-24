@@ -5198,7 +5198,7 @@ impl Game {
         life: u32,
         receipt: &mut PaymentReceipt,
     ) {
-        self.change_life(player, -(life as i32));
+        self.pay_life(player, life);
         receipt.pay_life(life);
     }
 

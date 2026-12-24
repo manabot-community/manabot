@@ -6048,6 +6048,9 @@ fn modification_sentence(
         Modification::PayLifeToAddMana => {
             format!("{subject} may pay 1 life to add {{C}} at mana ability timing{until}")
         }
+        Modification::ExileLibraryInsteadOfPayLife => format!(
+            "{subject}: if it would pay life while its library has at least that many cards, it exiles that many cards from the top of its library instead{until}"
+        ),
         Modification::LifeTotalCantChange => {
             format!("{subject}: life total can't change{until}")
         }

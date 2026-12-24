@@ -6250,7 +6250,7 @@ impl Game {
         self.life_budget(player)
             .pay(1)
             .ok_or_else(|| AgentError("cannot pay 1 life".into()))?;
-        self.change_life(player, -1);
+        self.pay_life(player, 1);
         self.state
             .mana_pool_mut(player)
             .add(&Mana::single(Color::Colorless), origin);
@@ -9092,7 +9092,7 @@ impl Game {
             }
         }
         if activation.life.amount > 0 {
-            self.change_life(player, -(activation.life.amount as i32));
+            self.pay_life(player, activation.life.amount);
         }
         let mut events: Vec<_> = activation
             .sacrificed()
