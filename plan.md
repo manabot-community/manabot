@@ -56,7 +56,7 @@ Local probes against the MSH held-out corpus (`experiments/data/msh/pools-v1/cor
 ## Boundaries & security
 
 - **Scale limits:**
-  - Battlefield tokens per player strictly bounded to `<= 250` (`<= 500` total across both seats), capping `GameState::objects` growth on repeated token-doubling activations to `0` new objects once at cap.
+  - Creation limited to 250 battlefield tokens per entry controller (control changes and permanent-spell copies can exceed this), capping `GameState::objects` growth on repeated token-doubling activations to `0` new objects once at cap.
   - Single-step latency at 250 tokens per side across untap, Teamwork payment, and combat declarations stays `< 50 ms` in release, read from the `token-swarm` `bench_states` state (one budget; the earlier `< 10 ms` figure is dropped).
   - Eval worker memory stays in the normal ~200–300 MiB RSS range instead of growing to 39.5 GiB.
 - **Security:** Pure local rules-engine change; no auth, secrets, network/outbound data, or new untrusted input surfaces. `lf security-review` is not needed.
@@ -71,14 +71,7 @@ Local probes against the MSH held-out corpus (`experiments/data/msh/pools-v1/cor
 
 ## Passes
 
-1. **Pass 1 — Per-player battlefield token cap at `ProposedEvent::CreateTokens` expansion (risk-first pass).**
-   - Add `TOKEN_CREATION_LIMIT: usize = 250` and cap primary + `added` allocations against existing battlefield tokens (including phased-out) plus already-queued token entries in the same `EventBatch` in `managym/src/flow/proposed_event.rs`.
-   - Ensure `entry.controller.unwrap_or(*controller)` is used as the controlled-by seat, and verify zero-allocation behavior when at cap (no `ZoneMove`s, no ETB triggers, no extra `Object`s).
-   - Add focused unit/card tests covering:
-     - `The Unbeatable Squirrel Girl` activated 30 times stays at exactly 250 Squirrel tokens and allocates 0 new objects once capped.
-     - Partial cap boundary (e.g. 245 existing + create 20 -> 250 total, `frame.created` has 5; primary + `AddTokens` replacement splits remaining budget cleanly; multi-`CreateTokens` batch like `Multiversal Incursion` respects cumulative cap across the batch).
-     - Opponent's 250-token cap is independent per player (`250` each).
-   - Verify all existing token/replacement/MSH/cube tests pass with zero digest or behavior regressions.
+1. **Pass 1 complete** in `23d02874d`. Creation stops at 250 tokens per entry controller after replacements, counting phased-out tokens and queued entries across the whole batch (a resumed choice restarts at member zero). All 7 focused engine and 12 card tests passed, including 30 paid Squirrel Girl activations without object growth at the cap. Defer broad suites and release validation to pre-PR/CI.
 
 2. **Pass 2 — Measure the board the limit allows, then linearize what is over budget.**
    - Add the `token-swarm` `bench_states` state and run it at 250 before any fix. Scaling the uncapped measurements quadratically predicts ~35 ms for untap (9.0 s at 4,095) and ~120 ms for Teamwork (2.2 s at 1,065) at 250, so both fixes are expected to stay; the bench confirms and finds any fourth site (tap-all, mass damage and other loops that interleave a `TrackedState` write with a layer read share the untap shape).
