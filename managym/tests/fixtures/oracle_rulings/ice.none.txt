@@ -4,3 +4,4 @@ ice.pyroclasm
 ice.urzas_bauble
 ice.fyndhorn_elves
 ice.zuran_orb
+ice.tinder_wall
