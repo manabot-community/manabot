@@ -3494,3 +3494,177 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
 }
+
+fn cast_and_settle(s: &mut crate::support::game::Scenario, name: &str) {
+    let card = force_new_card_in_hand(s, 0, name);
+    cast_card(s, card);
+    crate::support::play::spend_colorless(s);
+    settle(s);
+}
+
+fn faeries(
+    s: &crate::support::game::Scenario,
+    player: usize,
+) -> Vec<managym::state::game_object::PermanentId> {
+    s.battlefield_permanents_named(player, "Faerie Token")
+}
+
+/// Into the Fae Court draws three, then makes one blue 1/1 flying Faerie that
+/// can block only creatures with flying.
+#[test]
+fn into_the_fae_court_draws_three_and_makes_a_flying_faerie() {
+    let mut s = crate::support::game::five_color_setup(&["Into the Fae Court"]);
+    let before = s.zone_size(0, ZoneType::Hand);
+    cast_and_settle(&mut s, "Into the Fae Court");
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 3);
+    let faerie = faeries(&s, 0);
+    assert_eq!(faerie.len(), 1);
+    let c = s.game().characteristics(faerie[0]);
+    assert_eq!((c.power, c.toughness), (1, 1));
+    assert!(c.keywords.has(Keyword::Flying));
+    assert!(c.has_subtype("Faerie"));
+}
+
+/// Freeze in Place taps the target and puts three stun counters on it even if
+/// it was already tapped.
+#[test]
+fn freeze_in_place_taps_and_stuns_even_a_tapped_creature() {
+    for pretapped in [false, true] {
+        let mut s = crate::support::game::five_color_setup(&["Freeze in Place", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+        if pretapped {
+            crate::support::play::tap(&mut s, ogre);
+        }
+        cast_at(&mut s, 0, "Freeze in Place", ogre);
+        settle(&mut s);
+        assert!(crate::support::inspect::tapped(&s, ogre));
+        assert_eq!(
+            crate::support::inspect::counters_of(
+                &s,
+                ogre,
+                managym::state::permanent::CounterKind::Stun
+            ),
+            3
+        );
+    }
+}
+
+/// Water Wings overwrites base power and toughness, keeping other
+/// modifications on top, and grants flying and hexproof.
+#[test]
+fn water_wings_sets_base_4_4_with_flying_and_hexproof() {
+    let mut s = crate::support::game::five_color_setup(&["Water Wings", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::game::set_counters(
+        &mut s,
+        ogre,
+        managym::state::permanent::CounterKind::PlusOnePlusOne,
+        1,
+    );
+    cast_at(&mut s, 0, "Water Wings", ogre);
+    settle(&mut s);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (5, 5));
+    assert!(c.keywords.has(Keyword::Flying) && c.keywords.has(Keyword::Hexproof));
+}
+
+/// Spider Food makes a Food with no target, and destroys an artifact,
+/// enchantment, or flying creature but never a ground creature.
+#[test]
+fn spider_food_destroys_a_flyer_and_makes_food_with_or_without_a_target() {
+    let mut s = crate::support::game::five_color_setup(&["Spider Food"]);
+    cast_and_settle(&mut s, "Spider Food");
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+
+    let mut s = crate::support::game::five_color_setup(&["Spider Food", "Wind Drake", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let drake = s.force_permanent_on_battlefield(1, "Wind Drake");
+    let card = force_new_card_in_hand(&mut s, 0, "Spider Food");
+    cast_card(&mut s, card);
+    assert!(!s.choose_target(Target::Permanent(ogre)));
+    assert!(s.choose_target(Target::Permanent(drake)));
+    crate::support::play::spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Wind Drake").is_empty());
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}
+
+/// Return from the Wilds: any two of three modes.
+#[test]
+fn return_from_the_wilds_runs_each_chosen_pair_of_modes() {
+    for (pair, lands, humans, foods) in [([0, 1], 1, 1, 0), ([0, 2], 1, 0, 1), ([1, 2], 0, 1, 1)] {
+        let mut s = crate::support::game::five_color_setup(&["Return from the Wilds"]);
+        let basics = s.battlefield_permanents_named(0, "Forest").len();
+        let card = force_new_card_in_hand(&mut s, 0, "Return from the Wilds");
+        cast_card(&mut s, card);
+        for mode in pair {
+            crate::support::play::choose_mode(&mut s, mode);
+        }
+        crate::support::play::spend_colorless(&mut s);
+        if lands == 1 {
+            crate::support::play::pass_until(&mut s, ActionSpaceKind::LookAndSelect);
+            let cards = offered_cards(&s);
+            select_card(&mut s, cards[0]);
+        }
+        settle(&mut s);
+        assert_eq!(
+            s.battlefield_permanents_named(0, "Human Token").len(),
+            humans
+        );
+        assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), foods);
+        let _ = basics;
+    }
+}
+
+/// Faerie Slumber Party returns every creature, and pays two Faeries only
+/// when an opponent controlled one of them.
+#[test]
+fn faerie_slumber_party_makes_faeries_only_if_an_opponent_lost_a_creature() {
+    for opp_creature in [false, true] {
+        let mut s = crate::support::game::five_color_setup(&[
+            "Faerie Slumber Party",
+            "Gray Ogre",
+            "Hill Giant",
+        ]);
+        s.force_permanent_on_battlefield(0, "Gray Ogre");
+        if opp_creature {
+            s.force_permanent_on_battlefield(1, "Hill Giant");
+        }
+        cast_and_settle(&mut s, "Faerie Slumber Party");
+        assert!(s.battlefield_permanents_named(0, "Gray Ogre").is_empty());
+        assert_eq!(faeries(&s, 0).len(), if opp_creature { 2 } else { 0 });
+    }
+}
+
+/// Ego Drain: they discard a nonland card of your choice; without a Faerie
+/// you also exile a card from your hand.
+#[test]
+fn ego_drain_discards_a_nonland_card_and_exiles_yours_without_a_faerie() {
+    for faerie in [false, true] {
+        let mut s =
+            crate::support::game::five_color_setup(&["Ego Drain", "Gray Ogre", "Hill Giant"]);
+        crate::support::game::clear_hand(&mut s, 1);
+        let victim = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let mine = force_new_card_in_hand(&mut s, 0, "Hill Giant");
+        if faerie {
+            s.game_mut()
+                .create_token("token.faerie_1_1_u_flying_blocks_only_flying", PlayerId(0))
+                .unwrap();
+        }
+        let card = force_new_card_in_hand(&mut s, 0, "Ego Drain");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        crate::support::play::spend_colorless(&mut s);
+        pass_until(&mut s, ActionSpaceKind::Discard);
+        select_card(&mut s, victim);
+        settle(&mut s);
+        assert_eq!(zone_of(&s, now(&s, victim)), Some(ZoneType::Graveyard));
+        let expected = if faerie {
+            ZoneType::Hand
+        } else {
+            ZoneType::Exile
+        };
+        assert_eq!(zone_of(&s, now(&s, mine)), Some(expected));
+    }
+}
