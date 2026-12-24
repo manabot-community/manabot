@@ -149,7 +149,8 @@ All 21 cards authored in `woe.json` with passing `woe::` tests in `managym/cards
 
 ---
 
-### `slice-3` — Resolution-locked `Modification::SpellCost` + **Will, Scion of Peace**
+### `slice-3` — Resolution-locked `Modification::SpellCost` + **Will, Scion of Peace**  
+**DONE** (commit above; ran woe::will 2 passed; deferred: tmt::don_and_raph, catalog, MV-unchanged/untap-stack/sorcery-only witnesses)
 
 - **Card (1):** `4ecb8653-db8c-468a-853d-420ff62a7a8a` — **Will, Scion of Peace** (`woe.will_scion_of_peace`)
 - **Engine & catalog edits:**
