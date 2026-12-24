@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Concept review: unbounded token creation in the rules engine</title>
+<title>Concept review: the token creation limit, as built</title>
 <style>
 /* Default review page theme tokens (light and dark).
  * Override per repository in `.lf/theme.css` (CSS custom properties only). */
@@ -1077,105 +1077,204 @@ button.lf-btn-quiet[aria-pressed="true"] {
 </head>
 <body>
 <main class="lf-page">
-<h1>Concept review: unbounded token creation in the rules engine</h1>
-<p>Area: how <code>managym</code> bounds a game whose state can grow without limit, for the setup that hit it &mdash; a local MLX eval worker stepping MSH held-out deals in one <code>VectorEnv::step_outcomes</code> call. This is a plan review: the branch has no code yet. <code>plan.md</code> has no <code>## Review targets</code>; the fixes below are already applied to it.</p>
+<h1>Concept review: the token creation limit, as built</h1>
+<p>Area: how <code>managym</code> bounds a game whose state can grow without limit, for the setup that hit it &mdash; a local eval worker stepping MSH held-out deals in one <code>VectorEnv::step_outcomes</code> call. This is a built review of six commits (<code>51ee929344..c73d77ef8f</code>, 463 lines added across 10 files). <code>plan.md</code> has no <code>## Review targets</code>. Nothing found blocks the outcome; decision is <strong>advance</strong>.</p>
 
 <h2>Domain concepts and where the code holds them</h2>
 <table>
-<tr><th>Domain concept</th><th>In the code today</th><th>Fit</th></tr>
-<tr><td>A token is a physical object (CR 111)</td><td>One <code>Object</code> + <code>Permanent</code> per token; <code>allocate_tokens</code> loops <code>0..count</code></td><td>Matches the CR. It is also the blow-up: 24 activations of a doubler are 16.7M objects.</td></tr>
-<tr><td>Identical tokens are one thing to a player</td><td><code>PolicyInput</code> folds them (<code>count += node.count</code>); the engine does not</td><td>Split. The viewer sees one row of 16M while the engine holds 16M rows, so <code>ObservationCapacity</code> never fires.</td></tr>
-<tr><td>A game that grows forever must end</td><td><code>MandatoryLoopWatch::CAP</code>: 10,000 forced resolutions draw the game (CR 104.4b)</td><td>Covers mandatory loops only. A voluntary activation clears the watch, correctly: the CR has nothing to say about it.</td></tr>
-<tr><td>The untap step untaps simultaneously (CR 502.3)</td><td><code>untap_all_permanents</code> reads <code>doesnt_untap</code> up front, <code>cant_become_untapped</code> inside the loop</td><td>Half-applied. The doc comment states the whole rule; the code reads one exemption from a board it is mutating.</td></tr>
-<tr><td>How many tokens a player may have</td><td>Nothing</td><td>The CR has no such concept. The plan introduces one.</td></tr>
+<tr><th>Domain concept</th><th>In the code now</th><th>Fit</th></tr>
+<tr><td>A token is a physical object (CR 111)</td><td>One <code>Object</code> + <code>Permanent</code> per token, allocated only in <code>allocate_tokens</code></td><td>Matches. Other <code>prepare_token</code> callers are setup, fixtures and state edits, sized by their input.</td></tr>
+<tr><td>How many tokens a creation may add</td><td><code>TOKEN_CREATION_LIMIT</code> and <code>token_creation_room</code>, read once where a creation becomes entries</td><td>One owner, one site. Not a CR concept; documented under "Where the engine departs from the rules".</td></tr>
+<tr><td>The untap step untaps simultaneously (CR 502.3)</td><td><code>untap_all_permanents</code> filters by <code>can_untap &amp;&amp; !doesnt_untap</code> before any write</td><td>Matches. On <code>main</code> the answer depended on battlefield order; see below.</td></tr>
+<tr><td>A stun counter is spent only when the permanent would untap (CR 122.1d, 101.2)</td><td><code>can_untap</code> gates both entry points; <code>Permanent::untap</code> spends the counter</td><td>Matches.</td></tr>
+<tr><td>Which creatures' taps change a Teamwork payment</td><td><code>TeamworkSources</code>: one index of a payment's sources, with <code>competes</code></td><td>Matches. It replaced two <code>PaymentModel</code> methods and a pair of loose arguments rather than sitting beside them.</td></tr>
+<tr><td>Identical tokens are one thing to a player</td><td><code>PolicyInput</code> folds them; the engine does not</td><td>Still split. The limit bounds the cost of the split; it does not close it.</td></tr>
 </table>
 
-<h2>Biggest mismatch: the plan named an invariant the choke point cannot give</h2>
-<p>The plan's constant was <code>MAX_TOKENS_PER_PLAYER</code> and its outcome read "each player can control at most 250 tokens". The limit sits at <code>ProposedEvent::CreateTokens</code> expansion. Two ways to control a token never pass through it: a control change, and a copy of a permanent spell, which becomes a token at the zone mint (CR 608.3f, <code>managym/state/src/game_object.rs:1203</code>). The honest concept is a limit on <em>creation</em>.</p>
+<h2>Biggest mismatch, now closed: the untap step read a board it was changing</h2>
+<p>The plan called this a speed fix. The built test shows it was also a rules bug. A tapped permanent with "these can't untap while this is tapped" sat between two permanents it held. On <code>main</code>, the one before it stayed tapped and the one after it untapped, because the holder had untapped by then.</p>
 <div class="lf-before-after">
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">Before</div>
     
-<p><strong>Plan as written</strong></p>
-<p><code>MAX_TOKENS_PER_PLAYER = 250</code> &mdash; "each player can control at most 250 tokens". False after one Threaten effect; a reader of the constant would trust a bound that does not hold.</p>
-<p>No documentation. A card silently does less than its text.</p>
-<p>Tests assert "completes in &lt; 1 s".</p>
+<p><strong><code>main</code></strong></p>
+<p>Each permanent: read <code>cant_become_untapped</code>, then untap. Every untap invalidates <code>LayerBoard</code>, so the next read rebuilds it over all N permanents and sees the holder already untapped.</p>
+<p>270 board builds and 68.6 ms for one untap at 250 tokens (debug).</p>
 
   </div>
   <div class="lf-before-after-pane">
     <div class="lf-before-after-label">After</div>
     
-<p><strong>Plan now</strong></p>
-<p><code>TOKEN_CREATION_LIMIT = 250</code> &mdash; "a token creation stops once its controller controls 250 tokens". Memory is still bounded: the paths outside the limit add a bounded number of objects per command.</p>
-<p>One paragraph in <code>docs/engine.md</code> beside the mandatory-loop text, and a doc comment saying the CR has no such rule.</p>
-<p>Tests assert object counts and which permanents untapped; speed is read from a <code>bench_states</code> state at 250.</p>
+<p><strong>This branch</strong></p>
+<p>Decide every permanent against the board as the step begins, then untap the permitted ones without asking again.</p>
+<p>18 board builds and 10.6 ms. Held permanents on both sides of the holder stay tapped; the held one keeps its stun counter.</p>
 
   </div>
 </div>
 
-<p>The single site the limit goes in. Replacements finish first, then the creation becomes entries:</p>
-<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs</span><span class="lf-codeblock-range">:2573-2592</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="2573"><td class="lf-ln lf-ln-single">2573</td><td>                } else if let ProposedEvent::CreateTokens {</td></tr>
-<tr class="lf-code-row" data-line="2574"><td class="lf-ln lf-ln-single">2574</td><td>                    definition,</td></tr>
-<tr class="lf-code-row" data-line="2575"><td class="lf-ln lf-ln-single">2575</td><td>                    controller,</td></tr>
-<tr class="lf-code-row" data-line="2576"><td class="lf-ln lf-ln-single">2576</td><td>                    count,</td></tr>
-<tr class="lf-code-row" data-line="2577"><td class="lf-ln lf-ln-single">2577</td><td>                    added,</td></tr>
-<tr class="lf-code-row" data-line="2578"><td class="lf-ln lf-ln-single">2578</td><td>                    entry,</td></tr>
-<tr class="lf-code-row" data-line="2579"><td class="lf-ln lf-ln-single">2579</td><td>                } = &amp;pending.event</td></tr>
-<tr class="lf-code-row" data-line="2580"><td class="lf-ln lf-ln-single">2580</td><td>                {</td></tr>
-<tr class="lf-code-row" data-line="2581"><td class="lf-ln lf-ln-single">2581</td><td>                    // CR 616.1g: replace the creation with its entries only after</td></tr>
-<tr class="lf-code-row" data-line="2582"><td class="lf-ln lf-ln-single">2582</td><td>                    // its own replacements finish. Earlier question indices stay valid.</td></tr>
-<tr class="lf-code-row" data-line="2583"><td class="lf-ln lf-ln-single">2583</td><td>                    let ordinal = pending.ordinal;</td></tr>
-<tr class="lf-code-row" data-line="2584"><td class="lf-ln lf-ln-single">2584</td><td>                    let mut entries = self.allocate_tokens(definition, *controller, *count, entry);</td></tr>
-<tr class="lf-code-row" data-line="2585"><td class="lf-ln lf-ln-single">2585</td><td>                    for (source, extra) in added.as_deref().into_iter().flatten() {</td></tr>
-<tr class="lf-code-row" data-line="2586"><td class="lf-ln lf-ln-single">2586</td><td>                        entries.extend(self.allocate_tokens(source, *controller, *extra, entry));</td></tr>
-<tr class="lf-code-row" data-line="2587"><td class="lf-ln lf-ln-single">2587</td><td>                    }</td></tr>
-<tr class="lf-code-row" data-line="2588"><td class="lf-ln lf-ln-single">2588</td><td>                    batch.events.splice(</td></tr>
-<tr class="lf-code-row" data-line="2589"><td class="lf-ln lf-ln-single">2589</td><td>                        member..=member,</td></tr>
-<tr class="lf-code-row" data-line="2590"><td class="lf-ln lf-ln-single">2590</td><td>                        entries</td></tr>
-<tr class="lf-code-row" data-line="2591"><td class="lf-ln lf-ln-single">2591</td><td>                            .into_iter()</td></tr>
-<tr class="lf-code-row" data-line="2592"><td class="lf-ln lf-ln-single">2592</td><td>                            .filter_map(|event| self.pending_event(ordinal, event)),</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/zones.rs</span><span class="lf-codeblock-range"></span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-hunk"><td colspan="4">@@ -481,10 +481,10 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="481" data-line="481"><td class="lf-ln lf-ln-old">481</td><td class="lf-ln lf-ln-new">481</td><td class="lf-sign"> </td><td>    pub(crate) fn untap_all_permanents(&amp;mut self, player: PlayerId) {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="482" data-line="482"><td class="lf-ln lf-ln-old">482</td><td class="lf-ln lf-ln-new">482</td><td class="lf-sign"> </td><td>        let untapping: Vec&lt;PermanentId&gt; = self</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="483" data-line="483"><td class="lf-ln lf-ln-old">483</td><td class="lf-ln lf-ln-new">483</td><td class="lf-sign"> </td><td>            .iter_battlefield_permanents(player)</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="484"><td class="lf-ln lf-ln-old">484</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            .filter(|&amp;id| !self.doesnt_untap(id))</td></tr>
+<tr class="lf-add lf-code-row" data-line="484"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">484</td><td class="lf-sign">+</td><td>            .filter(|&amp;id| self.can_untap(id) &amp;&amp; !self.doesnt_untap(id))</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="485" data-line="485"><td class="lf-ln lf-ln-old">485</td><td class="lf-ln lf-ln-new">485</td><td class="lf-sign"> </td><td>            .collect();</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="486" data-line="486"><td class="lf-ln lf-ln-old">486</td><td class="lf-ln lf-ln-new">486</td><td class="lf-sign"> </td><td>        for permanent_id in untapping {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="487"><td class="lf-ln lf-ln-old">487</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            self.untap_permanent(permanent_id);</td></tr>
+<tr class="lf-add lf-code-row" data-line="487"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">487</td><td class="lf-sign">+</td><td>            self.untap_permitted_permanent(permanent_id);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="488" data-line="488"><td class="lf-ln lf-ln-old">488</td><td class="lf-ln lf-ln-new">488</td><td class="lf-sign"> </td><td>        }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="489" data-line="489"><td class="lf-ln lf-ln-old">489</td><td class="lf-ln lf-ln-new">489</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="490" data-line="490"><td class="lf-ln lf-ln-old">490</td><td class="lf-ln lf-ln-new">490</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-hunk"><td colspan="4">@@ -918,18 +918,23 @@ impl Game {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="918" data-line="918"><td class="lf-ln lf-ln-old">918</td><td class="lf-ln lf-ln-new">918</td><td class="lf-sign"> </td><td>        true</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="919" data-line="919"><td class="lf-ln lf-ln-old">919</td><td class="lf-ln lf-ln-new">919</td><td class="lf-sign"> </td><td>    }</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="920" data-line="920"><td class="lf-ln lf-ln-old">920</td><td class="lf-ln lf-ln-new">920</td><td class="lf-sign"> </td><td></td></tr>
+<tr class="lf-del lf-code-row" data-old-line="921"><td class="lf-ln lf-ln-old">921</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// Untap a permanent, emitting `PermanentUntapped` on the tapped-to-</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="922"><td class="lf-ln lf-ln-old">922</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// untapped transition (&quot;becomes untapped&quot;); a stun counter removed</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="923"><td class="lf-ln lf-ln-old">923</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// instead (CR 122.1d) or an untapped permanent emits nothing. Every</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="924"><td class="lf-ln lf-ln-old">924</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// untap, the untap step&#39;s included, comes through here. Returns whether</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="925"><td class="lf-ln lf-ln-old">925</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>    /// the permanent transitioned.</td></tr>
+<tr class="lf-add lf-code-row" data-line="921"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">921</td><td class="lf-sign">+</td><td>    // CR 101.2: a permanent that can&#39;t untap never spends a stun counter.</td></tr>
+<tr class="lf-add lf-code-row" data-line="922"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">922</td><td class="lf-sign">+</td><td>    fn can_untap(&amp;self, id: PermanentId) -&gt; bool {</td></tr>
+<tr class="lf-add lf-code-row" data-line="923"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">923</td><td class="lf-sign">+</td><td>        self.state</td></tr>
+<tr class="lf-add lf-code-row" data-line="924"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">924</td><td class="lf-sign">+</td><td>            .permanents</td></tr>
+<tr class="lf-add lf-code-row" data-line="925"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">925</td><td class="lf-sign">+</td><td>            .get(id.0)</td></tr>
+<tr class="lf-add lf-code-row" data-line="926"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">926</td><td class="lf-sign">+</td><td>            .and_then(Option::as_ref)</td></tr>
+<tr class="lf-add lf-code-row" data-line="927"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">927</td><td class="lf-sign">+</td><td>            .is_some_and(|p| p.tapped)</td></tr>
+<tr class="lf-add lf-code-row" data-line="928"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">928</td><td class="lf-sign">+</td><td>            &amp;&amp; !self.cant_become_untapped(id)</td></tr>
+<tr class="lf-add lf-code-row" data-line="929"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">929</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="930"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">930</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="926" data-line="931"><td class="lf-ln lf-ln-old">926</td><td class="lf-ln lf-ln-new">931</td><td class="lf-sign"> </td><td>    pub(crate) fn untap_permanent(&amp;mut self, permanent_id: PermanentId) -&gt; bool {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="927"><td class="lf-ln lf-ln-old">927</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        // CR 101.2: a permanent that can&#39;t become untapped never &quot;would</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="928"><td class="lf-ln lf-ln-old">928</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        // become untapped&quot;, so a stun counter on it stays (CR 122.1d). The</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="929"><td class="lf-ln lf-ln-old">929</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        // untap step and &quot;untap during each other untap step&quot; both land here.</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="930"><td class="lf-ln lf-ln-old">930</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        if self.cant_become_untapped(permanent_id) {</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="931"><td class="lf-ln lf-ln-old">931</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>            return false;</td></tr>
+<tr class="lf-del lf-code-row" data-old-line="932"><td class="lf-ln lf-ln-old">932</td><td class="lf-ln lf-ln-new"></td><td class="lf-sign">-</td><td>        }</td></tr>
+<tr class="lf-add lf-code-row" data-line="932"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">932</td><td class="lf-sign">+</td><td>        self.can_untap(permanent_id) &amp;&amp; self.untap_permitted_permanent(permanent_id)</td></tr>
+<tr class="lf-add lf-code-row" data-line="933"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">933</td><td class="lf-sign">+</td><td>    }</td></tr>
+<tr class="lf-add lf-code-row" data-line="934"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">934</td><td class="lf-sign">+</td><td></td></tr>
+<tr class="lf-add lf-code-row" data-line="935"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">935</td><td class="lf-sign">+</td><td>    /// Emit only on a tapped-to-untapped transition. Removing a stun counter</td></tr>
+<tr class="lf-add lf-code-row" data-line="936"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">936</td><td class="lf-sign">+</td><td>    /// instead (CR 122.1d) leaves the permanent tapped and its effects live.</td></tr>
+<tr class="lf-add lf-code-row" data-line="937"><td class="lf-ln lf-ln-old"></td><td class="lf-ln lf-ln-new">937</td><td class="lf-sign">+</td><td>    fn untap_permitted_permanent(&amp;mut self, permanent_id: PermanentId) -&gt; bool {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="933" data-line="938"><td class="lf-ln lf-ln-old">933</td><td class="lf-ln lf-ln-new">938</td><td class="lf-sign"> </td><td>        let untapped = self.state.untap(permanent_id);</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="934" data-line="939"><td class="lf-ln lf-ln-old">934</td><td class="lf-ln lf-ln-new">939</td><td class="lf-sign"> </td><td>        if untapped {</td></tr>
+<tr class="lf-ctx lf-code-row" data-old-line="935" data-line="940"><td class="lf-ln lf-ln-old">935</td><td class="lf-ln lf-ln-new">940</td><td class="lf-sign"> </td><td>            if let Some(object) = self.permanent_object(permanent_id) {</td></tr>
 </tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs</span><span class="lf-codeblock-range">:4064-4086</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="4064"><td class="lf-ln lf-ln-single">4064</td><td>    fn allocate_tokens(</td></tr>
-<tr class="lf-code-row" data-line="4065"><td class="lf-ln lf-ln-single">4065</td><td>        &amp;mut self,</td></tr>
-<tr class="lf-code-row" data-line="4066"><td class="lf-ln lf-ln-single">4066</td><td>        definition: &amp;TokenSource,</td></tr>
-<tr class="lf-code-row" data-line="4067"><td class="lf-ln lf-ln-single">4067</td><td>        controller: PlayerId,</td></tr>
-<tr class="lf-code-row" data-line="4068"><td class="lf-ln lf-ln-single">4068</td><td>        count: i32,</td></tr>
-<tr class="lf-code-row" data-line="4069"><td class="lf-ln lf-ln-single">4069</td><td>        entry: &amp;ZoneEntry,</td></tr>
-<tr class="lf-code-row" data-line="4070"><td class="lf-ln lf-ln-single">4070</td><td>    ) -&gt; Vec&lt;ProposedEvent&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4071"><td class="lf-ln lf-ln-single">4071</td><td>        let mut entries = Vec::new();</td></tr>
-<tr class="lf-code-row" data-line="4072"><td class="lf-ln lf-ln-single">4072</td><td>        for _ in 0..count {</td></tr>
-<tr class="lf-code-row" data-line="4073"><td class="lf-ln lf-ln-single">4073</td><td>            let object = match definition {</td></tr>
-<tr class="lf-code-row" data-line="4074"><td class="lf-ln lf-ln-single">4074</td><td>                TokenSource::Registered { key, base_pt } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4075"><td class="lf-ln lf-ln-single">4075</td><td>                    self.prepare_token(key, controller, *base_pt)</td></tr>
-<tr class="lf-code-row" data-line="4076"><td class="lf-ln lf-ln-single">4076</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="4077"><td class="lf-ln lf-ln-single">4077</td><td>                TokenSource::Copy { values, exceptions } =&gt; {</td></tr>
-<tr class="lf-code-row" data-line="4078"><td class="lf-ln lf-ln-single">4078</td><td>                    Some(self.prepare_token_copy(values, controller, exceptions))</td></tr>
-<tr class="lf-code-row" data-line="4079"><td class="lf-ln lf-ln-single">4079</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="4080"><td class="lf-ln lf-ln-single">4080</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="4081"><td class="lf-ln lf-ln-single">4081</td><td>            if let Some(object) = object {</td></tr>
-<tr class="lf-code-row" data-line="4082"><td class="lf-ln lf-ln-single">4082</td><td>                entries.push(self.zone_move_proposal(object, ZoneType::Battlefield, entry.clone()));</td></tr>
-<tr class="lf-code-row" data-line="4083"><td class="lf-ln lf-ln-single">4083</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="4084"><td class="lf-ln lf-ln-single">4084</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="4085"><td class="lf-ln lf-ln-single">4085</td><td>        entries</td></tr>
-<tr class="lf-code-row" data-line="4086"><td class="lf-ln lf-ln-single">4086</td><td>    }</td></tr>
+<div class="lf-codeblock" data-path="managym/src/flow/statics.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/statics.rs</span><span class="lf-codeblock-range">:4443-4479</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4443"><td class="lf-ln lf-ln-single">4443</td><td>    #[test]</td></tr>
+<tr class="lf-code-row" data-line="4444"><td class="lf-ln lf-ln-single">4444</td><td>    fn swarm_untaps_simultaneously_even_when_a_source_releases_its_neighbors() {</td></tr>
+<tr class="lf-code-row" data-line="4445"><td class="lf-ln lf-ln-single">4445</td><td>        let mut game = opening_game();</td></tr>
+<tr class="lf-code-row" data-line="4446"><td class="lf-ln lf-ln-single">4446</td><td>        let player = game.active_player();</td></tr>
+<tr class="lf-code-row" data-line="4447"><td class="lf-ln lf-ln-single">4447</td><td>        let swarm: Vec&lt;_&gt; = (0..250)</td></tr>
+<tr class="lf-code-row" data-line="4448"><td class="lf-ln lf-ln-single">4448</td><td>            .map(|_| {</td></tr>
+<tr class="lf-code-row" data-line="4449"><td class="lf-ln lf-ln-single">4449</td><td>                let id = game.create_token(&quot;token.squirrel_1_1_g&quot;, player).unwrap();</td></tr>
+<tr class="lf-code-row" data-line="4450"><td class="lf-ln lf-ln-single">4450</td><td>                game.state.tap(id);</td></tr>
+<tr class="lf-code-row" data-line="4451"><td class="lf-ln lf-ln-single">4451</td><td>                id</td></tr>
+<tr class="lf-code-row" data-line="4452"><td class="lf-ln lf-ln-single">4452</td><td>            })</td></tr>
+<tr class="lf-code-row" data-line="4453"><td class="lf-ln lf-ln-single">4453</td><td>            .collect();</td></tr>
+<tr class="lf-code-row" data-line="4454"><td class="lf-ln lf-ln-single">4454</td><td>        let [before, holder, after, stunned] = [swarm[0], swarm[1], swarm[2], swarm[3]];</td></tr>
+<tr class="lf-code-row" data-line="4455"><td class="lf-ln lf-ln-single">4455</td><td>        let source = game.permanent_object(holder).unwrap();</td></tr>
+<tr class="lf-code-row" data-line="4456"><td class="lf-ln lf-ln-single">4456</td><td>        game.record_continuous(</td></tr>
+<tr class="lf-code-row" data-line="4457"><td class="lf-ln lf-ln-single">4457</td><td>            Some(source),</td></tr>
+<tr class="lf-code-row" data-line="4458"><td class="lf-ln lf-ln-single">4458</td><td>            Some(source),</td></tr>
+<tr class="lf-code-row" data-line="4459"><td class="lf-ln lf-ln-single">4459</td><td>            player,</td></tr>
+<tr class="lf-code-row" data-line="4460"><td class="lf-ln lf-ln-single">4460</td><td>            [before, after].map(|id| game.affected_permanent(id).unwrap()),</td></tr>
+<tr class="lf-code-row" data-line="4461"><td class="lf-ln lf-ln-single">4461</td><td>            Modification::Restriction(Restriction::CantBecomeUntapped),</td></tr>
+<tr class="lf-code-row" data-line="4462"><td class="lf-ln lf-ln-single">4462</td><td>            EffectDuration::WhileSourceTapped,</td></tr>
+<tr class="lf-code-row" data-line="4463"><td class="lf-ln lf-ln-single">4463</td><td>        );</td></tr>
+<tr class="lf-code-row" data-line="4464"><td class="lf-ln lf-ln-single">4464</td><td>        for id in [after, stunned] {</td></tr>
+<tr class="lf-code-row" data-line="4465"><td class="lf-ln lf-ln-single">4465</td><td>            game.state.permanents[id]</td></tr>
+<tr class="lf-code-row" data-line="4466"><td class="lf-ln lf-ln-single">4466</td><td>                .as_mut()</td></tr>
+<tr class="lf-code-row" data-line="4467"><td class="lf-ln lf-ln-single">4467</td><td>                .unwrap()</td></tr>
+<tr class="lf-code-row" data-line="4468"><td class="lf-ln lf-ln-single">4468</td><td>                .change_counters(CounterKind::Stun, 1);</td></tr>
+<tr class="lf-code-row" data-line="4469"><td class="lf-ln lf-ln-single">4469</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="4470"><td class="lf-ln lf-ln-single">4470</td><td></td></tr>
+<tr class="lf-code-row" data-line="4471"><td class="lf-ln lf-ln-single">4471</td><td>        game.untap_all_permanents(player);</td></tr>
+<tr class="lf-code-row" data-line="4472"><td class="lf-ln lf-ln-single">4472</td><td></td></tr>
+<tr class="lf-code-row" data-line="4473"><td class="lf-ln lf-ln-single">4473</td><td>        for id in swarm {</td></tr>
+<tr class="lf-code-row" data-line="4474"><td class="lf-ln lf-ln-single">4474</td><td>            let p = game.live_permanent(id);</td></tr>
+<tr class="lf-code-row" data-line="4475"><td class="lf-ln lf-ln-single">4475</td><td>            assert_eq!(p.tapped, [before, after, stunned].contains(&amp;id));</td></tr>
+<tr class="lf-code-row" data-line="4476"><td class="lf-ln lf-ln-single">4476</td><td>            assert_eq!(p.counter_count(CounterKind::Stun), i32::from(id == after));</td></tr>
+<tr class="lf-code-row" data-line="4477"><td class="lf-ln lf-ln-single">4477</td><td>        }</td></tr>
+<tr class="lf-code-row" data-line="4478"><td class="lf-ln lf-ln-single">4478</td><td>        assert!(!game.cant_become_untapped(after));</td></tr>
+<tr class="lf-code-row" data-line="4479"><td class="lf-ln lf-ln-single">4479</td><td>    }</td></tr>
 </tbody></table></div></div>
+
+<h2>The limit at its one site</h2>
+<p>Replacements finish first, then the creation is cut to the room left. Primary tokens fill before added ones, and follow-up effects see only what arrived.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs</span><span class="lf-codeblock-range">:2576-2597</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="2576"><td class="lf-ln lf-ln-single">2576</td><td>                    questions.push(question);</td></tr>
+<tr class="lf-code-row" data-line="2577"><td class="lf-ln lf-ln-single">2577</td><td>                } else if let ProposedEvent::CreateTokens {</td></tr>
+<tr class="lf-code-row" data-line="2578"><td class="lf-ln lf-ln-single">2578</td><td>                    definition,</td></tr>
+<tr class="lf-code-row" data-line="2579"><td class="lf-ln lf-ln-single">2579</td><td>                    controller,</td></tr>
+<tr class="lf-code-row" data-line="2580"><td class="lf-ln lf-ln-single">2580</td><td>                    count,</td></tr>
+<tr class="lf-code-row" data-line="2581"><td class="lf-ln lf-ln-single">2581</td><td>                    added,</td></tr>
+<tr class="lf-code-row" data-line="2582"><td class="lf-ln lf-ln-single">2582</td><td>                    entry,</td></tr>
+<tr class="lf-code-row" data-line="2583"><td class="lf-ln lf-ln-single">2583</td><td>                } = &amp;batch.events[member].event</td></tr>
+<tr class="lf-code-row" data-line="2584"><td class="lf-ln lf-ln-single">2584</td><td>                {</td></tr>
+<tr class="lf-code-row" data-line="2585"><td class="lf-ln lf-ln-single">2585</td><td>                    // CR 616.1g: replace the creation with its entries only after</td></tr>
+<tr class="lf-code-row" data-line="2586"><td class="lf-ln lf-ln-single">2586</td><td>                    // its own replacements finish. Earlier question indices stay valid.</td></tr>
+<tr class="lf-code-row" data-line="2587"><td class="lf-ln lf-ln-single">2587</td><td>                    let ordinal = batch.events[member].ordinal;</td></tr>
+<tr class="lf-code-row" data-line="2588"><td class="lf-ln lf-ln-single">2588</td><td>                    let primary =</td></tr>
+<tr class="lf-code-row" data-line="2589"><td class="lf-ln lf-ln-single">2589</td><td>                        std::iter::repeat_n(definition.as_ref(), (*count).max(0) as usize);</td></tr>
+<tr class="lf-code-row" data-line="2590"><td class="lf-ln lf-ln-single">2590</td><td>                    let extras = added.iter().flat_map(|tokens| tokens.iter()).flat_map(</td></tr>
+<tr class="lf-code-row" data-line="2591"><td class="lf-ln lf-ln-single">2591</td><td>                        |(source, extra)| std::iter::repeat_n(source, (*extra).max(0) as usize),</td></tr>
+<tr class="lf-code-row" data-line="2592"><td class="lf-ln lf-ln-single">2592</td><td>                    );</td></tr>
+<tr class="lf-code-row" data-line="2593"><td class="lf-ln lf-ln-single">2593</td><td>                    let room =</td></tr>
+<tr class="lf-code-row" data-line="2594"><td class="lf-ln lf-ln-single">2594</td><td>                        self.token_creation_room(batch, entry.controller.unwrap_or(*controller));</td></tr>
+<tr class="lf-code-row" data-line="2595"><td class="lf-ln lf-ln-single">2595</td><td>                    let entries =</td></tr>
+<tr class="lf-code-row" data-line="2596"><td class="lf-ln lf-ln-single">2596</td><td>                        self.allocate_tokens(primary.chain(extras).take(room), *controller, entry);</td></tr>
+<tr class="lf-code-row" data-line="2597"><td class="lf-ln lf-ln-single">2597</td><td>                    batch.events.splice(</td></tr>
+</tbody></table></div></div>
+<div class="lf-codeblock" data-path="managym/src/flow/proposed_event.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/proposed_event.rs</span><span class="lf-codeblock-range">:4071-4097</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="4071"><td class="lf-ln lf-ln-single">4071</td><td>    fn token_creation_room(&amp;self, batch: &amp;EventBatch, controller: PlayerId) -&gt; usize {</td></tr>
+<tr class="lf-code-row" data-line="4072"><td class="lf-ln lf-ln-single">4072</td><td>        // Include phased-out tokens and entries awaiting the simultaneous</td></tr>
+<tr class="lf-code-row" data-line="4073"><td class="lf-ln lf-ln-single">4073</td><td>        // commit, even if a replacement choice resumed an earlier member.</td></tr>
+<tr class="lf-code-row" data-line="4074"><td class="lf-ln lf-ln-single">4074</td><td>        let queued = batch</td></tr>
+<tr class="lf-code-row" data-line="4075"><td class="lf-ln lf-ln-single">4075</td><td>            .events</td></tr>
+<tr class="lf-code-row" data-line="4076"><td class="lf-ln lf-ln-single">4076</td><td>            .iter()</td></tr>
+<tr class="lf-code-row" data-line="4077"><td class="lf-ln lf-ln-single">4077</td><td>            .filter_map(|pending| match &amp;pending.event {</td></tr>
+<tr class="lf-code-row" data-line="4078"><td class="lf-ln lf-ln-single">4078</td><td>                ProposedEvent::ZoneMove {</td></tr>
+<tr class="lf-code-row" data-line="4079"><td class="lf-ln lf-ln-single">4079</td><td>                    object_id,</td></tr>
+<tr class="lf-code-row" data-line="4080"><td class="lf-ln lf-ln-single">4080</td><td>                    to: ZoneType::Battlefield,</td></tr>
+<tr class="lf-code-row" data-line="4081"><td class="lf-ln lf-ln-single">4081</td><td>                    entry,</td></tr>
+<tr class="lf-code-row" data-line="4082"><td class="lf-ln lf-ln-single">4082</td><td>                    ..</td></tr>
+<tr class="lf-code-row" data-line="4083"><td class="lf-ln lf-ln-single">4083</td><td>                } if self.entry_controller(*object_id, entry) == controller =&gt; Some(*object_id),</td></tr>
+<tr class="lf-code-row" data-line="4084"><td class="lf-ln lf-ln-single">4084</td><td>                _ =&gt; None,</td></tr>
+<tr class="lf-code-row" data-line="4085"><td class="lf-ln lf-ln-single">4085</td><td>            });</td></tr>
+<tr class="lf-code-row" data-line="4086"><td class="lf-ln lf-ln-single">4086</td><td>        let reserved = self</td></tr>
+<tr class="lf-code-row" data-line="4087"><td class="lf-ln lf-ln-single">4087</td><td>            .state</td></tr>
+<tr class="lf-code-row" data-line="4088"><td class="lf-ln lf-ln-single">4088</td><td>            .zones</td></tr>
+<tr class="lf-code-row" data-line="4089"><td class="lf-ln lf-ln-single">4089</td><td>            .battlefield_objects(controller)</td></tr>
+<tr class="lf-code-row" data-line="4090"><td class="lf-ln lf-ln-single">4090</td><td>            .iter()</td></tr>
+<tr class="lf-code-row" data-line="4091"><td class="lf-ln lf-ln-single">4091</td><td>            .copied()</td></tr>
+<tr class="lf-code-row" data-line="4092"><td class="lf-ln lf-ln-single">4092</td><td>            .chain(queued)</td></tr>
+<tr class="lf-code-row" data-line="4093"><td class="lf-ln lf-ln-single">4093</td><td>            .filter(|&amp;id| self.state.entry_object(id).kind() == ObjectKind::Token)</td></tr>
+<tr class="lf-code-row" data-line="4094"><td class="lf-ln lf-ln-single">4094</td><td>            .take(TOKEN_CREATION_LIMIT)</td></tr>
+<tr class="lf-code-row" data-line="4095"><td class="lf-ln lf-ln-single">4095</td><td>            .count();</td></tr>
+<tr class="lf-code-row" data-line="4096"><td class="lf-ln lf-ln-single">4096</td><td>        TOKEN_CREATION_LIMIT - reserved</td></tr>
+<tr class="lf-code-row" data-line="4097"><td class="lf-ln lf-ln-single">4097</td><td>    }</td></tr>
+</tbody></table></div></div>
+<p>Checked: the battlefield list this counts is the one <code>battlefield_permanents</code> reads engine-wide, so it follows control; <code>.take(LIMIT)</code> keeps the subtraction from underflowing when a control change has carried a player past 250; the count is one O(N) pass per creation.</p>
+
+<h2>What I ran</h2>
+<p><code>cargo nextest run --profile ci --ignore-default-filter -E 'test(squirrel_girl) | test(token_cap) | test(untap) | test(teamwork)'</code>: 281 passed, 0 failed, 13 s. This includes 30 paid Squirrel Girl activations with no object growth at the limit, the 250-token Teamwork offer, and the simultaneous-untap test above. Not run here: the full suite, clippy, release timing, and the MSH deals 1/4/14 eval. Those belong to CI and ship-review.</p>
 
 <h2>Findings</h2>
 
 <div class="lf-decision" data-decision-id="f1">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">1. The limit is the engine&#39;s first intentional departure from Oracle text</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">1. The limit is still the engine&#39;s one intentional departure from Oracle text</span>
+    <span class="lf-decision-rec">Recommended: Keep; a person confirms at ship-review</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work. Needs a person's eye; hard to undo once used.</em> The engine guide says to model rules after the CR, and outcomes are judged from CR and Oracle. At the limit, <code>{1}{G}{G}{G}: create X Squirrels</code> creates none.</p>
-<p>I kept the limit. A draw is not CR 104.4b here because the activation is voluntary, it scores a won position as drawn, and eval replays failed games under the same key. Counted token stacks in the engine are the exact fix and close the split in row 2 above, but they rewrite snapshots, replays and the UI.</p>
-<p>What is hard to undo: a replay of a game that reached the limit only reproduces under the same value. Changing 250 later means carrying the value in the replay or failing those replays closed.</p>
-<p>Not verified in this review: that MTG Arena's limit is exactly 250 per player. The number comes from the plan.</p>
+<p><em>This work. Carried from the plan review; unchanged by the code.</em> At 250, <code>{1}{G}{G}{G}: create X Squirrels</code> creates none. The alternatives are worse here: a draw is not CR 104.4b for a voluntary activation and scores a won position as drawn; counted token stacks are the exact fix but rewrite snapshots, replays and the UI.</p>
+<p>The part that is hard to undo: a replay of a game that reached the limit reproduces only under the same value, and the value is not carried in the replay. Before this change such games mostly hung or ran out of memory, so few if any recorded replays depend on it today. That grows from the day this merges.</p>
+<p>MTG Arena's 250-token-per-player limit is recalled, not checked against a source in this review.</p>
 </div>
-  <div data-choice="f1" data-label="1. The limit is the engine&#39;s first intentional departure from Oracle text">
+  <div data-choice="f1" data-label="1. The limit is still the engine&#39;s one intentional departure from Oracle text">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1185,41 +1284,29 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f2">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">2. The interchangeable rewrite is unmeasured and no longer needed by the argument</span>
-    <span class="lf-decision-rec">Recommended: Drop</span>
+    <span class="lf-decision-title">2. The free-tap shortcut in Teamwork is sound, and narrower than it looks</span>
+    <span class="lf-decision-rec">Recommended: Keep</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work; removes scope.</em> The plan gave timings for untap (9.0 s at 4,095) and Teamwork (2.2 s at 1,065) but none for <code>interchangeable_with_any_permanent</code>. With creation limited, its <code>pairs</code> vector is at most 250 &times; 250 entries, about 2 MB. The rewrite ("keep two anchors per equivalence class") changes which actions fold, so a mistake moves action spaces and replay digests.</p>
-<p>Plan now: do it only if the new bench state shows a decline step over 50 ms at 250, and then every existing <code>bench_states</code> digest must stay identical.</p>
-<div class="lf-codeblock" data-path="managym/src/flow/interchangeable.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/interchangeable.rs</span><span class="lf-codeblock-range">:3217-3241</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="3217"><td class="lf-ln lf-ln-single">3217</td><td>        // (candidate index, anchor index into `anchor_info`, candidate id, candidate object)</td></tr>
-<tr class="lf-code-row" data-line="3218"><td class="lf-ln lf-ln-single">3218</td><td>        let mut pairs: Vec&lt;(usize, usize, PermanentId, ObjectId)&gt; = Vec::new();</td></tr>
-<tr class="lf-code-row" data-line="3219"><td class="lf-ln lf-ln-single">3219</td><td>        for (ci, &amp;cand) in candidates.iter().enumerate() {</td></tr>
-<tr class="lf-code-row" data-line="3220"><td class="lf-ln lf-ln-single">3220</td><td>            let Some((cand_fingerprint, cand_object)) = self.permanent_fingerprint(cand) else {</td></tr>
-<tr class="lf-code-row" data-line="3221"><td class="lf-ln lf-ln-single">3221</td><td>                continue;</td></tr>
-<tr class="lf-code-row" data-line="3222"><td class="lf-ln lf-ln-single">3222</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="3223"><td class="lf-ln lf-ln-single">3223</td><td>            let first = if sorted {</td></tr>
-<tr class="lf-code-row" data-line="3224"><td class="lf-ln lf-ln-single">3224</td><td>                anchor_info.partition_point(|&amp;(fingerprint, _, _)| fingerprint &lt; cand_fingerprint.0)</td></tr>
-<tr class="lf-code-row" data-line="3225"><td class="lf-ln lf-ln-single">3225</td><td>            } else {</td></tr>
-<tr class="lf-code-row" data-line="3226"><td class="lf-ln lf-ln-single">3226</td><td>                0</td></tr>
-<tr class="lf-code-row" data-line="3227"><td class="lf-ln lf-ln-single">3227</td><td>            };</td></tr>
-<tr class="lf-code-row" data-line="3228"><td class="lf-ln lf-ln-single">3228</td><td>            for (ai, &amp;(fingerprint, anchor, anchor_object)) in</td></tr>
-<tr class="lf-code-row" data-line="3229"><td class="lf-ln lf-ln-single">3229</td><td>                anchor_info.iter().enumerate().skip(first)</td></tr>
-<tr class="lf-code-row" data-line="3230"><td class="lf-ln lf-ln-single">3230</td><td>            {</td></tr>
-<tr class="lf-code-row" data-line="3231"><td class="lf-ln lf-ln-single">3231</td><td>                if sorted &amp;&amp; fingerprint != cand_fingerprint.0 {</td></tr>
-<tr class="lf-code-row" data-line="3232"><td class="lf-ln lf-ln-single">3232</td><td>                    break;</td></tr>
-<tr class="lf-code-row" data-line="3233"><td class="lf-ln lf-ln-single">3233</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="3234"><td class="lf-ln lf-ln-single">3234</td><td>                if anchor == cand || fingerprint != cand_fingerprint.0 {</td></tr>
-<tr class="lf-code-row" data-line="3235"><td class="lf-ln lf-ln-single">3235</td><td>                    continue;</td></tr>
-<tr class="lf-code-row" data-line="3236"><td class="lf-ln lf-ln-single">3236</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="3237"><td class="lf-ln lf-ln-single">3237</td><td>                if self.same_object_pair_cheap(true, anchor_object, cand_object) {</td></tr>
-<tr class="lf-code-row" data-line="3238"><td class="lf-ln lf-ln-single">3238</td><td>                    pairs.push((ci, ai, cand, cand_object));</td></tr>
-<tr class="lf-code-row" data-line="3239"><td class="lf-ln lf-ln-single">3239</td><td>                }</td></tr>
-<tr class="lf-code-row" data-line="3240"><td class="lf-ln lf-ln-single">3240</td><td>            }</td></tr>
-<tr class="lf-code-row" data-line="3241"><td class="lf-ln lf-ln-single">3241</td><td>        }</td></tr>
+<p><em>This work; no change.</em> When every remaining contributor taps free and together they cover the power owed, <code>retain_payable_teamwork_taps</code> checks one first choice instead of each. A free tap takes nothing from the mana that pays the spell, so swapping one free creature for another leaves the same payment; the sum check guarantees the swap can still reach the power owed. Mixed boards keep the per-class check. The 250-Squirrel card test asserts the same offers and aliases as the 8-Squirrel one.</p>
+<div class="lf-codeblock" data-path="managym/src/flow/mana.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/mana.rs</span><span class="lf-codeblock-range">:5073-5085</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
+<tr class="lf-code-row" data-line="5073"><td class="lf-ln lf-ln-single">5073</td><td>        // When all remaining contributors tap free and cover the cost,</td></tr>
+<tr class="lf-code-row" data-line="5074"><td class="lf-ln lf-ln-single">5074</td><td>        // any can go first. Only previously selected taps can affect mana.</td></tr>
+<tr class="lf-code-row" data-line="5075"><td class="lf-ln lf-ln-single">5075</td><td>        if independent</td></tr>
+<tr class="lf-code-row" data-line="5076"><td class="lf-ln lf-ln-single">5076</td><td>            &amp;&amp; candidates</td></tr>
+<tr class="lf-code-row" data-line="5077"><td class="lf-ln lf-ln-single">5077</td><td>                .iter()</td></tr>
+<tr class="lf-code-row" data-line="5078"><td class="lf-ln lf-ln-single">5078</td><td>                .all(|&amp;(id, power)| power &gt; 0 &amp;&amp; !sources.competes(id))</td></tr>
+<tr class="lf-code-row" data-line="5079"><td class="lf-ln lf-ln-single">5079</td><td>            &amp;&amp; candidates.iter().map(|&amp;(_, power)| power).sum::&lt;i64&gt;() &gt;= owed</td></tr>
+<tr class="lf-code-row" data-line="5080"><td class="lf-ln lf-ln-single">5080</td><td>        {</td></tr>
+<tr class="lf-code-row" data-line="5081"><td class="lf-ln lf-ln-single">5081</td><td>            if !can_finish(&amp;candidates[0]) {</td></tr>
+<tr class="lf-code-row" data-line="5082"><td class="lf-ln lf-ln-single">5082</td><td>                candidates.clear();</td></tr>
+<tr class="lf-code-row" data-line="5083"><td class="lf-ln lf-ln-single">5083</td><td>            }</td></tr>
+<tr class="lf-code-row" data-line="5084"><td class="lf-ln lf-ln-single">5084</td><td>            return;</td></tr>
+<tr class="lf-code-row" data-line="5085"><td class="lf-ln lf-ln-single">5085</td><td>        }</td></tr>
 </tbody></table></div></div>
+<p><code>TeamworkSources.positions</code> keeps one index per permanent. That holds because the payment model builds one <code>ManaSource</code> per permanent; if that ever changes, <code>competes</code> would read only the last one.</p>
 </div>
-  <div data-choice="f2" data-label="2. The interchangeable rewrite is unmeasured and no longer needed by the argument">
+  <div data-choice="f2" data-label="2. The free-tap shortcut in Teamwork is sound, and narrower than it looks">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1229,39 +1316,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f3">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">3. Finish the untap rule instead of describing it as a speed fix</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">3. untap_permanent lost its doc comment</span>
+    <span class="lf-decision-rec">Recommended: Fix at ship-review</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> The comment says every exemption is read as the step begins. Only one is. The plan's change is right; it is now stated as the rule, with a test that the result does not depend on permanent order (stun counter, <code>CantUntap</code>, a <code>WhileSourceTapped</code> holder).</p>
-<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/zones.rs</span><span class="lf-codeblock-range">:478-489</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="478"><td class="lf-ln lf-ln-single">478</td><td>    /// The untap step (CR 502.3), less permanents a static effect keeps</td></tr>
-<tr class="lf-code-row" data-line="479"><td class="lf-ln lf-ln-single">479</td><td>    /// from untapping during it. They untap simultaneously, so every</td></tr>
-<tr class="lf-code-row" data-line="480"><td class="lf-ln lf-ln-single">480</td><td>    /// exemption is read from the board as the step begins.</td></tr>
-<tr class="lf-code-row" data-line="481"><td class="lf-ln lf-ln-single">481</td><td>    pub(crate) fn untap_all_permanents(&amp;mut self, player: PlayerId) {</td></tr>
-<tr class="lf-code-row" data-line="482"><td class="lf-ln lf-ln-single">482</td><td>        let untapping: Vec&lt;PermanentId&gt; = self</td></tr>
-<tr class="lf-code-row" data-line="483"><td class="lf-ln lf-ln-single">483</td><td>            .iter_battlefield_permanents(player)</td></tr>
-<tr class="lf-code-row" data-line="484"><td class="lf-ln lf-ln-single">484</td><td>            .filter(|&amp;id| !self.doesnt_untap(id))</td></tr>
-<tr class="lf-code-row" data-line="485"><td class="lf-ln lf-ln-single">485</td><td>            .collect();</td></tr>
-<tr class="lf-code-row" data-line="486"><td class="lf-ln lf-ln-single">486</td><td>        for permanent_id in untapping {</td></tr>
-<tr class="lf-code-row" data-line="487"><td class="lf-ln lf-ln-single">487</td><td>            self.untap_permanent(permanent_id);</td></tr>
-<tr class="lf-code-row" data-line="488"><td class="lf-ln lf-ln-single">488</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="489"><td class="lf-ln lf-ln-single">489</td><td>    }</td></tr>
-</tbody></table></div></div>
-<div class="lf-codeblock" data-path="managym/src/flow/zones.rs"><div class="lf-codeblock-header"><span class="lf-codeblock-name"><span class="lf-codeblock-path">managym/src/flow/zones.rs</span><span class="lf-codeblock-range">:926-934</span></span></div><div class="lf-codeblock-scroll"><table class="lf-code-table"><tbody>
-<tr class="lf-code-row" data-line="926"><td class="lf-ln lf-ln-single">926</td><td>    pub(crate) fn untap_permanent(&amp;mut self, permanent_id: PermanentId) -&gt; bool {</td></tr>
-<tr class="lf-code-row" data-line="927"><td class="lf-ln lf-ln-single">927</td><td>        // CR 101.2: a permanent that can&#39;t become untapped never &quot;would</td></tr>
-<tr class="lf-code-row" data-line="928"><td class="lf-ln lf-ln-single">928</td><td>        // become untapped&quot;, so a stun counter on it stays (CR 122.1d). The</td></tr>
-<tr class="lf-code-row" data-line="929"><td class="lf-ln lf-ln-single">929</td><td>        // untap step and &quot;untap during each other untap step&quot; both land here.</td></tr>
-<tr class="lf-code-row" data-line="930"><td class="lf-ln lf-ln-single">930</td><td>        if self.cant_become_untapped(permanent_id) {</td></tr>
-<tr class="lf-code-row" data-line="931"><td class="lf-ln lf-ln-single">931</td><td>            return false;</td></tr>
-<tr class="lf-code-row" data-line="932"><td class="lf-ln lf-ln-single">932</td><td>        }</td></tr>
-<tr class="lf-code-row" data-line="933"><td class="lf-ln lf-ln-single">933</td><td>        let untapped = self.state.untap(permanent_id);</td></tr>
-<tr class="lf-code-row" data-line="934"><td class="lf-ln lf-ln-single">934</td><td>        if untapped {</td></tr>
-</tbody></table></div></div>
-<p>I did not find a card on which today's mid-loop read gives a wrong answer; the fix is justified by the stated rule and by cost.</p>
+<p><em>This work; one line.</em> The old comment said every untap, the untap step's included, comes through this function and what it returns. The split left <code>untap_permanent</code> bare and the "every untap" claim is now false for the untap step, which calls <code>untap_permitted_permanent</code> directly. Say that on the public entry point.</p>
 </div>
-  <div data-choice="f3" data-label="3. Finish the untap rule instead of describing it as a speed fix">
+  <div data-choice="f3" data-label="3. untap_permanent lost its doc comment">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1271,14 +1332,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <div class="lf-decision" data-decision-id="f4">
   <div class="lf-decision-head">
-    <span class="lf-decision-title">4. Measure the board the limit allows before fixing the board it forbids</span>
-    <span class="lf-decision-rec">Recommended: Fix here</span>
+    <span class="lf-decision-title">4. The guide section opens with an example in the second person</span>
+    <span class="lf-decision-rec">Recommended: Fix at ship-review</span>
   </div>
   <div class="lf-decision-body">
-<p><em>This work.</em> All three quadratic sites were measured at 1,065&ndash;4,095 tokens, boards the limit removes. Scaled quadratically to 250 they predict about 35 ms (untap) and 120 ms (Teamwork), so both fixes should stay. The plan now adds a <code>token-swarm</code> state to <code>bench_states</code> at sizes 64 and 250 and runs it first. Other loops that interleave a tracked write with a layer read have the untap shape and would show up there.</p>
-<p><code>bench_states</code> is not the pinned Engine Budget reference, so this needs no <code>engine_budget.py record</code>. The two latency budgets in the plan (10 ms and 50 ms) are now one: 50 ms.</p>
+<p><em>This work; wording.</em> <code>docs/engine.md#token-creation-limit</code> starts with "With The Unbeatable Squirrel Girl and 245 Squirrel tokens on your battlefield&hellip;" before stating the rule. Every other entry under "Where the engine departs from the rules" states the departure first. Lead with the sentence that the CR has no limit and the engine stops a creation at 250, then give the example.</p>
 </div>
-  <div data-choice="f4" data-label="4. Measure the board the limit allows before fixing the board it forbids">
+  <div data-choice="f4" data-label="4. The guide section opens with an example in the second person">
     <button type="button" data-value="Fix here">Fix here</button>
     <button type="button" data-value="File Task">File Task</button>
     <button type="button" data-value="Drop">Drop</button>
@@ -1288,13 +1348,13 @@ button.lf-btn-quiet[aria-pressed="true"] {
 
 <h2>Notes, not fixes</h2>
 <ul>
-<li><em>Separate outcome, large:</em> counted token stacks in the engine. They would make the engine agree with what <code>PolicyInput</code> already shows and remove the limit. Cost is a snapshot, replay and Academy migration.</li>
-<li><em>Speculative:</em> at the limit, replacement-order questions (Doubling Season with Parallel Lives) are still asked for a creation that will make nothing. Skipping them needs the limit read before replacements, which changes decision order for partial creations. Left alone.</li>
-<li><em>Speculative:</em> a creation cut short leaves no event. A viewer in Academy sees an ability resolve and nothing arrive. The token count is already in every observation, so nothing is hidden; a "limit reached" event would be new public state on five surfaces.</li>
-<li><em>Separate outcome, not proposed:</em> the eval worker had no way to notice one game stalling a whole batch for 15 minutes. A time budget there is the kind of ceiling this repository has turned down before; the limit removes this cause.</li>
+<li><em>Separate outcome, large:</em> counted token stacks in the engine would make the engine agree with what <code>PolicyInput</code> already shows and remove the limit. Cost is a snapshot, replay and Academy migration.</li>
+<li><em>Speculative:</em> at the limit, replacement-order questions are still asked for a creation that will make nothing. Reading the limit before replacements changes decision order for partial creations. Left alone.</li>
+<li><em>Speculative:</em> copies of permanent spells become tokens without passing the limit. Each needs a spell cast or a bounded copy effect; no doubling path was found, and none was searched for exhaustively.</li>
+<li><em>Unchanged by measurement:</em> <code>interchangeable_with_any_permanent</code> keeps its pairs vector. Decline steps at 250 per side stayed under 9 ms in debug.</li>
 </ul>
 </main>
-<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/4aa838-fix-msh-game","work":{"kind":"task","issue":"4aa838"},"steer":{"kind":"work","work_id":"4aa83859-9b87-8320-99de-227d6c667700"},"operations":[],"base":"307c9b334105a4ff04f94e1b7313edc5f74406f6","head":"307c9b3341","path":".lf/scratch/concept-review.html","build_id":"d609ebec07152137","controls":[{"kind":"choice","id":"f1","label":"1. The limit is the engine's first intentional departure from Oracle text","reference":"`.lf/scratch/concept-review.html` § 1. The limit is the engine's first intentional departure from Oracle text: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. The interchangeable rewrite is unmeasured and no longer needed by the argument","reference":"`.lf/scratch/concept-review.html` § 2. The interchangeable rewrite is unmeasured and no longer needed by the argument: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. Finish the untap rule instead of describing it as a speed fix","reference":"`.lf/scratch/concept-review.html` § 3. Finish the untap rule instead of describing it as a speed fix: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. Measure the board the limit allows before fixing the board it forbids","reference":"`.lf/scratch/concept-review.html` § 4. Measure the board the limit allows before fixing the board it forbids: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
+<script type="application/json" id="lf-page">{"directory":"/Users/jack/.lf/workspaces/manabot-c912e343/4aa838-fix-msh-game","work":{"kind":"task","issue":"4aa838"},"steer":{"kind":"work","work_id":"4aa83859-9b87-8320-99de-227d6c667700"},"operations":[],"base":"307c9b334105a4ff04f94e1b7313edc5f74406f6","head":"c73d77ef8f","path":".lf/scratch/concept-review.html","build_id":"312706debf4dbb3c","controls":[{"kind":"choice","id":"f1","label":"1. The limit is still the engine's one intentional departure from Oracle text","reference":"`.lf/scratch/concept-review.html` § 1. The limit is still the engine's one intentional departure from Oracle text: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f2","label":"2. The free-tap shortcut in Teamwork is sound, and narrower than it looks","reference":"`.lf/scratch/concept-review.html` § 2. The free-tap shortcut in Teamwork is sound, and narrower than it looks: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f3","label":"3. untap_permanent lost its doc comment","reference":"`.lf/scratch/concept-review.html` § 3. untap_permanent lost its doc comment: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]},{"kind":"choice","id":"f4","label":"4. The guide section opens with an example in the second person","reference":"`.lf/scratch/concept-review.html` § 4. The guide section opens with an example in the second person: ","options":[{"value":"Fix here","label":"Fix here","reply":"Fix here"},{"value":"File Task","label":"File Task","reply":"File Task"},{"value":"Drop","label":"Drop","reply":"Drop"}]}],"protocol":{"revision":36,"min_revision":36}}</script>
 <script>
 (function () {
   "use strict";

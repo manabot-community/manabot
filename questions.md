@@ -18,3 +18,5 @@
 
 4. **Pass 2 uses the MSH cohort in `examples/bench_states/msh.rs` and debug measurements.** The harness caps explicit sizes at 64, so only `token-swarm` accepts up to 250. Both decline steps took under 5 ms in debug at the limit, so leave interchangeability unchanged. Release checks belong to review or CI under the implement instructions.
 5. **Check a free Teamwork payment once.** The baseline recorded 503 layer builds when picking a contributor at 250. Debug verification repeats the payment on a board fork for each equivalent contributor. When all candidates tap free and have enough positive power, a single completion check covers any first choice. Keep per-class verification for mixed payments.
+
+6. **Compression.** Keep the 250 limit and the existing benchmark checkpoints. Use the shared Mountain and Lightning Bolt to hold priority if the same steps remain measurable. The Teamwork caller already filters out every first tap that strands the power cost, so independent free taps need only one mana check.

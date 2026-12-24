@@ -75,6 +75,16 @@ Local probes against the MSH held-out corpus (`experiments/data/msh/pools-v1/cor
 
 2. **Pass 2 complete** in `7a3318c57` (benchmark), `5bdeef4b9` (simultaneous untap), `d98f888e6` (guide), and `c73d77ef8` (Teamwork). All 10 untap and 37 Teamwork tests passed. Debug `bench_states token-swarm --layers step` preserved digest `831942ff8b3a` at 64 and 250 per seat. At 250, untap fell from 270 boards / 68.6 ms to 18 / 10.6 ms and Teamwork from 503 / 163.8 ms to 5 / 3.7 ms. Declines stayed under 9 ms so leave interchangeability unchanged. Five vector checkpoints passed at 250 (84.4 MiB peak process RSS). See `.lf/scratch/{before,after,vector}-swarm.jsonl`. Review/CI still owns full suites, release timing and MSH deals 1/4/14 held-out eval.
 
+3. **Compression complete** in `a4c2e216d`. Reuse the power check in `crew_candidates` for free Teamwork taps, including zero power. Restored the untap contract, shortened the token limit guide, and reduced fixtures. 46 focused tests passed. The shared Bolt and Mountain held priority without the redundant Shock and second Mountain. All 12 debug step rows (64 and 250) match the prior work counters except for one fewer source plan per board, so the digest is now `a483860972cb`. At 250 the slowest step median was untap at 6.37 ms. Five vector checkpoints passed at 250 (84.7 MiB peak RSS). Results in `.lf/scratch/compressed-{swarm,vector-swarm}.jsonl`. The other three fixtures sharing the Teamwork casting helper passed at size 4.
+
+## Deferred findings
+
+From the built concept review (pass 1; no finding met the Review targets bar, 281 focused tests passed). For `ship-review`:
+
+- `TeamworkSources.positions` assumes one `ManaSource` per permanent (true where the payment model builds sources today). Note only.
+- A person confirms the limit as a departure from Oracle text, and that the value is not carried in replays (`questions.md` 3). MTG Arena's 250 is recalled, not sourced.
+- Still owed by CI/review: full nextest suite, clippy, fmt, `cargo check -p managym --features python`, release `bench_states token-swarm`, MSH deals 1/4/14 eval sweep.
+
 ## Open for a person
 
 - The creation limit makes a card do less than its Oracle text. Recorded in `.lf/scratch/questions.md` (3); the plan proceeds with the limit.

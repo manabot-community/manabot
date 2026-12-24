@@ -1,67 +1,69 @@
-<h1>Concept review: unbounded token creation in the rules engine</h1>
-<p>Area: how <code>managym</code> bounds a game whose state can grow without limit, for the setup that hit it &mdash; a local MLX eval worker stepping MSH held-out deals in one <code>VectorEnv::step_outcomes</code> call. This is a plan review: the branch has no code yet. <code>plan.md</code> has no <code>## Review targets</code>; the fixes below are already applied to it.</p>
+<h1>Concept review: the token creation limit, as built</h1>
+<p>Area: how <code>managym</code> bounds a game whose state can grow without limit, for the setup that hit it &mdash; a local eval worker stepping MSH held-out deals in one <code>VectorEnv::step_outcomes</code> call. This is a built review of six commits (<code>51ee929344..c73d77ef8f</code>, 463 lines added across 10 files). <code>plan.md</code> has no <code>## Review targets</code>. Nothing found blocks the outcome; decision is <strong>advance</strong>.</p>
 
 <h2>Domain concepts and where the code holds them</h2>
 <table>
-<tr><th>Domain concept</th><th>In the code today</th><th>Fit</th></tr>
-<tr><td>A token is a physical object (CR 111)</td><td>One <code>Object</code> + <code>Permanent</code> per token; <code>allocate_tokens</code> loops <code>0..count</code></td><td>Matches the CR. It is also the blow-up: 24 activations of a doubler are 16.7M objects.</td></tr>
-<tr><td>Identical tokens are one thing to a player</td><td><code>PolicyInput</code> folds them (<code>count += node.count</code>); the engine does not</td><td>Split. The viewer sees one row of 16M while the engine holds 16M rows, so <code>ObservationCapacity</code> never fires.</td></tr>
-<tr><td>A game that grows forever must end</td><td><code>MandatoryLoopWatch::CAP</code>: 10,000 forced resolutions draw the game (CR 104.4b)</td><td>Covers mandatory loops only. A voluntary activation clears the watch, correctly: the CR has nothing to say about it.</td></tr>
-<tr><td>The untap step untaps simultaneously (CR 502.3)</td><td><code>untap_all_permanents</code> reads <code>doesnt_untap</code> up front, <code>cant_become_untapped</code> inside the loop</td><td>Half-applied. The doc comment states the whole rule; the code reads one exemption from a board it is mutating.</td></tr>
-<tr><td>How many tokens a player may have</td><td>Nothing</td><td>The CR has no such concept. The plan introduces one.</td></tr>
+<tr><th>Domain concept</th><th>In the code now</th><th>Fit</th></tr>
+<tr><td>A token is a physical object (CR 111)</td><td>One <code>Object</code> + <code>Permanent</code> per token, allocated only in <code>allocate_tokens</code></td><td>Matches. Other <code>prepare_token</code> callers are setup, fixtures and state edits, sized by their input.</td></tr>
+<tr><td>How many tokens a creation may add</td><td><code>TOKEN_CREATION_LIMIT</code> and <code>token_creation_room</code>, read once where a creation becomes entries</td><td>One owner, one site. Not a CR concept; documented under "Where the engine departs from the rules".</td></tr>
+<tr><td>The untap step untaps simultaneously (CR 502.3)</td><td><code>untap_all_permanents</code> filters by <code>can_untap &amp;&amp; !doesnt_untap</code> before any write</td><td>Matches. On <code>main</code> the answer depended on battlefield order; see below.</td></tr>
+<tr><td>A stun counter is spent only when the permanent would untap (CR 122.1d, 101.2)</td><td><code>can_untap</code> gates both entry points; <code>Permanent::untap</code> spends the counter</td><td>Matches.</td></tr>
+<tr><td>Which creatures' taps change a Teamwork payment</td><td><code>TeamworkSources</code>: one index of a payment's sources, with <code>competes</code></td><td>Matches. It replaced two <code>PaymentModel</code> methods and a pair of loose arguments rather than sitting beside them.</td></tr>
+<tr><td>Identical tokens are one thing to a player</td><td><code>PolicyInput</code> folds them; the engine does not</td><td>Still split. The limit bounds the cost of the split; it does not close it.</td></tr>
 </table>
 
-<h2>Biggest mismatch: the plan named an invariant the choke point cannot give</h2>
-<p>The plan's constant was <code>MAX_TOKENS_PER_PLAYER</code> and its outcome read "each player can control at most 250 tokens". The limit sits at <code>ProposedEvent::CreateTokens</code> expansion. Two ways to control a token never pass through it: a control change, and a copy of a permanent spell, which becomes a token at the zone mint (CR 608.3f, <code>managym/state/src/game_object.rs:1203</code>). The honest concept is a limit on <em>creation</em>.</p>
+<h2>Biggest mismatch, now closed: the untap step read a board it was changing</h2>
+<p>The plan called this a speed fix. The built test shows it was also a rules bug. A tapped permanent with "these can't untap while this is tapped" sat between two permanents it held. On <code>main</code>, the one before it stayed tapped and the one after it untapped, because the holder had untapped by then.</p>
 <lf-component name="before-after">
 <div slot="before">
-<p><strong>Plan as written</strong></p>
-<p><code>MAX_TOKENS_PER_PLAYER = 250</code> &mdash; "each player can control at most 250 tokens". False after one Threaten effect; a reader of the constant would trust a bound that does not hold.</p>
-<p>No documentation. A card silently does less than its text.</p>
-<p>Tests assert "completes in &lt; 1 s".</p>
+<p><strong><code>main</code></strong></p>
+<p>Each permanent: read <code>cant_become_untapped</code>, then untap. Every untap invalidates <code>LayerBoard</code>, so the next read rebuilds it over all N permanents and sees the holder already untapped.</p>
+<p>270 board builds and 68.6 ms for one untap at 250 tokens (debug).</p>
 </div>
 <div slot="after">
-<p><strong>Plan now</strong></p>
-<p><code>TOKEN_CREATION_LIMIT = 250</code> &mdash; "a token creation stops once its controller controls 250 tokens". Memory is still bounded: the paths outside the limit add a bounded number of objects per command.</p>
-<p>One paragraph in <code>docs/engine.md</code> beside the mandatory-loop text, and a doc comment saying the CR has no such rule.</p>
-<p>Tests assert object counts and which permanents untapped; speed is read from a <code>bench_states</code> state at 250.</p>
+<p><strong>This branch</strong></p>
+<p>Decide every permanent against the board as the step begins, then untap the permitted ones without asking again.</p>
+<p>18 board builds and 10.6 ms. Held permanents on both sides of the holder stay tapped; the held one keeps its stun counter.</p>
 </div>
 </lf-component>
-<p>The single site the limit goes in. Replacements finish first, then the creation becomes entries:</p>
-<lf-file path="managym/src/flow/proposed_event.rs" lines="2573-2592"></lf-file>
-<lf-file path="managym/src/flow/proposed_event.rs" lines="4064-4086"></lf-file>
+<lf-diff path="managym/src/flow/zones.rs"></lf-diff>
+<lf-file path="managym/src/flow/statics.rs" lines="4443-4479"></lf-file>
+
+<h2>The limit at its one site</h2>
+<p>Replacements finish first, then the creation is cut to the room left. Primary tokens fill before added ones, and follow-up effects see only what arrived.</p>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="2576-2597"></lf-file>
+<lf-file path="managym/src/flow/proposed_event.rs" lines="4071-4097"></lf-file>
+<p>Checked: the battlefield list this counts is the one <code>battlefield_permanents</code> reads engine-wide, so it follows control; <code>.take(LIMIT)</code> keeps the subtraction from underflowing when a control change has carried a player past 250; the count is one O(N) pass per creation.</p>
+
+<h2>What I ran</h2>
+<p><code>cargo nextest run --profile ci --ignore-default-filter -E 'test(squirrel_girl) | test(token_cap) | test(untap) | test(teamwork)'</code>: 281 passed, 0 failed, 13 s. This includes 30 paid Squirrel Girl activations with no object growth at the limit, the 250-token Teamwork offer, and the simultaneous-untap test above. Not run here: the full suite, clippy, release timing, and the MSH deals 1/4/14 eval. Those belong to CI and ship-review.</p>
 
 <h2>Findings</h2>
 
-<lf-component name="decision" id="f1" title="1. The limit is the engine's first intentional departure from Oracle text" recommendation="Fix here">
-<p><em>This work. Needs a person's eye; hard to undo once used.</em> The engine guide says to model rules after the CR, and outcomes are judged from CR and Oracle. At the limit, <code>{1}{G}{G}{G}: create X Squirrels</code> creates none.</p>
-<p>I kept the limit. A draw is not CR 104.4b here because the activation is voluntary, it scores a won position as drawn, and eval replays failed games under the same key. Counted token stacks in the engine are the exact fix and close the split in row 2 above, but they rewrite snapshots, replays and the UI.</p>
-<p>What is hard to undo: a replay of a game that reached the limit only reproduces under the same value. Changing 250 later means carrying the value in the replay or failing those replays closed.</p>
-<p>Not verified in this review: that MTG Arena's limit is exactly 250 per player. The number comes from the plan.</p>
+<lf-component name="decision" id="f1" title="1. The limit is still the engine's one intentional departure from Oracle text" recommendation="Keep; a person confirms at ship-review">
+<p><em>This work. Carried from the plan review; unchanged by the code.</em> At 250, <code>{1}{G}{G}{G}: create X Squirrels</code> creates none. The alternatives are worse here: a draw is not CR 104.4b for a voluntary activation and scores a won position as drawn; counted token stacks are the exact fix but rewrite snapshots, replays and the UI.</p>
+<p>The part that is hard to undo: a replay of a game that reached the limit reproduces only under the same value, and the value is not carried in the replay. Before this change such games mostly hung or ran out of memory, so few if any recorded replays depend on it today. That grows from the day this merges.</p>
+<p>MTG Arena's 250-token-per-player limit is recalled, not checked against a source in this review.</p>
 </lf-component>
 
-<lf-component name="decision" id="f2" title="2. The interchangeable rewrite is unmeasured and no longer needed by the argument" recommendation="Drop">
-<p><em>This work; removes scope.</em> The plan gave timings for untap (9.0 s at 4,095) and Teamwork (2.2 s at 1,065) but none for <code>interchangeable_with_any_permanent</code>. With creation limited, its <code>pairs</code> vector is at most 250 &times; 250 entries, about 2 MB. The rewrite ("keep two anchors per equivalence class") changes which actions fold, so a mistake moves action spaces and replay digests.</p>
-<p>Plan now: do it only if the new bench state shows a decline step over 50 ms at 250, and then every existing <code>bench_states</code> digest must stay identical.</p>
-<lf-file path="managym/src/flow/interchangeable.rs" lines="3217-3241"></lf-file>
+<lf-component name="decision" id="f2" title="2. The free-tap shortcut in Teamwork is sound, and narrower than it looks" recommendation="Keep">
+<p><em>This work; no change.</em> When every remaining contributor taps free and together they cover the power owed, <code>retain_payable_teamwork_taps</code> checks one first choice instead of each. A free tap takes nothing from the mana that pays the spell, so swapping one free creature for another leaves the same payment; the sum check guarantees the swap can still reach the power owed. Mixed boards keep the per-class check. The 250-Squirrel card test asserts the same offers and aliases as the 8-Squirrel one.</p>
+<lf-file path="managym/src/flow/mana.rs" lines="5073-5085"></lf-file>
+<p><code>TeamworkSources.positions</code> keeps one index per permanent. That holds because the payment model builds one <code>ManaSource</code> per permanent; if that ever changes, <code>competes</code> would read only the last one.</p>
 </lf-component>
 
-<lf-component name="decision" id="f3" title="3. Finish the untap rule instead of describing it as a speed fix" recommendation="Fix here">
-<p><em>This work.</em> The comment says every exemption is read as the step begins. Only one is. The plan's change is right; it is now stated as the rule, with a test that the result does not depend on permanent order (stun counter, <code>CantUntap</code>, a <code>WhileSourceTapped</code> holder).</p>
-<lf-file path="managym/src/flow/zones.rs" lines="478-489"></lf-file>
-<lf-file path="managym/src/flow/zones.rs" lines="926-934"></lf-file>
-<p>I did not find a card on which today's mid-loop read gives a wrong answer; the fix is justified by the stated rule and by cost.</p>
+<lf-component name="decision" id="f3" title="3. untap_permanent lost its doc comment" recommendation="Fix at ship-review">
+<p><em>This work; one line.</em> The old comment said every untap, the untap step's included, comes through this function and what it returns. The split left <code>untap_permanent</code> bare and the "every untap" claim is now false for the untap step, which calls <code>untap_permitted_permanent</code> directly. Say that on the public entry point.</p>
 </lf-component>
 
-<lf-component name="decision" id="f4" title="4. Measure the board the limit allows before fixing the board it forbids" recommendation="Fix here">
-<p><em>This work.</em> All three quadratic sites were measured at 1,065&ndash;4,095 tokens, boards the limit removes. Scaled quadratically to 250 they predict about 35 ms (untap) and 120 ms (Teamwork), so both fixes should stay. The plan now adds a <code>token-swarm</code> state to <code>bench_states</code> at sizes 64 and 250 and runs it first. Other loops that interleave a tracked write with a layer read have the untap shape and would show up there.</p>
-<p><code>bench_states</code> is not the pinned Engine Budget reference, so this needs no <code>engine_budget.py record</code>. The two latency budgets in the plan (10 ms and 50 ms) are now one: 50 ms.</p>
+<lf-component name="decision" id="f4" title="4. The guide section opens with an example in the second person" recommendation="Fix at ship-review">
+<p><em>This work; wording.</em> <code>docs/engine.md#token-creation-limit</code> starts with "With The Unbeatable Squirrel Girl and 245 Squirrel tokens on your battlefield&hellip;" before stating the rule. Every other entry under "Where the engine departs from the rules" states the departure first. Lead with the sentence that the CR has no limit and the engine stops a creation at 250, then give the example.</p>
 </lf-component>
 
 <h2>Notes, not fixes</h2>
 <ul>
-<li><em>Separate outcome, large:</em> counted token stacks in the engine. They would make the engine agree with what <code>PolicyInput</code> already shows and remove the limit. Cost is a snapshot, replay and Academy migration.</li>
-<li><em>Speculative:</em> at the limit, replacement-order questions (Doubling Season with Parallel Lives) are still asked for a creation that will make nothing. Skipping them needs the limit read before replacements, which changes decision order for partial creations. Left alone.</li>
-<li><em>Speculative:</em> a creation cut short leaves no event. A viewer in Academy sees an ability resolve and nothing arrive. The token count is already in every observation, so nothing is hidden; a "limit reached" event would be new public state on five surfaces.</li>
-<li><em>Separate outcome, not proposed:</em> the eval worker had no way to notice one game stalling a whole batch for 15 minutes. A time budget there is the kind of ceiling this repository has turned down before; the limit removes this cause.</li>
+<li><em>Separate outcome, large:</em> counted token stacks in the engine would make the engine agree with what <code>PolicyInput</code> already shows and remove the limit. Cost is a snapshot, replay and Academy migration.</li>
+<li><em>Speculative:</em> at the limit, replacement-order questions are still asked for a creation that will make nothing. Reading the limit before replacements changes decision order for partial creations. Left alone.</li>
+<li><em>Speculative:</em> copies of permanent spells become tokens without passing the limit. Each needs a spell cast or a bounded copy effect; no doubling path was found, and none was searched for exhaustively.</li>
+<li><em>Unchanged by measurement:</em> <code>interchangeable_with_any_permanent</code> keeps its pairs vector. Decline steps at 250 per side stayed under 9 ms in debug.</li>
 </ul>
