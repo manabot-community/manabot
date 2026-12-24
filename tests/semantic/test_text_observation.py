@@ -2989,6 +2989,19 @@ def test_turn_and_lifetime_history_reaches_text() -> None:
     )
 
 
+def test_damage_dealt_this_turn_reaches_text() -> None:
+    env = priority_root((), ("Gray Ogre",))
+    payload = json.loads(capture_text_decision(env).capture_json)
+    agent = payload["observation"]["viewer_state"]["agent"]
+    assert "damage_dealt_this_turn" not in agent
+    assert "Sources dealt" not in render_decision(_redigest(payload)).text
+
+    agent["damage_dealt_this_turn"] = [[False, 0b01000, 4], [True, 0, 2]]
+    text = render_decision(_redigest(payload)).text
+    assert "Sources dealt 4 noncombat damage this turn (red then)." in text
+    assert "Sources dealt 2 combat damage this turn (colorless then)." in text
+
+
 def test_pooled_mana_text_puts_amounts_before_optional_qualifiers() -> None:
     env = priority_root((), ("Mountain", "Gray Ogre"))
     payload = json.loads(capture_text_decision(env).capture_json)
