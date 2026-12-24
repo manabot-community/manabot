@@ -2186,6 +2186,27 @@
     "text_box": "Create X 1/1 black Rat creature tokens with \"This token can't block.\" Creatures you control gain haste until end of turn."
   },
   {
+    "key": "woe.stormkeld_prowler",
+    "scryfall_id": "ff065dbf-77e3-45a8-bcca-aff9eaeb151f",
+    "name": "Stormkeld Prowler",
+    "mana_cost": "{1}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Rogue"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"min_mana_value": 5}},
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 2}
+          ]
+        }
+      }
+    ],
+    "text_box": "Whenever you cast a spell with mana value 5 or greater, put two +1/+1 counters on this creature."
+  },
+  {
     "key": "woe.stormkeld_vanguard",
     "scryfall_id": "bacb1fe5-0adf-461f-b698-9d09a8728c63",
     "name": "Stormkeld Vanguard",
@@ -2220,6 +2241,26 @@
     "text_box": "This creature can't be blocked by creatures with power 2 or less."
   },
   {
+    "key": "woe.storyteller_pixie",
+    "scryfall_id": "b9f4cf85-2120-4897-aecd-4ee4b02d6f9b",
+    "name": "Storyteller Pixie",
+    "mana_cost": "{3}{U}",
+    "types": ["Creature"],
+    "subtypes": ["Faerie", "Wizard"],
+    "power": 3,
+    "toughness": 3,
+    "keywords": ["flying"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "Casts", "who": "You", "predicate": {"subtype": "Adventure"}},
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Flying\nWhenever you cast an Adventure spell, draw a card."
+  },
+  {
     "key": "woe.stroke_of_midnight",
     "scryfall_id": "289ba7ec-e30e-436f-b8d4-c88b65ecd137",
     "notes": ["Its controller as it last existed, destroyed or not."],
@@ -2238,6 +2279,38 @@
       }
     ],
     "text_box": "Destroy target nonland permanent. Its controller creates a 1/1 white Human creature token."
+  },
+  {
+    "key": "woe.sweettooth_witch",
+    "scryfall_id": "a6bdb984-06f8-4bca-a943-17fe5db97682",
+    "name": "Sweettooth Witch",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Warlock"],
+    "power": 3,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.food", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Sacrifice", "predicate": {"subtype": "Food"}}],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "AnyPlayer"}, "min": 1, "max": 1},
+            "effects": [{"effect": "LoseLife", "player": "Target", "amount": 2}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When this creature enters, create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n{2}, Sacrifice a Food: Target player loses 2 life."
   },
   {
     "key": "woe.syr_ginger_the_meal_ender",
@@ -2308,6 +2381,30 @@
       }
     ],
     "text_box": "Syr Ginger has trample, hexproof, and haste as long as an opponent controls a planeswalker.\nWhenever another artifact you control is put into a graveyard from the battlefield, put a +1/+1 counter on Syr Ginger and scry 1.\n{2}, {T}, Sacrifice Syr Ginger: You gain life equal to its power."
+  },
+  {
+    "key": "woe.tanglespan_lookout",
+    "scryfall_id": "3bc5c32d-be0a-4a5f-a8c7-9767a895bc76",
+    "name": "Tanglespan Lookout",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Satyr"],
+    "power": 2,
+    "toughness": 3,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "EntersTheBattlefield",
+            "subject": {
+              "Matching": {"whose": {"controlled_by": "You"}, "predicate": {"subtype": "Aura"}}
+            }
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever an Aura you control enters, draw a card."
   },
   {
     "key": "woe.the_goose_mother",
@@ -2445,6 +2542,26 @@
       }
     ],
     "text_box": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Create a 3/3 green Beast creature token.\nII — You may sacrifice a creature. If you do, search your library for a creature or basic land card, reveal it, put it into your hand, then shuffle.\nIII — Up to two target creatures each get +2/+2 and gain trample until end of turn."
+  },
+  {
+    "key": "woe.toadstool_admirer",
+    "scryfall_id": "f0a6349a-beff-4abd-b005-86d27c1e2957",
+    "name": "Toadstool Admirer",
+    "mana_cost": "{G}",
+    "types": ["Creature"],
+    "subtypes": ["Ouphe"],
+    "power": 1,
+    "toughness": 1,
+    "activated_abilities": [
+      {
+        "mana_cost": "{3}{G}",
+        "effects": [
+          {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+        ]
+      }
+    ],
+    "statics": [{"Ward": {"Mana": "{2}"}}],
+    "text_box": "Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)\n{3}{G}: Put a +1/+1 counter on this creature."
   },
   {
     "key": "woe.torch_the_tower",
@@ -2588,6 +2705,65 @@
     "text_box": "Flying, vigilance, ward {1}"
   },
   {
+    "key": "woe.unruly_catapult",
+    "scryfall_id": "3dc275f8-f060-4c15-9b8f-63cf3857eaa7",
+    "name": "Unruly Catapult",
+    "mana_cost": "{2}{R}",
+    "types": ["Creature", "Artifact"],
+    "subtypes": ["Construct"],
+    "power": 0,
+    "toughness": 4,
+    "keywords": ["defender"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Casts",
+            "who": "You",
+            "predicate": {"card_types_any": ["Instant", "Sorcery"]}
+          },
+          "program": [{"effect": "Untap", "what": "This"}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{0}",
+        "effects": [{"effect": "DealDamage", "amount": 1, "what": {"Players": "EachOpponent"}}]
+      }
+    ],
+    "text_box": "Defender\n{T}: This creature deals 1 damage to each opponent.\nWhenever you cast an instant or sorcery spell, untap this creature."
+  },
+  {
+    "key": "woe.verdant_outrider",
+    "scryfall_id": "c34830e4-823a-40fa-ba41-bb2afbf1e499",
+    "name": "Verdant Outrider",
+    "mana_cost": "{2}{G}",
+    "types": ["Creature"],
+    "subtypes": ["Human", "Knight"],
+    "power": 4,
+    "toughness": 2,
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {
+              "GrantStatic": {
+                "BlockRestriction": {"CantBeBlockedBy": {"card_type": "Creature", "max_power": 2}}
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "{1}{G}: This creature can't be blocked by creatures with power 2 or less this turn."
+  },
+  {
     "key": "woe.virtue_of_loyalty",
     "scryfall_id": "ea7e7daf-7c06-4c74-8bcf-e42c1f611861",
     "name": "Virtue of Loyalty",
@@ -2695,6 +2871,82 @@
     "text_box": "At the beginning of your upkeep, put target creature card from a graveyard onto the battlefield under your control."
   },
   {
+    "key": "woe.voracious_vermin",
+    "scryfall_id": "8059be65-3c73-49bb-a3b6-c346ce2f9fa4",
+    "name": "Voracious Vermin",
+    "mana_cost": "{2}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Rat"],
+    "power": 2,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "CreateToken", "token": "token.rat", "count": 1}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"},
+                "another": true
+              }
+            }
+          },
+          "program": [
+            {"effect": "PutCounters", "on": "This", "kind": "plus_one_plus_one", "amount": 1}
+          ]
+        }
+      }
+    ],
+    "text_box": "When this creature enters, create a 1/1 black Rat creature token with \"This token can't block.\"\nWhenever another creature you control dies, put a +1/+1 counter on this creature."
+  },
+  {
+    "key": "woe.warehouse_tabby",
+    "scryfall_id": "d500ad81-9659-4a00-8f99-8be7c23587e8",
+    "name": "Warehouse Tabby",
+    "mana_cost": "{B}",
+    "types": ["Creature"],
+    "subtypes": ["Cat"],
+    "power": 1,
+    "toughness": 1,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Enchantment"}
+              }
+            }
+          },
+          "program": [{"effect": "CreateToken", "token": "token.rat", "count": 1}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "mana_cost": "{1}{B}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["deathtouch"]},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Whenever an enchantment you control is put into a graveyard from the battlefield, create a 1/1 black Rat creature token with \"This token can't block.\"\n{1}{B}: This creature gains deathtouch until end of turn."
+  },
+  {
     "key": "woe.werefox_bodyguard",
     "scryfall_id": "572eff52-c141-4587-857b-e71050899bdb",
     "name": "Werefox Bodyguard",
@@ -2736,6 +2988,33 @@
       }
     ],
     "text_box": "Flash\nWhen this creature enters, exile up to one other target non-Fox creature until this creature leaves the battlefield.\n{1}{W}, Sacrifice this creature: You gain 2 life."
+  },
+  {
+    "key": "woe.wicked_visitor",
+    "scryfall_id": "e26ec4b8-0012-48c4-9ccb-0f062df0c250",
+    "name": "Wicked Visitor",
+    "mana_cost": "{1}{B}",
+    "types": ["Creature"],
+    "subtypes": ["Nightmare"],
+    "power": 2,
+    "toughness": 2,
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Dies",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Enchantment"}
+              }
+            }
+          },
+          "program": [{"effect": "LoseLife", "player": "EachOpponent", "amount": 1}]
+        }
+      }
+    ],
+    "text_box": "Whenever an enchantment you control is put into a graveyard from the battlefield, each opponent loses 1 life."
   },
   {
     "key": "woe.woodland_acolyte",

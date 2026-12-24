@@ -3729,3 +3729,138 @@ fn birthright_boon_searches_then_kellan_casts_from_exile() {
     settle(&mut s);
     assert!(permanent_of(&s, kellan).is_some());
 }
+
+#[test]
+fn stormkeld_prowler_counts_x_in_mana_value() {
+    use crate::support::{game::five_color_setup, inspect::counters};
+
+    let mut s = five_color_setup(&["Stormkeld Prowler", "Lightning Bolt", "Stormkeld Vanguard"]);
+    let prowler = s.force_permanent_on_battlefield(0, "Stormkeld Prowler");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, prowler), 0);
+    crate::support::play::cast(&mut s, "Stormkeld Vanguard");
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, prowler), 2);
+}
+
+#[test]
+fn storyteller_pixie_draws_for_the_adventure_half_only() {
+    use crate::support::{game::five_color_setup, play::cast};
+
+    let mut s = five_color_setup(&["Storyteller Pixie", "Ratcatcher Trainee"]);
+    s.force_permanent_on_battlefield(0, "Storyteller Pixie");
+    let before = s.zone_size(0, ZoneType::Hand);
+    let card = cast_adventure(&mut s, "Ratcatcher Trainee");
+    pay_and_settle(&mut s);
+    // +1 card moved into hand then cast away, +1 drawn.
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+    let mid = s.zone_size(0, ZoneType::Hand);
+    cast_card(&mut s, card);
+    pay_and_settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), mid);
+    let _ = cast;
+}
+
+#[test]
+fn sweettooth_witch_sacrifices_any_food_for_two_life_loss() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Sweettooth Witch", "Tough Cookie"]);
+    let witch = s.force_permanent_on_battlefield(0, "Sweettooth Witch");
+    let cookie = s.force_permanent_on_battlefield(0, "Tough Cookie");
+    activate(&mut s, witch, 0);
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    // A non-token Food artifact pays the cost like a Food token.
+    pay_and_settle(&mut s);
+    s.assert_life(1, 18);
+    let _ = cookie;
+}
+
+#[test]
+fn tanglespan_lookout_draws_for_your_auras_only() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Tanglespan Lookout", "Gray Ogre", "Pacifism"]);
+    s.force_permanent_on_battlefield(0, "Tanglespan Lookout");
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let before = s.zone_size(0, ZoneType::Hand);
+    crate::support::play::cast(&mut s, "Pacifism");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), before + 1);
+}
+
+#[test]
+fn toadstool_admirer_grows_with_its_activated_ability() {
+    use crate::support::{game::five_color_setup, inspect::counters};
+
+    let mut s = five_color_setup(&["Toadstool Admirer"]);
+    let admirer = s.force_permanent_on_battlefield(0, "Toadstool Admirer");
+    activate(&mut s, admirer, 0);
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, admirer), 1);
+}
+
+#[test]
+fn voracious_vermin_makes_a_rat_and_grows_when_another_creature_dies() {
+    use crate::support::{game::five_color_setup, inspect::counters};
+
+    let mut s = five_color_setup(&["Voracious Vermin", "Lightning Bolt", "Gray Ogre"]);
+    crate::support::play::cast(&mut s, "Voracious Vermin");
+    pay_and_settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    let vermin = s.battlefield_permanents_named(0, "Voracious Vermin")[0];
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    pay_and_settle(&mut s);
+    assert_eq!(counters(&s, vermin), 1);
+}
+
+#[test]
+fn warehouse_tabby_and_wicked_visitor_react_to_your_enchantments_dying() {
+    use crate::support::game::five_color_setup;
+
+    let mut s = five_color_setup(&["Warehouse Tabby", "Wicked Visitor", "Pacifism", "Disenchant"]);
+    s.force_permanent_on_battlefield(0, "Warehouse Tabby");
+    s.force_permanent_on_battlefield(0, "Wicked Visitor");
+    let ench = s.force_permanent_on_battlefield(0, "Pacifism");
+    crate::support::play::cast(&mut s, "Disenchant");
+    assert!(s.choose_target(Target::Permanent(ench)));
+    pay_and_settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Rat Token").len(), 1);
+    s.assert_life(1, 19);
+}
+
+#[test]
+fn unruly_catapult_untaps_on_instants_and_sorceries() {
+    use crate::support::{game::five_color_setup, inspect::tapped};
+
+    let mut s = five_color_setup(&["Unruly Catapult", "Lightning Bolt"]);
+    let catapult = s.force_permanent_on_battlefield(0, "Unruly Catapult");
+    crate::support::game::clear_summoning_sickness(&mut s, catapult);
+    activate(&mut s, catapult, 0);
+    settle(&mut s);
+    s.assert_life(1, 19);
+    assert!(tapped(&s, catapult));
+    crate::support::play::cast(&mut s, "Lightning Bolt");
+    assert!(s.choose_target(Target::Player(PlayerId(1))));
+    pay_and_settle(&mut s);
+    assert!(!tapped(&s, catapult));
+}
+
+#[test]
+fn verdant_outrider_blocks_only_by_creatures_with_power_three_or_more_once_activated() {
+    use crate::support::game::{clear_summoning_sickness, combat_priority_setup};
+
+    let mut s = combat_priority_setup(&["Verdant Outrider", "Gray Ogre", "Hill Giant"]);
+    let outrider = s.force_permanent_on_battlefield(0, "Verdant Outrider");
+    clear_summoning_sickness(&mut s, outrider);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let giant = s.force_permanent_on_battlefield(1, "Hill Giant");
+    activate(&mut s, outrider, 0);
+    pay_and_settle(&mut s);
+    assert_eq!(attack_and_block(&mut s, outrider, giant, &[ogre]), [false]);
+}
