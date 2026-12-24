@@ -1334,6 +1334,76 @@
     "text_box": "This land enters tapped. As it enters, choose a color.\n{T}: Add one mana of the chosen color.\n{T}: Add two mana of the chosen color. Spend this mana only to activate abilities of land sources."
   },
   {
+    "key": "lci.thousand_moons_smithy",
+    "scryfall_id": "4a6bec46-1acd-4726-b8d9-3045ac6a2ea2",
+    "name": "Thousand Moons Smithy",
+    "mana_cost": "{3}{W}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "CreateToken",
+              "token": "token.gnome_soldier_star_star_w_artifact",
+              "count": 1
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "FirstMain", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {
+                "Tap": [
+                  {"predicate": {"card_types_any": ["Artifact", "Creature"]}, "count": 5},
+                  "Printed"
+                ]
+              },
+              "if_paid": [{"effect": "Transform", "what": "This"}]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When Thousand Moons Smithy enters, create a white Gnome Soldier artifact creature token with \"This creature's power and toughness are each equal to the number of artifacts and/or creatures you control.\"\nAt the beginning of your first main phase, you may tap five untapped artifacts and/or creatures you control. If you do, transform Thousand Moons Smithy.",
+    "back_face": {
+      "name": "Barracks of the Thousand",
+      "types": ["Land"],
+      "abilities": [
+        {
+          "Triggered": {
+            "condition": {
+              "when": "Casts",
+              "who": "You",
+              "predicate": {"card_types_any": ["Artifact", "Creature"]}
+            },
+            "intervening_if": {"if": "TriggeringSpellManaFrom", "source_relation": "This"},
+            "program": [
+              {
+                "effect": "CreateToken",
+                "token": "token.gnome_soldier_star_star_w_artifact",
+                "count": 1
+              }
+            ]
+          }
+        }
+      ],
+      "activated_abilities": [
+        {
+          "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+          "mana_cost": "{0}",
+          "effects": [{"effect": "AddMana", "mana": "{W}"}]
+        }
+      ],
+      "text_box": "{T}: Add {W}.\nWhenever you cast an artifact or creature spell using mana from Barracks of the Thousand, create a white Gnome Soldier artifact creature token with \"This creature's power and toughness are each equal to the number of artifacts and/or creatures you control.\""
+    }
+  },
+  {
     "key": "lci.tishanas_tidebinder",
     "scryfall_id": "604e2bfc-655d-4d3e-98aa-374780ca4016",
     "name": "Tishana's Tidebinder",

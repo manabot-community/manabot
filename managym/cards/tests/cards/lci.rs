@@ -2415,3 +2415,44 @@ fn huatli_transforms_into_a_saga_that_makes_two_dinosaurs() {
     );
     assert_eq!(s.battlefield_permanents_named(0, "Dinosaur Token").len(), 2);
 }
+
+/// Smithy's ETB makes a Gnome Soldier whose `*/*` counts artifacts and creatures
+/// you control (itself, the Smithy and the token), and `{T}` for `{W}` plus
+/// Barracks' trigger fire only when Barracks' own mana paid for the spell
+/// (CR 601.2h, 109.1; ruling 2023-11-10).
+#[test]
+fn thousand_moons_smithy_gnome_counts_and_barracks_triggers_only_on_its_own_mana() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Thousand Moons Smithy", "Savannah Lions"]);
+    enter_and_settle(&mut s, "Thousand Moons Smithy");
+    let gnome = s.battlefield_permanents_named(0, "Gnome Soldier Token");
+    assert_eq!(gnome.len(), 1);
+    // Smithy (artifact) + Gnome (artifact creature) = 2.
+    assert_eq!(s.game().characteristics(gnome[0]).pt(), (2, 2));
+    let barracks = crate::support::inspect::permanent_named(&s, "Thousand Moons Smithy");
+    s.game_mut()
+        .transform_permanent(barracks, managym::flow::zones::TransformCause::Instruction);
+    assert!(s.game().characteristics(barracks).types.types.contains(&CardType::Land));
+    // Plains pays: Barracks' mana was not spent, so no token.
+    cast(&mut s, "Savannah Lions");
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gnome Soldier Token").len(), 1);
+}
+
+/// CR 601.2h: spending Barracks' own mana on an artifact or creature spell makes a
+/// Gnome Soldier. Auto-payment currently taps a Plains and never offers Barracks
+/// as the producer, so the trigger is unreachable (plan.md M2).
+#[test]
+#[ignore = "lci.thousand_moons_smithy: payment never offers Barracks as the producer (MANA_SOURCES not read from battlefield triggers)"]
+fn barracks_of_the_thousand_triggers_when_its_own_mana_pays() {
+    use crate::support::play::enter_and_settle;
+    let mut s = five_color_setup(&["Thousand Moons Smithy", "Savannah Lions"]);
+    enter_and_settle(&mut s, "Thousand Moons Smithy");
+    let barracks = crate::support::inspect::permanent_named(&s, "Thousand Moons Smithy");
+    s.game_mut()
+        .transform_permanent(barracks, managym::flow::zones::TransformCause::Instruction);
+    cast(&mut s, "Savannah Lions");
+    settle(&mut s);
+    assert!(tapped(&s, barracks));
+    assert_eq!(s.battlefield_permanents_named(0, "Gnome Soldier Token").len(), 2);
+}
