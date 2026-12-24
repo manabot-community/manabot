@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping, Sequence
-from contextlib import closing
+from contextlib import closing, nullcontext
 from decimal import Decimal
 from functools import cache
 import json
@@ -475,30 +475,37 @@ def run_pretrain(
     probe_defs = sorted(set(unseen_ids) | set(role_ids))
     ckpt_path = out / "card_encoder_ema.safetensors"
     started = perf_counter()
+    use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
 
     for step in range(1, config.steps + 1):
         _check_stop(tracker)
         system.train()
         deck_batch = sample_deck_jepa_batch(dataset, rng, batch_size=config.batch_size)
-        d_pred, d_var, d_cov, d_cos = system.deck_loss(deck_batch)
-        loss = (
-            d_pred
-            + config.model.var_weight * d_var
-            + config.model.cov_weight * d_cov
+        amp_ctx = (
+            torch.amp.autocast("cuda", dtype=torch.bfloat16)
+            if use_bf16
+            else nullcontext()
         )
-        dyn_pred_v = dyn_cos_v = 0.0
-        if use_dynamics and dyn_store is not None and len(dyn_store) >= 4:
-            dyn_batch = sample_dynamics_jepa_batch(
-                dyn_store, rng, batch_size=min(config.batch_size, len(dyn_store))
+        with amp_ctx:
+            d_pred, d_var, d_cov, d_cos = system.deck_loss(deck_batch)
+            loss = (
+                d_pred
+                + config.model.var_weight * d_var
+                + config.model.cov_weight * d_cov
             )
-            p_pred, p_var, p_cov, p_cos = system.dynamics_loss(dyn_batch)
-            loss = loss + config.model.dyn_weight * (
-                p_pred
-                + config.model.var_weight * p_var
-                + config.model.cov_weight * p_cov
-            )
-            dyn_pred_v = float(p_pred.detach().item())
-            dyn_cos_v = float(p_cos.detach().item())
+            dyn_pred_v = dyn_cos_v = 0.0
+            if use_dynamics and dyn_store is not None and len(dyn_store) >= 4:
+                dyn_batch = sample_dynamics_jepa_batch(
+                    dyn_store, rng, batch_size=min(config.batch_size, len(dyn_store))
+                )
+                p_pred, p_var, p_cov, p_cos = system.dynamics_loss(dyn_batch)
+                loss = loss + config.model.dyn_weight * (
+                    p_pred
+                    + config.model.var_weight * p_var
+                    + config.model.cov_weight * p_cov
+                )
+                dyn_pred_v = float(p_pred.detach().item())
+                dyn_cos_v = float(p_cos.detach().item())
 
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
@@ -1095,7 +1102,8 @@ def _swap_pairing(match: Match[SwapDeal]) -> PairingSpec:
         game_seconds=120,
         arena=EVAL_ARENA,
         precision=deal.precision,
-        leg_indices=(0, 1),
+        # Leg 0: candidate plays hero_deck on play; leg 3: candidate plays hero_deck on draw.
+        leg_indices=(0, 3),
     )
 
 
@@ -1134,7 +1142,11 @@ def training_jobs(
 ) -> list[TrainingJob]:
     """Stage 1 JEPA pretraining, plus Stage 2 E0 & Swap/Role probes once Stage 1 finishes."""
     jepa_inputs = tuple(corpus_input(pop) for pop in JEPA_PRETRAIN_SETS)
-    e0_inputs = tuple(corpus_input(pop) for pop in E0_SETS)
+    # `e0.corpus_populations` reads `{set}_pools.json` (including `tla_pools.json`).
+    e0_inputs = tuple(
+        corpus_input(pop).model_copy(update={"name": e0.corpus_input_name(pop.lower())})
+        for pop in E0_SETS
+    )
     swap_inputs = tuple(corpus_input(pop) for pop in SWAP_SETS)
     env_vars = (
         Variable(name="OMP_NUM_THREADS", value="1"),
@@ -1425,35 +1437,29 @@ def summarize(source: str, experiment: str = "card_jepa") -> None:
                     f"| `{arm}` | {iwae:.4f} | {basic:.4f} | {nonbasic:.4f} | {100 * gap:.1f}% |"
                 )
 
-    # 2. Real-game swap win-rate deltas from Stage 3 evals.
+    # 2. Real-game swap win-rate deltas from Stage 3 evals (seat=0 always pilots hero_deck).
     win_deltas: dict[str, float] = {}
     with closing(statsdb(experiment, listing)) as db:
         rows = db.execute(
             """
-            SELECT match_key, AVG(score) AS mean_score, COUNT(*) AS n
+            SELECT deck, AVG(score) AS mean_score, COUNT(*) AS n
             FROM plays
-            WHERE match_key LIKE '%-swap-%'
-            GROUP BY match_key
+            WHERE valid AND seat = 0 AND deck LIKE '%-swap-%'
+            GROUP BY deck
             """
         ).fetchall()
-    by_swap_variant: dict[tuple[str, str], list[float]] = {}
-    for match_key, mean_score, _ in rows:
-        if mean_score is None:
+    by_swap_variant: dict[tuple[str, str], float] = {}
+    for deck_name, mean_score, _ in rows:
+        if mean_score is None or ":" not in str(deck_name):
             continue
-        parts = str(match_key).split("-opp-")[0]
-        if parts.endswith("-base"):
-            swap_id, variant = parts[:-5], "base"
-        elif parts.endswith("-alt"):
-            swap_id, variant = parts[:-4], "alt"
-        else:
-            continue
-        by_swap_variant.setdefault((swap_id, variant), []).append(float(mean_score))
+        swap_id, variant = str(deck_name).rsplit(":", 1)
+        by_swap_variant[(swap_id, variant)] = float(mean_score)
     swap_ids = sorted({sid for sid, _ in by_swap_variant})
     for sid in swap_ids:
         b = by_swap_variant.get((sid, "base"))
         a = by_swap_variant.get((sid, "alt"))
-        if b and a:
-            win_deltas[sid] = float(np.mean(a) - np.mean(b))
+        if b is not None and a is not None:
+            win_deltas[sid] = float(a - b)
 
     # 3. Probe 2 & Probe 3 from Stage 2b outputs.
     probe_payloads: list[dict[str, object]] = []

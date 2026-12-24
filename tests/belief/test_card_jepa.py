@@ -233,3 +233,34 @@ def test_card_jepa_experiment_declarations_and_budget() -> None:
     rep = exp.report()
     assert rep.tier == "experiment"
     assert rep.body is not None
+
+    # Verify Stage 2a E0 input staging names match `e0.corpus_populations` (`tla_pools.json`).
+    from types import SimpleNamespace
+
+    from etude.checkpoints import CheckpointRecord
+    from etude.records import ArtifactRef
+
+    fake_runs = []
+    for launch in ("jepa-deck", "jepa-deck-dyn"):
+        for seed in exp.PRETRAIN_SEEDS:
+            ckpt = CheckpointRecord(
+                experiment="card_jepa",
+                run=f"{launch}@{seed}",
+                ordinal=1,
+                file="out/card_encoder_ema.safetensors",
+                at={"fit_steps": 10_000.0},
+                role="encoder",
+                artifact=ArtifactRef(
+                    uri=f"r2://manabot/jobs/card_jepa/{launch}@{seed}/out/card_encoder_ema.safetensors",
+                    sha256="0" * 64,
+                    size_bytes=1234,
+                ),
+            )
+            fake_runs.append(
+                SimpleNamespace(launch=launch, seed=seed, final=ckpt)
+            )
+    full_jobs = exp.training_jobs(SimpleNamespace(runs=tuple(fake_runs)))  # type: ignore[arg-type]
+    e0_tla = next(j for j in full_jobs if j.name == "e0-tla-s0")
+    assert "tla_pools.json" in {inp.name for inp in e0_tla.inputs}
+    total_train_usd = sum(j.max_usd * len(j.seeds) for j in full_jobs)
+    assert total_train_usd + eval_usd <= Decimal("15.00")

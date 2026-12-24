@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import cache
 import json
 from math import cos, pi, sqrt
 from pathlib import Path
@@ -699,6 +700,16 @@ class BoardTransitionStore:
         return int(len(self.played_def))
 
 
+@cache
+def _world_name_to_def_map() -> dict[str, int]:
+    world_pool = managym.content_pool(managym.WORLD_SETUP)["definitions"]
+    return {
+        row["registry_name"]: int(row["card_def_id"])
+        for row in world_pool
+        if row["eligibility"] == "eligible" and row.get("kind", "card") == "card"
+    }
+
+
 def build_sealed_auto_deck(
     set_code: str, seed: int
 ) -> managym.PlayerConfig:
@@ -708,12 +719,7 @@ def build_sealed_auto_deck(
     pool_cards = dict(pool.cards)
     basics = ("Plains", "Island", "Swamp", "Mountain", "Forest")
     defs = catalog_card_features()
-    world_pool = managym.content_pool(managym.WORLD_SETUP)["definitions"]
-    name_to_def = {
-        row["registry_name"]: int(row["card_def_id"])
-        for row in world_pool
-        if row["eligibility"] == "eligible" and row.get("kind", "card") == "card"
-    }
+    name_to_def = _world_name_to_def_map()
 
     # Score each of the 5 colors by playable spell count in the sealed pool.
     color_counts = np.zeros(5, dtype=np.float32)
