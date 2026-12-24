@@ -11,7 +11,7 @@ use managym::{
     agent::action::{Action, ActionSpaceKind},
     state::{
         card::Keyword,
-        game_object::{PlayerId, Target},
+        game_object::{ObjectId, PlayerId, Target},
         mana::Mana,
         payment::{How, Toward},
         player::ManaPayment,
@@ -3807,4 +3807,68 @@ mod instants_part_one {
         settle(&mut s);
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
     }
+}
+
+/// Player 0 casts a Gray Ogre and holds priority, so Ice Out has a spell to
+/// counter; the pool is then reset to exactly `pool` (CR 601.2f pricing).
+fn ice_out_setup(pool: &str, fodder: &[&str]) -> (crate::support::game::Scenario, managym::state::game_object::ObjectId) {
+    let mut s = five_color_unfunded_setup(&["Ice Out", "Gray Ogre", "Elemental Bond"]);
+    s.set_player_mana_pool(0, "RRR");
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    cast_card(&mut s, ogre);
+    settle_payment(&mut s);
+    for token in fodder {
+        s.game_mut().create_token(token, PlayerId(0)).unwrap();
+    }
+    let ice = force_new_card_in_hand(&mut s, 0, "Ice Out");
+    s.set_player_mana_pool(0, pool);
+    (s, ice)
+}
+
+fn settle_payment(s: &mut crate::support::game::Scenario) {
+    if s.action_space().kind == ActionSpaceKind::PayOrNot {
+        pay_rest(s);
+    }
+}
+
+/// CR 601.2f, 702.166: the bargain discount is priced against the announced
+/// bargain, so {U}{U} plus something to sacrifice casts Ice Out.
+#[test]
+fn ice_out_costs_one_less_only_when_bargained() {
+    // {U}{U} + a sacrificial token: castable (discount applies once bargained).
+    let (mut s, ice) = ice_out_setup("UU", &["token.food"]);
+    assert!(castable(&mut s, ice));
+    // {U}{U} and nothing to sacrifice: the discount is unavailable.
+    let (mut s, ice) = ice_out_setup("UU", &[]);
+    assert!(!castable(&mut s, ice));
+    // {U} + Treasure: the Treasure cannot both be sacrificed and pay for {U}.
+    let (mut s, ice) = ice_out_setup("U", &["token.treasure"]);
+    assert!(!castable(&mut s, ice));
+    // {1}{U}{U} + a token: both the bargained and the full-price cast exist.
+    let (mut s, ice) = ice_out_setup("1UU", &["token.food"]);
+    assert!(castable(&mut s, ice));
+    cast_card(&mut s, ice);
+    assert!(has_action(&s, |a| matches!(a, Action::Decline { .. })));
+    assert!(has_action(&s, |a| matches!(a, Action::PayCost { .. })));
+}
+
+/// The bargained spell is still a mana value 3 spell on the stack (CR 202.3).
+#[test]
+fn ice_out_bargained_for_two_mana_keeps_mana_value_three() {
+    let (mut s, ice) = ice_out_setup("UU", &["token.food"]);
+    let ogre = top_spell(&s).object;
+    cast_card(&mut s, ice);
+    // The unbargained price is unaffordable, so bargain is committed unasked.
+    assert_eq!(s.action_space().kind, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::StackSpell(ogre)));
+    let food = offered_cards(&s)[0];
+    select_card(&mut s, food);
+    settle_payment(&mut s);
+    let spell = top_spell(&s);
+    assert_eq!(spell.spent.total(), 2);
+    let spell_card = spell.object;
+    assert_eq!(s.game().state[spell_card].mana_value_with_x(0), 3);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 0);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 0);
 }
