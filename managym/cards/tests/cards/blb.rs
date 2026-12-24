@@ -4987,3 +4987,56 @@ fn shoreline_looter_draws_without_discarding_at_threshold() {
     let (_s, hand_gain, graveyard_gain) = shoreline_looter_hit(7);
     assert_eq!((hand_gain, graveyard_gain), (1, 0));
 }
+
+const WARLEADER: &str = "Warren Warleader";
+
+fn warleader_attack(extra: &str) -> (Scenario, managym::state::game_object::PermanentId, managym::state::game_object::PermanentId) {
+    use crate::support::{
+        game::{clear_summoning_sickness, combat_priority_setup},
+        play::attack_with_group,
+    };
+    use managym::flow::turn::StepKind;
+    let mut s = combat_priority_setup(&[WARLEADER, extra]);
+    let leader = s.force_permanent_on_battlefield(0, WARLEADER);
+    let other = s.force_permanent_on_battlefield(0, extra);
+    clear_summoning_sickness(&mut s, leader);
+    clear_summoning_sickness(&mut s, other);
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[leader, other]);
+    (s, leader, other)
+}
+
+/// Mode one: a tapped and attacking Rabbit, attacking the same defender and
+/// not itself raising an attack trigger (CR 508.4).
+#[test]
+fn warren_warleader_attack_mode_creates_a_tapped_and_attacking_rabbit() {
+    use crate::support::{inspect::tapped, play::{choose_mode, pass_until, settle}};
+    use managym::agent::action::ActionSpaceKind;
+    let (mut s, leader, _) = warleader_attack("Gray Ogre");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 0);
+    settle(&mut s);
+    let rabbits = s.battlefield_permanents_named(0, "Rabbit Token");
+    assert_eq!(rabbits.len(), 1);
+    assert!(tapped(&s, rabbits[0]));
+    let combat = s.game().state.combat.as_ref().unwrap();
+    assert_eq!(combat.defender(rabbits[0]), combat.defender(leader));
+}
+
+/// Mode two: every attacking creature you control gets +1/+1.
+#[test]
+fn warren_warleader_attack_mode_pumps_attackers() {
+    use crate::support::play::{choose_mode, pass_until, settle};
+    use managym::agent::action::ActionSpaceKind;
+    let (mut s, leader, other) = warleader_attack("Gray Ogre");
+    pass_until(&mut s, ActionSpaceKind::Modal);
+    choose_mode(&mut s, 1);
+    settle(&mut s);
+    let pt = |id| {
+        let c = s.game().characteristics(id);
+        (c.power, c.toughness)
+    };
+    assert_eq!(pt(leader), (5, 5));
+    assert_eq!(pt(other), (3, 3));
+    assert!(s.battlefield_permanents_named(0, "Rabbit Token").is_empty());
+}

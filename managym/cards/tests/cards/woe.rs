@@ -3458,3 +3458,32 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
 }
+
+/// Pay {1} at the beginning of combat, then target a creature: it gets +1/+1
+/// and "whenever this attacks, scry 1" from the Sorcerer Role.
+#[test]
+fn spellbook_vendor_attaches_a_sorcerer_role_after_paying_one() {
+    use crate::support::game::five_color_setup;
+    use crate::support::play::choose;
+    let mut s = five_color_setup(&["Spellbook Vendor", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "Spellbook Vendor");
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    s.force_permanent_on_battlefield(0, "Plains");
+    s.advance_to_active_step(0, managym::flow::turn::StepKind::BeginningOfCombat);
+    for _ in 0..4 {
+        if s.action_space().kind == ActionSpaceKind::PayOrNot {
+            break;
+        }
+        s.pass_priority();
+    }
+    assert_eq!(s.action_space().kind, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    crate::support::play::pay_rest(&mut s);
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    let roles = s.battlefield_permanents_named(0, "Sorcerer");
+    assert_eq!(roles.len(), 1);
+    let c = s.game().characteristics(ogre);
+    assert_eq!((c.power, c.toughness), (3, 3));
+}

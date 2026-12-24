@@ -2352,5 +2352,76 @@
       }
     ],
     "text_box": "Whenever one or more other Rabbits, Bats, Birds, and/or Mice you control enter, scry 1.\nOther Rabbits, Bats, Birds, and Mice you control get +1/+1."
+  },
+  {
+    "key": "blb.warren_warleader",
+    "scryfall_id": "eb5237a0-5ac3-4ded-9f92-5f782a7bbbd7",
+    "name": "Warren Warleader",
+    "mana_cost": "{2}{W}{W}",
+    "types": ["Creature"],
+    "subtypes": ["Rabbit", "Knight"],
+    "power": 4,
+    "toughness": 4,
+    "additional_costs": [{"Offspring": {"Mana": "{2}"}}],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "intervening_if": "OffspringPaid",
+          "program": [
+            {
+              "effect": "CreateTokenCopy",
+              "of": "This",
+              "exceptions": [{"SetBasePt": {"power": 1, "toughness": 1}}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "Attacks",
+            "subject": {
+              "Matching": {
+                "whose": {"controlled_by": "You"},
+                "predicate": {"card_type": "Creature"}
+              }
+            },
+            "per": "Batch",
+            "attackers": "Any"
+          },
+          "program": {
+            "Modes": {
+              "modes": [
+                [
+                  {
+                    "effect": "CreateToken",
+                    "token": "token.rabbit",
+                    "count": 1,
+                    "tapped_and_attacking": true
+                  }
+                ],
+                [
+                  {
+                    "effect": "ApplyContinuous",
+                    "affected": {
+                      "select": "Each",
+                      "clause": {
+                        "zones": ["Battlefield"],
+                        "whose": {"controlled_by": "You"},
+                        "attacking": true
+                      }
+                    },
+                    "modification": {"ModifyPt": {"power": 1, "toughness": 1}},
+                    "duration": "EndOfTurn"
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "text_box": "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nWhenever you attack, choose one —\n• Create a 1/1 white Rabbit creature token that's tapped and attacking.\n• Attacking creatures you control get +1/+1 until end of turn."
   }
 ]

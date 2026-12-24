@@ -926,3 +926,57 @@ mod judith {
         assert_eq!(s.life(1), 20, "Judith's ping never happened");
     }
 }
+
+fn bolt_castable_by_seat_1(s: &mut crate::support::game::Scenario, pool: &str) -> bool {
+    use crate::support::{game::force_new_card_in_hand, play::castable};
+    let bolt = force_new_card_in_hand(s, 1, "Lightning Bolt");
+    s.set_player_mana_pool(1, pool);
+    castable(s, bolt)
+}
+
+/// During its controller's turn an opponent's spell costs {1} more (CR 601.2f);
+/// on the opponent's own turn it does not.
+#[test]
+fn tithe_taker_taxes_opponent_spells_only_during_its_controllers_turn() {
+    use crate::support::game::{clear_summoning_sickness, five_color_unfunded_setup};
+    let mut s = five_color_unfunded_setup(&["Tithe Taker", "Lightning Bolt"]);
+    assert!(bolt_castable_by_seat_1_with_priority(&mut s, "R"));
+    let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
+    clear_summoning_sickness(&mut s, taker);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(!bolt_castable_by_seat_1_with_priority(&mut s, "R"));
+    assert!(bolt_castable_by_seat_1_with_priority(&mut s, "1R"));
+    s.advance_to_active_step(1, managym::flow::turn::StepKind::Upkeep);
+    assert!(bolt_castable_by_seat_1(&mut s, "R"), "own turn is untaxed");
+}
+
+fn bolt_castable_by_seat_1_with_priority(
+    s: &mut crate::support::game::Scenario,
+    pool: &str,
+) -> bool {
+    s.pass_priority();
+    let result = bolt_castable_by_seat_1(s, pool);
+    result
+}
+
+/// Afterlife 1 (CR 702.135a): dying leaves a 1/1 white and black flying Spirit.
+#[test]
+fn tithe_taker_leaves_a_flying_spirit_when_it_dies() {
+    use crate::support::{
+        game::{five_color_setup, force_new_card_in_hand},
+        play::{cast_card, settle, spend_colorless},
+    };
+    use managym::state::game_object::Target;
+    let mut s = five_color_setup(&["Tithe Taker", "Lightning Bolt"]);
+    let taker = s.force_permanent_on_battlefield(0, "Tithe Taker");
+    let bolt = force_new_card_in_hand(&mut s, 0, "Lightning Bolt");
+    cast_card(&mut s, bolt);
+    assert!(s.choose_target(Target::Permanent(taker)));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(0, "Tithe Taker").is_empty());
+    let spirits = s.battlefield_permanents_named(0, "Spirit Token");
+    assert_eq!(spirits.len(), 1);
+    let c = s.game().characteristics(spirits[0]);
+    assert_eq!((c.power, c.toughness), (1, 1));
+}
