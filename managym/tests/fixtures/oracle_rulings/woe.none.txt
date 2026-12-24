@@ -4,10 +4,9 @@ woe.dream_spoilers
 woe.dutiful_griffin
 woe.edgewall_inn
 woe.edgewall_pack
+woe.eerie_interference
 woe.elvish_archivist
 woe.faerie_dreamthief
-woe.gruff_triplets
-woe.eerie_interference
 woe.gruff_triplets
 woe.kindled_heroism
 woe.leaping_ambush

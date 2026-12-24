@@ -5176,7 +5176,6 @@ fn blossoming_tortoise_discounts_land_abilities_and_pumps_land_creatures() {
 
 /// With Agatha also in play, a not-yet-animated land gets only the Tortoise's
 /// {1} discount (Agatha reduces creatures' abilities), in either entry order.
-/// The animated-land stacking case stays open.
 #[test]
 fn agatha_does_not_add_to_the_tortoise_discount_on_a_noncreature_land() {
     use crate::support::play::offers_ability;
@@ -6814,6 +6813,7 @@ fn charming_scoundrel_loot_with_an_empty_hand_does_not_stall() {
     cast_card(&mut s, scoundrel);
     resolve_choosing(&mut s, None, 0);
     assert_eq!(s.zone_size(0, ZoneType::Graveyard), graveyard);
+    assert_eq!(s.zone_size(0, ZoneType::Hand), 1);
     assert_eq!(
         s.battlefield_permanents_named(0, "Charming Scoundrel")
             .len(),
