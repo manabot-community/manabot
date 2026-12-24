@@ -1389,6 +1389,28 @@ mod molten_duplication {
         assert!(s.game().state.permanents[ring].as_ref().unwrap().tapped);
     }
 
+    /// Ruling 2024-04-12: copying a permanent that is itself a copy yields
+    /// whatever that permanent copied.
+    #[test]
+    fn copy_of_a_copy_is_the_original_card() {
+        let mut s = five_color_setup(&["Molten Duplication", "Gray Ogre"]);
+        let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+        let first = force_new_card_in_hand(&mut s, 0, "Molten Duplication");
+        cast_card(&mut s, first);
+        assert!(s.choose_target(Target::Permanent(ogre)));
+        settle(&mut s);
+        let copy = *s
+            .battlefield_permanents_named(0, "Gray Ogre")
+            .iter()
+            .find(|p| **p != ogre)
+            .unwrap();
+        let second = force_new_card_in_hand(&mut s, 0, "Molten Duplication");
+        cast_card(&mut s, second);
+        assert!(s.choose_target(Target::Permanent(copy)));
+        settle(&mut s);
+        assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 3);
+    }
+
     #[test]
     fn copying_a_token_copies_its_original_characteristics() {
         let mut s = five_color_setup(&["Molten Duplication"]);
@@ -1630,6 +1652,43 @@ mod loot_the_key_to_everything {
         // Loot is excluded and the land is disregarded: artifact + creature = 2.
         assert_eq!(s.zone_size(0, ZoneType::Exile), 2);
         assert_eq!(s.zone_size(0, ZoneType::Library), library - 2);
+    }
+
+    /// Ruling 2024-04-12: X is determined as the ability resolves, so a
+    /// permanent that arrives while the trigger is on the stack counts.
+    #[test]
+    fn x_is_read_as_the_trigger_resolves() {
+        use crate::support::play::resolve_top;
+        let mut s = five_color_setup(&["Loot, the Key to Everything", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, "Loot, the Key to Everything");
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        resolve_top(&mut s);
+        assert_eq!(s.zone_size(0, ZoneType::Exile), 1);
+    }
+
+    /// Ruling 2024-04-12: exiled cards follow normal timing; an exiled land
+    /// is not playable in the upkeep but is playable in the main phase.
+    #[test]
+    fn exiled_land_is_playable_only_in_a_main_phase() {
+        use crate::support::{
+            game::pin_library_top,
+            inspect::can_play_land,
+            play::resolve_top,
+        };
+        let mut s = five_color_setup(&["Loot, the Key to Everything", "Sol Ring"]);
+        s.force_permanent_on_battlefield(0, "Loot, the Key to Everything");
+        s.force_permanent_on_battlefield(0, "Sol Ring");
+        let top = pin_library_top(&mut s, 0, &["Forest", "Forest"]);
+        s.advance_to_active_step(0, StepKind::Upkeep);
+        resolve_top(&mut s);
+        assert_eq!(
+            crate::support::inspect::zone_of(&s, top[0]),
+            Some(ZoneType::Exile)
+        );
+        assert!(!can_play_land(&s, top[0]));
+        s.advance_to_active_step(0, StepKind::Main);
+        assert!(can_play_land(&s, top[0]));
     }
 }
 
