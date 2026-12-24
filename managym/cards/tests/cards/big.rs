@@ -1320,6 +1320,24 @@ mod molten_duplication {
         assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre"), [ogre]);
     }
 
+    /// Ruling 2024-04-12: the copy takes printed characteristics only, not
+    /// the original's tapped status.
+    #[test]
+    fn copy_does_not_copy_tapped_status() {
+        let mut s = five_color_setup(&["Molten Duplication", "Sol Ring"]);
+        let ring = s.force_permanent_on_battlefield(0, "Sol Ring");
+        s.game_mut().state.permanents[ring].as_mut().unwrap().tapped = true;
+        let card = force_new_card_in_hand(&mut s, 0, "Molten Duplication");
+        cast_card(&mut s, card);
+        assert!(s.choose_target(Target::Permanent(ring)));
+        settle(&mut s);
+        let copies = s.battlefield_permanents_named(0, "Sol Ring");
+        assert_eq!(copies.len(), 2);
+        let copy = *copies.iter().find(|p| **p != ring).unwrap();
+        assert!(!s.game().state.permanents[copy].as_ref().unwrap().tapped);
+        assert!(s.game().state.permanents[ring].as_ref().unwrap().tapped);
+    }
+
     #[test]
     fn copying_a_token_copies_its_original_characteristics() {
         let mut s = five_color_setup(&["Molten Duplication"]);
