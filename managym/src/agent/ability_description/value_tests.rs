@@ -297,10 +297,11 @@ fn attacked_this_turn_names_another_declarer_and_round_trips() {
     let you = EffectValue::AttackedThisTurn(Box::new(
         managym_state::ability::AttackedThisTurn::you(CardPredicate::creature()),
     ));
-    let anyone = EffectValue::AttackedThisTurn(Box::new(managym_state::ability::AttackedThisTurn {
-        who: Actor::AnyPlayer,
-        predicate: CardPredicate::creature(),
-    }));
+    let anyone =
+        EffectValue::AttackedThisTurn(Box::new(managym_state::ability::AttackedThisTurn {
+            who: Actor::AnyPlayer,
+            predicate: CardPredicate::creature(),
+        }));
     assert_eq!(
         describe_value(&anyone),
         "the number of creatures that attacked this turn"

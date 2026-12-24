@@ -1301,7 +1301,7 @@ mod sentinel_and_map {
         pin_library_top(s, 0, top);
         let card = force_new_card_in_hand(s, 0, "Lightning Bolt");
         s.game_mut().state[card].spell_effects = vec![Effect::Explore {
-            what: ObjectSelector::Each {
+            what: ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
                 clause: Box::new(ObjectClause::new(
                     ZoneSet::of(&[ZoneType::Battlefield]),
                     CardPredicate::creature(),
@@ -1312,7 +1312,7 @@ mod sentinel_and_map {
                 exact_mana_value: None,
                 max_toughness: None,
                 min_power: None,
-            },
+            })),
         }]
         .into();
         s.set_player_mana_pool(0, "R");

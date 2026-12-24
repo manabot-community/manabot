@@ -3169,7 +3169,7 @@ const _: () = {
     let cache_limit = if cfg!(debug_assertions) { 120 } else { 112 };
     assert!(size_of::<DerivedCache>() <= cache_limit);
     // Cloned on every stack object, event, and departure; box rare fields.
-    assert!(size_of::<crate::state::ability::Effect>() <= 224);
+    assert!(size_of::<crate::state::ability::Effect>() <= 216);
     assert!(size_of::<crate::state::ability::TargetRequirement>() <= 400);
     assert!(size_of::<crate::state::card::ActivatedAbilityDefinition>() <= 160);
     assert!(size_of::<crate::state::card::AlternativeCost>() <= 272);

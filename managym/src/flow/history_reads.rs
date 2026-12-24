@@ -585,9 +585,7 @@ impl<F: FnMut(&str, &str)> Visitor for Reader<F> {
             match value {
                 EffectValue::PermanentsEnteredThisTurn { .. } => HistoryReads::ENTERED_PERMANENTS,
                 EffectValue::TurnHistory { count, turn, .. } => Player::count_reads(*count, *turn),
-                EffectValue::AttackedThisTurn(_) => {
-                    HistoryReads::ATTACKS
-                }
+                EffectValue::AttackedThisTurn(_) => HistoryReads::ATTACKS,
                 EffectValue::DamageDealtThisTurn { .. } => HistoryReads::DAMAGE_DEALT_LOG,
                 _ => return,
             }

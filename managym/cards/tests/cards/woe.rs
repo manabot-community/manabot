@@ -4557,6 +4557,8 @@ fn johanns_stopgap_costs_two_less_when_bargained() {
         ("UU", false, false, false),
         ("UU", true, true, false),
         ("UUUU", true, true, true),
+        // CR 601.2h: the lone Treasure cannot both bargain and pay {U}.
+        ("C", true, false, false),
     ] {
         let mut s = five_color_unfunded_setup(&["Johann's Stopgap", "Gray Ogre"]);
         s.force_permanent_on_battlefield(1, "Gray Ogre");
@@ -5035,9 +5037,10 @@ fn lich_knights_conquest_can_return_the_sacrificed_artifact_creature() {
         if s.action_space().kind == ActionSpaceKind::Priority {
             break;
         }
-        if has_action(&s, |a| {
-            matches!(a, Action::SelectCard { object, .. } if *object == now(&s, overseer))
-        }) {
+        if has_action(
+            &s,
+            |a| matches!(a, Action::SelectCard { object, .. } if *object == now(&s, overseer)),
+        ) {
             select_card(&mut s, overseer);
         } else {
             let index = s
@@ -5101,9 +5104,7 @@ fn rankles_prank_picks_in_turn_order_then_discards_and_sacrifices_together() {
             .action_space()
             .actions
             .iter()
-            .position(|a| {
-                matches!(a, Action::SelectCard { .. } | Action::PassPriority { .. })
-            })
+            .position(|a| matches!(a, Action::SelectCard { .. } | Action::PassPriority { .. }))
             .unwrap_or(0);
         s.step_action(index);
     }
@@ -5111,13 +5112,24 @@ fn rankles_prank_picks_in_turn_order_then_discards_and_sacrifices_together() {
     let seat = |n| Some(PlayerId(n));
     assert_eq!(
         seats,
-        [seat(0), seat(0), seat(1), seat(1), seat(0), seat(0), seat(1), seat(1)],
+        [
+            seat(0),
+            seat(0),
+            seat(1),
+            seat(1),
+            seat(0),
+            seat(0),
+            seat(1),
+            seat(1)
+        ],
         "turn order, discards then sacrifices"
     );
     // Nothing is discarded until both players have chosen.
     assert!(order[..4].iter().all(|o| (o.2, o.3) == (3, 3)));
     // Nothing is sacrificed until both players have chosen.
-    assert!(order[4..].iter().all(|o| (o.2, o.3, o.4, o.5) == (1, 1, 3, 3)));
+    assert!(order[4..]
+        .iter()
+        .all(|o| (o.2, o.3, o.4, o.5) == (1, 1, 3, 3)));
     for seat in 0..2 {
         assert_eq!(creatures(&s, seat), 1);
     }
@@ -5249,4 +5261,92 @@ fn expel_the_interlopers_uses_effective_power() {
             "{number} vs {counters} counters, {shrink} power"
         );
     }
+}
+
+/// Witchstalker Frenzy (CR 508.1a, 508.4): attackers actually declared in
+/// combat discount it, a dead one still counts, and a creature that merely
+/// entered afterwards never attacked.
+#[test]
+fn witchstalker_frenzy_counts_declared_attackers_even_dead_ones() {
+    use crate::support::{game::clear_summoning_sickness, play::attack_with_group};
+    use managym::flow::turn::StepKind;
+    let mut s = five_color_unfunded_setup(&["Witchstalker Frenzy", "Gray Ogre"]);
+    let first = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let second = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    clear_summoning_sickness(&mut s, first);
+    clear_summoning_sickness(&mut s, second);
+    let spell = force_new_card_in_hand(&mut s, 0, "Witchstalker Frenzy");
+    s.advance_to_active_step(0, StepKind::DeclareAttackers);
+    attack_with_group(&mut s, &[first, second]);
+    s.set_player_mana_pool(0, "1R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, spell), "two real attackers: {{1}}{{R}}");
+
+    let dead = s.game().permanent_object(first).unwrap();
+    crate::support::game::move_card(&mut s, dead, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    assert!(castable(&mut s, spell), "a dead attacker still counts");
+
+    // CR 508.4: entering the battlefield mid-combat is not attacking.
+    s.set_player_mana_pool(0, "1R");
+    let before = s.game().state.turn.attacks_this_turn.len();
+    s.force_permanent_on_battlefield(0, "Gray Ogre");
+    assert_eq!(s.game().state.turn.attacks_this_turn.len(), before);
+}
+
+/// Asinine Antics' flash permission costs {2} more (CR 601.3b, 118.8).
+#[test]
+fn asinine_antics_needs_its_surcharge_only_outside_sorcery_timing() {
+    use crate::support::inspect::can_cast;
+    use managym::flow::turn::StepKind;
+    for (step, pool, castable_expected) in [
+        (StepKind::Main, "CCUU", true),
+        (StepKind::Upkeep, "CCUU", false),
+        (StepKind::Upkeep, "CCCCUU", true),
+    ] {
+        let mut s = five_color_unfunded_setup(&["Asinine Antics"]);
+        s.game_mut().mana_payment[0] = ManaPayment::Auto;
+        s.advance_to_active_step(0, step);
+        let card = force_new_card_in_hand(&mut s, 0, "Asinine Antics");
+        s.set_player_mana_pool(0, pool);
+        s.game_mut().scenario_refresh_priority().unwrap();
+        assert_eq!(can_cast(&s, card), castable_expected, "{step:?} {pool}");
+    }
+}
+
+/// Brave the Wilds (CR 707.10): a copy of a bargained spell is bargained and
+/// keeps the chosen land.
+#[test]
+fn brave_the_wilds_copy_keeps_bargain_and_its_land_target() {
+    use crate::support::play::resolve_top;
+    use managym::state::stack_object::AdditionalCostKind;
+    let mut s = five_color_unfunded_setup(&["Brave the Wilds", "Forest", "Fork"]);
+    let forest = s.force_permanent_on_battlefield(0, "Forest");
+    let token = s
+        .game_mut()
+        .create_token("token.treasure", PlayerId(0))
+        .unwrap();
+    s.game_mut().mana_payment[0] = ManaPayment::Auto;
+    s.set_player_mana_pool(0, "G");
+    let spell = force_new_card_in_hand(&mut s, 0, "Brave the Wilds");
+    cast_card(&mut s, spell);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+    assert!(s.choose_target(Target::Permanent(forest)));
+    let fodder = card_of(&s, token);
+    select_card(&mut s, fodder);
+    let original = top_spell(&s).object;
+    let fork = force_new_card_in_hand(&mut s, 1, "Fork");
+    s.set_player_mana_pool(1, "RR");
+    s.pass_priority();
+    cast_card(&mut s, fork);
+    assert!(s.choose_target(Target::StackSpell(original)));
+    pay_rest(&mut s);
+    resolve_top(&mut s);
+    let copy = top_spell(&s);
+    assert!(copy.announced_costs.paid_count(AdditionalCostKind::Bargain) > 0);
+    assert_eq!(
+        copy.answers.chosen.first().copied(),
+        Some(Target::Permanent(forest))
+    );
 }

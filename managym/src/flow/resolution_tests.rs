@@ -1576,7 +1576,7 @@ fn except_target_excludes_the_whole_active_legal_clause_only() {
                 requirement: Box::new(TargetRequirement::up_to(3, spec)),
                 effects: vec![Effect::deal_damage(
                     1,
-                    ObjectSelector::Each {
+                    ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
                         clause: Box::new(ObjectClause::creature()),
                         controller: None,
                         except: Some(Except::Target),
@@ -1584,7 +1584,7 @@ fn except_target_excludes_the_whole_active_legal_clause_only() {
                         exact_mana_value: None,
                         max_toughness: None,
                         min_power: None,
-                    },
+                    })),
                 )],
             },
         ],
@@ -5533,7 +5533,7 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
             caster,
             vec![
                 Effect::put_counters(
-                    ObjectSelector::Each {
+                    ObjectSelector::Each(Box::new(crate::state::ability::EachSelector {
                         clause: Box::new(ObjectClause::permanent_opponent_controls(
                             CardPredicate {
                                 card_type: Some(CardType::Creature),
@@ -5546,7 +5546,7 @@ fn retained_batch_counter_order_is_affected_players_choice_and_commits_once() {
                         exact_mana_value: None,
                         max_toughness: None,
                         min_power: None,
-                    },
+                    })),
                     CounterKind::PlusOnePlusOne,
                     1,
                 ),
@@ -12316,10 +12316,10 @@ fn cast_target_exclusion_survives_redirecting_the_spell() {
         .unwrap();
     let source_object = game.permanent_object(source).unwrap();
     let mut recipients = ObjectSelector::each(ObjectClause::creature());
-    let ObjectSelector::Each { except, .. } = &mut recipients else {
+    let ObjectSelector::Each(each) = &mut recipients else {
         unreachable!()
     };
-    *except = Some(Except::Remembered);
+    each.except = Some(Except::Remembered);
     game.state[source_object].abilities = vec![Ability::Triggered {
         condition: TriggerCondition::Casts {
             who: Actor::AnyPlayer,

@@ -378,7 +378,7 @@ pub(super) fn bind_departed_source(value: &mut EffectValue, env: &impl ValueEnv)
 pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds) {
     use crate::agent::ability_description::value_tests::effect_value_witnesses;
 
-    let each_with_bound = ObjectSelector::Each {
+    let each_with_bound = ObjectSelector::Each(Box::new(crate::state::ability::EachSelector {
         clause: Box::new(crate::state::ability::ObjectClause::permanent(
             CardPredicate::default(),
         )),
@@ -388,7 +388,7 @@ pub(super) fn assert_read_availability(env: &impl ValueEnv, bindings: ValueNeeds
         exact_mana_value: None,
         max_toughness: None,
         min_power: None,
-    };
+    }));
     let extra = [
         ObjectSelector::Affected.count(),
         ObjectSelector::Attached.property(ObjectProperty::Power, Aggregate::Sum),

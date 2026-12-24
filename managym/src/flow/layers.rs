@@ -1085,15 +1085,16 @@ impl ReadSet {
                 self.value(amount);
                 false
             }
-            ObjectSelector::Each {
-                clause,
-                controller,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                max_toughness,
-                min_power,
-            } => {
+            ObjectSelector::Each(each) => {
+                let crate::state::ability::EachSelector {
+                    clause,
+                    controller,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 let mut changes_on_delve = false;
                 for branch in clause.branches_in(ZoneType::Battlefield) {
                     if controller.is_some() || !branch.whose.controlled_by.is_any() {
@@ -3255,16 +3256,18 @@ impl<I: LayerInput> LayerValueEnv<'_, '_, '_, I> {
                     }
                 }
             }
-            ObjectSelector::Each {
-                clause,
-                controller: bound,
-                except,
-                exact_mana_value,
-                max_mana_value,
-                // Only instructions bound toughness and power; they read the board.
-                max_toughness: None,
-                min_power: None,
-            } => {
+            // Only instructions bound toughness and power; they read the board.
+            ObjectSelector::Each(each)
+                if each.max_toughness.is_none() && each.min_power.is_none() =>
+            {
+                let crate::state::ability::EachSelector {
+                    clause,
+                    controller: bound,
+                    except,
+                    exact_mana_value,
+                    max_mana_value,
+                    ..
+                } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let chosen = match bound {
                     None => None,

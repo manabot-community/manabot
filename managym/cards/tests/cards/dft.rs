@@ -7491,7 +7491,7 @@ fn hand_size(s: &Scenario) -> usize {
 }
 
 fn each(zones: &[ZoneType]) -> ObjectSelector {
-    ObjectSelector::Each {
+    ObjectSelector::Each(Box::new(managym_state::ability::EachSelector {
         clause: Box::new(ObjectClause::new(
             ZoneSet::of(zones),
             CardPredicate::creature(),
@@ -7502,7 +7502,7 @@ fn each(zones: &[ZoneType]) -> ObjectSelector {
         exact_mana_value: None,
         max_toughness: None,
         min_power: None,
-    }
+    }))
 }
 
 fn ketramose_board() -> (Scenario, PermanentId) {

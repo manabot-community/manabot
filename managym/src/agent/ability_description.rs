@@ -9,7 +9,7 @@ use std::borrow::Cow;
 
 use crate::cards::content_pack::default_content_pack;
 use crate::flow::{game::Game, trigger::PendingTrigger};
-use crate::state::ability::{Modes, WhenKicked, SELECT_EXACTLY_MAX};
+use crate::state::ability::{EachSelector, Modes, WhenKicked, SELECT_EXACTLY_MAX};
 use crate::state::payment::Toward;
 use crate::state::stack_object::{TriggerOccurrence, TriggeredAbilityOnStack};
 use crate::state::{
@@ -2966,15 +2966,16 @@ fn describe_selector(
             let article = if except.is_some() { "another" } else { "a" };
             format!("{article} {choices}")
         }
-        ObjectSelector::Each {
-            clause,
-            controller,
-            except,
-            max_mana_value,
-            exact_mana_value,
-            max_toughness,
-            min_power,
-        } => {
+        ObjectSelector::Each(selected) => {
+            let EachSelector {
+                clause,
+                controller,
+                except,
+                max_mana_value,
+                exact_mana_value,
+                max_toughness,
+                min_power,
+            } = &**selected;
             let power = min_power.as_ref().map_or_else(String::new, |value| {
                 format!(
                     " with power {} or greater",
@@ -4762,7 +4763,7 @@ fn effect_description(triggering: TriggerText, effect: &Effect) -> Option<String
         DiscardCards { what: ObjectSelector::Selected } => "Discard the chosen cards".into(),
         DiscardCards { what } => format!("Discard {}", selector_description(triggering, what)),
         Destroy { what, cant_regenerate } => format!("Destroy {}{}",selector_description(triggering, what), if *cant_regenerate { ". It can't be regenerated" } else { "" }),
-        Airbend { what: what @ ObjectSelector::Each { clause, .. } } if clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
+        Airbend { what: what @ ObjectSelector::Each(each) } if each.clause.accepts_zone(ZoneType::Battlefield) => format!("Airbend {}. Their owners may cast them from exile for {{2}}", selector_description(triggering, what)),
         Airbend { what } => format!("Airbend {}. Its owner may cast it from exile for {{2}}",selector_description(triggering, what)),
         BecomePlotted { what } => format!("{} becomes plotted", selector_description(triggering, what)),
         GrantPlay { what, until, terms, to_owner, keyword } => {
@@ -5271,7 +5272,7 @@ fn copy_description(
         )
     };
     let mut text = match of {
-        ObjectSelector::Each { clause, .. } if clause.accepts_zone(ZoneType::Battlefield) => {
+        ObjectSelector::Each(each) if each.clause.accepts_zone(ZoneType::Battlefield) => {
             format!(
                 "For {}, create {tokens} of it",
                 selector_description(triggering, of)

@@ -583,15 +583,16 @@ impl<'a> GameValueEnv<'a> {
                     .into_iter()
                     .for_each(|object| visit(object, None));
             }
-            ObjectSelector::Each {
-                clause,
-                controller: bound,
-                except,
-                max_mana_value,
-                exact_mana_value,
-                max_toughness,
-                min_power,
-            } => {
+            ObjectSelector::Each(each) => {
+                let crate::state::ability::EachSelector {
+                    clause,
+                    controller: bound,
+                    except,
+                    max_mana_value,
+                    exact_mana_value,
+                    max_toughness,
+                    min_power,
+                } = &**each;
                 debug_assert!(clause.only_batch_zones());
                 let controller = self.controller;
                 let seats = match bound {
@@ -8549,7 +8550,7 @@ impl Game {
                     .into_iter()
                     .collect()
             }
-            ObjectSelector::Each { .. } => {
+            ObjectSelector::Each(_) => {
                 let mut objects = Vec::new();
                 let answered = GameValueEnv::resolving(self, frame)
                     .for_each_object(what, |object, _| objects.push(object));
