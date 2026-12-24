@@ -1,5 +1,25 @@
 [
   {
+    "key": "woe.a_tale_for_the_ages",
+    "scryfall_id": "ca0c8d3b-ce30-4da5-a6a8-9bdcb3c757f9",
+    "name": "A Tale for the Ages",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": {
+          "Matching": {
+            "whose": {"controlled_by": "You"},
+            "predicate": {"card_type": "Creature", "enchanted": true}
+          }
+        },
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Enchanted creatures you control get +2/+2."
+  },
+  {
     "key": "woe.agathas_soul_cauldron",
     "scryfall_id": "019b51b0-e5c6-4208-922b-7736686dddcd",
     "name": "Agatha's Soul Cauldron",
@@ -185,6 +205,138 @@
     "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nSearch your library for a card, exile it face down, then shuffle. If this spell was bargained, you may cast the exiled card without paying its mana cost if that spell's mana value is 4 or less. Put the exiled card into your hand if it wasn't cast this way."
   },
   {
+    "key": "woe.bespoke_battlegarb",
+    "scryfall_id": "a28ecd59-9166-473c-bafc-cb3c54c21388",
+    "name": "Bespoke Battlegarb",
+    "mana_cost": "{1}{R}",
+    "types": ["Artifact"],
+    "subtypes": ["Equipment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Combat", "whose": "You"},
+          "intervening_if": {
+            "if": "Compare",
+            "left": {
+              "value": "PermanentsEnteredThisTurn",
+              "predicate": {"none_of": [{"card_type": "Land"}]}
+            },
+            "op": "Ge",
+            "right": 2
+          },
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "You"},
+                  "card_type": "Creature"
+                },
+                "max": 1
+              },
+              "effects": [{"effect": "Attach", "attachment": "This", "what": "Target"}]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "equip": true,
+        "mana_cost": "{2}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "Attach",
+            "attachment": "This",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "whose": {"controlled_by": "You"},
+              "card_type": "Creature"
+            }
+          }
+        ]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 0}}]
+      }
+    ],
+    "text_box": "Equipped creature gets +2/+0.\nCelebration — At the beginning of combat on your turn, if two or more nonland permanents entered the battlefield under your control this turn, attach this Equipment to up to one target creature you control.\nEquip {2} ({2}: Attach to target creature you control. Equip only as a sorcery.)"
+  },
+  {
+    "key": "woe.bestial_bloodline",
+    "scryfall_id": "55b9b8e5-1ed8-4be0-aad5-041a599c6841",
+    "name": "Bestial Bloodline",
+    "mana_cost": "{1}{G}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "activated_abilities": [
+      {
+        "zone": "Graveyard",
+        "mana_cost": "{4}{G}",
+        "effects": [{"effect": "Move", "what": "This", "to": "Hand"}]
+      }
+    ],
+    "statics": [
+      {
+        "static": "Continuous",
+        "scope": "Attached",
+        "modifications": [{"ModifyPt": {"power": 2, "toughness": 2}}]
+      }
+    ],
+    "text_box": "Enchant creature\nEnchanted creature gets +2/+2.\n{4}{G}: Return this card from your graveyard to your hand."
+  },
+  {
+    "key": "woe.bitter_chill",
+    "scryfall_id": "888e3c71-e21d-4e77-b1b6-09769f9cd3d6",
+    "name": "Bitter Chill",
+    "mana_cost": "{1}{U}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Tap", "what": "Attached"}]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {"when": "Dies", "subject": "This"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"Mana": "{1}"},
+              "if_paid": [{"effect": "Scry", "count": 1}, {"effect": "DrawCards", "count": 1}]
+            }
+          ]
+        }
+      }
+    ],
+    "statics": [{"static": "Restriction", "scope": "Attached", "kind": "DoesntUntap"}],
+    "text_box": "Enchant creature\nWhen this Aura enters, tap enchanted creature.\nEnchanted creature doesn't untap during its controller's untap step.\nWhen this Aura is put into a graveyard from the battlefield, you may pay {1}. If you do, scry 1, then draw a card."
+  },
+  {
     "key": "woe.bramble_familiar",
     "scryfall_id": "475d7e9a-759d-4523-a5cd-2a6e0d1b14ea",
     "name": "Bramble Familiar",
@@ -222,6 +374,33 @@
       }
     },
     "text_box": "{T}: Add {G}.\n{1}{G}, {T}, Discard a card: Return this creature to its owner's hand."
+  },
+  {
+    "key": "woe.candy_trail",
+    "scryfall_id": "1a860925-d912-49e5-9ddc-41ab26916bb3",
+    "name": "Candy Trail",
+    "mana_cost": "{1}",
+    "types": ["Artifact"],
+    "subtypes": ["Food", "Clue"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [{"effect": "Scry", "count": 2}]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "GainLife", "amount": 3}, {"effect": "DrawCards", "count": 1}]
+      }
+    ],
+    "text_box": "When this artifact enters, scry 2.\n{2}, {T}, Sacrifice this artifact: You gain 3 life and draw a card."
   },
   {
     "key": "woe.cheeky_house_mouse",
@@ -275,6 +454,45 @@
         "text_box": "Target creature you control gets +1/+1 until end of turn. It can't be blocked by creatures with power 3 or greater this turn."
       }
     }
+  },
+  {
+    "key": "woe.collectors_vault",
+    "scryfall_id": "967a4f27-8cd6-437d-8c05-8aedbc7ddc4b",
+    "name": "Collector's Vault",
+    "mana_cost": "{2}",
+    "types": ["Artifact"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{2}",
+        "effects": [
+          {"effect": "DrawCards", "count": 1},
+          {"effect": "Discard"},
+          {"effect": "CreateToken", "token": "token.treasure", "count": 1}
+        ]
+      }
+    ],
+    "text_box": "{2}, {T}: Draw a card, then discard a card. Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")"
+  },
+  {
+    "key": "woe.cooped_up",
+    "scryfall_id": "8acb8758-09c5-4e19-ada1-904e36ece1fc",
+    "name": "Cooped Up",
+    "mana_cost": "{1}{W}",
+    "types": ["Enchantment"],
+    "subtypes": ["Aura"],
+    "spell_effects": [
+      {
+        "effect": "Attach",
+        "attachment": "This",
+        "what": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"}
+      }
+    ],
+    "activated_abilities": [
+      {"mana_cost": "{2}{W}", "effects": [{"effect": "Move", "what": "Attached", "to": "Exile"}]}
+    ],
+    "statics": [{"static": "Restriction", "scope": "Attached", "kind": "CantAttackOrBlock"}],
+    "text_box": "Enchant creature\nEnchanted creature can't attack or block.\n{2}{W}: Exile enchanted creature."
   },
   {
     "key": "woe.decadent_dragon",
@@ -427,6 +645,72 @@
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
   },
   {
+    "key": "woe.eriettes_tempting_apple",
+    "scryfall_id": "5b61711f-8982-4ff0-86ba-01e0125cd705",
+    "name": "Eriette's Tempting Apple",
+    "mana_cost": "{4}",
+    "supertypes": ["Legendary"],
+    "types": ["Artifact"],
+    "subtypes": ["Food"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {"zones": ["Battlefield"], "card_type": "Creature"},
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {
+                  "effect": "GainControl",
+                  "player": "You",
+                  "what": "Target",
+                  "duration": "EndOfTurn"
+                },
+                {"effect": "Untap", "what": "Target"},
+                {
+                  "effect": "ApplyContinuous",
+                  "affected": "Target",
+                  "modification": {"AddKeywords": ["haste"]},
+                  "duration": "EndOfTurn"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "activated_abilities": [
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [{"effect": "GainLife", "amount": 3}]
+      },
+      {
+        "costs": [
+          {"cost": "Object", "what": "This", "how": "Tapped"},
+          {"cost": "Object", "what": "This", "how": "Sacrificed"}
+        ],
+        "mana_cost": "{2}",
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {"spec": {"players": "Opponent"}, "min": 1, "max": 1},
+            "effects": [{"effect": "LoseLife", "player": "Target", "amount": 3}]
+          }
+        ]
+      }
+    ],
+    "text_box": "When Eriette's Tempting Apple enters, gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn.\n{2}, {T}, Sacrifice Eriette's Tempting Apple: You gain 3 life.\n{2}, {T}, Sacrifice Eriette's Tempting Apple: Target opponent loses 3 life."
+  },
+  {
     "key": "woe.feral_encounter",
     "scryfall_id": "de21251f-40bf-4f7e-9e85-9033207a788f",
     "name": "Feral Encounter",
@@ -493,6 +777,39 @@
       }
     ],
     "text_box": "Look at the top five cards of your library. You may exile a creature card from among them. Put the rest on the bottom of your library in a random order. You may cast the exiled card this turn. At the beginning of the next combat phase this turn, target creature you control deals damage equal to its power to up to one target creature you don't control."
+  },
+  {
+    "key": "woe.food_coma",
+    "scryfall_id": "61ba2aed-3514-4db9-8da0-329620b12f63",
+    "name": "Food Coma",
+    "mana_cost": "{3}{W}",
+    "types": ["Enchantment"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "TargetClause",
+              "requirement": {
+                "spec": {
+                  "zones": ["Battlefield"],
+                  "whose": {"controlled_by": "Opponent"},
+                  "card_type": "Creature"
+                },
+                "min": 1,
+                "max": 1
+              },
+              "effects": [
+                {"effect": "Move", "what": "Target", "to": "Exile", "linked": "UntilSourceLeaves"},
+                {"effect": "CreateToken", "token": "token.food", "count": 1}
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this enchantment enters, exile target creature an opponent controls until this enchantment leaves the battlefield. Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")"
   },
   {
     "key": "woe.frolicking_familiar",

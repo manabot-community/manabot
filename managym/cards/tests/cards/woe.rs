@@ -3494,3 +3494,252 @@ fn feral_encounter_has_a_creature_deal_damage_at_the_next_combat() {
     settle(&mut s);
     assert_eq!(s.game().state.permanents[giant].as_ref().unwrap().damage, 2);
 }
+
+fn pt(
+    s: &crate::support::game::Scenario,
+    id: managym::state::game_object::PermanentId,
+) -> (i32, i32) {
+    let c = s.game().characteristics(id);
+    (c.power, c.toughness)
+}
+
+/// Cast `name` from player 0's library with generic mana and resolve the spell
+/// up to its entry trigger's target choice.
+fn cast_to_entry_target(s: &mut crate::support::game::Scenario, name: &str) {
+    use crate::support::play::{cast, spend_colorless};
+    cast(s, name);
+    spend_colorless(s);
+    s.pass_priority();
+    s.pass_priority();
+}
+
+/// A Tale for the Ages counts any Aura, including an opponent's, as enchanting,
+/// but pumps only enchanted creatures its controller controls.
+#[test]
+fn a_tale_for_the_ages_pumps_only_enchanted_creatures_you_control() {
+    use crate::support::game::five_color_setup;
+    let mut s = five_color_setup(&["A Tale for the Ages", "Cooped Up", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(0, "A Tale for the Ages");
+    let mine = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let theirs = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    let base = pt(&s, mine);
+    assert_eq!(pt(&s, theirs), base);
+    cast_at(&mut s, 0, "Cooped Up", theirs);
+    settle(&mut s);
+    assert_eq!(pt(&s, theirs), base, "an opponent's creature is not pumped");
+    assert_eq!(pt(&s, mine), base, "an unenchanted creature is not pumped");
+    cast_at(&mut s, 0, "Cooped Up", mine);
+    settle(&mut s);
+    assert_eq!(pt(&s, mine), (base.0 + 2, base.1 + 2));
+}
+
+/// Cooped Up's {2}{W} ability exiles the enchanted creature.
+#[test]
+fn cooped_up_exiles_the_enchanted_creature() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Cooped Up", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_at(&mut s, 0, "Cooped Up", ogre);
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    let aura = permanent_named(&s, "Cooped Up");
+    activate(&mut s, aura, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}
+
+/// Bespoke Battlegarb gives +2/+0 and attaches itself at the beginning of
+/// combat after two nonland permanents entered, but not after one.
+#[test]
+fn bespoke_battlegarb_celebration_attaches_after_two_entries() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{enter_and_settle, pass_until},
+    };
+    use managym::{agent::action::ActionSpaceKind, flow::turn::StepKind};
+    for entries in [1, 2] {
+        let mut s = five_color_setup(&["Bespoke Battlegarb", "Gray Ogre"]);
+        let garb = s.force_permanent_on_battlefield(0, "Bespoke Battlegarb");
+        for _ in 0..entries {
+            enter_and_settle(&mut s, "Gray Ogre");
+        }
+        let ogre = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+        let base = pt(&s, ogre);
+        if entries == 2 {
+            pass_until(&mut s, ActionSpaceKind::ChooseTarget);
+            assert!(s.choose_target(Target::Permanent(ogre)));
+            settle(&mut s);
+            assert_eq!(pt(&s, ogre), (base.0 + 2, base.1));
+            assert!(s.game().state.permanents[garb]
+                .as_ref()
+                .unwrap()
+                .attached_to
+                .is_some());
+        } else {
+            s.advance_to_step(StepKind::PostcombatMain);
+            assert_eq!(pt(&s, ogre), base);
+        }
+    }
+}
+
+/// Bestial Bloodline pumps +2/+2 and returns from the graveyard to its owner's
+/// hand for {4}{G}.
+#[test]
+fn bestial_bloodline_returns_from_the_graveyard_to_hand() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::{activate_card, move_and_settle, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Bestial Bloodline", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(0, "Gray Ogre");
+    let base = pt(&s, ogre);
+    cast_at(&mut s, 0, "Bestial Bloodline", ogre);
+    settle(&mut s);
+    assert_eq!(pt(&s, ogre), (base.0 + 2, base.1 + 2));
+    let aura = card_of(&s, permanent_named(&s, "Bestial Bloodline"));
+    move_and_settle(&mut s, aura, ZoneType::Graveyard);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Graveyard));
+    activate_card(&mut s, aura, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(zone_of(&s, aura), Some(ZoneType::Hand));
+}
+
+/// Bitter Chill taps the enchanted creature when it enters and, once put into
+/// a graveyard, lets its controller pay {1} to scry 1 then draw.
+#[test]
+fn bitter_chill_taps_and_cantrips_when_it_dies() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named, tapped},
+        play::{choose, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Bitter Chill", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    assert!(!tapped(&s, ogre));
+    cast_at(&mut s, 0, "Bitter Chill", ogre);
+    settle(&mut s);
+    assert!(tapped(&s, ogre));
+    let aura = card_of(&s, permanent_named(&s, "Bitter Chill"));
+    crate::support::game::move_card(&mut s, aura, ZoneType::Graveyard);
+    s.game_mut().scenario_refresh_priority().unwrap();
+    pass_until(&mut s, ActionSpaceKind::PayOrNot);
+    choose(&mut s, |a| matches!(a, Action::PayCost { .. }));
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(crate::support::inspect::hand(&s, 0).len(), 1);
+}
+
+/// Candy Trail is both a Food and a Clue; sacrificing it gains 3 and draws.
+#[test]
+fn candy_trail_is_food_and_clue_and_gains_life_and_draws() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::hand,
+        play::{activate, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Candy Trail"]);
+    let trail = s.force_permanent_on_battlefield(0, "Candy Trail");
+    let c = s.game().characteristics(trail);
+    assert!(c.has_subtype("Food") && c.has_subtype("Clue"));
+    activate(&mut s, trail, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 23);
+    assert_eq!(hand(&s, 0).len(), 1);
+    assert!(s.battlefield_permanents_named(0, "Candy Trail").is_empty());
+}
+
+/// Collector's Vault loots, then creates a Treasure.
+#[test]
+fn collectors_vault_loots_then_creates_a_treasure() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Collector's Vault"]);
+    let vault = s.force_permanent_on_battlefield(0, "Collector's Vault");
+    activate(&mut s, vault, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    assert_eq!(s.zone_size(0, ZoneType::Graveyard), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Treasure Token").len(), 1);
+}
+
+/// Eriette's Tempting Apple steals a creature with haste until end of turn;
+/// its two sacrifice abilities gain 3 life or drain an opponent for 3.
+#[test]
+fn eriettes_tempting_apple_threatens_then_gains_or_drains() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::permanent_named,
+        play::{activate, enter_until_target, spend_colorless, target_opponent},
+    };
+    let mut s = five_color_setup(&["Eriette's Tempting Apple", "Gray Ogre"]);
+    let ogre = s.force_permanent_on_battlefield(1, "Gray Ogre");
+    enter_until_target(&mut s, "Eriette's Tempting Apple");
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert_eq!(s.battlefield_permanents_named(0, "Gray Ogre").len(), 1);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    let stolen = s.battlefield_permanents_named(0, "Gray Ogre")[0];
+    assert!(s
+        .game()
+        .characteristics(stolen)
+        .keywords
+        .has(Keyword::Haste));
+    let apple = permanent_named(&s, "Eriette's Tempting Apple");
+    activate(&mut s, apple, 1);
+    target_opponent(&mut s);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(1, 17);
+    s.assert_life(0, 20);
+    assert!(s
+        .battlefield_permanents_named(0, "Eriette's Tempting Apple")
+        .is_empty());
+}
+
+/// Eriette's Tempting Apple's first sacrifice ability gains 3 life.
+#[test]
+fn eriettes_tempting_apple_gains_three_life() {
+    use crate::support::{
+        game::five_color_setup,
+        play::{activate, spend_colorless},
+    };
+    let mut s = five_color_setup(&["Eriette's Tempting Apple"]);
+    let apple = s.force_permanent_on_battlefield(0, "Eriette's Tempting Apple");
+    activate(&mut s, apple, 0);
+    spend_colorless(&mut s);
+    settle(&mut s);
+    s.assert_life(0, 23);
+}
+
+/// Food Coma exiles an opponent's creature until it leaves, and the Food
+/// token stays when the exile ends.
+#[test]
+fn food_coma_exiles_until_it_leaves_and_creates_a_food() {
+    use crate::support::{
+        game::five_color_setup,
+        inspect::{card_of, permanent_named},
+        play::move_and_settle,
+    };
+    let mut s = five_color_setup(&["Food Coma", "Gray Ogre"]);
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    cast_to_entry_target(&mut s, "Food Coma");
+    let ogre = s.battlefield_permanents_named(1, "Gray Ogre")[0];
+    assert!(s.choose_target(Target::Permanent(ogre)));
+    settle(&mut s);
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+    let coma = card_of(&s, permanent_named(&s, "Food Coma"));
+    move_and_settle(&mut s, coma, ZoneType::Graveyard);
+    assert_eq!(s.battlefield_permanents_named(1, "Gray Ogre").len(), 1);
+    assert_eq!(s.battlefield_permanents_named(0, "Food Token").len(), 1);
+}

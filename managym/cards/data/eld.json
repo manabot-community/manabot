@@ -835,6 +835,35 @@
     "text_box": "Haste\n{1}: This creature can't be blocked this turn except by creatures with haste.\n{2}, {T}, Sacrifice this creature: You gain 3 life."
   },
   {
+    "key": "eld.glass_casket",
+    "scryfall_id": "562f1c51-d245-4771-bf61-415297e4f9d5",
+    "name": "Glass Casket",
+    "mana_cost": "{1}{W}",
+    "types": ["Artifact"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "EntersTheBattlefield", "subject": "This"},
+          "program": [
+            {
+              "effect": "Move",
+              "what": {
+                "select": "Target",
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "Opponent"},
+                "card_type": "Creature",
+                "max_mana_value": 3
+              },
+              "to": "Exile",
+              "linked": "UntilSourceLeaves"
+            }
+          ]
+        }
+      }
+    ],
+    "text_box": "When this artifact enters, exile target creature an opponent controls with mana value 3 or less until this artifact leaves the battlefield."
+  },
+  {
     "key": "eld.heraldic_banner",
     "scryfall_id": "2e349af5-3f25-46d3-908e-83b2f6028b95",
     "name": "Heraldic Banner",
