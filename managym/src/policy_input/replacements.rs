@@ -36,6 +36,7 @@ pub(super) fn exile_instead_of_graveyard() -> Result<Program, PolicyInputError> 
         what: GraveyardMover::This,
         to: ReplacementZone::Exile,
         counter: None,
+        linked: false,
     })
 }
 

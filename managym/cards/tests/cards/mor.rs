@@ -432,3 +432,54 @@ mod cloak_and_dagger {
         assert!(permanent(&s, gear).attached_to.is_none());
     }
 }
+
+mod vendilion_clique {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        inspect::{offered_cards, zone_of},
+        play::{cast_card, select_card},
+    };
+    use managym::{
+        agent::action::ActionSpaceKind,
+        state::{
+            game_object::{PlayerId, Target},
+            zone::ZoneType,
+        },
+    };
+
+    fn cast_targeting_opponent(s: &mut crate::support::game::Scenario) {
+        let clique = force_new_card_in_hand(s, 0, "Vendilion Clique");
+        s.set_player_mana_pool(0, "UUU");
+        cast_card(s, clique);
+        for _ in 0..4 {
+            if s.action_space().kind == ActionSpaceKind::ChooseTarget {
+                break;
+            }
+            s.pass_priority();
+        }
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+    }
+
+    /// The chosen nonland card goes to the bottom of its owner's library and
+    /// that player draws; lands are never offered.
+    #[test]
+    fn bottoms_the_chosen_nonland_card_and_the_target_draws() {
+        let mut s = five_color_unfunded_setup(&["Vendilion Clique", "Gray Ogre", "Forest"]);
+        let ogre = force_new_card_in_hand(&mut s, 1, "Gray Ogre");
+        let forest = force_new_card_in_hand(&mut s, 1, "Forest");
+        cast_targeting_opponent(&mut s);
+        for _ in 0..30 {
+            if s.action_space().kind == ActionSpaceKind::LookAndSelect {
+                let offered = offered_cards(&s);
+                assert!(offered.contains(&ogre) && !offered.contains(&forest));
+                select_card(&mut s, ogre);
+            } else if s.game().state.stack_objects.is_empty() {
+                break;
+            } else {
+                s.pass_priority();
+            }
+        }
+        assert_eq!(zone_of(&s, forest), Some(ZoneType::Hand));
+        assert_ne!(zone_of(&s, ogre), Some(ZoneType::Hand));
+    }
+}
