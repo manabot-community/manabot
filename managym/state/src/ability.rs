@@ -2549,6 +2549,9 @@ pub enum TurnCount {
     /// Creatures that left the battlefield under the player's control to any
     /// zone, tokens included (CR 400.7, 603.10a).
     CreaturesLeft,
+    /// Times the player descended: permanent cards they own put into their
+    /// graveyard from anywhere, tokens excluded (CR 700.11a).
+    Descended,
 }
 
 /// A phase or step that can occur more than once in a turn (CR 500.8).

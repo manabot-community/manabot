@@ -2395,3 +2395,53 @@ fn confounding_riddle_counters_a_spell_unless_four_is_paid() {
         }
     }
 }
+
+/// Runs player 0's turn to its end step with a Stalactite Stalker in play
+/// and puts `name` from player 0's library into their graveyard first.
+fn stalker_end_step_counters(name: &str) -> i32 {
+    use crate::support::game::move_from_library;
+    use managym::flow::turn::StepKind;
+    use managym::state::zone::ZoneType;
+    let mut s = five_color_setup(&["Stalactite Stalker", name]);
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.advance_to_active_step(0, StepKind::Main);
+    move_from_library(&mut s, 0, name, ZoneType::Graveyard);
+    s.advance_to_active_step(0, StepKind::End);
+    settle(&mut s);
+    counters_of(&s, stalker, CounterKind::PlusOnePlusOne)
+}
+
+/// CR 700.11a: a permanent card milled from the library is a descent, so
+/// the end-step trigger puts a +1/+1 counter on the Stalker.
+#[test]
+fn stalactite_stalker_grows_after_a_permanent_card_reaches_your_graveyard() {
+    assert_eq!(stalker_end_step_counters("Gray Ogre"), 1);
+}
+
+/// An instant card in the graveyard is not a descent, so the intervening
+/// "if" (CR 603.4) fails and no counter is added.
+#[test]
+fn stalactite_stalker_ignores_nonpermanent_cards() {
+    assert_eq!(stalker_end_step_counters("Lightning Bolt"), 0);
+}
+
+/// "{2}{B}, Sacrifice: target creature gets -X/-X, X = Stalker's power":
+/// a Stalker with one counter (power 2) kills a 2/2 after being sacrificed.
+#[test]
+fn stalactite_stalker_sacrifice_shrinks_by_its_last_known_power() {
+    use crate::support::game::set_counters;
+    use crate::support::play::activate;
+    let mut s = five_color_setup(&["Stalactite Stalker", "Gray Ogre"]);
+    s.allow_priority_floats();
+    let stalker = s.force_permanent_on_battlefield(0, "Stalactite Stalker");
+    s.force_permanent_on_battlefield(1, "Gray Ogre");
+    set_counters(&mut s, stalker, CounterKind::PlusOnePlusOne, 1);
+    s.set_player_mana_pool(0, "2B");
+    activate(&mut s, stalker, 0);
+    s.choose_target_named("Gray Ogre");
+    settle(&mut s);
+    assert!(s
+        .battlefield_permanents_named(0, "Stalactite Stalker")
+        .is_empty());
+    assert!(s.battlefield_permanents_named(1, "Gray Ogre").is_empty());
+}

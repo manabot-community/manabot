@@ -2363,6 +2363,12 @@
           "format": "uint32",
           "minimum": 0
         },
+        "descended": {
+          "description": "Permanent cards put into this player's graveyard from anywhere\n(CR 700.11a).",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "dilemmas_faced": {
           "description": "Dilemmas this player faced (CR 700.17).",
           "type": "integer",

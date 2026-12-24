@@ -1973,6 +1973,7 @@ impl Game {
         let owner = object.owner;
         let definition = object.definition_id;
         let is_card = object.is_card();
+        let is_permanent_card = object.types.is_permanent();
         let public_source = old_zone.is_some_and(|zone| {
             zone.is_public()
                 && !(zone == ZoneType::Exile && self.is_face_down_in_exile(prior_object))
@@ -1994,6 +1995,16 @@ impl Game {
                         .state
                         .record_player(owner, PlayerHistoryFact::CardsLeftGraveyard)
                         .cards_left_graveyard,
+                    1,
+                );
+            }
+            if to_zone == ZoneType::Graveyard && is_permanent_card {
+                // CR 700.11a: the card's owner descends, from any zone.
+                super::turn::saturating_bump(
+                    &mut self
+                        .state
+                        .record_player(owner, PlayerHistoryFact::Descended)
+                        .descended,
                     1,
                 );
             }

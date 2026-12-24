@@ -1426,6 +1426,16 @@ fn turn_history_at_least_text(
                 _ => "that player's",
             }
         ),
+        TurnCount::Descended => format!(
+            "{} put into {} graveyard from anywhere",
+            amount("a permanent card was", "permanent cards were"),
+            match who {
+                PlayerSelector::You => "your",
+                PlayerSelector::EachPlayer => "a player's",
+                PlayerSelector::EachOpponent => "an opponent's",
+                _ => "that player's",
+            }
+        ),
         TurnCount::PermanentsReturnedToHand => format!(
             "{} returned to {} hand from the battlefield",
             amount("a permanent was", "permanents were"),
@@ -3555,6 +3565,9 @@ fn turn_history_description(
         TurnCount::TokensCreated => by_player("the number of tokens created"),
         TurnCount::DilemmasFaced => by_player("the number of dilemmas faced"),
         TurnCount::CreaturesLeft => by_player("the number of creatures that left the battlefield"),
+        TurnCount::Descended => {
+            by_player("the number of permanent cards put into a graveyard from anywhere")
+        }
         TurnCount::PermanentsReturnedToHand => {
             by_player("the number of permanents returned to hand from the battlefield")
         }

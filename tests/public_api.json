@@ -3245,6 +3245,9 @@
           "creatures_left": {
             "kind": "attribute"
           },
+          "descended": {
+            "kind": "attribute"
+          },
           "dilemmas_faced": {
             "kind": "attribute"
           },
