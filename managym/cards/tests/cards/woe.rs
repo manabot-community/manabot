@@ -4484,7 +4484,12 @@ mod adventure_witnesses {
     };
     use managym::{
         flow::turn::StepKind,
-        state::{card::SpellProfile, permanent::CounterKind, zone::ZoneType},
+        state::{
+            card::SpellProfile,
+            game_object::{PlayerId, Target},
+            permanent::CounterKind,
+            zone::ZoneType,
+        },
     };
 
     fn adventure(s: &mut Scenario, name: &str) {
@@ -4653,5 +4658,58 @@ mod adventure_witnesses {
         settle(&mut s);
         assert_eq!(zone_of(&s, milled[1]), Some(ZoneType::Hand));
         let _ = cast_card;
+    }
+
+    /// Virtue of Courage: the exiled cards stay playable this turn (a land
+    /// through the land drop, an Adventure card as its creature), and the
+    /// grant lapses with the turn.
+    #[test]
+    fn virtue_of_courage_exiled_cards_are_playable_until_cleanup() {
+        let mut s = five_color_setup(&["Virtue of Courage", "Forest", "Fell Horseman"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Courage");
+        let exiled = pin_top(&mut s, &["Forest", "Fell Horseman"]);
+        let card = move_to_hand(&mut s, "Virtue of Courage");
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        crate::support::play::settle_answering_may(&mut s, true);
+        for id in &exiled {
+            assert_eq!(zone_of(&s, *id), Some(ZoneType::Exile));
+        }
+        let labels = offer_labels(&s);
+        assert!(
+            labels.iter().any(|l| l.contains("Forest")),
+            "land not playable: {labels:?}"
+        );
+        s.advance_to_step(StepKind::Cleanup);
+        let labels = offer_labels(&s);
+        assert!(
+            !labels.iter().any(|l| l.contains("Forest")),
+            "grant outlived the turn: {labels:?}"
+        );
+    }
+
+    /// Damage exceeding the library exiles what is there and never panics.
+    #[test]
+    fn virtue_of_courage_clamps_to_the_library() {
+        let mut s = five_color_setup(&["Virtue of Courage", "Gray Ogre"]);
+        s.force_permanent_on_battlefield(0, "Virtue of Courage");
+        let card = move_to_hand(&mut s, "Virtue of Courage");
+        let all: Vec<_> = s
+            .game()
+            .state
+            .zones
+            .zone_objects(ZoneType::Library, PlayerId(0))
+            .to_vec();
+        for id in &all[1..] {
+            move_card(&mut s, *id, ZoneType::Graveyard);
+        }
+        assert_eq!(s.zone_size(0, ZoneType::Library), 1);
+        cast_profile(&mut s, card, SpellProfile::Adventure);
+        assert!(s.choose_target(Target::Player(PlayerId(1))));
+        pay_rest(&mut s);
+        crate::support::play::settle_answering_may(&mut s, true);
+        assert_eq!(s.zone_size(0, ZoneType::Library), 0);
+        assert_eq!(s.life(1), 18);
     }
 }
