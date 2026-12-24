@@ -248,6 +248,35 @@
     "text_box": "Destroy target enchantment. If a permanent you controlled or a token was destroyed this way, draw a card."
   },
   {
+    "key": "woe.candy_grapple",
+    "scryfall_id": "190d97bc-dbef-496d-9bd1-b785bdf8a964",
+    "name": "Candy Grapple",
+    "mana_cost": "{1}{B}",
+    "types": ["Instant"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "ApplyContinuous",
+        "affected": {"select": "Target", "zones": ["Battlefield"], "card_type": "Creature"},
+        "modification": {"ModifyPt": {"power": -3, "toughness": -3}},
+        "duration": "EndOfTurn"
+      },
+      {
+        "effect": "If",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "then": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "Target",
+            "modification": {"ModifyPt": {"power": -2, "toughness": -2}},
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTarget creature gets -3/-3 until end of turn. If this spell was bargained, that creature gets -5/-5 until end of turn instead."
+  },
+  {
     "key": "woe.cheeky_house_mouse",
     "scryfall_id": "1f3013bf-9647-4bdb-a638-d299ae00f88e",
     "name": "Cheeky House-Mouse",
@@ -478,6 +507,55 @@
       }
     },
     "text_box": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nCreatures with power less than this creature's power can't block it."
+  },
+  {
+    "key": "woe.farsight_ritual",
+    "scryfall_id": "c958257e-fa70-4fa3-90a1-0497967abef3",
+    "name": "Farsight Ritual",
+    "mana_cost": "{2}{U}{U}",
+    "types": ["Instant"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 8},
+            "min": 2,
+            "max": 2,
+            "effects": [
+              {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ],
+        "otherwise": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 4},
+            "min": 2,
+            "max": 2,
+            "effects": [
+              {"effect": "Move", "unrevealed": true, "what": "Selected", "to": "Hand"},
+              {
+                "effect": "Move",
+                "library_end": "BottomRandom",
+                "what": "Unselected",
+                "to": "Library"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nLook at the top four cards of your library. If this spell was bargained, look at the top eight cards of your library instead. Put two of them into your hand and the rest on the bottom of your library in a random order."
   },
   {
     "key": "woe.feed_the_cauldron",
@@ -1011,6 +1089,24 @@
     "text_box": "Flash\nWard {2}\nThis creature enters tapped unless it's your turn."
   },
   {
+    "key": "woe.ice_out",
+    "scryfall_id": "88ffafda-c852-497a-8156-4f759cdf3693",
+    "name": "Ice Out",
+    "mana_cost": "{1}{U}{U}",
+    "types": ["Instant"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [{"effect": "Counter", "what": {"select": "Target", "zones": ["Stack"]}}],
+    "statics": [
+      {
+        "static": "CostModification",
+        "subject": "This",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "change": {"Reduce": {"amount": {"Generic": 1}}}
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nThis spell costs {1} less to cast if it's bargained.\nCounter target spell."
+  },
+  {
     "key": "woe.imodanes_recruiter",
     "scryfall_id": "4dbaa855-3f8e-42e6-8ec8-5ffbc5c8acf0",
     "name": "Imodane's Recruiter",
@@ -1067,6 +1163,33 @@
       }
     },
     "text_box": "When this creature enters, creatures you control get +1/+0 and gain haste until end of turn."
+  },
+  {
+    "key": "woe.kellans_lightblades",
+    "scryfall_id": "0cc727a6-f875-49b1-b7a4-67f22fbc3d50",
+    "name": "Kellan's Lightblades",
+    "mana_cost": "{1}{W}",
+    "types": ["Instant"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "then": [
+          {
+            "effect": "Destroy",
+            "what": {
+              "select": "Target",
+              "zones": ["Battlefield"],
+              "any_of": [{"attacking": true}, {"blocking": true}],
+              "card_type": "Creature"
+            }
+          }
+        ],
+        "otherwise": [{"effect": "DealDamage", "amount": 3, "what": "Target"}]
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nKellan's Lightblades deals 3 damage to target attacking or blocking creature. If this spell was bargained, destroy that creature instead."
   },
   {
     "key": "woe.kindled_heroism",
@@ -2071,6 +2194,34 @@
     "text_box": "This land enters tapped.\n{T}: Add {G} or {U}.\n{3}{G}{U}: Until end of turn, this land becomes a 5/5 green and blue Plant creature with trample. It's still a land.\nWhenever this land attacks, up to one other target creature has base power and toughness 3/3 until end of turn."
   },
   {
+    "key": "woe.rowans_grim_search",
+    "scryfall_id": "1be6786e-0569-42dd-b03c-82da7b32a14f",
+    "name": "Rowan's Grim Search",
+    "mana_cost": "{2}{B}",
+    "types": ["Instant"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "If",
+        "condition": {"AdditionalCostPaid": "Bargain"},
+        "then": [
+          {
+            "effect": "SelectCards",
+            "from": {"LibraryTop": 4},
+            "max": 2,
+            "effects": [
+              {"effect": "Move", "library_end": "Top", "what": "Selected", "to": "Library"},
+              {"effect": "Move", "what": "Unselected", "to": "Graveyard"}
+            ]
+          }
+        ]
+      },
+      {"effect": "DrawCards", "count": 2},
+      {"effect": "LoseLife", "player": "You", "amount": 2}
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nIf this spell was bargained, look at the top four cards of your library, then put up to two of them back on top of your library in any order and the rest into your graveyard.\nYou draw two cards and you lose 2 life."
+  },
+  {
     "key": "woe.royal_treatment",
     "scryfall_id": "b6516b8f-ecfb-401e-ba8e-bf561aa2be64",
     "name": "Royal Treatment",
@@ -2291,6 +2442,36 @@
       }
     ],
     "text_box": "Counter target spell unless its controller pays {2} plus an additional {1} for each Faerie you control."
+  },
+  {
+    "key": "woe.stonesplitter_bolt",
+    "scryfall_id": "fb22f79c-3075-439d-a072-ceaabe35d76f",
+    "name": "Stonesplitter Bolt",
+    "mana_cost": "{X}{R}",
+    "types": ["Instant"],
+    "additional_costs": ["Bargain"],
+    "spell_effects": [
+      {
+        "effect": "DealDamage",
+        "amount": {
+          "value": "Arithmetic",
+          "op": "Mul",
+          "left": "X",
+          "right": {
+            "value": "Arithmetic",
+            "op": "Add",
+            "left": 1,
+            "right": {"TimesAdditionalCostPaid": "Bargain"}
+          }
+        },
+        "what": {
+          "select": "Target",
+          "zones": ["Battlefield"],
+          "card_types_any": ["Creature", "Planeswalker"]
+        }
+      }
+    ],
+    "text_box": "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nStonesplitter Bolt deals X damage to target creature or planeswalker. If this spell was bargained, it deals twice X damage to that permanent instead."
   },
   {
     "key": "woe.stormkeld_vanguard",
