@@ -4607,6 +4607,7 @@ fn witchstalker_frenzy_counts_every_attacker_down_to_r() {
             "{attackers} attackers, {pool}"
         );
     }
+}
 
 /// Kellan gets no bonus itself: other creatures you control get +1/+0 for each
 /// Aura and Equipment attached to Kellan, counted live.
