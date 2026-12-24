@@ -2202,3 +2202,26 @@ fn heliod_the_warped_eclipse_reduces_only_generic_cost_per_opponent_draw() {
     let on_stack = s.game().state.stack_objects.len();
     assert_eq!(on_stack, 1, "cast for {{R}} alone");
 }
+
+/// Heliod, the Warped Eclipse never changes the mana cost or mana value of the
+/// spell it makes cheaper: Gray Ogre cast for {R} alone is still mana value 3.
+#[test]
+fn heliod_the_warped_eclipse_leaves_the_cast_spells_mana_value_unchanged() {
+    use crate::support::{
+        game::{five_color_unfunded_setup, force_new_card_in_hand},
+        play::cast_card,
+    };
+    use managym::state::game_object::PlayerId;
+    let mut s = five_color_unfunded_setup(&["Heliod, the Radiant Dawn", "Gray Ogre"]);
+    let heliod = s.force_permanent_on_battlefield(0, "Heliod, the Radiant Dawn");
+    s.game_mut()
+        .transform_permanent(heliod, managym::flow::zones::TransformCause::Instruction);
+    s.game_mut().draw_cards(PlayerId(1), 2);
+    crate::support::play::settle(&mut s);
+    let ogre = force_new_card_in_hand(&mut s, 0, "Gray Ogre");
+    s.set_player_mana_pool(0, "R");
+    s.game_mut().scenario_refresh_priority().unwrap();
+    cast_card(&mut s, ogre);
+    let observation = managym::agent::observation::Observation::for_player(s.game(), PlayerId(0));
+    assert_eq!(observation.stack_objects[0].effective_mana_value(), Some(3));
+}
