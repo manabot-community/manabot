@@ -273,6 +273,45 @@
     "text_box": "At the beginning of each player's end step, that player draws a card. If the player is your opponent and has four or more cards in hand, this enchantment deals 2 damage to that player."
   },
   {
+    "key": "soi.the_gitrog_monster",
+    "scryfall_id": "5790dd89-2be5-4a77-9450-2d3c1422bfc9",
+    "name": "The Gitrog Monster",
+    "mana_cost": "{3}{B}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Frog", "Horror"],
+    "power": 6,
+    "toughness": 6,
+    "keywords": ["deathtouch"],
+    "abilities": [
+      {
+        "Triggered": {
+          "condition": {"when": "BeginningOf", "step": "Upkeep", "whose": "You"},
+          "program": [
+            {
+              "effect": "OptionalPayment",
+              "cost": {"cost": "Sacrifice", "predicate": {"card_type": "Land"}},
+              "if_declined": [{"effect": "Sacrifice", "what": "This"}]
+            }
+          ]
+        }
+      },
+      {
+        "Triggered": {
+          "condition": {
+            "when": "PutIntoGraveyard",
+            "whose": "You",
+            "predicate": {"card_type": "Land"},
+            "per": "Batch"
+          },
+          "program": [{"effect": "DrawCards", "count": 1}]
+        }
+      }
+    ],
+    "statics": [{"static": "PlayerHas", "modification": "AdditionalLandPlay"}],
+    "text_box": "Deathtouch\nAt the beginning of your upkeep, sacrifice The Gitrog Monster unless you sacrifice a land.\nYou may play an additional land on each of your turns.\nWhenever one or more land cards are put into your graveyard from anywhere, draw a card."
+  },
+  {
     "key": "soi.thraben_inspector",
     "scryfall_id": "d140c3b7-ca78-483d-baeb-307b624fea8b",
     "name": "Thraben Inspector",

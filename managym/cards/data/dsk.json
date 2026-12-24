@@ -1567,6 +1567,62 @@
     "text_box": "When this creature enters, draw a card. Then discard a card unless you control another creature with power 2 or less."
   },
   {
+    "key": "dsk.the_jolly_balloon_man",
+    "scryfall_id": "594df270-02d0-438b-a758-c32d71e8d4ff",
+    "name": "The Jolly Balloon Man",
+    "mana_cost": "{1}{W}{R}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Human", "Clown"],
+    "power": 1,
+    "toughness": 4,
+    "keywords": ["haste"],
+    "activated_abilities": [
+      {
+        "costs": [{"cost": "Object", "what": "This", "how": "Tapped"}],
+        "mana_cost": "{1}",
+        "restrictions": {"sorcery_timing": true},
+        "effects": [
+          {
+            "effect": "TargetClause",
+            "requirement": {
+              "spec": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              },
+              "min": 1,
+              "max": 1,
+              "another": true
+            },
+            "effects": [
+              {
+                "effect": "CreateTokenCopy",
+                "of": "Target",
+                "exceptions": [
+                  {"SetBasePt": {"power": 1, "toughness": 1}},
+                  {"AddColors": ["Red"]},
+                  "BecomeCreature",
+                  {"AddSubtypes": ["Balloon"]},
+                  {"AddKeywords": ["flying", "haste"]}
+                ]
+              },
+              {
+                "effect": "CreateDelayedTrigger",
+                "event": {"Whenever": {"when": "BeginningOf", "step": "End"}},
+                "frequency": "Once",
+                "expiry": "Never",
+                "remember": "CreatedThisWay",
+                "program": [{"effect": "Sacrifice", "what": "Remembered"}]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "text_box": "Haste\n{1}, {T}: Create a token that's a copy of another target creature you control, except it's a 1/1 red Balloon creature in addition to its other colors and types and it has flying and haste. Sacrifice it at the beginning of the next end step. Activate only as a sorcery."
+  },
+  {
     "key": "dsk.thornspire_verge",
     "scryfall_id": "7e1cdc03-6faa-4138-9a52-caafbe34fb59",
     "name": "Thornspire Verge",
@@ -1739,6 +1795,80 @@
       }
     ],
     "text_box": "{T}: Add one mana of any color. Put a nest counter on this creature.\n{T}, Sacrifice this creature: Create a 2/2 green Spider creature token with reach for each counter on this creature. Activate only as a sorcery."
+  },
+  {
+    "key": "dsk.tyvar_the_pummeler",
+    "scryfall_id": "5f7687b1-630a-4e95-89c7-eaf456d8cb68",
+    "name": "Tyvar, the Pummeler",
+    "mana_cost": "{1}{G}{G}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elf", "Warrior"],
+    "power": 3,
+    "toughness": 3,
+    "activated_abilities": [
+      {
+        "costs": [{"Tap": [{"predicate": {"card_type": "Creature"}, "another": true}, "Printed"]}],
+        "mana_cost": "{0}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": "This",
+            "modification": {"AddKeywords": ["indestructible"]},
+            "duration": "EndOfTurn"
+          },
+          {"effect": "Tap", "what": "This"}
+        ]
+      },
+      {
+        "mana_cost": "{3}{G}{G}",
+        "effects": [
+          {
+            "effect": "ApplyContinuous",
+            "affected": {
+              "select": "Each",
+              "clause": {
+                "zones": ["Battlefield"],
+                "whose": {"controlled_by": "You"},
+                "card_type": "Creature"
+              }
+            },
+            "modification": {
+              "ModifyPt": {
+                "power": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "property": "Power",
+                  "aggregate": "Max"
+                },
+                "toughness": {
+                  "value": "Property",
+                  "of": {
+                    "select": "Each",
+                    "clause": {
+                      "zones": ["Battlefield"],
+                      "whose": {"controlled_by": "You"},
+                      "card_type": "Creature"
+                    }
+                  },
+                  "property": "Power",
+                  "aggregate": "Max"
+                }
+              }
+            },
+            "duration": "EndOfTurn"
+          }
+        ]
+      }
+    ],
+    "text_box": "Tap another untapped creature you control: Tyvar gains indestructible until end of turn. Tap it.\n{3}{G}{G}: Creatures you control get +X/+X until end of turn, where X is the greatest power among creatures you control."
   },
   {
     "key": "dsk.unable_to_scream",
@@ -1997,6 +2127,42 @@
       }
     ],
     "text_box": "Deathtouch\nWhenever this creature deals combat damage to a player, they lose half their life, rounded up.\nWhen this creature dies, if it had no counters on it, return it to the battlefield tapped under its owner's control with two stun counters on it."
+  },
+  {
+    "key": "dsk.valgavoth_terror_eater",
+    "scryfall_id": "7740ff55-67bb-409e-90f7-2c2c8b8c770a",
+    "name": "Valgavoth, Terror Eater",
+    "mana_cost": "{6}{B}{B}{B}",
+    "supertypes": ["Legendary"],
+    "types": ["Creature"],
+    "subtypes": ["Elder", "Demon"],
+    "power": 9,
+    "toughness": 9,
+    "keywords": ["flying", "lifelink"],
+    "statics": [
+      {
+        "Ward": {
+          "cost": "Sacrifice",
+          "count": 3,
+          "predicate": {"none_of": [{"card_type": "Land"}]}
+        }
+      },
+      {
+        "static": "PlayPermission",
+        "from": {"scope": "ExiledWithSource"},
+        "who": "You",
+        "terms": {"play_lands": true, "own_turn_only": true, "cost": "PayLifeManaValue"}
+      }
+    ],
+    "replacement_effects": [
+      {
+        "replace": "GraveyardInstead",
+        "what": {"Matching": {"whose": {"controlled_by": "Opponent", "owned_by": "Opponent"}}},
+        "to": "Exile",
+        "linked": true
+      }
+    ],
+    "text_box": "Flying, lifelink\nWard—Sacrifice three nonland permanents.\nIf a card you didn't control would be put into an opponent's graveyard from anywhere, exile it instead.\nDuring your turn, you may play cards exiled with Valgavoth. If you cast a spell this way, pay life equal to its mana value rather than pay its mana cost."
   },
   {
     "key": "dsk.valgavoths_onslaught",

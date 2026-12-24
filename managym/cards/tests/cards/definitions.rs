@@ -210,6 +210,17 @@ fn walk_values(
                             .union(Needs::TRIGGERING)
                             .union(Needs::ANNOUNCED_X)
                     }
+                    // A batched entry trigger checks its condition over "those
+                    // creatures" (CR 603.4, `EffectFrame::for_remembered`).
+                    ("Triggered", "intervening_if")
+                        if fields["condition"]
+                            .pointer("/EntersTheBattlefield/per")
+                            .is_some_and(|per| per == "Batch") =>
+                    {
+                        Needs::SOURCE
+                            .union(Needs::TRIGGERING)
+                            .union(Needs::REMEMBERED)
+                    }
                     (_, "intervening_if" | "State") => Needs::SOURCE.union(Needs::TRIGGERING),
                     (_, "CastOnlyIf") => Needs::SOURCE,
                     (_, "FlashIf") | ("AlternativeMana", "condition") => Needs::default(),
@@ -3230,6 +3241,7 @@ const V11_DELAYED_CODES: [(u8, &[&str]); 8] = [
             "Test of Priorities",
             "The Eternal Wanderer",
             "The Fire Crystal",
+            "The Jolly Balloon Man",
             "Through the Breach",
             "Touch the Spirit Realm",
             "Twining Twins",
